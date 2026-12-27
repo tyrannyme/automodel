@@ -260,7 +260,7 @@ fn call_tool(r: Relay, asked: Call) needs { Host } {
         // The guide, the doctor, find_tools, and names nothing has.
         try {
             let said = run_catkit(r, ["mcp", "--answer", params.clone()])?
-            std.bytes.Bytes.from_vec(std.bytes.of_str("{\"result\":${said.trim()},\"jsonrpc\":\"2.0\",\"id\":$id}"))
+            std.text.into_bytes("{\"result\":${said.trim()},\"jsonrpc\":\"2.0\",\"id\":$id}")
         } catch { Failed { error } => result_json(id, failure(error), moved(r)) }
     }
     let wanted_still = r.client.with { mut c => c.open.remove(id) }
