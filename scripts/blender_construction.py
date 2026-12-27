@@ -489,7 +489,9 @@ def _parts_ways(a, b, point, normal, other, radius, touch):
 def _bent(samples):
     """Whether faces that cross go round a bend together, as two tubes of one radius with their
     sides cut differently do: one shape twice, in stripes all the way round."""
-    normals = [Vector(normal) for normal in {tuple(round(c, 2) for c in normal) for _, normal, _ in samples}]
+    # One of each about alike, at full length: a rounded normal is up to a hundredth longer or shorter,
+    # which a dot product cannot tell from a turn of several degrees.
+    normals = list({tuple(round(c, 2) for c in normal): normal for _, normal, _ in samples}.values())
     return any(.76 < normal.dot(other) < .996 for k, normal in enumerate(normals) for other in normals[:k])
 
 

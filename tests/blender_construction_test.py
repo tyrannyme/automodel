@@ -118,6 +118,14 @@ class ContactHotspotTests(unittest.TestCase):
         self.assertTrue(overlaps)
         self.assertTrue(all("Flush post" in spot["parts"] for spot in overlaps), overlaps)
 
+    def test_nearly_flat_faces_that_cross_go_round_no_bend(self):
+        # A strap that forks from another: its sides are one degree apart, not five.
+        flat = [job.Vector(way).normalized() for way in ((.8239, .5425, .1642), (.831, .5288, .1727))]
+        turned = job.Vector((.65, .74, .17)).normalized()
+        bent = lambda ways: job._bent([(way, way, {}) for way in ways])
+        self.assertFalse(bent(flat))
+        self.assertTrue(bent([flat[0], turned]))
+
     def test_open_sleeve_with_a_hand_inside_is_an_opening(self):
         # A sleeve tube hanging open at its cuff, a hand floating inside it, and a
         # capped tube with nothing inside.
