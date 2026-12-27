@@ -352,6 +352,10 @@ test("cutout cards must export as double-sided MASK with a texture that both sho
   const before = evaluateChecks(chest({ cutouts: cutouts.slice(-2) }));
   assert.equal(before.status, "pass");
   assert.ok(!before.passed.includes("cutouts"));
+  // Clear glass over a solid picture hides no more in one place than in another.
+  const pane = { name: "Pane", alphaMode: "BLEND" as const, doubleSided: false, cutoff: 0.5 };
+  const clear = evaluateChecks(chest({ cutouts: [{ ...pane, hidden: 1, shown: 0, hard: 1 }] }));
+  assert.equal(clear.status, "pass");
   const good = evaluateChecks(chest({ cutouts: cutouts.slice(0, 1) }));
   assert.equal(good.status, "pass");
   assert.ok(good.passed.includes("cutouts"));

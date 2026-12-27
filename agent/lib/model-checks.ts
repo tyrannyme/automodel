@@ -342,8 +342,13 @@ export function evaluateChecks(
     const named = `"${material.name}"`;
     const card = isCardMaterial(material);
     if (material.alphaMode === "BLEND") {
-      // A picture with holes in it, not glass or a soft glow.
-      if ((material.hidden ?? 0) >= 0.05 && (material.hard ?? 0) >= 0.9)
+      // A picture with holes in it, not glass or a soft glow. One that shows nowhere is clear
+      // glass with a solid picture: it has no holes either.
+      if (
+        (material.hidden ?? 0) >= 0.05 &&
+        (material.hard ?? 0) >= 0.9 &&
+        (material.shown ?? 1) > 0
+      )
         cutoutErrors.push(
           `Cutout: ${named} cuts its texture out but exports as alpha BLEND, which engines sort per object, so overlapping cards draw through each other and flicker. Export it as MASK, as catkit_cutout_material does.`,
         );
