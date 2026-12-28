@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import hook from "../agent/hooks/paid-generations.ts";
 import { paidGenerationApproval } from "../agent/lib/paid-generations.ts";
 import generateReferenceImage from "../agent/tools/generate_reference_image.ts";
@@ -26,7 +26,37 @@ const asks = (toolName = "generate_reference_image", toolInput: object = {}) =>
   paidGenerationApproval.request({ callId: "call_1", toolName, toolInput } as never);
 const reason = () => paidGenerationApproval.prompt({ callId: "call_1" } as never);
 
+/** The keys the paid services have, for one test. */
+function keys(t: TestContext, openRouter?: string, tripo?: string): void {
+  for (const [name, value] of Object.entries({
+    OPENROUTER_API_KEY: openRouter,
+    TRIPO_API_KEY: tripo,
+  })) {
+    const before = process.env[name];
+    t.after(() => {
+      if (before === undefined) delete process.env[name];
+      else process.env[name] = before;
+    });
+    if (value) process.env[name] = value;
+    else delete process.env[name];
+  }
+}
+
+test("nobody is asked to approve what no key can pay for", async (t) => {
+  testEngine(t);
+  await contextStorage.run(new ContextContainer(), async () => {
+    await receive("ask");
+    keys(t, undefined, "tsk_test");
+    assert.equal(await asks(), "not-applicable");
+    assert.equal(await asks("generate_3d_model"), "user-approval");
+    keys(t, "sk-or-v1-test");
+    assert.equal(await asks(), "user-approval");
+    assert.equal(await asks("process_3d_model"), "not-applicable");
+  });
+});
+
 test("paid generations ask unless the latest message pre-approved them", async (t) => {
+  keys(t, "sk-or-v1-test", "tsk_test");
   const { engine } = testEngine(t);
   studioUses(({ name }, request) => engine.call(name, request));
   assert.equal(generateReferenceImage.approval, paidGenerationApproval);
@@ -45,6 +75,7 @@ test("paid generations ask unless the latest message pre-approved them", async (
 });
 
 test("pre-approved calls that the day's limit doesn't cover ask, and the card says why", async (t) => {
+  keys(t, "sk-or-v1-test", "tsk_test");
   const { engine, ok } = testEngine(t);
   studioUses(({ name }, request) => engine.call(name, request));
   const fox = { source: "text", prompt: "A fox" };

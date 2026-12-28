@@ -2,6 +2,8 @@ import { defineState } from "eve/context";
 import type { ApprovalConfiguration } from "eve/tools/approval";
 import { messageContext } from "../../src/shared/chat-message.ts";
 import { askEngine } from "./engine-call.ts";
+import { openRouterKey } from "./openrouter.ts";
+import { tripoKey } from "./tripo.ts";
 
 /** Whether the user's latest message pre-approved paid generations. */
 const preApproved = defineState<boolean>("catkit.paid-generations-approved", () => false);
@@ -24,9 +26,23 @@ async function reasonToAsk(operation: string, input: object): Promise<string | u
   }
 }
 
-/** Skips the approval only when the user pre-approved paid generations and that covers the call. */
+/** Whether the service has a key. Without one the call ends with that before anything is sent. */
+function connected(operation: string): boolean {
+  try {
+    (operation === "generate_reference_image" ? openRouterKey : tripoKey)();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Skips the approval when the user pre-approved paid generations and that covers the call, and
+ * when nothing can be paid for.
+ */
 export const paidGenerationApproval = {
   async request({ callId, toolName, toolInput }) {
+    if (!connected(toolName)) return "not-applicable";
     if (!preApproved.get()) return "user-approval";
     const why = await reasonToAsk(toolName, toolInput ?? {});
     if (why) reasons.set(callId, why);
