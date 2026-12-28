@@ -131,6 +131,7 @@ import {
   quotableSelection,
   type QuotableSelection,
 } from "./cite-popover.tsx";
+import { keepComposerOpen } from "./composer-focus.ts";
 import { draftSaveDelayMs, draftStorageKey, loadDraft, saveDraft } from "./composer-draft.ts";
 import {
   caretAtEdge,
@@ -1044,6 +1045,7 @@ function ConversationView({
         onWheel={markUserScroll}
         onTouchMove={markUserScroll}
         onPointerDown={markUserScroll}
+        onMouseDown={keepComposerOpen}
         onKeyDown={markUserScroll}
         onMouseUp={offerQuote}
         onKeyUp={offerQuote}
