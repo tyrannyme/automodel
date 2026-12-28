@@ -237,9 +237,10 @@ test("FBX import explains a missing Blender executable", async () => {
 });
 
 /** The lantern with a clip that slides its first node, an object rather than a rig joint. */
-function slidingLantern(): Buffer {
+function slidingLantern(generator?: string): Buffer {
   const { document, binary } = parseGlb(fixture) as {
     document: {
+      asset: { generator?: string };
       animations?: object[];
       accessors: object[];
       bufferViews: object[];
@@ -263,6 +264,7 @@ function slidingLantern(): Buffer {
       channels: [{ sampler: 0, target: { node: 0, path: "translation" } }],
     },
   ];
+  if (generator) document.asset.generator = generator;
   document.buffers[0]!.byteLength = offset + keys.length;
   const json = Buffer.from(JSON.stringify(document));
   const chunk = (bytes: Buffer, kind: string, pad: string) => {
@@ -308,6 +310,18 @@ test("an FBX that would lose a clip is not written", { skip }, async () => {
   fs.writeFileSync(glb, slidingLantern());
   await assert.rejects(convertModelFile(glb, fbx), /would lose the slide clip/);
   assert.equal(fs.existsSync(fbx), false);
+});
+
+test("clips that move the parts of a model from Flesh become takes", { skip }, async () => {
+  const glb = path.join(directory, "flesh.glb");
+  const made = slidingLantern("flesh");
+  fs.writeFileSync(glb, made);
+  const { clips } = await convertModelFile(glb, path.join(directory, "flesh.fbx"));
+  assert.deepEqual(clips, ["slide"]);
+  await convertFbxBatch([glb], (_index, original, fbx) => {
+    assert.deepEqual(original, made);
+    assert.ok(fbx.includes("slide"));
+  });
 });
 
 test("one Blender converts several GLBs and checks the clips of each", { skip }, async () => {

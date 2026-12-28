@@ -4,6 +4,7 @@ import path from "node:path";
 import { glbClips } from "../shared/glb-clips.ts";
 import { currentInvocation } from "../engine/context.ts";
 import { requireWholeGlb } from "./glb-check.ts";
+import { rigFleshParts } from "./glb-parts.ts";
 import { blenderCommand, blenderScript, blenderStartError } from "./blender.ts";
 import { temporaryFolder } from "./temporary.ts";
 import { writeWhole } from "./whole-file.ts";
@@ -120,7 +121,12 @@ export async function convertModelFile(
   try {
     // An FBX names the folder of its textures after itself.
     const temporary = path.join(directory, path.basename(output));
-    const convert = () => convertModel(input, temporary);
+    let source = input;
+    if (/\.glb$/i.test(input) && /\.fbx$/i.test(output)) {
+      source = path.join(fs.mkdtempSync(path.join(directory, "from-")), path.basename(input));
+      fs.writeFileSync(source, rigFleshParts(fs.readFileSync(input)));
+    }
+    const convert = () => convertModel(source, temporary);
     const result = await (currentInvocation()?.blenderTurn(
       `${path.basename(input)} conversion`,
       convert,
@@ -154,13 +160,15 @@ export async function convertFbxBatch(
   const folder = temporaryFolder("fbx");
   try {
     // Convert exactly the bytes that we checked and will hash, even while waiting for Blender.
+    const originals: Buffer[] = [];
     const files = sources.map((source, index) => {
       const bytes = fs.readFileSync(source);
+      originals.push(bytes);
       requireWholeGlb(bytes, path.basename(source));
       const directory = path.join(folder, String(index));
       fs.mkdirSync(directory);
       const input = path.join(directory, path.basename(source));
-      fs.writeFileSync(input, bytes);
+      fs.writeFileSync(input, rigFleshParts(bytes));
       return [input, input.replace(/\.glb$/i, ".checked.fbx")] as const;
     });
     const request = path.join(folder, "inputs.json");
@@ -181,7 +189,7 @@ export async function convertFbxBatch(
     for (const [index, [input, made]] of files.entries()) {
       const result = results[index]!;
       if ("error" in result) throw new Error(`${path.basename(input)}: ${result.error}`);
-      const glb = fs.readFileSync(input);
+      const glb = originals[index]!;
       checkClips(glb, result.clips);
       save(index, glb, fs.readFileSync(made), blender);
     }

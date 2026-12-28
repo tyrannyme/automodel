@@ -328,3 +328,25 @@ export function restoreGlbRig(bytes: Uint8Array): Uint8Array {
   document.buffers = [{ ...document.buffers?.[0], byteLength: output.length }];
   return writeGlb(document, output);
 }
+
+/**
+ * A model from Flesh as FBX conversion needs it: its clips move the parts themselves, and an FBX's
+ * takes need an armature, so its parts get CatKit's rig. Others come back unchanged, and so does
+ * one whose skeleton bends a mesh.
+ */
+export function rigFleshParts(bytes: Uint8Array): Uint8Array {
+  const { document: raw, binary } = parseGlb(bytes);
+  const document = raw as RiggedGlb & { asset?: { generator?: string } };
+  const { nodes = [], skins, animations } = document;
+  const scene = document.scenes?.[document.scene ?? 0];
+  if (
+    document.asset?.generator !== "flesh" ||
+    !animations?.length ||
+    skins?.length ||
+    !scene?.nodes
+  )
+    return bytes;
+  nodes.push({ name: "CatKit rig", children: scene.nodes, extras: { catkit_rig: true } });
+  scene.nodes = [nodes.length - 1];
+  return restoreGlbRig(writeGlb(document, binary));
+}

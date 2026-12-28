@@ -46,7 +46,8 @@ The GLB has one animation per clip, named after the clip, with
 from the NLA tracks, so an action called `walk` elsewhere in Blender cannot rename
 one. FBX conversion writes one take per clip with the same name, and refuses to
 write an FBX that would lose a clip; clips on objects other than one rig, as in some
-imported GLBs, cannot be converted.
+imported GLBs, cannot be converted. The clips of a model from Flesh move its parts themselves, so
+the conversion gives a copy of it the armature first (`rigFleshParts`).
 
 In the **Model** view, an animated model shows its clips at the bottom left. Click
 one to play it: looping clips repeat, the others play once and hold their last
