@@ -60,6 +60,10 @@ export interface BlenderGeometryReport {
   expressions?: Array<{ name: string; meshes: string[]; vertices: number; reach: number }>;
   /** Clips on armatures the model brought, such as an imported Mixamo rig; loop is null when unmarked. */
   rigClips?: Array<{ name: string; loop: boolean | null; seconds: number; rig: string }>;
+  /** What is probably not meant, as Flesh says it: a part that hangs in the air, a shell inside out. */
+  notes?: string[];
+  /** What would make the model better, as Flesh says it. */
+  ideas?: string[];
   /** What the asset code printed, last 4,000 characters. */
   printed?: string;
   /** Pack modules the asset code imported, directly or through another module. */

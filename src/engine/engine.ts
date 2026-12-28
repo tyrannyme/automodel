@@ -367,6 +367,10 @@ export function createEngine(options: EngineOptions) {
           return film;
         }),
       providerTask: (id) => job?.providerTask(id),
+      timeoutMs,
+      flesh: services.settings().flesh.folder ?? undefined,
+      newModels: services.settings().models.engine,
+      blenderInstead: (why) => job?.blenderInstead(why),
       progress,
       roles: conversation?.roles ?? rolesFor(services.settings(), "agent"),
     };

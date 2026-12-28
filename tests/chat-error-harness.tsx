@@ -203,6 +203,7 @@ function Fixture() {
             endpoints: [],
             tripo: connected,
             blender: false,
+            engine: "blender" as const,
           };
         })()}
         onChanged={() => refresh((value) => value + 1)}

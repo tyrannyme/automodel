@@ -14,6 +14,7 @@ import {
 } from "../../src/shared/thread-title.ts";
 import { roleModel, streamErrors } from "./agent-roles.ts";
 import { callUsage } from "./call-usage.ts";
+import { aboutCatkit } from "./flesh-chat.ts";
 
 /** The title model; tests replace it. */
 export const threadTitler = { model: roleModel };
@@ -47,7 +48,7 @@ export async function titleThread({
   const timeout = AbortSignal.timeout(60_000);
   const result = streamText({
     ...threadTitler.model({ model, reasoning: "low" }),
-    system: threadTitleInstructions,
+    system: aboutCatkit(threadTitleInstructions),
     prompt: threadTitlePrompt(turns),
     abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     onError: errors.onError,

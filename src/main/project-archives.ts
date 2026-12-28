@@ -349,7 +349,7 @@ function validPack(value: unknown, available: Set<string>, missing: string[]): v
             typeof revision.note === "string" &&
             typeof revision.source === "string" &&
             file(revision.path, /^models\/.+\.glb$/) &&
-            (revision.scriptPath === undefined || file(revision.scriptPath, /\.py$/)) &&
+            (revision.scriptPath === undefined || file(revision.scriptPath, /\.(?:py|ts)$/)) &&
             (revision.blendPath === undefined || file(revision.blendPath, /\.blend$/)) &&
             (revision.voxPath === undefined || file(revision.voxPath, /\.vox$/)) &&
             (revision.modules === undefined ||

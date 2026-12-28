@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { OperationInfo } from "../engine/protocol.ts";
 import { CatkitError } from "../shared/errors.ts";
+import { newModels, toolsFor } from "../engine/new-models.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 /** A checkout runs the sources; everyone else has the two bundles side by side. */
@@ -67,6 +68,8 @@ export const loadEngine = (): Promise<typeof import("../engine/index.ts")> =>
 /** Every operation, as described when the command was built, so help needs no engine. */
 export async function loadOperations(): Promise<OperationInfo[]> {
   const file = path.join(here, "operations.json");
-  if (!fromSource) return JSON.parse(fs.readFileSync(file, "utf8")) as OperationInfo[];
-  return (await loadEngine()).describeOperations();
+  const operations = fromSource
+    ? (await loadEngine()).describeOperations()
+    : (JSON.parse(fs.readFileSync(file, "utf8")) as OperationInfo[]);
+  return toolsFor(newModels().engine, operations);
 }

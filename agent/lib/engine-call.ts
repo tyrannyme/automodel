@@ -49,7 +49,7 @@ export async function engineInUse(): Promise<boolean> {
 /** What a tool's error says to the agent: what happened, then what to do about it. */
 export function errorText({ code, message, next }: ErrorInfo): string {
   // Chat tools have no time limit to raise, which is what it advises.
-  return next && code !== "blender_timeout" && !message.includes(next)
+  return next && !code.endsWith("_timeout") && !message.includes(next)
     ? `${message} ${next}`
     : message;
 }

@@ -18,6 +18,7 @@ export type ErrorCode =
   | "checks_failed"
   | "blender_crashed"
   | "blender_timeout"
+  | "script_timeout"
   | "cancelled"
   | "interrupted";
 

@@ -29,6 +29,7 @@ import {
   type LocalOperation,
 } from "./local.ts";
 import { becomeRelay, relaySetup, smallRelay } from "./small-relay.ts";
+import { newModels } from "../engine/new-models.ts";
 import { shellWording, type Wording } from "./wording.ts";
 import { exitCode, notPassed, readable, resultValue, stillRunning } from "./output.ts";
 
@@ -325,7 +326,9 @@ async function runOwn(command: string, { flags, input }: Parsed): Promise<number
     process.env.CATKIT_APP_ROOT ??= install().root;
     return (await loadEngine()).serveBlender(port);
   }
-  const small = command === "mcp" && !flags.standalone && smallRelay();
+  // The small relay's words were written for Blender when it was built.
+  const small =
+    command === "mcp" && !flags.standalone && newModels().engine === "blender" && smallRelay();
   if (small) {
     const place = placeFrom(flags);
     const options = { allTools: input.allTools === true, owner: agentName(flags) };

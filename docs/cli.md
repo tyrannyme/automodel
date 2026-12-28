@@ -181,6 +181,8 @@ it. The app's chat has choices of its own, beside its composer, and shares the m
 | `review.model`        | [Any model](providers.md#choosing-models) with vision and tool calling, as `provider/name`                                         |
 | `endpoints.NAME`      | The address of [your own model server](providers.md#your-own-model-server), such as `http://localhost:11434/v1`                    |
 | `images.model`        | The model for reference images                                                                                                      |
+| `flesh.folder`        | The folder of [Flesh](https://github.com/tyrannyme/flesh#install), to check and draw finished GLBs with it and not with Blender. Off without one ([what it does](blender.md#flesh)) |
+| `models.engine`       | What new models are made with: `blender`, Python (the default), or `flesh`, TypeScript, which needs `flesh.folder`. A saved model keeps its own. The chat follows it at once; restart MCP clients after a change ([what it does](blender.md#new-models)) |
 | `blender.workers`     | How many Blenders build at once. Without a number: 2 on a computer with room, else 1                                                                              |
 
 `catkit approvals` lists the paid requests waiting for you, and `catkit approve ID` allows one, once.

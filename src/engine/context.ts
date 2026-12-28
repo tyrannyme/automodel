@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { OpenReview, ReviewCandidate, ReviewImage } from "../../agent/lib/ready-review.ts";
 import type { MessageRoles } from "../shared/agent-setup.ts";
+import type { Engine } from "../shared/script-language.ts";
 import type { PlaygroundInput } from "../shared/playground-agent.ts";
 import type { FilmRequest } from "../shared/scene-shots.ts";
 import type { Renderer } from "./renderer.ts";
@@ -52,6 +53,14 @@ export interface Invocation {
   film(request: FilmRequest, signal?: AbortSignal): ReturnType<Renderer["film"]>;
   /** Notes a paid task the moment it exists, so it can be collected whatever happens next. */
   providerTask(id: string): void;
+  /** How long one script may run. */
+  timeoutMs?: number;
+  /** The folder of Flesh, when it checks and draws finished GLBs in place of Blender. */
+  flesh?: string | undefined;
+  /** What new models are made with, for a tool that shows how to make one. */
+  newModels?: Engine;
+  /** Notes in the job's record that Blender did what Flesh was asked to, and why. */
+  blenderInstead?(why: string): void;
   /** Says how far work on several items is: `3 of 7: Daymark`. */
   progress(done: number, total: number, name: string): void;
   roles?: MessageRoles;

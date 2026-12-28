@@ -234,7 +234,10 @@ function Connections({
 }) {
   const connections = [
     { name: "Eve", connected: eveReady },
-    { name: "Blender", connected: providers.blender },
+    // Not missed where new models are made without it.
+    ...(providers.blender || providers.engine !== "flesh"
+      ? [{ name: "Blender", connected: providers.blender }]
+      : []),
     { name: "Codex", connected: providers.codex },
     ...Object.entries(keyProviders).map(([id, { name }]) => ({
       name,
@@ -242,7 +245,8 @@ function Connections({
     })),
   ];
   // Key providers are optional; only the ones with a saved key are listed.
-  const shown = connections.filter((item, index) => index < 3 || item.connected);
+  const optional = connections.length - Object.keys(keyProviders).length;
+  const shown = connections.filter((item, index) => index < optional || item.connected);
   const connected = connections.filter((item) => item.connected).length;
   const offline = shown.filter((item) => !item.connected).length;
   return (

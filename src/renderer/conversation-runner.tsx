@@ -163,7 +163,9 @@ function useThreadRunner({
     // Said up front, so the agent asks for Blender before writing a script it can't run.
     ...(!providers.blender && {
       blender:
-        "not found on this computer; ask the user to install it (blender.org) before building",
+        providers.engine === "flesh"
+          ? "not found on this computer; new models don't need it. Before changing a model made with it, or a finished file, ask the user to install it (blender.org)"
+          : "not found on this computer; ask the user to install it (blender.org) before building",
     }),
   };
   const changed = (tool?: string, turn?: string) => {

@@ -139,6 +139,7 @@ import {
 import { apiCostUsd, stepCostUsd } from "../shared/model-pricing.ts";
 import { keptReviews, type Acceptance, type ModelReviewRecord } from "../shared/model-review.ts";
 import { stepTimingFrom } from "../shared/run-timing.ts";
+import { fileEngine, languageOf, scriptEnding, scriptEngine } from "../shared/script-language.ts";
 import {
   closeTurn,
   keptTurnBytes,
@@ -2095,7 +2096,9 @@ export function addRevision(
   const jobId = currentInvocation()?.jobId;
   const modelFolder = `models/${safeId(modelId)}`;
   const relative = `${modelFolder}/${revisionId}.glb`;
-  const scriptPath = artifacts.script === undefined ? undefined : `${modelFolder}/${revisionId}.py`;
+  const ending = scriptEnding(source === "flesh" ? "flesh" : "blender");
+  const scriptPath =
+    artifacts.script === undefined ? undefined : `${modelFolder}/${revisionId}${ending}`;
   const blendPath =
     artifacts.blend === undefined ? undefined : `${modelFolder}/${revisionId}.blend`;
   const voxPath = artifacts.vox === undefined ? undefined : `${modelFolder}/${revisionId}.vox`;
@@ -2505,14 +2508,17 @@ export function readRevisionScripts(
   return chain;
 }
 
+/** What a script for Flesh imports besides the pack's modules. */
+const fleshImports = ["flesh", "pack", "model"];
+
 // A job carries only the modules its code names (modulesNamedBy), so this keeps the
 // pack's module list browsable rather than jobs inside the Blender server's 8 MB limit.
 export const maxPackModules = 256;
 export const maxPackModuleLength = 40_000;
 
-/** The path of a module version, named for its code. */
+/** The path of a module version, named for its code. Its ending says which engine it is for. */
 const moduleFile = (name: string, code: string | Buffer) =>
-  `modules/${name}/${crypto.createHash("sha256").update(code).digest("hex").slice(0, 12)}.py`;
+  `modules/${name}/${crypto.createHash("sha256").update(code).digest("hex").slice(0, 12)}${scriptEnding(scriptEngine(String(code)))}`;
 
 /** The pack's current modules by name, with their sources. No prototype, so any name looks up safely. */
 export function readPackModules(packId: string): Record<string, { path: string; code: string }> {
@@ -2548,6 +2554,11 @@ export function savePackModule(
     // A name Python or Blender already uses is reported by the job that imports it.
     checkModuleName(name);
     if (!code.trim()) throw new Error("A module needs code.");
+    const engine = scriptEngine(code);
+    if (engine === "flesh" && fleshImports.includes(name))
+      throw new Error(
+        `A TypeScript module can't be called ${name}: that import is ${name === "flesh" ? "Flesh itself" : "CatKit's own"}. Choose another name, such as ${name}_parts.`,
+      );
     if (code.length > maxPackModuleLength)
       throw new Error(
         `The module would be ${code.length} characters, over the ${maxPackModuleLength} limit. Split it into smaller modules.`,
@@ -2560,6 +2571,10 @@ export function savePackModule(
     const whole = holds(fileInPack(packId, relative), bytes);
     const index = modules.findIndex((item) => item.name === name);
     const version = modules[index] ? moduleVersion(modules[index].path) : null;
+    if (modules[index] && fileEngine(modules[index].path) !== engine)
+      throw new Error(
+        `Module ${name} is ${languageOf(fileEngine(modules[index].path))}, and this code is ${languageOf(engine)}, which the scripts that import it can't use. Save it under another name.`,
+      );
     if (expectedVersion !== undefined && version !== expectedVersion)
       throw new CatkitError(
         "conflict",
@@ -2737,7 +2752,8 @@ function copyIntoPack(
         references.some((reference) => reference.id === item),
       );
       const glb = `${folder}/${revisionId}.glb`;
-      const script = revision.scriptPath && `${folder}/${revisionId}.py`;
+      const script =
+        revision.scriptPath && `${folder}/${revisionId}${path.extname(revision.scriptPath)}`;
       const blend = revision.blendPath && `${folder}/${revisionId}.blend`;
       const vox = revision.voxPath && `${folder}/${revisionId}.vox`;
       copyFile(revision.path, glb);

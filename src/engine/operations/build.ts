@@ -122,8 +122,8 @@ async function buildAll(
         } catch (cause) {
           run.signal.throwIfAborted();
           const { code, message, next } = errorInfo(cause);
-          // Without Blender every other build fails the same way.
-          if (code === "blender_missing") throw cause;
+          // Without Blender, or Flesh, every other build fails the same way.
+          if (code === "blender_missing" || code === "missing") throw cause;
           // A script's own mistake needs no advice beyond the one at the end.
           const error = {
             code,

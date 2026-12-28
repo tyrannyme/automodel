@@ -1,12 +1,41 @@
 import { readPackModuleVersion, readPackModules } from "../../src/main/store.ts";
+import {
+  fileEngine,
+  languageOf,
+  scriptEngine,
+  type Engine,
+} from "../../src/shared/script-language.ts";
 import { moduleVersion, selectedRevision, type Pack } from "../../src/shared/pack.ts";
 
 export const lineCount = (code: string) => code.replace(/\n$/, "").split("\n").length;
 
+/** The sources of the modules that a script for this engine can import, by name. */
+export const modulesFor = (
+  engine: Engine,
+  modules: Record<string, { path: string; code: string }>,
+) =>
+  Object.fromEntries(
+    Object.entries(modules).flatMap(([name, { path, code }]) =>
+      fileEngine(path) === engine ? [[name, code]] : [],
+    ),
+  );
+
+/** Says that a module Python didn't find is there in TypeScript. */
+export function missingModule(message: string, modules: Record<string, { path: string }>): string {
+  const name = /No module named '(\w+)'/.exec(message)?.[1];
+  return name && modules[name] && fileEngine(modules[name].path) !== "blender"
+    ? ` The pack's module ${name} is ${languageOf("flesh")}, for Flesh, which a Python script can't import.`
+    : "";
+}
+
 /** The first line of a module's docstring, or of its leading comment. */
 export function moduleSummary(code: string): string {
   const docstring = /^(?:\s*#[^\n]*\n)*\s*[rRuU]?("""|''')([\s\S]*?)(?:\1|$)/.exec(code)?.[2];
-  const text = docstring ?? /^\s*#\s*(.+)/.exec(code)?.[1] ?? "";
+  const comment = /^(?:\s*import\b[^;]*;)*\s*(?:\/\*\*?([\s\S]*?)\*\/|\/\/\s*(.+))/.exec(code);
+  const text =
+    scriptEngine(code) === "flesh"
+      ? (comment?.[1]?.replace(/^\s*\*/gm, "") ?? comment?.[2] ?? "")
+      : (docstring ?? /^\s*#\s*(.+)/.exec(code)?.[1] ?? "");
   const line =
     text
       .split("\n")
@@ -31,6 +60,15 @@ export interface ModuleImporter {
  */
 function topLevelNames(code: string): Set<string> {
   const names = new Set<string>();
+  if (scriptEngine(code) === "flesh") {
+    const declared =
+      /^(?:export\s+)?(?:async\s+)?(?:const|let|var|function\*?|class|type|interface)\s+([A-Za-z_$][\w$]*)/gm;
+    for (const match of code.matchAll(declared)) names.add(match[1]!);
+    for (const match of code.matchAll(/^import\s+(?:type\s+)?([^"']+?)\s+from\b/gm))
+      for (const name of match[1]!.match(/[A-Za-z_$][\w$]*(?=\s*(?:[,}]|$))/g) ?? [])
+        names.add(name);
+    return names;
+  }
   const pattern =
     /^(?:(?:async\s+)?def|class)\s+([A-Za-z_]\w*)|^([A-Za-z_]\w*)\s*(?::[^=\n]*)?(?:[-+*/%&|^@]|\/\/|\*\*|<<|>>)?=(?!=)/gm;
   for (const match of code.matchAll(pattern)) names.add((match[1] ?? match[2])!);

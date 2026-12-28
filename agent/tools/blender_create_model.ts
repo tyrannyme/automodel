@@ -7,7 +7,9 @@ import { buildPalette } from "../lib/build-palette.ts";
 import { requireWorld } from "../lib/world-picture.ts";
 import { runBlenderJob } from "../lib/blender-job.ts";
 import { BlenderTimeoutError } from "../lib/blender.ts";
-import { importedModules, moduleVersions } from "../lib/pack-modules.ts";
+import { FleshTimeoutError, runFleshJob } from "../lib/flesh-job.ts";
+import { scriptEngine } from "../../src/shared/script-language.ts";
+import { importedModules, missingModule, modulesFor, moduleVersions } from "../lib/pack-modules.ts";
 import { currentThreadId, writablePack } from "../lib/pack-access.ts";
 
 export default defineTool({
@@ -63,28 +65,37 @@ export default defineTool({
       );
     }
     const modules = readPackModules(packId);
+    const engine = scriptEngine(code);
     const started = performance.now();
-    const result = await runBlenderJob({
+    const job = {
       code,
-      userPrompt,
-      subject: `${model.name} build`,
       ...(palette ? { palette } : {}),
-      modules: Object.fromEntries(Object.entries(modules).map(([name, { code }]) => [name, code])),
+      modules: modulesFor(engine, modules),
       references: blenderReferences(packId, referenceIds),
       abortSignal: ctx.abortSignal,
-    }).catch((cause: unknown) => {
+    };
+    const result: Awaited<ReturnType<typeof runBlenderJob>> = await (
+      engine === "flesh"
+        ? runFleshJob({
+            ...job,
+            name: model.name,
+            foreign: Object.keys(modulesFor("blender", modules)),
+          }).then((made) => ({ ...made, artifacts: {}, blenderResult: "" }))
+        : runBlenderJob({ ...job, userPrompt, subject: `${model.name} build` })
+    ).catch((cause: unknown) => {
       // A slow script isn't a broken one: its own message says what to do.
-      if (cause instanceof BlenderTimeoutError) throw cause;
-      const detail = cause instanceof Error ? cause.message : String(cause);
+      if (cause instanceof BlenderTimeoutError || cause instanceof FleshTimeoutError) throw cause;
+      const said = cause instanceof Error ? cause.message : String(cause);
+      const detail = said + missingModule(said, modules);
       throw new Error(
         `Creation failed; no revision was saved. Correct the reported issue, then retry blender_create_model for this planned model. ${detail}`,
         { cause },
       );
     });
     if (!result.model) throw new Error("Blender did not return a GLB.");
-    const blender = Math.round(performance.now() - started);
+    const took = Math.round(performance.now() - started);
     const used = importedModules(modules, result.report.modules);
-    const updated = addRevision(packId, modelId, result.model, "blender", note, {
+    const updated = addRevision(packId, modelId, result.model, engine, note, {
       script: code,
       scriptBase: "empty",
       modules: used,
@@ -117,7 +128,7 @@ export default defineTool({
       ...(moduleVersions(used) && { modules: moduleVersions(used) }),
       ...inspection,
       ...(result.fitCheck ? { fitCheckBase64: result.fitCheck.toString("base64") } : {}),
-      timingMs: { blender, ...inspection.timingMs },
+      timingMs: { [engine]: took, ...inspection.timingMs },
     };
   },
   toModelOutput: blenderRevisionOutput,

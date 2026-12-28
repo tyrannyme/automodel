@@ -16,6 +16,7 @@ import type {
   StepUsage,
   StreamMark,
 } from "@shared/chat-threads.ts";
+import type { Engine } from "@shared/script-language.ts";
 import type { ColorSlot } from "@shared/instance-colors.ts";
 import type { ProjectPalette } from "@shared/project-palette.ts";
 import type { PackNote } from "@shared/pack-notes.ts";
@@ -58,7 +59,11 @@ declare global {
       eveRelayOrigins: string[];
       eveToken(): Promise<string>;
       providerStatus(): Promise<
-        Record<KeyProvider | "blender" | "codex", boolean> & { endpoints: SavedEndpoint[] }
+        Record<KeyProvider | "blender" | "codex", boolean> & {
+          endpoints: SavedEndpoint[];
+          /** What new models are made with. */
+          engine: Engine;
+        }
       >;
       /** OpenRouter's current image models, read with the saved key. */
       imageModels(): Promise<ImageModelInfo[]>;

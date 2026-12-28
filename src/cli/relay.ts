@@ -20,12 +20,14 @@ import {
 } from "../engine/protocol.ts";
 import { CatkitError, errorInfo, type ErrorInfo } from "../shared/errors.ts";
 import { nearest } from "../shared/nearest.ts";
+import type { Engine } from "../shared/script-language.ts";
 import { commandProgram, install } from "./install.ts";
 import { doctorOperation, findTools, guideOperation, type LocalOperation } from "./local.ts";
+import { newModels } from "../engine/new-models.ts";
 import { resultValue } from "./output.ts";
 
-const instructions =
-  "CatKit makes 3D models and asset packs with Blender Python: plan models, build and refine them with scripts, look at the renders, review, and release. Call guide first. find_tools has the tools that aren't listed.";
+const instructionsFor = (engine: Engine) =>
+  `CatKit makes 3D models and asset packs with ${engine === "flesh" ? "TypeScript scripts" : "Blender Python"}: plan models, build and refine them with scripts, look at the renders, review, and release. Call guide first. find_tools has the tools that aren't listed.`;
 
 const tool = (
   name: string,
@@ -101,7 +103,11 @@ export function relayFacts(operations: OperationInfo[]) {
   return {
     version,
     protocols: SUPPORTED_PROTOCOL_VERSIONS,
-    server: { capabilities: { tools: {} }, serverInfo: { name: "catkit", version }, instructions },
+    server: {
+      capabilities: { tools: {} },
+      serverInfo: { name: "catkit", version },
+      instructions: instructionsFor("blender"),
+    },
     tools: listedTools(operations),
     allTools: listedTools(operations, true),
     kinds: Object.fromEntries(
@@ -233,7 +239,7 @@ function toolCalls({ operations, client, place, owner }: RelayOptions, server?: 
       if (name === findTool.name)
         return answer({
           ok: true,
-          result: { data: findTools(known, String(input.query ?? "")) },
+          result: { data: findTools(known, String(input.query ?? ""), place.userData) },
         });
       if (name !== callTool.name) return await call(name, input, askedAt, signal);
       return await call(
@@ -266,7 +272,10 @@ export const answerHere = (
 export function createRelay(options: RelayOptions): Server {
   const server = new Server(
     { name: "catkit", version: install().version },
-    { capabilities: { tools: {} }, instructions },
+    {
+      capabilities: { tools: {} },
+      instructions: instructionsFor(newModels(options.place.userData).engine),
+    },
   );
   const handle = toolCalls(options, server);
   server.setRequestHandler(ListToolsRequestSchema, () => ({

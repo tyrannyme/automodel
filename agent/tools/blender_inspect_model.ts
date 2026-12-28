@@ -9,7 +9,7 @@ import {
   compactBlenderReport,
   measureBlenderChecks,
   renderBlenderPreview,
-  blenderVerification,
+  verificationOf,
 } from "../lib/blender-preview.ts";
 import { worldPicture } from "../lib/world-picture.ts";
 import { evaluateChecks, knownCheckFacts, type Finding } from "../lib/model-checks.ts";
@@ -132,7 +132,7 @@ export default defineTool({
           }
         : {}),
       base64: result.previewBase64,
-      verification: blenderVerification,
+      verification: verificationOf(result),
       timingMs: { render: Math.round(performance.now() - started) },
     };
   },

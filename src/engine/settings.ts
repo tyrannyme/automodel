@@ -27,6 +27,10 @@ const settingsSchema = z.object({
     // Without a number the engine goes by the machine: see blender-room.ts.
     .object({ workers: z.number().int().min(1).max(8).nullable().default(null) })
     .prefault({}),
+  /** What a new model is asked for in: Python for Blender, or TypeScript for Flesh. */
+  models: z.object({ engine: z.enum(["blender", "flesh"]).default("blender") }).prefault({}),
+  /** Flesh's folder, to check and draw finished GLBs without Blender. Without one Blender does it all. */
+  flesh: z.object({ folder: z.string().min(1).nullable().default(null) }).prefault({}),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -101,6 +105,16 @@ function change(userData: string, name: string, given: unknown): Settings {
   const parsed = settingsSchema.safeParse(settings);
   if (!parsed.success)
     throw new CatkitError("bad_input", `${name}: ${parsed.error.issues[0]!.message}`);
+  if (parsed.data.models.engine === "flesh" && !parsed.data.flesh.folder)
+    throw new CatkitError(
+      "bad_input",
+      name === "flesh.folder"
+        ? "New models are made with Flesh, which needs its folder."
+        : "Flesh needs its folder to make models, and none is set.",
+      name === "flesh.folder"
+        ? "Run `catkit settings set models.engine blender` first."
+        : "Install it from https://github.com/tyrannyme/flesh#install, then run `catkit settings set flesh.folder FOLDER` with its folder.",
+    );
   if (parsed.data.paid.mode === "allow" && parsed.data.paid.dailyLimitUsd === null)
     throw new CatkitError(
       "bad_input",

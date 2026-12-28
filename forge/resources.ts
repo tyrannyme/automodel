@@ -7,6 +7,8 @@ const shipped = [
   "THIRD_PARTY_NOTICES.md",
   // The `catkit` command, all that `pnpm build:cli` made, and what it reads.
   "agent/skills",
+  // Quoted by the chat's skill about Blender, when new models are made with Flesh.
+  "agent/instructions.md",
   "bin",
   "cli",
   "guide",
@@ -18,6 +20,8 @@ const shipped = [
   "fixtures/rock-large.glb",
   "fixtures/studies",
   "fixtures/tree.glb",
+  "scripts/flesh_job.ts",
+  "scripts/flesh_looks.ts",
   "scripts/godot_pack_check.gd",
   "scripts/godot_effects.gd",
   "scripts/install_blender_extra_mesh.py",

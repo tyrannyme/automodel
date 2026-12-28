@@ -6,6 +6,7 @@ import { runBlenderJob, type BlenderGeometryReport, type BlenderPaintView } from
 import { getPack, matchingTiles } from "../../src/main/store.ts";
 import { inspectGlbComplexity } from "../../src/shared/glb-complexity.ts";
 import { effectiveTriangleBudget } from "../../src/shared/triangle-budget.ts";
+import { fleshReport, lookWithFlesh } from "./flesh.ts";
 import { glbCutouts } from "./glb-cutouts.ts";
 import { buildInWorld, type WorldPicture } from "./world-picture.ts";
 import { inspectGlbValidation } from "./glb-validation.ts";
@@ -97,6 +98,11 @@ export const blenderReviewLayout = {
 } as const;
 export const blenderVerification =
   "Saved GLB reimported and rendered in Blender (Z-up); target engine not checked. Read the image before deciding whether the revision is ready.";
+const fleshVerification =
+  "Saved GLB read and drawn by Flesh (places given Z-up, as Blender's); target engine not checked. Read the image before deciding whether the revision is ready.";
+/** What a preview shows, by what drew it. */
+export const verificationOf = (preview: { previewDevice?: string }) =>
+  preview.previewDevice === "Flesh" ? fleshVerification : blenderVerification;
 
 const inspectScript = () =>
   fs.readFileSync(
@@ -104,7 +110,7 @@ const inspectScript = () =>
     "utf8",
   );
 
-export async function renderBlenderPreview(options: {
+interface PreviewOptions {
   model: Buffer;
   userPrompt: string;
   view?: BlenderView;
@@ -116,13 +122,17 @@ export async function renderBlenderPreview(options: {
   /** Places the checks named, which the contacts view shows first. */
   findings?: Finding[] | undefined;
   abortSignal?: AbortSignal | undefined;
-}) {
+}
+
+export async function renderBlenderPreview(options: PreviewOptions) {
   // Close-ups follow the ordinary views; contacts and checks jobs end before them.
   const paintViews =
     options.paintViews?.length &&
     !["contacts", "expressions", "portrait", "checks"].includes(options.view ?? "perspective")
       ? options.paintViews
       : undefined;
+  const drawn = await previewWithFlesh({ ...options, paintViews });
+  if (drawn) return drawn;
   const result = await runBlenderJob({
     input: options.model,
     inspectAt: options.inspectAt,
@@ -172,11 +182,48 @@ export async function renderBlenderPreview(options: {
   };
 }
 
+/** The same preview without Blender, when the settings say so and Flesh can draw this view of this model. */
+async function previewWithFlesh(options: PreviewOptions) {
+  const { model, view = "perspective", paintViews, findings } = options;
+  const looked = await lookWithFlesh(
+    {
+      model,
+      view,
+      checks: options.checks ?? false,
+      seconds: options.inspectAt,
+      paintViews,
+      ...(view === "contacts" && { findings }),
+    },
+    options.abortSignal,
+  );
+  if (!looked?.preview) return undefined;
+  const facts = looked.facts && cutoutsIn(looked.facts, model);
+  if (facts) rememberCheckFacts(model, facts);
+  return {
+    report: fleshReport(model, looked, options.inspectAt !== undefined),
+    previewBase64: Buffer.from(looked.preview).toString("base64"),
+    ...(looked.paint && {
+      paintBase64: Buffer.from(looked.paint).toString("base64"),
+      paintPanels: paintViews!.map(({ label }) => label),
+    }),
+    previewDevice: "Flesh",
+    ...(view === "review" && { reviewLayout: blenderReviewLayout }),
+    ...(facts && { checkFacts: facts }),
+    ...(looked.layout && { contactLayout: looked.layout as BlenderContactLayout }),
+  };
+}
+
 /** The automatic checks' facts alone: no render, well under a second for most models. */
 export async function measureBlenderChecks(
   model: Buffer,
   abortSignal?: AbortSignal,
 ): Promise<CheckFacts> {
+  const measured = (await lookWithFlesh({ model, checks: true }, abortSignal))?.facts;
+  if (measured) {
+    const facts = cutoutsIn(measured, model);
+    rememberCheckFacts(model, facts);
+    return facts;
+  }
   const result = await runBlenderJob({
     input: model,
     code: `catkit_view = "checks"\n${inspectScript()}`,
@@ -192,7 +239,10 @@ export async function measureBlenderChecks(
 
 /** Blender's measurements, with the cutout materials read from the GLB beside them. */
 function withCutouts(json: Buffer, model: Buffer): CheckFacts {
-  const facts = JSON.parse(json.toString("utf8")) as CheckFacts;
+  return cutoutsIn(JSON.parse(json.toString("utf8")) as CheckFacts, model);
+}
+
+function cutoutsIn(facts: CheckFacts, model: Buffer): CheckFacts {
   const cutouts = glbCutouts(model);
   return cutouts.length ? { ...facts, cutouts } : facts;
 }
@@ -257,6 +307,8 @@ export function compactBlenderReport(report: BlenderGeometryReport) {
             'Look at each expression beside the rest pose with blender_inspect_model view: "expressions".',
         }
       : {}),
+    ...(report.notes?.length ? { notes: report.notes } : {}),
+    ...(report.ideas?.length ? { ideas: report.ideas } : {}),
     ...(report.printed ? { printed: report.printed } : {}),
   };
 }
@@ -369,8 +421,13 @@ async function previewRevision(options: SavedRevision): Promise<{
   try {
     const preview = await renderBlenderPreview({ ...options, checks: true });
     return {
-      // What the asset code printed belongs to the build, not to the preview job.
-      geometry: compactBlenderReport({ ...preview.report, printed: options.report.printed ?? "" }),
+      // What the script printed, and what Flesh said of it, belong to the build, not to the preview job.
+      geometry: compactBlenderReport({
+        ...preview.report,
+        ...(options.report.notes && { notes: options.report.notes }),
+        ...(options.report.ideas && { ideas: options.report.ideas }),
+        printed: options.report.printed ?? "",
+      }),
       validation,
       exported,
       checks: preview.checkFacts
@@ -381,7 +438,7 @@ async function previewRevision(options: SavedRevision): Promise<{
         ? { paintBase64: preview.paintBase64, paintPanels: preview.paintPanels }
         : {}),
       ...(preview.previewDevice ? { previewDevice: preview.previewDevice } : {}),
-      verification: blenderVerification,
+      verification: verificationOf(preview),
       timingMs: { render: Math.round(performance.now() - started) },
     };
   } catch (error) {

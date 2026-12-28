@@ -125,6 +125,10 @@ export function encodePng(rgba: Uint8Array, { width, height }: Size): Uint8Array
   ]);
 }
 
+/** The RGBA pixels of a JPEG. */
+export const decodeJpeg = (bytes: Uint8Array) =>
+  jpeg.decode(bytes, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 2048 });
+
 type Limited = { bytes: Uint8Array; mediaType: string } | { omitted: string };
 
 /**
@@ -145,11 +149,7 @@ export function limitImage(bytes: Uint8Array, size: Size & { format: Format }): 
       return { bytes: encodePng(shrink(rgba, size, to), to), mediaType: "image/png" };
     }
     if (size.format === "jpeg") {
-      const { data } = jpeg.decode(bytes, {
-        useTArray: true,
-        formatAsRGBA: true,
-        maxMemoryUsageInMB: 2048,
-      });
+      const { data } = decodeJpeg(bytes);
       const encoded = jpeg.encode({ data: shrink(data, size, to), ...to }, 90).data;
       return { bytes: encoded, mediaType: "image/jpeg" };
     }

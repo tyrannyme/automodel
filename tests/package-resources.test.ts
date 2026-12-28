@@ -20,6 +20,7 @@ test("a package holds what CatKit reads and no trace of the checkout", async (co
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "agent/skills",
+    "agent/instructions.md",
     "bin",
     "guide",
     "src/renderer/assets",
@@ -40,7 +41,13 @@ test("a package holds what CatKit reads and no trace of the checkout", async (co
   await copyResources(root, resources);
 
   // The command, with whatever its build made, and what it reads.
-  for (const file of ["bin/catkit.mjs", "cli/any-file.mjs", "guide/start.md", "agent/skills"])
+  for (const file of [
+    "bin/catkit.mjs",
+    "cli/any-file.mjs",
+    "guide/start.md",
+    "agent/skills",
+    "agent/instructions.md",
+  ])
     assert.ok(fs.existsSync(path.join(resources, file)), file);
 
   for (const file of [
@@ -54,17 +61,17 @@ test("a package holds what CatKit reads and no trace of the checkout", async (co
   for (const { file } of sampleFixtures)
     assert.ok(fs.existsSync(path.join(resources, "fixtures", file)), file);
   const scripts = fs.readdirSync(path.join(resources, "scripts"));
-  assert.deepEqual(
-    scripts.filter((name) => !/\.(py|gd)$/.test(name)),
-    [],
-  );
+  assert.deepEqual(scripts.filter((name) => !/\.(py|gd)$/.test(name)).sort(), [
+    "flesh_job.ts",
+    "flesh_looks.ts",
+  ]);
   // Scripts named in the app's source, which read them from the package.
   for (const folder of ["src/main", "agent/lib", "agent/tools"])
     for (const name of fs.readdirSync(folder))
       if (/(?<!\.test)\.ts$/.test(name))
         for (const [script] of fs
           .readFileSync(path.join(folder, name), "utf8")
-          .matchAll(/\b(?:blender|godot)_\w+\.(?:py|gd)\b/g))
+          .matchAll(/\b(?:(?:blender|godot)_\w+\.(?:py|gd)|flesh_\w+\.ts)\b/g))
           assert.ok(scripts.includes(script), `${script}, named in ${folder}/${name}`);
   assert.deepEqual(
     fs.readdirSync(resources, { recursive: true }).filter((name) => /__pycache__/.test(`${name}`)),

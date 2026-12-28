@@ -114,6 +114,7 @@ import { keyProviders, type KeyProvider } from "@shared/providers.ts";
 import { imageModelInfo, type OpenRouterImageModel } from "@shared/image-models.ts";
 import { readTripoBalance, tripoApiBase, type TripoBalance } from "@shared/tripo.ts";
 import type { WindowAction } from "@shared/window-action.ts";
+import { newModels } from "../engine/new-models.ts";
 
 guardClosedOutputPipes();
 app.enableSandbox();
@@ -328,7 +329,8 @@ function registerIpc(): void {
       baseUrl,
       hasKey: Boolean(key),
     }));
-    return { openrouter, opencodeGo, anthropic, tripo, blender, codex, endpoints };
+    const { engine } = newModels(app.getPath("userData"));
+    return { openrouter, opencodeGo, anthropic, tripo, blender, codex, endpoints, engine };
   });
   // Reading the balance is free; Settings and Tripo approval cards show it. Null when not connected.
   ipcMain.handle("catkit:tripo-balance", async (): Promise<TripoBalance | null> => {

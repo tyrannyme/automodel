@@ -17,13 +17,16 @@ import {
   type ScriptBase,
 } from "../../src/shared/pack.ts";
 import { CatkitError } from "../../src/shared/errors.ts";
+import { currentInvocation } from "../../src/engine/context.ts";
 import { blenderReferences } from "../lib/blender-references.ts";
 import { previewSavedBlenderRevision, blenderRevisionOutput } from "../lib/blender-preview.ts";
 import { buildPalette } from "../lib/build-palette.ts";
 import { requireWorld } from "../lib/world-picture.ts";
 import { runBlenderJob } from "../lib/blender-job.ts";
 import { BlenderTimeoutError } from "../lib/blender.ts";
-import { importedModules, moduleVersions } from "../lib/pack-modules.ts";
+import { FleshTimeoutError, runFleshJob } from "../lib/flesh-job.ts";
+import { languageOf, revisionEngine, scriptEngine } from "../../src/shared/script-language.ts";
+import { importedModules, missingModule, modulesFor, moduleVersions } from "../lib/pack-modules.ts";
 import { applyScriptEdits, scriptEditSchema, type ScriptEdit } from "../lib/script-edits.ts";
 import { currentThreadId, writablePack } from "../lib/pack-access.ts";
 
@@ -67,6 +70,23 @@ function editJob(
       "The selected revision's script edited a parent revision that no longer exists, so it cannot be rerun. Send code instead.",
     );
   return { script, base, scene: parent, parent };
+}
+
+/** A saved model keeps the engine it was made with, and what that engine can do with new code. */
+function engineFor(model: PackModel, previous: ModelRevision, code?: string, rebuild?: boolean) {
+  const made = revisionEngine(previous);
+  const asked = code ? scriptEngine(code) : made;
+  if (made && asked !== made)
+    throw new Error(
+      `${model.name} was made with ${made === "flesh" ? "Flesh" : "Blender"} and keeps it: its scripts are ${languageOf(made)}, and this code is ${languageOf(asked!)}. Send ${languageOf(made)}, or plan another model for this script. Nothing was run or saved.`,
+    );
+  if (asked === "flesh" && code && !rebuild)
+    throw new Error(
+      made
+        ? `${model.name} was made with Flesh, which keeps no scene to run more code on: the script is the model. Send edits with what changes in it, or code with rebuild: true and the whole new script. Nothing was run or saved.`
+        : `${model.name} came as a finished file, which Flesh can't change yet. Send code with rebuild: true to make it anew from a whole script. Blender can change it as it is, with Python: ${currentInvocation()?.conversation ? "the `blender` skill" : '`guide { topic: "blender" }`'} says how. Nothing was run or saved.`,
+    );
+  return asked ?? "blender";
 }
 
 export default defineTool({
@@ -175,6 +195,7 @@ export default defineTool({
       );
     if (rebuild && !code)
       throw new Error("rebuild applies to code; edits already rerun the script.");
+    const engine = engineFor(model, previous, code ?? undefined, rebuild ?? undefined);
     const modules = readPackModules(packId);
     const job: RefineJob = code
       ? rebuild
@@ -183,23 +204,36 @@ export default defineTool({
       : editJob(packId, model, previous, edits!, modules);
     const sourceVox = job.scene && readRevisionVoxBytes(packId, modelId, job.scene.id);
     const started = performance.now();
-    const result = await runBlenderJob({
-      ...(job.scene &&
-        (job.scene.blendPath
-          ? { sourceBlend: readRevisionBlendBytes(packId, modelId, job.scene.id) }
-          : { input: readModelBytes(packId, modelId, job.scene.id) })),
-      ...(sourceVox && { sourceVox }),
+    const work = {
       code: job.script,
-      userPrompt,
-      subject: `${model.name} refinement`,
       ...(palette ? { palette } : {}),
-      modules: Object.fromEntries(Object.entries(modules).map(([name, { code }]) => [name, code])),
+      modules: modulesFor(engine, modules),
       references: blenderReferences(packId, references),
       abortSignal: ctx.abortSignal,
-    }).catch((cause: unknown) => {
+    };
+    const result: Awaited<ReturnType<typeof runBlenderJob>> = await (
+      engine === "flesh"
+        ? runFleshJob({
+            ...work,
+            name: model.name,
+            foreign: Object.keys(modulesFor("blender", modules)),
+          }).then((made) => ({ ...made, artifacts: {}, blenderResult: "" }))
+        : runBlenderJob({
+            ...work,
+            ...(job.scene &&
+              (job.scene.blendPath
+                ? { sourceBlend: readRevisionBlendBytes(packId, modelId, job.scene.id) }
+                : { input: readModelBytes(packId, modelId, job.scene.id) })),
+            ...(sourceVox && { sourceVox }),
+            userPrompt,
+            subject: `${model.name} refinement`,
+          })
+    ).catch((cause: unknown) => {
       // A slow script isn't a broken one: its own message says what to do.
-      if (code || cause instanceof BlenderTimeoutError) throw cause;
-      const detail = cause instanceof Error ? cause.message : String(cause);
+      if (code || cause instanceof BlenderTimeoutError || cause instanceof FleshTimeoutError)
+        throw cause;
+      const said = cause instanceof Error ? cause.message : String(cause);
+      const detail = said + missingModule(said, modules);
       throw new Error(
         edits!.length
           ? `The edited script failed; no revision was saved, so the selected revision's script is unchanged. Send corrected edits against it, or fix the pack module that raised. ${detail}`
@@ -208,9 +242,9 @@ export default defineTool({
       );
     });
     if (!result.model) throw new Error("Blender did not return a GLB.");
-    const blender = Math.round(performance.now() - started);
+    const took = Math.round(performance.now() - started);
     const used = importedModules(modules, result.report.modules);
-    const updated = addRevision(packId, modelId, result.model, "blender", note, {
+    const updated = addRevision(packId, modelId, result.model, engine, note, {
       script: job.script,
       scriptBase: job.base,
       parentRevisionId: job.parent.id,
@@ -251,7 +285,7 @@ export default defineTool({
       revisionCount: saved.revisions.length,
       ...inspection,
       ...(result.fitCheck ? { fitCheckBase64: result.fitCheck.toString("base64") } : {}),
-      timingMs: { blender, ...inspection.timingMs },
+      timingMs: { [engine]: took, ...inspection.timingMs },
     };
   },
   toModelOutput: blenderRevisionOutput,

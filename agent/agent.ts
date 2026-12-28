@@ -12,6 +12,7 @@ import { claude, claudeAgentOptions } from "./lib/anthropic.ts";
 import { codex } from "./lib/codex.ts";
 import { compactionGuard } from "./lib/compaction-guard.ts";
 import { withConnectionRetry } from "./lib/connection-retry.ts";
+import { chatForEngine } from "./lib/flesh-chat.ts";
 import { endpointModel } from "./lib/endpoint-model.ts";
 import { selectedConductorModel } from "./lib/model-selection.ts";
 import { openCodeGo } from "./lib/opencode-go.ts";
@@ -19,12 +20,12 @@ import { selectedReasoning } from "./lib/reasoning.ts";
 import { withChatMemoryCache } from "./lib/chat-memory-cache.ts";
 import { withRefusalsExplained } from "./lib/untested-model.ts";
 
-/** The building agent's model: dropped connections retried, chain compaction stopped. */
+/** The building agent's model: dropped connections retried, chain compaction stopped, told of the engine in use. */
 const agentModel = (id: ConductorModelId, model: LanguageModel, sessionId: string) =>
   withConnectionRetry(
     wrapLanguageModel({
       model: withRefusalsExplained(id, model) as Parameters<typeof wrapLanguageModel>[0]["model"],
-      middleware: compactionGuard(sessionId),
+      middleware: [compactionGuard(sessionId), chatForEngine],
     }),
     sessionId,
   );

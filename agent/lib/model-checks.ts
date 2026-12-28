@@ -15,6 +15,7 @@ import type { GlbDocument } from "../../src/shared/glb-complexity.ts";
 import { parseGlb } from "../../src/shared/glb.ts";
 import { humanoidIssues } from "../../src/shared/humanoid.ts";
 import type { CutoutMaterial } from "./glb-cutouts.ts";
+import { adviceForFlesh, madeByFlesh } from "./flesh-words.ts";
 import type { GlbValidation } from "./glb-validation.ts";
 
 type Point = [number, number, number];
@@ -188,7 +189,7 @@ function limited(list: string[], into: string[], more: (n: number) => string) {
   if (list.length > most) into.push(more(list.length - most));
 }
 
-export function evaluateChecks(
+function evaluate(
   facts: CheckFacts,
   validation?: GlbValidation,
   acceptance: Acceptance = {},
@@ -685,6 +686,15 @@ export function evaluateChecks(
         reason: `glTF validation did not run: ${validation.error}`.slice(0, 300),
       }
     : { status: "pass", errors, notes, passed };
+}
+
+/** The checks of a model, each with what to do about it in the language of its script. */
+export function evaluateChecks(...given: Parameters<typeof evaluate>): ModelChecks {
+  const checks = evaluate(...given);
+  const [, , , , , glb] = given;
+  if (!glb || !madeByFlesh(glb)) return checks;
+  const { errors, notes } = checks;
+  return { ...checks, errors: errors.map(adviceForFlesh), notes: notes.map(adviceForFlesh) };
 }
 
 /** What to do with a result, when there is something to do or to look at. */

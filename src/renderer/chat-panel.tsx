@@ -99,7 +99,7 @@ import {
 import { TurnChangesCard } from "./turn-changes-card.tsx";
 import { useStagedStart } from "./staged-mount.ts";
 import { chatFailure, modelRetryLabel } from "./chat-failure.ts";
-import { BlenderWaitContext, ToolActivity } from "./tool-activity.tsx";
+import { BlenderWaitContext, NewModelsContext, ToolActivity } from "./tool-activity.tsx";
 import { CaptureLightbox, useCaptureAsset, type CaptureItem } from "./capture-preview.tsx";
 import { splitArtifactLinks } from "./capture-links.ts";
 import { chatUrl, splitMarkdownBlocks } from "./markdown-blocks.ts";
@@ -194,7 +194,9 @@ function ThreadChatPanel(props: ChatPanelProps & { thread: ChatThread }) {
     );
   return (
     <BlenderWaitContext.Provider value={runner.agent.blenderWait}>
-      <ConversationView {...props} runner={runner} />
+      <NewModelsContext.Provider value={props.providers.engine}>
+        <ConversationView {...props} runner={runner} />
+      </NewModelsContext.Provider>
     </BlenderWaitContext.Provider>
   );
 }
@@ -1076,7 +1078,7 @@ function ConversationView({
                   </p>
                 </>
               )}
-              {!providers.blender && <BlenderNotice />}
+              {!providers.blender && providers.engine !== "flesh" && <BlenderNotice />}
               {agent.messages.length === 0 && (pack.threads?.length ?? 1) <= 1 && (
                 <div className="chat-intro-actions">
                   {/* Each suggestion fills the composer; nothing sends on its own. */}
@@ -2012,7 +2014,7 @@ function ChatAttachmentPreview({
   );
 }
 
-/** The chat's empty state asks for Blender first, since models are built in it. */
+/** The chat's empty state asks for Blender first, where new models are built in it. */
 function BlenderNotice() {
   return (
     <div className="chat-intro-blender">

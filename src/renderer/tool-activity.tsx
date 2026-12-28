@@ -76,6 +76,7 @@ import {
   type ReviewStatus,
 } from "./review-board.ts";
 import { formatDuration } from "@shared/run-timing.ts";
+import type { Engine } from "@shared/script-language.ts";
 import { displayError } from "./tool-error.ts";
 import "./tool-activity.css";
 
@@ -464,7 +465,7 @@ function ReviewCard({ tool, pack }: { tool: ToolPart; pack: Pack }) {
   const review = tool.review!;
   const status = reviewStatus(tool);
   const preview = toolPreview(tool, pack);
-  const label = toolLabel(tool, pack);
+  const label = toolLabel(tool, pack, useContext(NewModelsContext));
   return (
     <section className={`chat-review ${toneClass(status)}`} aria-label={label}>
       <header className="chat-review-header">
@@ -716,6 +717,9 @@ function ActivityDigestLine({ tools, pack }: { tools: readonly ToolPart[]; pack:
 /** Set while the open conversation's Blender job waits behind another conversation's. */
 export const BlenderWaitContext = createContext<BlenderWait | null>(null);
 
+/** What new models are made with. */
+export const NewModelsContext = createContext<Engine>("blender");
+
 const blenderTools = new Set([
   "blender_create_model",
   "blender_refine_model",
@@ -734,13 +738,14 @@ function toolSearchLabel(tool: ToolPart): string {
 
 export function ToolActivity({ tools, pack }: { tools: readonly ToolPart[]; pack: Pack }) {
   const blenderWait = useContext(BlenderWaitContext);
+  const newModels = useContext(NewModelsContext);
   // A running Blender tool's row says it is queued rather than working.
   const labelOf = (tool: ToolPart) =>
     blenderWait && tool.state === "working" && blenderTools.has(tool.name)
       ? blenderWaitLabel(blenderWait)
       : tool.name === toolSearch
         ? toolSearchLabel(tool)
-        : toolLabel(tool, pack);
+        : toolLabel(tool, pack, newModels);
   const { current, activeCount, failed, total } = summarizeActivity(tools);
   // The running turn shows its step list; a finished batch folds to one line. The user's
   // own toggle wins either way.

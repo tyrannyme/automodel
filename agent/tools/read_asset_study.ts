@@ -3,6 +3,8 @@ import path from "node:path";
 import { toolOutput, toolOutputPart } from "eve/tools";
 import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
+import { currentInvocation } from "../../src/engine/context.ts";
+import { withoutBlender } from "../lib/flesh-words.ts";
 
 export default defineTool({
   // Rarely used (at most 0.2% of calls in the build of a 362-model pack), so it stays out of
@@ -15,9 +17,10 @@ export default defineTool({
   }),
   execute({ topic }) {
     const root = path.resolve(process.env.CATKIT_APP_ROOT ?? process.cwd(), "fixtures/studies");
+    const guide = fs.readFileSync(path.join(root, `${topic}.md`), "utf8");
     return {
       topic,
-      guide: fs.readFileSync(path.join(root, `${topic}.md`), "utf8"),
+      guide: currentInvocation()?.newModels === "flesh" ? withoutBlender(guide) : guide,
       base64: fs.readFileSync(path.join(root, `${topic}-sheet.png`)).toString("base64"),
     };
   },

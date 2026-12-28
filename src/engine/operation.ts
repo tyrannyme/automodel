@@ -220,7 +220,7 @@ const waitField: JsonSchema = {
 };
 const timeoutField: JsonSchema = {
   type: "integer",
-  description: "Limit for one Blender run, up to 600 (default 180).",
+  description: "Limit for one run, up to 600 (default 180).",
 };
 
 const isSchema = (value: unknown): value is JsonSchema =>

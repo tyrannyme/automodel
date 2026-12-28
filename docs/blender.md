@@ -80,3 +80,75 @@ Repeat it with a Blender of your own: run `node bin/catkit.mjs blender serve --p
 - Starting a trimmed Blender takes 0.21 s once per session and nothing in the profile points
   at Blender's own C code beyond Cycles, so a fork, a custom build or the `bpy` module would
   buy nothing.
+
+## Flesh
+
+[Flesh](https://github.com/tyrannyme/flesh) is a modelling engine in WebAssembly that runs TypeScript
+scripts. Two [settings](cli.md#settings-reviews-and-money) use it, both off by default: Blender does
+all of it unless you say otherwise. CatKit neither ships nor needs it.
+
+To try it, [install Flesh](https://github.com/tyrannyme/flesh#install) 0.1.0 or newer, a download of
+less than 1 MB, then tell CatKit where its folder is:
+
+```sh
+catkit settings set flesh.folder ~/.local/share/flesh
+catkit settings set models.engine flesh
+```
+
+Leave the second line out to use it for checks and pictures only. `catkit settings set models.engine
+blender` goes back. The folder holds `flesh.wasm`, `src/ts` and `docs/guide.md`.
+
+### Looks
+
+With `flesh.folder` alone, CatKit checks and draws finished GLBs with Flesh and not with Blender.
+Models are still built, changed and queried in Blender.
+
+- `measureBlenderChecks` and `renderBlenderPreview` are the only doors. They ask `lookWithFlesh`
+  (`agent/lib/flesh.ts`) first, which runs `scripts/flesh_looks.ts` in a worker of its own: at
+  most two Flesh jobs at once, 60 seconds each, ended with the job. No Blender starts and none is
+  waited for.
+- The checks get the same facts, the pictures the same frames, sizes and layouts. A preview that
+  Flesh drew has the `previewDevice` `Flesh`.
+- What Flesh can't do, Blender does, and the job's record says why in `blenderInstead`: the
+  `contacts` and `wireframe` views, JPEG and WebP textures, textures moved on their material,
+  surfaces that blend by a picture, compressed meshes, and any error, such as a folder that is gone.
+- Light and shade differ a little: Flesh draws one sun and a soft sky, and no light bounces from
+  one surface to another. What is cut out by a picture casts no shadow.
+
+### New models
+
+With `models.engine` `flesh` as well, agents on the command line and MCP, and the app's chat, are
+asked for new models in TypeScript. They get Flesh's guide, read from its folder, and tools that ask
+for its language (`src/engine/new-models.ts`).
+
+The chat's instructions, skills and tools are written for Blender. `agent/lib/flesh-chat.ts` gives the
+model their counterparts on the way to it, before each call, so a change of the setting holds from the
+next step on. With `blender` it passes on what it got. With `flesh`:
+
+- Passages of `agent/instructions.md` that speak of Blender are replaced. The file names each by its
+  start and end, and fails if one is gone, so `tests/flesh-chat.test.ts` says when an edit moved one.
+- Skills about Blender leave the list. `flesh`, `flesh-kits` and `flesh-light` are the pages of
+  `guide/flesh` with Flesh's own guide, and the other `flesh-…` skills are the sections of Blender's
+  skills that hold for any engine.
+- The skill `blender` has what was taken out, for a model that is Python or a finished file.
+
+- The script says which engine runs it (`src/shared/script-language.ts`), whatever the setting says.
+  A saved model keeps its engine: its file ends in `.ts` or `.py`, and one pack can hold both. A
+  module is imported by scripts of its own language.
+- `runFleshJob` (`agent/lib/flesh-job.ts`) is `runBlenderJob`'s counterpart. It runs
+  `scripts/flesh_job.ts` in a process of its own, which ends with the answer, a cancel or the time
+  limit.
+- A model Flesh made never goes to Blender for its checks, pictures or queries. What Flesh can't do
+  with it is an error that says so: a wireframe, a .blend file, a query in Python.
+- `contacts` shows up to nine places: what the checks named, then slits and crossings between parts. It
+  doesn't look into open rims, or for seams between two shades of one colour.
+- One script gives the same file everywhere, byte for byte: Flesh brings its own mathematics and
+  packs its pictures itself, so Node and the app make the same one.
+
+A Python script in Blender has everything its user has: files, network, programs and environment. A
+TypeScript one has less. Its process gets an empty environment and Node's permission wall, which
+lets it read only Flesh and the job's own script, and write or start nothing. It can import `flesh`,
+`pack`, `model` and the pack's modules by name; `process`, `require` and `fetch` are taken away
+before it runs. Node 24's wall has no gate for the network, so there the missing names are all
+that closes it. This stops mistakes and curiosity, not somebody determined to break JavaScript's
+runtime. It can still use a processor and memory until its limit.

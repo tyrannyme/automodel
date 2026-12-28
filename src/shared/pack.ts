@@ -19,7 +19,7 @@ import type { PolyHavenUse } from "./polyhaven.ts";
 import type { HdriSun } from "./hdri.ts";
 import { unusableName } from "./portable-path.ts";
 
-export type ModelSource = "sample" | "import" | "tripo" | "meshy" | "blender";
+export type ModelSource = "sample" | "import" | "tripo" | "meshy" | "blender" | "flesh";
 
 export interface ReferenceImage {
   id: string;
@@ -100,12 +100,13 @@ export interface ModelRevision {
 }
 
 /**
- * Shared Blender Python that model scripts import by name, like a file in a codebase.
+ * Shared code that model scripts import by name, like a file in a codebase: Blender Python, or
+ * TypeScript for Flesh.
  * Versions are immutable files, so a revision keeps the exact sources it ran with.
  */
 export interface PackModule {
   name: string;
-  /** The current version: modules/<name>/<version>.py. */
+  /** The current version: modules/<name>/<version>.py, or .ts. */
   path: string;
   updatedAt: string;
   /** Where the module's history starts when it was copied from another pack. */
@@ -130,9 +131,9 @@ export function checkModuleName(name: string): void {
     );
 }
 
-/** A module's version files: modules/<name>/<hash of the code>.py. */
+/** A module's version files: modules/<name>/<hash of the code>.py, or .ts for Flesh. */
 export const modulePathPattern = (name: string) =>
-  new RegExp(`^modules/${name}/[a-f0-9]{12}\\.py$`);
+  new RegExp(`^modules/${name}/[a-f0-9]{12}\\.(?:py|ts)$`);
 
 /** A module version file's content hash, as shown to the agent. */
 export const moduleVersion = (path: string) => path.slice(path.lastIndexOf("/") + 1, -3);

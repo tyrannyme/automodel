@@ -2,6 +2,7 @@ import type { ChatMessage, ChatPart } from "./eve-chat-state.ts";
 import { withoutCompactionSummary } from "../shared/compaction-summary.ts";
 import type { Pack, PackModel } from "@shared/pack.ts";
 import { automaticFollowUpPrefix } from "../shared/chat-continuation.ts";
+import { revisionEngine, type Engine } from "../shared/script-language.ts";
 
 export type ToolPart = Extract<ChatPart, { type: "tool" }>;
 export type ChatBlock =
@@ -55,8 +56,16 @@ const toolLabels: Record<string, string> = {
   remove_pack_note: "Removing pack note",
 };
 
-export function toolLabel(tool: ToolPart, pack: Pack): string {
-  const modelName = tool.modelId && pack.models.find((model) => model.id === tool.modelId)?.name;
+/** `newModels` is the engine of a model that has no version yet, or that a call hasn't named. */
+export function toolLabel(tool: ToolPart, pack: Pack, newModels: Engine = "blender"): string {
+  const model = pack.models.find(({ id }) => id === tool.modelId);
+  const modelName = model?.name;
+  const version = model?.revisions?.find(({ id }) => id === model.selectedRevisionId);
+  const flesh = ((version && revisionEngine(version)) ?? newModels) === "flesh";
+  const named = (toolLabels[tool.name] ?? tool.name.replaceAll("_", " ")).replace(
+    flesh ? / in Blender$/ : "",
+    "",
+  );
   const subject = tool.subject ?? modelName;
   if (tool.reviews) {
     const models = `${tool.reviews.length} ${tool.reviews.length === 1 ? "model" : "models"}`;
@@ -75,7 +84,7 @@ export function toolLabel(tool: ToolPart, pack: Pack): string {
     if (tool.name === "generate_reference_image") return "Preparing reference image";
     if (tool.name === "generate_3d_model") return "Preparing 3D generation";
     if (tool.name === "process_3d_model") return "Preparing Tripo task";
-    return toolLabels[tool.name] ?? tool.name.replaceAll("_", " ");
+    return named;
   }
   if (tool.name === "load_skill" && subject) return `Loading ${subject}`;
   if (tool.name === "plan_model" && subject) return `Planning ${subject}`;
@@ -97,7 +106,7 @@ export function toolLabel(tool: ToolPart, pack: Pack): string {
   if (tool.name === "generate_reference_image" && subject) return `Generating ${subject}`;
   if (tool.name === "generate_3d_model" && subject) return `Generating ${subject} with Tripo`;
   if (tool.name === "process_3d_model" && subject) return `Processing ${subject} with Tripo`;
-  return toolLabels[tool.name] ?? tool.name.replaceAll("_", " ");
+  return named;
 }
 
 function reviewLabel(

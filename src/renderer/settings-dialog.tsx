@@ -33,6 +33,7 @@ export function useProviderStatus(): [ProviderStatus, () => Promise<void>] {
     blender: false,
     codex: false,
     endpoints: [],
+    engine: "blender",
   });
   const refresh = useCallback(async () => {
     try {
@@ -268,8 +269,11 @@ function ConnectionSettings({
             status={providers.blender ? "Found" : "Not found"}
           />
           <p>
-            Builds, inspects and renders models. CatKit starts its own, without a window, when there
-            is work. Open Blender to look at or edit models yourself.
+            {providers.engine === "flesh"
+              ? "New models are made with Flesh. Blender changes the models made with it and finished files, and converts FBX files."
+              : "Builds, inspects and renders models."}{" "}
+            CatKit starts its own, without a window, when there is work. Open Blender to look at or
+            edit models yourself.
           </p>
           <div className="settings-actions">
             {providers.blender ? (

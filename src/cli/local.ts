@@ -9,6 +9,7 @@ import { nearest } from "../shared/nearest.ts";
 import { runningAppImage } from "../main/app-image.ts";
 import { checkLibrary } from "../main/library-format.ts";
 import { commandProgram, install, loadEngine } from "./install.ts";
+import { fleshGuide, fleshPage, newModels } from "../engine/new-models.ts";
 import { fieldsOf, shapeOf } from "./shape.ts";
 
 /** What the command and the relay answer themselves, with no engine running. */
@@ -30,18 +31,55 @@ const firstLine = (file: string) =>
 const sectionsOf = (file: string) =>
   (fs.readFileSync(file, "utf8").match(/^##+ .+$/gm) ?? []).join(" ");
 
-/** Guide pages, then skills, each with what it is about. */
-function topics(): { name: string; about: string; file: string }[] {
-  const { guide, skills } = folders();
-  const pages = fs
-    .readdirSync(guide)
+interface Topic {
+  name: string;
+  about: string;
+  file: string;
+}
+
+/** Skills that say how to work and not what to write, so they hold for any engine. */
+const anyEngine = [
+  "asset-direction",
+  "asset-review",
+  "character-animation",
+  "reference-to-model",
+  "scene-environment",
+  "stage-demo-scene",
+];
+
+/**
+ * What the engine that makes new models needs. For Flesh, the pages in `guide/flesh` stand in for
+ * those of the same name.
+ */
+function topics(userData: string | undefined): Topic[] {
+  const all = everyTopic();
+  if (newModels(userData).engine === "blender") return all;
+  const { guide } = folders();
+  const own = pagesIn(path.join(guide, "flesh"));
+  const pages = all.filter(({ file }) => file.startsWith(guide));
+  const shared = pages.filter(
+    ({ name }) => !["blender", "helpers"].includes(name) && !own.some((page) => page.name === name),
+  );
+  return [
+    ...[...own, ...shared].sort((a, b) => (a.name < b.name ? -1 : 1)),
+    ...all.filter(({ name, file }) => !file.startsWith(guide) && anyEngine.includes(name)),
+  ];
+}
+
+const pagesIn = (folder: string): Topic[] =>
+  fs
+    .readdirSync(folder)
     .filter((name) => name.endsWith(".md"))
     .sort()
     .map((name) => {
-      const file = path.join(guide, name);
+      const file = path.join(folder, name);
       // The title without the topic it starts with, which the list says already.
       return { name: path.parse(name).name, about: firstLine(file).replace(/^.*?: /, ""), file };
     });
+
+/** Guide pages, then skills, each with what it is about. */
+function everyTopic(): Topic[] {
+  const { guide, skills } = folders();
   const loaded = fs
     .readdirSync(skills, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -50,11 +88,14 @@ function topics(): { name: string; about: string; file: string }[] {
       const about = /^description:\s*(.+)$/m.exec(fs.readFileSync(file, "utf8"))?.[1]?.trim() ?? "";
       return { name, about: about.replace(/^["']|["']$/g, ""), file };
     });
-  return [...pages, ...loaded];
+  return [...pagesIn(guide), ...loaded];
 }
 
-function guide({ topic, file }: { topic?: string; file?: string }): string {
-  const all = topics();
+function guide(
+  { topic, file }: { topic?: string; file?: string },
+  { userData }: Partial<Place>,
+): string {
+  const all = topics(userData);
   if (!topic) {
     const { guide } = folders();
     const line = ({ name, about }: (typeof all)[number]) =>
@@ -62,12 +103,17 @@ function guide({ topic, file }: { topic?: string; file?: string }): string {
     const pages = all.filter((item) => item.file.startsWith(guide) && item.name !== "start");
     const skills = all.filter((item) => !item.file.startsWith(guide));
     return [
-      fs.readFileSync(path.join(guide, "start.md"), "utf8").trim(),
+      fs.readFileSync(all.find(({ name }) => name === "start")!.file, "utf8").trim(),
       `## More pages\n\n${pages.map(line).join("\n")}`,
       `## Skills, by kind of work\n\n${skills.map(line).join("\n")}`,
     ].join("\n\n");
   }
-  const found = all.find(({ name }) => name === topic);
+  const { folder: flesh } = newModels(userData);
+  // A model made with the other engine keeps it, so its pages stay within reach.
+  const found =
+    all.find(({ name }) => name === topic) ?? everyTopic().find(({ name }) => name === topic);
+  const page = !found && !file && flesh ? fleshPage(flesh, topic) : undefined;
+  if (page) return page.trim();
   if (!found)
     throw new CatkitError(
       "not_found",
@@ -84,7 +130,15 @@ function guide({ topic, file }: { topic?: string; file?: string }): string {
   if (!target.startsWith(folder + path.sep))
     throw new CatkitError("bad_input", "The file must be inside the topic's folder.");
   if (!fs.existsSync(target)) throw new CatkitError("not_found", `${topic} has no file ${file}.`);
-  return fs.readFileSync(target, "utf8").trim();
+  const text = fs.readFileSync(target, "utf8").trim();
+  if (!flesh || file) return text;
+  if (topic === "flesh") return `${text}\n\n${fleshGuide(flesh).trim()}`;
+  // The pages both share name Blender's page, and its files, in passing.
+  return path.dirname(found.file) === folders().guide && all.includes(found)
+    ? text
+        .replaceAll('guide { topic: "blender" }', 'guide { topic: "flesh" }')
+        .replaceAll(".py", ".ts")
+    : text;
 }
 
 export interface Check {
@@ -187,7 +241,7 @@ export const guideOperation: LocalOperation = {
   listed: true,
   person: false,
   cli: { path: "guide", positional: ["topic", "file"] },
-  run: (input) => guide(input),
+  run: (input, place) => guide(input, place),
 };
 
 export const doctorOperation: LocalOperation = {
@@ -260,16 +314,18 @@ function best<T>(items: T[], words: string[], textsOf: (item: T) => [name: strin
 }
 
 /** What the words name besides operations: helpers for scripts, and pages and skills to read. */
-export function searchGuide(query: string) {
+export function searchGuide(query: string, userData?: string) {
   const words = wordsOf(query);
   if (!words.length) return { helpers: [], guide: [] };
-  const exact = helpers().filter(({ helper }) => helper.split("(")[0] === query.trim());
+  // They are Blender's.
+  const known = newModels(userData).engine === "blender" ? helpers() : [];
+  const exact = known.filter(({ helper }) => helper.split("(")[0] === query.trim());
   const found = exact.length
     ? exact
-    : best(helpers(), words, ({ helper, about }) => [helper.split("(")[0]!, about]).slice(0, 5);
+    : best(known, words, ({ helper, about }) => [helper.split("(")[0]!, about]).slice(0, 5);
   const pages = exact.length
-    ? topics().filter(({ name }) => exact.some(({ skill }) => skill === name))
-    : best(topics(), words, ({ name, about, file }) => [
+    ? topics(userData).filter(({ name }) => exact.some(({ skill }) => skill === name))
+    : best(topics(userData), words, ({ name, about, file }) => [
         name,
         `${about} ${sectionsOf(file)}`,
       ]).slice(0, 4);
@@ -323,7 +379,7 @@ function describe({ name, description, inputSchema, annotations }: OperationInfo
  * Finds operations, helpers and guide pages by words, or describes what exact names mean:
  * one operation or several, or one's field, as `arrange_playground.lights`.
  */
-export function findTools(operations: OperationInfo[], query: string) {
+export function findTools(operations: OperationInfo[], query: string, userData?: string) {
   const exact = query.split(/[\s,]+/).flatMap((word): unknown[] => {
     const [name, field] = word.split(".");
     const operation = operations.find((item) => item.name === name);
@@ -334,12 +390,16 @@ export function findTools(operations: OperationInfo[], query: string) {
     return [{ name: word, description: schema.description, input: shapeOf(schema) }];
   });
   if (exact.length && exact.every(Boolean)) return exact.length > 1 ? { tools: exact } : exact[0]!;
-  const { helpers, guide } = searchGuide(query);
+  const { helpers, guide } = searchGuide(query, userData);
   return {
     tools: findOperations(operations, query).map(({ name, summary }) => ({ name, summary })),
     ...(helpers.length && { helpers }),
     ...(guide.length && { guide }),
-    next: "find_tools with exact names, several at once, gives their input; call_tool runs them. Helpers are for Blender scripts, and guide reads a topic.",
+    next:
+      "find_tools with exact names, several at once, gives their input; call_tool runs them. " +
+      (newModels(userData).engine === "blender"
+        ? "Helpers are for Blender scripts, and guide reads a topic."
+        : "guide reads a topic."),
   };
 }
 

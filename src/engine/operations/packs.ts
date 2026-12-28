@@ -218,7 +218,7 @@ export const packOperations = [
         data: {
           packId,
           name,
-          style: styleNotes.slice(0, 300),
+          style: styleNotes.length > 300 ? `${styleNotes.slice(0, 299)}…` : styleNotes,
           ...(pack.noTextures && { noTextures: true }),
           license: pack.license ? describeLicense(pack.license) : null,
           ...(pack.releaseFbx === false && { releaseFbx: false }),

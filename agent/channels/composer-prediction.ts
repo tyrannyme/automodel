@@ -12,6 +12,7 @@ import { packHeader } from "../../src/shared/pack-notes.ts";
 import { recordThreadBackgroundCall } from "../../src/main/store.ts";
 import { roleModel, streamErrors } from "../lib/agent-roles.ts";
 import { callUsage } from "../lib/call-usage.ts";
+import { aboutCatkit } from "../lib/flesh-chat.ts";
 
 /** Suggests the user's next message with the cheap background model, outside any session. */
 export default defineChannel({
@@ -47,7 +48,7 @@ export default defineChannel({
       const result = streamText({
         // A suggestion should be quick and cheap: the background model, whatever the builder is.
         ...roleModel({ model, reasoning: "medium" }),
-        system: predictionInstructions,
+        system: aboutCatkit(predictionInstructions),
         prompt: predictionPrompt(turns),
         onError: errors.onError,
         abortSignal: request.signal,

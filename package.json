@@ -22,6 +22,8 @@
     "guide",
     "scripts/*.gd",
     "scripts/blender_*.py",
+    "scripts/flesh_job.ts",
+    "scripts/flesh_looks.ts",
     "scripts/install_blender_extra_mesh.py",
     "src/renderer/assets/fonts/LICENSE.md",
     "src/renderer/assets/oidn/LICENSE.txt",
