@@ -202,35 +202,54 @@ async function look(name: string) {
     wide: closeLens,
   });
 
-  /** How far from `at` towards `way` the first surface is, past what lies at `at` itself. */
-  const reach = (at: Point, way: Point, far: number): number => {
+  /** How far from `at` towards `way` the first surface is, past `skip`: what lies at `at` itself. */
+  const reach = (at: Point, way: Point, far: number, skip = far * 0.04): number => {
     let first = far;
+    const [x, y, z] = way;
     for (const { shape } of solid) {
       const { co, corners: of } = shape.mesh;
-      const point = (k: number) =>
-        [0, 1, 2].map((axis) => co[of[k]! * 3 + axis]! - at[axis]!) as Point;
+      // Möller and Trumbore's test, in plain numbers: this runs millions of times.
       for (let k = 0; k < of.length; k += 3) {
-        const [a, b, c] = [point(k), point(k + 1), point(k + 2)];
-        const [ab, ac] = [add(b, a, -1), add(c, a, -1)];
-        const across = cross(way, ac);
-        const turned = dot(ab, across);
+        const p = of[k]! * 3;
+        const q = of[k + 1]! * 3;
+        const r = of[k + 2]! * 3;
+        const ax = at[0] - co[p]!;
+        const ay = at[1] - co[p + 1]!;
+        const az = at[2] - co[p + 2]!;
+        const bx = co[q]! - co[p]!;
+        const by = co[q + 1]! - co[p + 1]!;
+        const bz = co[q + 2]! - co[p + 2]!;
+        const cx = co[r]! - co[p]!;
+        const cy = co[r + 1]! - co[p + 1]!;
+        const cz = co[r + 2]! - co[p + 2]!;
+        const nx = y * cz - z * cy;
+        const ny = z * cx - x * cz;
+        const nz = x * cy - y * cx;
+        const turned = bx * nx + by * ny + bz * nz;
         if (Math.abs(turned) < 1e-15) continue;
-        const u = -dot(a, across) / turned;
-        const along = cross(add([0, 0, 0], a, -1), ab);
-        const v = dot(way, along) / turned;
-        const hit = dot(ac, along) / turned;
-        if (u >= 0 && v >= 0 && u + v <= 1 && hit > far * 0.04 && hit < first) first = hit;
+        const u = (ax * nx + ay * ny + az * nz) / turned;
+        if (u < 0 || u > 1) continue;
+        const mx = ay * bz - az * by;
+        const my = az * bx - ax * bz;
+        const mz = ax * by - ay * bx;
+        const v = (x * mx + y * my + z * mz) / turned;
+        if (v < 0 || u + v > 1) continue;
+        const hit = (cx * mx + cy * my + cz * mz) / turned;
+        if (hit > skip && hit < first) first = hit;
       }
     }
     return first;
   };
-  /** A camera that sees this place, as near as its piece is small, or as freely as there is one. */
-  const clearest = (place: Point, size: number): Point => {
+  /**
+   * A camera that sees this place, as near as its piece is small, or as freely as there is one.
+   * From `outside` if it can: a hollow shows its walls in the dark, and nobody else looks there.
+   */
+  const clearest = (place: Point, size: number): { camera: Point; outside: boolean } => {
     const at = down(place);
     const out = [at[0] - centre[0], 0, at[2] - centre[2]] as Point;
     const outward = Math.hypot(...out) > 1e-6 ? unit(out) : ([0, 0, 1] as Point);
     const piece = Math.max(radius * 0.02, Math.min(size || radius * 0.1, radius * 0.25));
-    let best = { free: -1, camera: place };
+    let best = { free: -1, camera: place, outside: false };
     // Two looks: at the place itself, then past whatever stands close in front of it.
     for (const distance of [piece * 1.6, piece * 0.6])
       for (const rise of [0.35, -0.5, 2])
@@ -242,11 +261,25 @@ async function look(name: string) {
             outward[2] * cos - outward[0] * sin,
           ]);
           const free = reach(at, way, distance) / distance;
-          const camera = up(add(at, way, distance));
-          if (free >= 1) return camera;
-          if (free > best.free) best = { free, camera };
+          if (free <= best.free && free < 1) continue;
+          const camera = add(at, way, distance);
+          const outside = free >= 1 && reach(camera, way, radius * 3, 0) >= radius * 3;
+          if (outside) return { camera: up(camera), outside };
+          if (free > best.free) best = { free, camera: up(camera), outside };
         }
-    return best.camera;
+    return best;
+  };
+
+  /** Nine of the places: what the checks named, then those that show from outside, then the rest. */
+  const visible = (places: Place[]) => {
+    const shows: { place: Place; camera: Point }[] = [];
+    const hidden: typeof shows = [];
+    for (const place of places) {
+      if (shows.length === 9) break;
+      const { camera, outside } = clearest(place.at, place.size ?? 0);
+      (outside || place.finding ? shows : hidden).push({ place, camera });
+    }
+    return [...shows, ...hidden].slice(0, 9);
   };
 
   const shown = {
@@ -335,10 +368,12 @@ async function look(name: string) {
         preview: png(draw([angle("perspective")], 768)),
         layout: { panels: [] },
       };
-    const spots = places.map(({ at, size, ...said }) => ({
-      ...said,
+    const spots = visible(places).map(({ place: { kind, parts, finding, at }, camera }) => ({
+      kind,
+      parts,
+      ...(finding && { finding }),
       location: at,
-      camera: clearest(at, size ?? 0),
+      camera,
     }));
     const drawn = split(draw(spots.map(near), 512), spots.length);
     return { ...shown, preview: png(tiled(drawn, 3)), layout: laidOut(spots, 512, 3) };
@@ -374,7 +409,8 @@ async function worthALook(findings: Place[]): Promise<Place[]> {
     seen.add(key);
     return [{ ...place, at }];
   });
-  return [...findings, ...others].slice(0, 9);
+  // More than are shown, as some may be out of sight, and not all, as each takes a while to look for.
+  return [...findings, ...others].slice(0, 24);
 }
 
 /** The pictures of one row, each by itself. */

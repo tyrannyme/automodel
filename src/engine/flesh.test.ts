@@ -137,6 +137,39 @@ test("a folder without Flesh is refused where it is set", async (t) => {
 
 const typescript = 'import { box } from "flesh";\nexport default box(1, 1, 1);';
 
+test("close-ups show places that can be seen before those shut inside", async (t) => {
+  // A closed box, with one place in its middle and one at its side.
+  const corners = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => [k & 1, (k >> 1) & 1, (k >> 2) & 1]);
+  const sides = [
+    [0, 1, 3, 2],
+    [4, 5, 7, 6],
+    [0, 1, 5, 4],
+    [2, 3, 7, 6],
+    [0, 2, 6, 4],
+    [1, 3, 7, 5],
+  ].flatMap(([a, b, c, d]) => [a, b, c, a, c, d]);
+  const { ok, library, packId, modelId, inspect } = lantern(t);
+  const folder = fleshIn(library, {
+    read: `const part = { name: "Body", parts: [], shape: { bounds: { low: [0, 0, 0], high: [1, 1, 1] }, mesh: { co: ${JSON.stringify(corners)}, corners: ${JSON.stringify(sides)}, layers: [] } } };
+export const read = () => [part];
+export const open = () => ({ parts: [part], skeletons: [] });
+export const morphs = () => [];`,
+    facts: modules.facts.replace(
+      /pairs: \[.+?\}\]/,
+      `pairs: [{ parts: ["Body", "Core"], crossing: true, at: [0.5, -0.5, 0.5], size: 0.2 }, { parts: ["Body", "Lid"], crossing: true, at: [1, -0.5, 0.5], size: 0.1 }]`,
+    ),
+  });
+  await ok("change_setting", { name: "flesh.folder", value: folder });
+  await ok("change_setting", { name: "models.engine", value: "flesh" });
+  await ok("blender_create_model", { packId, modelId, code: typescript, note: "First" });
+  const { panels } = (await inspect("contacts")).contactLayout;
+  assert.deepEqual(
+    panels.map(({ parts }: { parts: string[] }) => parts[1]),
+    ["Lid", "Core"],
+  );
+  assert.ok(panels[0].camera[0] > 1, "the camera stands outside");
+});
+
 /** A pack with a palette and a TypeScript module, and new models set to Flesh. */
 async function workshop(t: TestContext) {
   const made = lantern(t);
