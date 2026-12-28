@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { unchosen } from "../../agent/lib/agent-roles.ts";
@@ -50,6 +51,21 @@ function savedSettings(userData: string): Record<string, unknown> | undefined {
 /** The person's settings, shared by every library of theirs. */
 export const readSettings = (userData: string): Settings =>
   settingsSchema.parse(savedSettings(userData) ?? {});
+
+/** That the folder holds Flesh. CatKit's folder isn't the shell's, so it must be a full path. */
+export function checkFlesh(folder: string): string {
+  const needed = ["flesh.wasm", "docs/guide.md", "src/ts/job.ts"];
+  const gone = needed.filter((file) => !fs.existsSync(path.join(folder, file)));
+  if (!path.isAbsolute(folder) || gone.length)
+    throw new CatkitError(
+      "missing",
+      path.isAbsolute(folder)
+        ? `There is no Flesh in ${folder}, or it is too old: it has no ${gone.join(" and no ")}.`
+        : `${JSON.stringify(folder)} isn't a full path.`,
+      "Run `catkit settings set flesh.folder FOLDER` with the full path of the folder that holds flesh.wasm. Flesh is at https://github.com/tyrannyme/flesh#install.",
+    );
+  return folder;
+}
 
 /** The settings as the agent's tools read their roles. Outside reviewers take over in `openReview`. */
 export function rolesFor(settings: Settings, by = settings.review.by): MessageRoles {
@@ -115,6 +131,8 @@ function change(userData: string, name: string, given: unknown): Settings {
         ? "Run `catkit settings set models.engine blender` first."
         : "Install it from https://github.com/tyrannyme/flesh#install, then run `catkit settings set flesh.folder FOLDER` with its folder.",
     );
+  if (parsed.data.flesh.folder && (group === "flesh" || value === "flesh"))
+    checkFlesh(parsed.data.flesh.folder);
   if (parsed.data.paid.mode === "allow" && parsed.data.paid.dailyLimitUsd === null)
     throw new CatkitError(
       "bad_input",

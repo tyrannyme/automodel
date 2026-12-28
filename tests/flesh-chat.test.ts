@@ -202,3 +202,12 @@ test("a tool's label names Blender only for a model that is made with it", () =>
   assert.equal(label(undefined, "flesh"), "Reading model");
   assert.equal(label(undefined), "Reading model in Blender");
 });
+
+test("with Flesh gone from its folder, the chat says what to run", (t) => {
+  choose(t, "flesh");
+  fs.rmSync(path.join(process.env.CATKIT_USER_DATA!, "flesh"), { recursive: true });
+  assert.throws(
+    () => resolveDynamic(fleshSkills),
+    /there is none in .+flesh\. Run `catkit settings set flesh\.folder FOLDER`/,
+  );
+});

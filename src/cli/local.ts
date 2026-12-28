@@ -210,6 +210,11 @@ export async function doctor({
       const { command, version } = await (await loadEngine()).checkBlender();
       return `${version}, ${command.join(" ")}`;
     }),
+    check("Flesh", async () => {
+      // CatKit works without it, and with a settings file that can't be read "Settings" says so.
+      const engine = await loadEngine();
+      return engine.fleshInUse(userData) ?? "Not used. Optional: it makes models without Blender.";
+    }),
     check("Browser", async () => (await loadEngine()).checkRenderer()),
     check("Godot", async () => {
       const use = "prepare_release { godot: true } loads every model in it and measures each one";

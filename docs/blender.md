@@ -96,7 +96,8 @@ catkit settings set models.engine flesh
 ```
 
 Leave the second line out to use it for checks and pictures only. `catkit settings set models.engine
-blender` goes back. The folder holds `flesh.wasm`, `src/ts` and `docs/guide.md`.
+blender` goes back. The folder holds `flesh.wasm`, `src/ts` and `docs/guide.md`: a folder without them is
+refused, and `catkit doctor` says whether Flesh is still there.
 
 ### Looks
 

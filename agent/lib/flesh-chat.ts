@@ -270,6 +270,17 @@ const pagePassages: Record<string, Passage[]> = {
   light: [[" `read_textures`", "with `to`.", ""]],
 };
 
+/** The chat shows a failed turn's message to the user, and not what to do next, so it says both. */
+function guideOf(folder: string): string {
+  try {
+    return fleshGuide(folder);
+  } catch {
+    throw new Error(
+      `New models are made with Flesh, and there is none in ${folder}. Run \`catkit settings set flesh.folder FOLDER\` with the full path of the folder that holds flesh.wasm, or \`catkit settings set models.engine blender\` to go back to Blender.`,
+    );
+  }
+}
+
 /** The skills the chat gets with Flesh, or null with Blender. */
 export function fleshSkills(tools: Record<string, Tool>) {
   const { engine, folder } = chatEngine();
@@ -280,7 +291,7 @@ export function fleshSkills(tools: Record<string, Tool>) {
   return {
     flesh: {
       description: `${titled("flesh")}. Load it before your first script for a new model.`,
-      content: `${page("flesh")}\n\n${fleshGuide(folder).trim()}`,
+      content: `${page("flesh")}\n\n${guideOf(folder).trim()}`,
     },
     "flesh-kits": { description: titled("kits"), content: page("kits") },
     "flesh-light": { description: titled("light"), content: page("light") },

@@ -53,6 +53,9 @@ function fleshIn(folder: string, change: Partial<typeof modules> = {}) {
   for (const [name, text] of Object.entries({ ...modules, ...change }))
     fs.writeFileSync(path.join(at, "src", "ts", `${name}.ts`), text);
   fs.writeFileSync(path.join(at, "src", "ts", "made.glb"), madeGlb());
+  fs.writeFileSync(path.join(at, "flesh.wasm"), "");
+  fs.mkdirSync(path.join(at, "docs"), { recursive: true });
+  fs.writeFileSync(path.join(at, "docs", "guide.md"), "# Making models");
   return at;
 }
 
@@ -103,12 +106,33 @@ test("what Flesh can't do, Blender does, and the job says why", async (t) => {
 
 test("a folder that is gone costs nothing but a note, and none is needed", async (t) => {
   const { ok, build, inspect, library, record } = lantern(t);
-  await ok("change_setting", { name: "flesh.folder", value: path.join(library, "gone") });
+  const folder = fleshIn(library);
+  await ok("change_setting", { name: "flesh.folder", value: folder });
+  fs.rmSync(folder, { recursive: true });
   await build();
   assert.match(record("blender_create_model").blenderInstead![0]!, /Cannot find module/);
   await ok("change_setting", { name: "flesh.folder", value: null });
   await inspect("front");
   assert.equal(record("blender_inspect_model").blenderInstead, undefined);
+});
+
+test("a folder without Flesh is refused where it is set", async (t) => {
+  const { ok, fails, library } = lantern(t);
+  const folder = fleshIn(library);
+  for (const [value, said] of [
+    [library, /There is no Flesh in .+ no flesh\.wasm/],
+    ["flesh", /isn't a full path/],
+  ] as const) {
+    const refused = await fails("change_setting", { name: "flesh.folder", value });
+    assert.match(refused.message, said);
+    assert.match(refused.next!, /holds flesh\.wasm/);
+  }
+  await ok("change_setting", { name: "flesh.folder", value: folder });
+  // Other settings may change while it is gone.
+  fs.rmSync(path.join(folder, "flesh.wasm"));
+  await ok("change_setting", { name: "paid.mode", value: "off" });
+  const engine = await fails("change_setting", { name: "models.engine", value: "flesh" });
+  assert.match(engine.message, /no flesh\.wasm/);
 });
 
 const typescript = 'import { box } from "flesh";\nexport default box(1, 1, 1);';
