@@ -39,3 +39,21 @@ test("reject duplicate, renamed, scaled, mirrored and displaced sockets", () => 
   );
   assert.equal(errors.length, 5);
 });
+test("a part made with Flesh is a hinge where it only has a point to turn around", () => {
+  const cannon = (generator: string, more: object = {}) =>
+    glbSpots(
+      writeGlb({
+        asset: { version: "2.0", generator },
+        nodes: [
+          { name: "barrel", translation: [0, 0.4, 0], ...more, children: [1] },
+          { name: "socket_muzzle", translation: [0, 0.1, 0.3] },
+        ],
+      }),
+    );
+  assert.deepEqual(cannon("flesh"), {
+    spots: [{ name: "socket_muzzle", position: [0, 0.5, 0.3], rotation: [0, 0, 0, 1] }],
+    errors: [],
+  });
+  assert.equal(cannon("Khronos glTF Blender I/O").errors.length, 1);
+  assert.equal(cannon("flesh", { rotation: [1, 0, 0, 0] }).errors.length, 1);
+});

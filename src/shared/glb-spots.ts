@@ -24,6 +24,8 @@ export function documentSpots(doc: GlbDocument) {
   const seen = new Set<string>();
   const parents = new Map<number, number>();
   nodes.forEach((n, i) => n.children?.forEach((c) => parents.set(c, i)));
+  // Flesh writes every shape in place and gives a part a plain move only where a script set the point it turns around: a hinge.
+  const flesh = doc.asset?.generator === "flesh";
   const joints = new Set(doc.skins?.flatMap((s) => s.joints ?? []));
   nodes.forEach((node, i) => {
     const name = node.name;
@@ -49,7 +51,8 @@ export function documentSpots(doc: GlbDocument) {
       hinge ||=
         joints.has(p) ||
         parent.name?.endsWith("_joint") === true ||
-        (grand !== undefined && nodes[grand]?.name === parent.name + "_joint");
+        (grand !== undefined && nodes[grand]?.name === parent.name + "_joint") ||
+        (flesh && !parent.matrix && !parent.rotation && !parent.scale);
       const local = new Matrix4().fromArray(localMatrix(parent));
       if (!hinge && local.elements.some((n, k) => Math.abs(n - identity.elements[k]!) > 1e-5))
         errors.push(

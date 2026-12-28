@@ -243,8 +243,8 @@ scripts, so modules and the `catkit_*` helpers never ship.
 
 [Kit spots](../guide/kits.md#named-spots) are Empty nodes. In jointed models they stay
 children of their part while its joint moves it. The model checks read the GLB at rest,
-flag repeated or malformed socket names, transformed parents outside a hinge, scale and
-mirroring, and note spots more than half a model span outside its bounds. The release
+flag repeated or malformed socket names, transformed parents outside a hinge (a part made
+with Flesh is one where it only has a point to turn around), scale and mirroring, and note spots more than half a model span outside its bounds. The release
 manifest lists each piece's spots in model space, in metres and XYZW quaternions.
 The FBX exporter turns each Empty's local axes into the same frame. Check pack compares
 the imported GLB and FBX mounts in Godot within 2 mm and half a degree.

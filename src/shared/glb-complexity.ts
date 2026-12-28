@@ -34,6 +34,7 @@ type Material = {
   emissiveTexture?: TextureInfo;
 };
 export type GlbDocument = {
+  asset?: { generator?: string };
   scene?: number;
   scenes?: Array<{ name?: string; nodes?: number[] }>;
   nodes?: Node[];
