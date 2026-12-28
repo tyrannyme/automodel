@@ -27,7 +27,8 @@ GPU render job. The low view looks up under hems, into cuffs and under the chin.
 `view: "contacts"` renders up to nine close-ups: first the places the automatic checks
 named, then where distant views hide construction defects: open rims such as a cuff, hem or collar with a part
 inside, parts crossing a panel, a panel stopping just short of another, coincident faces that z-fight, and palette seams where a ramp restarts
-between touching trim. With one or two of them, a last panel shows the whole model. Geometry
+between touching trim. With one or two of them, a last panel shows the whole model; with none, the
+picture is a plain perspective view, and a review leaves it out. Geometry
 only picks where to look; the reviewer judges each panel. `view: "wireframe"`
 renders the exported triangles as dark lines on grey clay from the perspective
 angle, to show where the triangle budget goes. `view: "world"` shows the model in

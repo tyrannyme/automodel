@@ -256,7 +256,8 @@ def body(height):
   const before = await use("prepare_release", { packId });
   assert.equal(before.data.ready, false);
   const { data: opened, images } = await use("review", { packId, models: names });
-  assert.equal(images?.length, 3);
+  // The numbered sheet alone: plain boxes have no place to show up close.
+  assert.equal(images?.length, 1);
   await use("submit_review", {
     reviewId: opened.reviewId,
     verdicts: names.map((model) => ({ model, verdict: "ready" })),

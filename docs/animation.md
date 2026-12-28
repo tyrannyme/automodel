@@ -91,7 +91,10 @@ can't play the clips, such as with CatKit closed, the review is unavailable rath
 than a revise: it records no verdict, says why and is marked `unplayed`. Clips must be
 played before a model can be ready, so it stays in progress even when the agent setup
 lets an unavailable review mark models ready; the same holds when the review stops
-earlier, such as a failed render. Only skipping review for a task marks it ready unplayed. The independent reviewer sees the frames beside the renders and judges
+earlier, such as a failed render. Only skipping review for a task marks it ready unplayed. A review
+with `stills` (`catkit review start Crab --stills`) judges an animated model by its renders and plays
+nothing, for a look before the clips are done or while the graphics card is busy. Defects count as in
+any review; approval records nothing and leaves the status alone. The independent reviewer sees the frames beside the renders and judges
 whether parts stay joined and each clip reads as its name.
 
 ## Skinned animation

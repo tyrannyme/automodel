@@ -54,7 +54,7 @@ function perform(job: PlannedJob): void {
   const contacts = {
     coordinateOrigin: "top-left",
     imageSize: { width: 64, height: 64 },
-    panels: [],
+    panels: [{ kind: "crossing", parts: ["Body", "Lid"] }],
   };
   fs.writeFileSync(path.join(job.work, "contacts.json"), JSON.stringify(contacts));
   fs.writeFileSync(

@@ -147,7 +147,7 @@ async function handOver(pending: PendingReview, run: Run): Promise<Output> {
             ),
           }),
       ...(pending.scope && { scope: pending.scope }),
-      models: candidates.map(({ modelId, measured, portrait }, index) => {
+      models: candidates.map(({ modelId, measured, portrait, unplayed }, index) => {
         const { name, brief, measurements, contacts, twinOf, findings } = briefs.find(
           (item) => item.id === modelId,
         )!;
@@ -165,6 +165,7 @@ async function handOver(pending: PendingReview, run: Run): Promise<Output> {
           ...(findings?.length && { lastFindings: findings }),
           ...(measured.length && { measuredDefects: measured }),
           ...(portrait && { needsFace: true }),
+          ...(unplayed && { stills: "Its clips were not played. Judge its pictures alone." }),
           views: views.filter((view) => images.some((image) => shows(image, modelId, view))),
         };
       }),
@@ -195,7 +196,7 @@ export const reviewOperations = [
     name: "review",
     summary: "Review built models or a set of particle effects",
     description:
-      "For effects, pass set and effects instead of models, then submit each verdict with the effect name as model. Start a review of built models, the only way they become ready. Automatic checks run first, and models that fail them come back with their defects. The rest come back as a numbered sheet with the rubric and a reviewId: judge them, or have a fresh subagent do it, then call submit_review.",
+      "Review built models, the only way they become ready. Automatic checks run first; models that fail come back with defects. The rest become a numbered sheet with the rubric and a reviewId: judge them, or have a fresh subagent do it, then call submit_review. Effects take set and effects; their verdicts name the effect as model.",
     kind: "review",
     listed: true,
     cli: { path: "review start", positional: ["models"] },
@@ -217,11 +218,12 @@ export const reviewOperations = [
       mode: z
         .enum(["ready", "blockout"])
         .default("ready")
-        .describe("blockout judges only the rough shape and its plan, and changes no status."),
+        .describe("blockout judges the rough shape and plan, and changes no status."),
+      stills: z.boolean().optional().describe("Play no clips; approval makes nothing ready."),
       by: z
         .enum(["agent", "model", "person", "off"])
         .optional()
-        .describe("Who judges; the person's setting if left out, which is agent at first."),
+        .describe("Who judges. Left out, the person's setting: agent at first."),
     }),
     async run({ by: chosen, set, effects, mount, models, ...rest }, run) {
       if (set || effects) {
@@ -497,7 +499,8 @@ function decision(review?: ModelReview): string {
     return review.supersededBy === "revision"
       ? "refused (reviewed revision no longer selected)"
       : "refused (brief, acceptance, references or style changed)";
-  if (review.verdict === "ready") return "accepted ready";
+  if (review.verdict === "ready")
+    return review.unplayed ? "accepted stills (not ready until its clips play)" : "accepted ready";
   const count = review.defects.length;
   const where = review.earlierRevision ? " on the earlier revision" : "";
   return `accepted revise (${count} defect${count === 1 ? "" : "s"}${where})`;

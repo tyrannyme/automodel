@@ -102,8 +102,9 @@ export type ModelReview = Verdict & {
   /** The user skipped the reviewer in the agent setup; only the automatic checks ran, in ready mode. */
   skipped?: true;
   /**
-   * Its clips could not be played in CatKit's viewport, so nothing was judged. Unplayed clips
-   * keep the model in progress whatever the user chose for an unavailable review.
+   * Its clips were not played: CatKit's viewport could not, so nothing was judged, or the review
+   * was of stills. Unplayed clips keep a model from becoming ready, whatever the user chose for
+   * an unavailable review.
    */
   unplayed?: true;
   /**
@@ -178,6 +179,8 @@ const next = {
     "Carried over: the revision, brief, acceptance and latest request are unchanged since this verdict, so asking again does not review again. Repair the defects in a new revision first.",
   unplayed:
     "Its clips have not been played in CatKit's viewport, so the model stays in progress: clips must be played before it can be ready. Tell the user why, and review again once they can.",
+  stills:
+    "The stills passed. Its clips have not been played, so nothing was recorded and its status was left alone. Review it without stills to make it ready.",
   unchecked:
     "CatKit's automatic checks could not run, so the model stays in progress: they must pass before it can be ready. Tell the user the reason, and review again once Blender can run them.",
   superseded: {
@@ -219,7 +222,7 @@ export function nextStep(
           ? next.checks
           : next.revise;
   if (review.awaiting) return next.awaiting;
-  if (review.unplayed) return next.unplayed;
+  if (review.unplayed) return review.verdict === "ready" ? next.stills : next.unplayed;
   if (review.incompleteFace)
     return "The face review is incomplete. Check the portrait framing and review again before marking ready.";
   if (review.unchecked) return next.unchecked;
@@ -241,8 +244,9 @@ function settleReview(
       review.unplayed === true ||
       review.unchecked === true ||
       review.incompleteFace === true);
+  const stills = review.verdict === "ready" && review.unplayed;
   const status: ModelReview["status"] =
-    mode === "blockout" || !review.revisionId || review.awaiting
+    mode === "blockout" || !review.revisionId || review.awaiting || stills
       ? undefined
       : review.verdict === "revise" || kept
         ? "in-progress"
@@ -318,15 +322,17 @@ export type ReviewCandidate = {
   /** The previous review of this model in this mode: a checklist, not a verdict. */
   previous?: Pick<ModelReviewRecord, "defects"> & { sameRevision: boolean };
   measurements: { triangles: number; materials: number; size: number[] };
-  /** Base64 PNGs: the review sheet, then contact close-ups in ready mode unless it has a twin. */
+  /** Base64 PNGs: the review sheet, then in ready mode close-ups, if there are any and no twin has them, and expressions. */
   renders: string[];
   portrait?: { image: string; atlas: boolean };
   /** What each close-up shows, in reading order. */
   contacts?: Array<{ kind: string; parts: string[] }>;
-  /** The third render's panels, in reading order: rest, then each expression. */
+  /** The last render's panels, in reading order: rest, then each expression. */
   expressions?: string[];
   /** The name of the candidate whose geometry, and close-ups, this one shares. */
   twinOf?: string;
+  /** Its clips were left unplayed: only its stills are judged. */
+  stills?: true;
   /** Animated models in ready mode: the viewport playback frames. */
   playback?: {
     image: string;
@@ -569,18 +575,20 @@ function candidateNotes(
     ? ` It shares geometry with "${candidate.twinOf}", whose close-ups show its construction.`
     : "";
   const renders =
-    candidate.renders.length > 1
+    candidate.renders.length > (candidate.expressions?.length ? 2 : 1)
       ? `Image ${first}: exported model review sheet${of}. Image ${first + 1}: exported model contact close-ups${of}.${closeUps}`
       : `Image ${first}: exported model review sheet${of}.${twin}`;
   const expressions = candidate.expressions?.length
-    ? `\nImage ${first + 2}: expressions${of} from one camera on where they move, left to right, top to bottom: ${candidate.expressions.join(", ")}. Compare each with rest at full weight. Each must read as its name: a blink closes the eye fully, a smile lifts the mouth's corners. The surface must bend smoothly, with no tears, spikes or smeared paint, and the expression must leave the rest of the face in place.`
+    ? `\nImage ${first + candidate.renders.length - 1}: expressions${of} from one camera on where they move, left to right, top to bottom: ${candidate.expressions.join(", ")}. Compare each with rest at full weight. Each must read as its name: a blink closes the eye fully, a smile lifts the mouth's corners. The surface must bend smoothly, with no tears, spikes or smeared paint, and the expression must leave the rest of the face in place.`
     : "";
   const portrait = candidate.portrait
     ? `\nImage ${first + candidate.renders.length}: portrait${of}, front and both three-quarter views${candidate.portrait.atlas ? ", then the base-colour atlas" : ""}. Include the eight face findings for this model.`
     : "";
-  const playback = candidate.playback
-    ? `\nImage ${first + candidate.renders.length + (candidate.portrait ? 1 : 0)}: clips${of} played in CatKit's viewport, two rows each (front three-quarter, then side), top to bottom: ${candidate.playback.clips.map((clip) => `${clip.name} (${clip.loop ? "loops" : "plays once"}, ${clip.seconds.toFixed(2)} s${clip.rootTravel ? `, root motion: travels ${clip.rootTravel.toFixed(2)} m` : ""})`).join(", ")}.`
-    : "";
+  const playback = candidate.stills
+    ? "\nIt has clips that were not played for this review: judge its stills and report nothing about its movement."
+    : candidate.playback
+      ? `\nImage ${first + candidate.renders.length + (candidate.portrait ? 1 : 0)}: clips${of} played in CatKit's viewport, two rows each (front three-quarter, then side), top to bottom: ${candidate.playback.clips.map((clip) => `${clip.name} (${clip.loop ? "loops" : "plays once"}, ${clip.seconds.toFixed(2)} s${clip.rootTravel ? `, root motion: travels ${clip.rootTravel.toFixed(2)} m` : ""})`).join(", ")}.`
+      : "";
   const id = options.many ? ` (model id ${candidate.id})` : "";
   const style = candidate.style ? `\n\n${candidate.style.measured}` : "";
   const voxel = candidate.voxelSize
@@ -903,6 +911,8 @@ export type OpenCandidate = {
   measured: string[];
   /** It has a portrait, so the verdict must cover the eight face features. */
   portrait: boolean;
+  /** Its clips were left unplayed, so approval of its stills can't make it ready. */
+  unplayed?: true;
 };
 export type OpenReview = {
   packId: string;
@@ -944,19 +954,22 @@ export function recordVerdicts(
       modelId: candidate.modelId,
       revisionId: candidate.revisionId,
       keepEarlierDefects: revise,
-      ...(mode === "ready" && { status: outcome === "ready" ? "ready" : "in-progress" }),
-      record: {
-        mode,
-        revisionId: candidate.revisionId,
-        verdict: outcome,
-        defects: defects.map((defect) => lengthLimit(defect, 600)),
-        ...(face ? { face } : {}),
-        reviewer,
-        at: new Date().toISOString(),
-        referenceIds: candidate.referenceIds,
-        key: candidate.key,
-        briefKey: candidate.briefKey,
-      },
+      // Approved stills leave no record: the next review would take it for an approval.
+      ...((outcome === "revise" || !candidate.unplayed) && {
+        ...(mode === "ready" && { status: outcome === "ready" ? "ready" : "in-progress" }),
+        record: {
+          mode,
+          revisionId: candidate.revisionId,
+          verdict: outcome,
+          defects: defects.map((defect) => lengthLimit(defect, 600)),
+          ...(face ? { face } : {}),
+          reviewer,
+          at: new Date().toISOString(),
+          referenceIds: candidate.referenceIds,
+          key: candidate.key,
+          briefKey: candidate.briefKey,
+        },
+      }),
       isCurrent: (pack, current) =>
         candidate.ownKey ===
         ownKey(
@@ -981,6 +994,7 @@ export function recordVerdicts(
       defects,
       reviewer,
       ...(face ? { face } : {}),
+      ...(candidate.unplayed && outcome === "ready" ? { unplayed: true as const } : {}),
     };
     return {
       ...settled,
@@ -1227,9 +1241,14 @@ type Candidate = {
   request?: ScopedRequest;
   checks?: ModelChecks;
   renders: Awaited<ReturnType<Render>>[];
+  /** The render of its close-ups, unless there was nothing to show up close. */
+  contacts?: Awaited<ReturnType<Render>>;
+  expressions?: Awaited<ReturnType<Render>>;
   portrait?: ReviewCandidate["portrait"];
   twin?: Candidate;
   playback?: Awaited<ReturnType<Play>>;
+  /** It has clips, which this review was asked not to play. */
+  stills?: true;
 };
 
 /**
@@ -1246,6 +1265,8 @@ export async function reviewModels(
   options: {
     /** The builder's note on what changed and where to look. */
     scope?: string;
+    /** Judge animated models by their renders alone. One approved so does not become ready. */
+    stills?: boolean;
     abortSignal?: AbortSignal;
     /** The latest request that applies to each model. */
     requestFor?: (modelId: string) => ScopedRequest | undefined;
@@ -1472,7 +1493,13 @@ export async function reviewModels(
             image: render.previewBase64,
             atlas: render.contactLayout?.panels.some((panel) => panel.kind === "atlas") ?? false,
           };
-        } else candidate.renders.push(render);
+        } else if (view === "contacts" && render.contactLayout?.panels.length === 0) {
+          // Without places to show, Blender draws the whole model, as the sheet already does.
+          continue;
+        } else {
+          candidate.renders.push(render);
+          if (view !== "review") candidate[view] = render;
+        }
         show(candidate, view, render.previewBase64);
       }
       add("reviewRender", rendering);
@@ -1490,7 +1517,9 @@ export async function reviewModels(
       continue;
     }
     // An animated model is played in CatKit's viewport before it can be ready.
-    if (mode === "ready" && glbClips(candidate.bytes).length) {
+    const animated = mode === "ready" && glbClips(candidate.bytes).length > 0;
+    if (animated && options.stills) candidate.stills = true;
+    else if (animated) {
       const playing = performance.now();
       try {
         candidate.playback = await readyReviewer.play(packId, model.id, revision.id, abortSignal);
@@ -1565,9 +1594,9 @@ export async function reviewModels(
     const shown = new Map<string, number>();
     let next = 1;
     for (const candidate of judged) {
-      const { model, renders } = candidate;
+      const { model, contacts } = candidate;
       shown.set(`${model.id}/sheet`, next);
-      if (renders[1]) shown.set(`${model.id}/contacts`, next + 1);
+      if (contacts) shown.set(`${model.id}/contacts`, next + 1);
       next += imageCount(candidate);
     }
     for (const [index, reference] of references.entries()) shown.set(reference.id, next + index);
@@ -1581,18 +1610,21 @@ export async function reviewModels(
           mode,
           ...(options.scope !== undefined ? { scope: options.scope } : {}),
           reviewer,
-          candidates: judged.map(({ model, revision, request, portrait, playback }, index) => ({
-            modelId: model.id,
-            revisionId: revision.id,
-            key: reviewKey(model, reviewContext(request), seen),
-            ownKey: ownKey(model, reviewContext(request), seen),
-            briefKey: briefKey(model, reviewContext(request), seen),
-            referenceIds: seen,
-            ...(request ? { request } : {}),
-            findings: inputs[index]!.previous?.defects ?? [],
-            measured: playback?.clips.flatMap((clip) => clip.defects) ?? [],
-            portrait: Boolean(portrait),
-          })),
+          candidates: judged.map(
+            ({ model, revision, request, portrait, playback, stills }, index) => ({
+              modelId: model.id,
+              revisionId: revision.id,
+              key: reviewKey(model, reviewContext(request), seen),
+              ownKey: ownKey(model, reviewContext(request), seen),
+              briefKey: briefKey(model, reviewContext(request), seen),
+              referenceIds: seen,
+              ...(request ? { request } : {}),
+              findings: inputs[index]!.previous?.defects ?? [],
+              measured: playback?.clips.flatMap((clip) => clip.defects) ?? [],
+              portrait: Boolean(portrait),
+              ...(stills ? { unplayed: true as const } : {}),
+            }),
+          ),
         },
         inputs,
         images,
@@ -1639,6 +1671,7 @@ export async function reviewModels(
         const seen = [...referenceIds];
         for (const candidate of judged) {
           const { model, revision } = candidate;
+          const unplayed = candidate.stills ? { unplayed: true as const } : {};
           const verdict = result.reviews.get(model.id);
           if (!verdict) {
             settle(model, {
@@ -1647,6 +1680,7 @@ export async function reviewModels(
                 ? "The reviewer returned no valid verdict with all eight face findings."
                 : "The reviewer's reply had no verdict for this model.",
               ...(candidate.portrait ? { incompleteFace: true as const } : {}),
+              ...unplayed,
               revisionId: revision.id,
               defects: [],
               reviewer: label,
@@ -1657,23 +1691,26 @@ export async function reviewModels(
           const measured = candidate.playback?.clips.flatMap((clip) => clip.defects) ?? [];
           const defects = [...new Set([...measured, ...verdict.defects])];
           const outcome = defects.length ? "revise" : "ready";
-          records.set(model.id, {
-            mode,
-            revisionId: revision.id,
-            verdict: outcome,
-            defects: defects.map((defect) => lengthLimit(defect, 600)),
-            ...(verdict.face ? { face: verdict.face } : {}),
-            reviewer: label,
-            at: new Date().toISOString(),
-            referenceIds: seen,
-            key: reviewKey(model, reviewContext(candidate.request), seen),
-            briefKey: briefKey(model, reviewContext(candidate.request), seen),
-          });
+          // Approved stills leave no record: the next review would take it for an approval.
+          if (outcome === "revise" || !candidate.stills)
+            records.set(model.id, {
+              mode,
+              revisionId: revision.id,
+              verdict: outcome,
+              defects: defects.map((defect) => lengthLimit(defect, 600)),
+              ...(verdict.face ? { face: verdict.face } : {}),
+              reviewer: label,
+              at: new Date().toISOString(),
+              referenceIds: seen,
+              key: reviewKey(model, reviewContext(candidate.request), seen),
+              briefKey: briefKey(model, reviewContext(candidate.request), seen),
+            });
           settle(model, {
             verdict: outcome,
             revisionId: revision.id,
             defects,
             reviewer: label,
+            ...(outcome === "ready" ? unplayed : {}),
             ...(candidate.playback ? { clips: candidate.playback.clips } : {}),
             ...(candidate.checks ? { checks: candidate.checks } : {}),
             ...(verdict.face ? { face: verdict.face } : {}),
@@ -1684,8 +1721,9 @@ export async function reviewModels(
         abortSignal?.throwIfAborted();
         // A reply that could not be read still cost tokens.
         answered = (cause as { answered?: typeof answered }).answered ?? {};
-        for (const { model, revision, portrait } of judged)
+        for (const { model, revision, portrait, stills } of judged)
           settle(model, {
+            ...(stills ? { unplayed: true as const } : {}),
             ...(portrait ? { incompleteFace: true as const } : {}),
             verdict: "unavailable",
             reason: reasonOf(cause),
@@ -1753,7 +1791,8 @@ export async function reviewModels(
 
 /** What the reviewer is told about one candidate. */
 function candidateInput(pack: Pack, candidate: Candidate, mode: ReviewMode): ReviewCandidate {
-  const { model, revision, request, checks, renders, twin, playback } = candidate;
+  const { model, revision, request, checks, renders, contacts, expressions, twin, playback } =
+    candidate;
   const last = (model.reviews ?? []).filter((review) => review.mode === mode).at(-1);
   const mentions = requestMentions(`${model.brief}\n${request?.text ?? ""}`, pack, model.id);
   const style =
@@ -1783,16 +1822,17 @@ function candidateInput(pack: Pack, candidate: Candidate, mode: ReviewMode): Rev
     },
     renders: renders.map((render) => render.previewBase64),
     ...(candidate.portrait ? { portrait: candidate.portrait } : {}),
-    ...(renders[1]
+    ...(contacts
       ? {
           contacts:
-            renders[1].contactLayout?.panels.map(({ kind, parts }) => ({ kind, parts })) ?? [],
+            contacts.contactLayout?.panels.map(({ kind, parts }) => ({ kind, parts })) ?? [],
         }
       : {}),
-    ...(renders[2]
-      ? { expressions: renders[2].contactLayout?.panels.flatMap(({ parts }) => parts) ?? [] }
+    ...(expressions
+      ? { expressions: expressions.contactLayout?.panels.flatMap(({ parts }) => parts) ?? [] }
       : {}),
-    ...(twin ? { twinOf: twin.model.name } : {}),
+    ...(twin?.contacts ? { twinOf: twin.model.name } : {}),
+    ...(candidate.stills ? { stills: true as const } : {}),
     ...(playback
       ? {
           playback: {

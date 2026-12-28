@@ -25,11 +25,18 @@ export default defineTool({
       .describe(
         "ready: finished models, which become ready when approved. blockout: rough blockouts and their construction plans, before detailing.",
       ),
+    stills: z
+      .boolean()
+      .optional()
+      .describe(
+        "Judge animated models by their renders without playing their clips. One approved this way does not become ready: review it again without stills for that.",
+      ),
   }),
-  async execute({ packId, models, scope, mode }, ctx) {
+  async execute({ packId, models, scope, mode, stills }, ctx) {
     writablePack(packId);
     const { timingMs, reviews, ...batch } = await reviewModels(packId, models, mode, {
       scope,
+      ...(stills ? { stills } : {}),
       ...(ctx?.abortSignal ? { abortSignal: ctx.abortSignal } : {}),
       requestFor: (modelId) => reviewRequestFor(packId, modelId),
     });

@@ -101,7 +101,7 @@ export function toolLabel(tool: ToolPart, pack: Pack): string {
 }
 
 function reviewLabel(
-  { mode, verdict, skipped }: NonNullable<ToolPart["review"]>,
+  { mode, verdict, skipped, unplayed }: NonNullable<ToolPart["review"]>,
   state: ToolPart["state"],
   name: string,
 ): string {
@@ -111,7 +111,8 @@ function reviewLabel(
     return mode === "blockout"
       ? `Skipped the review of ${target}`
       : `Marked ${target} ready without review`;
-  if (verdict === "ready") return `Reviewer approved ${target}`;
+  if (verdict === "ready")
+    return `Reviewer approved ${unplayed ? `the stills of ${target}` : target}`;
   if (verdict === "revise") return `Reviewer asked for changes to ${target}`;
   if (verdict === "unavailable") return `Couldn't review ${target}`;
   return state === "done" ? `Reviewed ${target}` : `Reviewer checking ${target}…`;

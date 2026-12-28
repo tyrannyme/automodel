@@ -35,6 +35,8 @@ export type ChatReview = {
   moved?: [number, number, number];
   /** The user skipped the reviewer; a ready verdict means only the automatic checks passed. */
   skipped?: boolean;
+  /** Its clips were not played; a ready verdict is about its stills. */
+  unplayed?: boolean;
   images: { path: string; label: string }[];
   /** What the reviewer opened beyond what it was given: model names and views, reference names. */
   consulted?: string[];
@@ -364,6 +366,7 @@ function readReview(
       ? { moved: result.moved as [number, number, number] }
       : {}),
     ...(result.skipped === true ? { skipped: true } : {}),
+    ...(result.unplayed === true ? { unplayed: true } : {}),
     images,
     ...(consulted.length ? { consulted } : {}),
   };

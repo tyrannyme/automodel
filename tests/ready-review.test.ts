@@ -545,6 +545,38 @@ async function checkClipReview(t: TestContext) {
   assert.equal(batch.reviews[0]!.status, "in-progress");
   assert.equal(getPack(pack.id).models[0]!.status, "in-progress");
 
+  // Asked for stills, the review plays nothing and says so. Approval is no way around the clips:
+  // it records nothing and leaves the status alone. Defects count as in any review.
+  readyReviewer.play = async () => assert.fail("a review of stills plays nothing");
+  const stills = async (scope: string) =>
+    (
+      (await reviewTool.execute!(
+        { packId: pack.id, models: [model.id], scope, mode: "ready", stills: true },
+        {} as never,
+      )) as { reviews: Array<{ status?: string; verdict: string; unplayed?: true; next?: string }> }
+    ).reviews[0]!;
+  const before = getPack(pack.id).models[0]!.reviews?.length;
+  const still = await stills("The colours.");
+  assert.deepEqual([still.verdict, still.unplayed, still.status], ["ready", true, undefined]);
+  assert.match(still.next!, /Review it without stills to make it ready/);
+  assert.match(prompts.at(-1)!, /clips that were not played for this review/);
+  assert.equal(getPack(pack.id).models[0]!.reviews?.length, before);
+  assert.equal(getPack(pack.id).models[0]!.status, "in-progress");
+  const approving = readyReviewer.judge;
+  readyReviewer.judge = async () => {
+    throw new Error("The reviewer is away.");
+  };
+  assert.equal((await stills("The shape.")).status, "in-progress", "no reviewer, no approval");
+  readyReviewer.judge = async () =>
+    JSON.stringify({ verdict: "revise", defects: ["The lid is grey."], face });
+  const grey = await stills("The lid.");
+  assert.deepEqual(
+    [grey.verdict, grey.unplayed, grey.status],
+    ["revise", undefined, "in-progress"],
+  );
+  assert.equal(getPack(pack.id).models[0]!.reviews!.at(-1)!.verdict, "revise");
+  readyReviewer.judge = approving;
+
   // A review that stops before playback, such as a failed render, can't mark it ready either.
   const realRender = readyReviewer.render;
   readyReviewer.render = async () => {
@@ -730,6 +762,39 @@ async function checkExpressionReview(t: TestContext) {
     "hairline: hair pokes through the hat",
     "open cuff",
   ]);
+
+  // With no place to show up close, that picture would be the sheet's own view again.
+  const draw = readyReviewer.render;
+  readyReviewer.render = async (options) => ({
+    ...(await draw(options)),
+    ...(options.view === "contacts"
+      ? {
+          contactLayout: {
+            coordinateOrigin: "top-left" as const,
+            imageSize: { width: 768, height: 768 },
+            panels: [],
+          },
+        }
+      : {}),
+  });
+  updateModel(pack.id, model.id, { status: "in-progress", brief: "A head that only blinks." });
+  readyReviewer.judge = async (request) => {
+    prompts.push(request.prompt);
+    images.push(request.images);
+    return JSON.stringify({ verdict: "ready", defects: [], face });
+  };
+  const plain = (await editModel.execute!(
+    { packId: pack.id, modelId: model.id, status: "ready" },
+    {} as never,
+  )) as typeof accepted;
+  assert.equal(plain.status, "ready");
+  assert.deepEqual(
+    plain.readyReview.images.map((image) => image.label),
+    ["Review sheet", "Expressions", "Portrait", "Clip playback"],
+  );
+  assert.deepEqual(images.at(-1), ["REVIEW", "EXPRESSIONS", "PORTRAIT", "FRAMES"]);
+  assert.doesNotMatch(prompts.at(-1)!, /close-ups of|contact close-ups/);
+  assert.match(prompts.at(-1)!, /Image 2: expressions[^]*Image 3: portrait[^]*Image 4: clips/);
 }
 
 test("PS1 reviews see each colour texture's size and filtering", () => {

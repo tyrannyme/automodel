@@ -6,8 +6,16 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { callers, testEngine } from "../../tests/fake-worker.ts";
 import { encodePng } from "../../agent/lib/image-limits.ts";
-import { addReference, ensureSamplePack, getPack, updateModel } from "../main/store.ts";
+import { readyReviewer } from "../../agent/lib/ready-review.ts";
+import {
+  addReference,
+  addRevision,
+  ensureSamplePack,
+  getPack,
+  updateModel,
+} from "../main/store.ts";
 import { reservePack } from "../main/pack-deletion.ts";
+import { faceFeatures } from "../shared/model-review.ts";
 
 const build = (model: string, code = "box()", more: object = {}) => ({
   packId: "Market",
@@ -809,6 +817,27 @@ test("a review of many models sends six pictures, and the call that shows each o
   const { reviewId } = data as Record<string, any>;
   const closeUps = await ask(`review_view { reviewId: "${reviewId}", view: "contacts" }`);
   assert.deepEqual([closeUps.data.shown.length, closeUps.data.without.length], [1, 11]);
+});
+
+test("a review of stills plays no clips, and its approval makes nothing ready", async (t) => {
+  const { ok, packId, ids } = await market(t, ["Crab"]);
+  const crab = new URL("../../fixtures/jointed-critter.glb", import.meta.url);
+  addRevision(packId, ids.Crab!, fs.readFileSync(crab), "blender", "Clips");
+  const { play } = readyReviewer;
+  t.after(() => Object.assign(readyReviewer, { play }));
+  readyReviewer.play = async () => assert.fail("a review of stills plays nothing");
+  const review = await ok("review", { packId, models: ["Crab"], stills: true });
+  assert.match(review.models[0].stills, /clips were not played/);
+  assert.ok(!review.models[0].views.includes("playback"));
+  const { reviewId } = review;
+  const face = Object.fromEntries(faceFeatures.map((key) => [key, "clean"]));
+  const verdict = { model: "Crab", verdict: "ready", ...(review.models[0].needsFace && { face }) };
+  const settled = await ok("submit_review", { reviewId, verdicts: [verdict] });
+  assert.match(settled.summary[0], /accepted stills \(not ready until its clips play\)/);
+  assert.match(settled.reviews[0].next, /Review it without stills/);
+  const model = getPack(packId).models.find(({ id }) => id === ids.Crab)!;
+  assert.notEqual(model.status, "ready");
+  assert.equal(model.reviews?.length ?? 0, 0);
 });
 
 test("review pages identify models that share a name across folders", async (t) => {
