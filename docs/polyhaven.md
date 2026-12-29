@@ -104,7 +104,7 @@ model over 300 MB at the chosen resolution is refused. `asset.json` holds the sa
 HDRI's (id, name, URL, authors, licence, category, tags) plus `polycount` and the file list.
 
 `polyhaven_import_model` (`packId`, `modelId` or `name`, `id`, `resolution`) then has headless
-Blender convert the `.gltf` to one GLB, the way an FBX import is converted
+Blender convert the `.gltf` to one GLB
 (`scripts/blender_convert.py` reads a `.gltf` with the files beside it and embeds the textures),
 and saves it with `addRevision` as an `import` revision of the model, selected, with the note
 "Poly Haven <name> · <res> · CC0". The result carries the exported size, the automatic checks

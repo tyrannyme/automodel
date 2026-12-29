@@ -39,6 +39,7 @@ type Node = {
 
 /** Each accessor owns a tightly packed, four-byte aligned view. */
 export class Glb {
+  extensions = new Set<string>();
   nodes: Node[] = [];
   roots: number[] = [];
   meshes: object[] = [];
@@ -131,6 +132,9 @@ export class Glb {
       scene: 0,
       scenes: [{ nodes: this.roots }],
       ...lists,
+      ...(this.extensions.size
+        ? { extensionsUsed: [...this.extensions], extensionsRequired: [...this.extensions] }
+        : {}),
       buffers: [{ byteLength: this.length }],
       bufferViews: this.views,
       accessors: this.accessors,

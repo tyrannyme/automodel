@@ -1,5 +1,4 @@
-"""Convert one model between GLB and FBX, or a glTF with
-its .bin and texture files beside it to either, in a headless Blender process.
+"""Convert a GLB or a glTF with files beside it to GLB or FBX in headless Blender.
 An FBX is opened again and compared with what went into it before this reports success.
 A .blend converts only to a .blend, with nothing but its open scene, whole in one file.
 
@@ -14,7 +13,6 @@ import re
 import sys
 import bpy
 import numpy
-from bpy_extras import image_utils
 from bpy_extras.node_shader_utils import PrincipledBSDFWrapper
 from mathutils import Matrix
 
@@ -149,30 +147,6 @@ def copy_scene(source, output):
     if not os.path.isfile(output):
         raise RuntimeError("Blender could not write the scene.")
     return {"missingTextures": missing}
-
-
-def load_pictures_beside(source):
-    """Let an FBX load only pictures in its own folder or below, or embedded in it.
-
-    It names each by the path it had on the computer it was made on. Returns the list that
-    the names of pictures elsewhere are added to."""
-    folder, outside = os.path.dirname(os.path.abspath(source)), []
-    load = image_utils.load_image
-
-    def load_beside(path, **options):
-        name = path.replace("\\", "/").rpartition("/")[2]
-        for found in (os.path.join(folder, path), os.path.join(folder, name)):
-            if catkit_beside(found, folder) and os.path.isfile(found):
-                return load(found, **options)
-        if not catkit_beside(os.path.join(folder, path), folder):
-            outside.append(name)
-        image = bpy.data.images.new(name, 128, 128)
-        image.filepath = os.path.join(folder, name)
-        image.source = "FILE"
-        return image
-
-    image_utils.load_image = load_beside
-    return outside
 
 
 def pack_images(outside=()):
@@ -535,11 +509,7 @@ def convert(arguments):
     scene.unit_settings.system = "METRIC"
     scene.unit_settings.scale_length = 1.0
 
-    outside = []
-    if source_kind == ".fbx":
-        outside = load_pictures_beside(source)
-        imported = bpy.ops.import_scene.fbx(filepath=source, use_image_search=False)
-    elif source_kind in (".glb", ".gltf"):
+    if source_kind in (".glb", ".gltf"):
         # A .gltf finds its .bin and textures beside it by the uris it holds.
         imported = bpy.ops.import_scene.gltf(filepath=source, disable_bone_shape=True)
     else:
@@ -551,7 +521,7 @@ def convert(arguments):
     if source_kind in (".glb", ".gltf"):
         restore_skinned_names(source, scene)
 
-    missing = pack_images(outside)
+    missing = pack_images()
 
     clips, left_out = [], []
     if output_kind == ".fbx":

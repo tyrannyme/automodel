@@ -159,7 +159,7 @@ const api = {
     ipcRenderer.invoke("catkit:delete-model", packId, modelId),
   importModel: (packId: string, modelId: string | null, name: string, base64: string) =>
     ipcRenderer.invoke("catkit:import-model", packId, modelId, name, base64),
-  /** Blender reads the FBX or VOX from disk so an FBX's relative texture paths still resolve. */
+  /** CatKit reads the FBX or VOX from disk so an FBX's relative texture paths still resolve. */
   importConverted: (packId: string, modelId: string | null, name: string, file: File) =>
     ipcRenderer.invoke(
       "catkit:import-converted",

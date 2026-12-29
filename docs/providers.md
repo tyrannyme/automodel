@@ -158,10 +158,10 @@ You can draw a concept image or make a Tripo model yourself, without the agent.
   are still agent-only.
 
 GLB imports must include their textures and buffers. FBX imports are converted to
-GLB revisions by a headless Blender process of their own. Textures in the FBX's folder or
+GLB revisions in CatKit without starting Blender. Textures in the FBX's folder or
 below it, or embedded in it, are carried over. One elsewhere is left out, even where the
 FBX gives its path, so a file from someone else can't bring in a picture of yours. The
-revision note lists those and any Blender cannot find. A `.blend` follows the same rule,
+revision note lists those and any CatKit cannot find. A `.blend` follows the same rule,
 and one that links a library or reads its shapes from outside its folder is refused. MagicaVoxel `.vox` files convert the
 same way (see [Voxel models](modeling.md#voxel-models)). Models can be dragged into the
 playground, while models and references can be dragged into chat to insert tags.

@@ -2194,8 +2194,7 @@ export function importModel(
 }
 
 /**
- * Converts an FBX or MagicaVoxel file with headless Blender. Its path lets Blender
- * resolve an FBX's external textures; a .vox is also kept as the revision's source.
+ * Resolves textures beside an FBX and keeps a .vox as the revision's source.
  */
 export async function importConverted(
   packId: string,

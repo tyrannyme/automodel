@@ -1,3 +1,4 @@
+import { importFbx } from "./import/fbx.ts";
 import { importVox } from "./import/vox.ts";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -11,7 +12,7 @@ import { temporaryFolder } from "./temporary.ts";
 import { writeWhole } from "./whole-file.ts";
 import { lowerPriority } from "./low-priority.ts";
 
-/** Textures Blender could not find, and the clips written to an FBX. */
+/** Textures the conversion could not find, and the clips written to an FBX. */
 export interface ConvertResult {
   missingTextures: string[];
   clips: string[];
@@ -24,13 +25,13 @@ export interface ConvertResult {
 }
 
 function nativeImport(input: string, output: string) {
-  return /\.vox$/i.test(input) && /\.glb$/i.test(output);
+  return /\.(vox|fbx)$/i.test(input) && /\.glb$/i.test(output);
 }
 
 async function importFile(input: string, output: string, overwrite: boolean) {
   currentInvocation()?.signal?.throwIfAborted();
   try {
-    const { bytes, ...result } = importVox(input);
+    const { bytes, ...result } = /\.vox$/i.test(input) ? importVox(input) : importFbx(input);
     writeWhole(output, bytes, { overwrite });
     return result;
   } catch (error) {
@@ -98,7 +99,6 @@ function runConverter(
             clips?: string[];
             leftOut?: string[];
             blender?: string;
-            voxels?: ConvertResult["voxels"];
           })
         : null;
       if (result?.ok && code === 0 && fs.existsSync(output))
@@ -107,7 +107,6 @@ function runConverter(
           clips: result.clips ?? [],
           leftOut: result.leftOut ?? [],
           ...(result.blender && { blender: result.blender }),
-          ...(result.voxels && { voxels: result.voxels }),
         });
       else if (signal === "SIGKILL") reject(new Error("Blender model conversion timed out."));
       else

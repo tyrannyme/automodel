@@ -14,7 +14,7 @@ changing it; Tripo changes its API often.
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | Key and status light     | `src/shared/providers.ts` (`tripo`, prefix `tsk_`), Settings → Connections, `TRIPO_API_KEY` as an override             |
 | HTTP client              | `agent/lib/tripo.ts`: a small `fetch` client (no SDK), polling, capped downloads, uploads                              |
-| Saving results           | `agent/lib/tripo-model.ts`: GLB download, FBX→GLB through headless Blender, revision with provenance, checks, render   |
+| Saving results           | `agent/lib/tripo-model.ts`: GLB download, FBX→GLB in CatKit, revision with provenance, checks, render   |
 | Generate                 | `agent/tools/generate_3d_model.ts`: `text`, `image`, `multiview`, or `collectTaskId` for a task that outlived its wait |
 | Follow-ups               | `agent/tools/process_3d_model.ts`: `texture`, `convert`, `retopology`, `rig` (with optional preset animations)         |
 | Prices and approval text | `src/shared/tripo.ts`, `src/renderer/chat-approval-card.tsx`, `src/engine/paid.ts`                                     |
@@ -128,7 +128,7 @@ holds triangles only). Face limits: v3.1 up to 1.5 M triangles (2 M ultra), v3.0
 500 K, P1 50–20,000, P2 48–50,000, `smart_low_poly` 500–20,000.
 
 **Quad topology.** Quad output (`convert`/`retopology` with `topology: quad`) arrives as FBX.
-CatKit converts it with its headless Blender FBX importer, which triangulates it: the benefit
+CatKit converts it with its FBX reader, which triangulates it: the benefit
 is cleaner edge flow, not quads in the GLB.
 
 Rig versions, by Tripo's compatibility table: `v3.0-20260909` rigs humanoids, serpentine and
@@ -171,6 +171,6 @@ costs about 10 credits ($0.10).
 - No Tripo cancel call exists in the docs, so a cancel only stops waiting.
 - Webhooks, Smart UV, segmentation, mesh completion, image-to-multiview and Tripo's own image
   generation are not exposed.
-- Quad meshes cannot be kept as quads in a GLB; FBX conversion needs a working Blender.
+- Quad meshes cannot be kept as quads in a GLB.
 - The Blender preview and automatic checks run only when Blender is installed; without it the
   result carries Tripo's own render and the checks run at the ready review.

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { encodePng } from "../../agent/lib/image-limits.ts";
 import { validateBytes } from "gltf-validator";
 import { inspectGlbComplexity } from "../shared/glb-complexity.ts";
 import { parseGlb } from "../shared/glb.ts";
@@ -73,6 +74,101 @@ test("VOX rejects a cut chunk, a cyclic graph and an impossible cell count befor
     vox(bar[0], chunk("XYZI", ints(2147483647))),
   ]) {
     await assert.rejects(convert(bytes), /could not convert part.vox/);
+    assert.ok(!fs.existsSync(output));
+  }
+});
+
+const triangle = `Vertices: *9 { a: 0,0,0,100,0,0,0,100,0 }
+ PolygonVertexIndex: *3 { a: 0,1,-3 }`;
+function fbx(objects: string, links = "", other = "") {
+  return `FBXHeaderExtension: { FBXVersion: 7500 }
+ Objects: { ${objects} }
+ Connections: { ${links} }
+ ${other}`;
+}
+
+test("FBX preserves pivots, geometry offsets, UV seams, colours and material slots", async (t) => {
+  const { convert } = files(t, "fbx");
+  const { glb, document } = await convert(
+    fbx(
+      `
+ Model: 1, "Model::Arm", "Null" { Properties70: {
+ P: "PreRotation","Vector3D","","",0,0,90
+ P: "PostRotation","Vector3D","","",0,0,45
+ P: "RotationPivot","Vector3D","","",100,0,0
+ P: "Lcl Rotation","Vector3D","","",0,0,45
+ } }
+ Model: 2, "Model::Hand", "Mesh" { Properties70: { P: "GeometricTranslation","Vector3D","","",0,0,100 } }
+ Geometry: 3, "Geometry::Fingers", "Mesh" {
+ Vertices: *15 { a: 0,0,0,100,0,0,50,50,0,100,100,0,0,100,0 }
+ PolygonVertexIndex: *8 { a: 0,1,2,3,-5, 2,1,-4 }
+ LayerElementUV: 0 { MappingInformationType: "ByPolygonVertex" UV: 0,0,1,0,1,1,0,1 UVIndex: 0,1,2,2,3,0,1,2 }
+ LayerElementUV: 1 { MappingInformationType: "AllSame" UV: 0.25,0.75 }
+ LayerElementColor: 0 { MappingInformationType: "ByPolygon" Colors: 1,0,0,1,0,1,0,1 }
+ LayerElementMaterial: 0 { Materials: 0,1 }
+ }
+ Material: 4, "Material::Red","" {}
+ Material: 5, "Material::Green","" {}
+ `,
+      `C: "OO",2,1 C: "OO",3,2 C: "OO",4,2 C: "OO",5,2`,
+    ),
+  );
+  assert.equal(document.nodes[1].name, "Arm");
+  assert.deepEqual(document.nodes[1].children, [2]);
+  assert.equal(document.nodes[2].name, "Hand");
+  assert.equal(document.meshes[0].name, "Fingers");
+  assert.equal(inspectGlbComplexity(glb).triangles, 4);
+  assert.deepEqual(
+    inspectGlbComplexity(glb).bounds!.min.map((v) => Math.round(v * 100) + 0),
+    [0, -100, 100],
+  );
+  for (const [i, p] of document.meshes[0].primitives.entries()) {
+    assert.equal(p.material, i);
+    assert.ok(p.attributes.COLOR_0 && p.attributes.TEXCOORD_1);
+  }
+});
+
+test("FBX reads embedded and neighbouring images but excludes paths through symlinks", async (t) => {
+  const { source, convert } = files(t, "FBX");
+  const dir = path.dirname(source),
+    root = path.join(dir, "models");
+  fs.mkdirSync(root);
+  const png = Buffer.from(encodePng(Uint8Array.of(255, 0, 0, 255), { width: 1, height: 1 }));
+  fs.writeFileSync(path.join(dir, "beside.png"), png);
+  fs.writeFileSync(path.join(root, "other.png"), png);
+  if (process.platform !== "win32") fs.symlinkSync(os.tmpdir(), path.join(dir, "escape"));
+  const { result, document } = await convert(
+    fbx(
+      `
+ Model: 1,"Model::Panel","Mesh" { ${triangle} }
+ Material: 2,"Material::Paint","" {}
+ Texture: 3,"Texture::Red","" { RelativeFilename: "maps/beside.png" }
+ Texture: 4,"Texture::Glow","" { RelativeFilename: "models/other.png" }
+ Texture: 5,"Texture::Bump","" {}
+ Video: 6,"Video::Normal","Clip" { Content: ,"${png.toString("base64")}" }
+ Texture: 7,"Texture::Away","" { RelativeFilename: "../private/missing.png" }
+ ${process.platform !== "win32" ? 'Texture: 8,"Texture::Link","" { RelativeFilename: "escape" }' : ""}
+ `,
+      `C:"OO",2,1 C:"OP",3,2,"DiffuseColor" C:"OP",4,2,"EmissiveColor" C:"OP",5,2,"NormalMap" C:"OO",6,5 C:"OP",7,2,"TransparencyFactor" C:"OP",8,2,"TransparencyFactor"`,
+    ),
+  );
+  assert.equal(document.images.length, 3);
+  assert.deepEqual(result.missingTextures, [
+    ...(process.platform !== "win32" ? ["escape (outside the model's folder)"] : []),
+    "missing.png (outside the model's folder)",
+  ]);
+});
+
+test("A broken FBX leaves no output", async (t) => {
+  const { convert, output } = files(t, "fbx");
+  const model = fbx(`Model: 1,"Model::Panel","Mesh" { ${triangle} }`);
+  for (const bad of [
+    model.slice(0, -3),
+    model.replace("-3", "-30"),
+    model.replace("*9", "*900"),
+    model.replace("-3", "2"),
+  ]) {
+    await assert.rejects(convert(bad), /could not convert part.fbx/);
     assert.ok(!fs.existsSync(output));
   }
 });

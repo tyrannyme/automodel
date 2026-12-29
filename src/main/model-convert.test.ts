@@ -180,7 +180,7 @@ test("FBX import records textures Blender could not find", { skip }, async () =>
   );
 });
 
-test("FBX import rejects unreadable files without creating a model", { skip }, async () => {
+test("FBX import rejects unreadable files without creating a model", async () => {
   const pack = createPack("FBX errors");
   const broken = path.join(directory, "broken.fbx");
   fs.writeFileSync(broken, "not an fbx");
@@ -222,14 +222,17 @@ test("VOX import builds one voxel mesh and keeps the .vox beside it", async () =
   assert.equal(getPack(pack.id).models.length, 1);
 });
 
-test("FBX import explains a missing Blender executable", async () => {
+test("FBX import checks the file without a Blender executable", async () => {
   const pack = createPack("No Blender");
   const file = path.join(directory, "model.fbx");
   fs.writeFileSync(file, "placeholder");
   const old = process.env.CATKIT_BLENDER;
   process.env.CATKIT_BLENDER = path.join(directory, "missing-blender");
   try {
-    await assert.rejects(importConverted(pack.id, null, "Model", file), /Blender was not found/);
+    await assert.rejects(
+      importConverted(pack.id, null, "Model", file),
+      /CatKit could not convert model\.fbx/,
+    );
   } finally {
     if (old === undefined) delete process.env.CATKIT_BLENDER;
     else process.env.CATKIT_BLENDER = old;
