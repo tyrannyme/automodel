@@ -125,6 +125,7 @@ export function deform(
   bind: Map<string, Matrix4>,
 ) {
   const count = g.numbers("Vertices").length / 3;
+  check(Number.isInteger(count) && count > 0 && count <= 2000000, "Invalid control point count.");
   const deformers = g.connected("Deformer"),
     skin = deformers.find((d) => d.kind === "Skin");
   const bones = skin && skinning(glb, m, skin, count, nodes, bind);
@@ -140,6 +141,7 @@ export function deform(
       const peak = full[i] ?? 100;
       check(peak > start && shapes.length < 256, "Invalid blend shape weights.");
       const name = part.name || c.name;
+      g.spend(8 * name.length);
       shapes.push({
         name,
         channel: c,

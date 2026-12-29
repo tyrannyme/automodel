@@ -128,6 +128,7 @@ export function geometry(
     const id = flat.length,
       slot = slots[slots.length === 1 ? 0 : id] ?? 0;
     if (!groups.has(slot)) groups.set(slot, []);
+    check(groups.size <= 10000, "Too many material slots.");
     const triangles = groups.get(slot)!;
     const n = new Vector3(),
       a = position(points[start]);
@@ -197,6 +198,7 @@ export function geometry(
       if (!n.lengthSq()) n.copy(flat[f]);
       if (!n.lengthSq()) n.set(0, 1, 0);
       n.applyNormalMatrix(normalMatrix);
+      check(n.lengthSq() > 0, "Singular geometric transform.");
       const t = maps.map((read) => read(v, c, f)),
         colors = paint.map((read) => read(v, c, f));
       const key = [v, ...n.toArray(), ...t, ...colors].join(",");

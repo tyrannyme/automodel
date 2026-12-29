@@ -90,6 +90,7 @@ export function importFbx(file: string) {
     const g = m.get("Vertices") ? m : m.connected("Geometry").find((g) => g.kind === "Mesh");
     if (!g) continue;
     try {
+      g.spend(8 * g.name.length);
       const offset = geometric(m);
       const shapes = deform(glb, m, g, offset, nodes, bind);
       if (shapes.shapes.length) targets.set(m, shapes.shapes);

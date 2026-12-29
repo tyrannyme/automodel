@@ -125,6 +125,8 @@ export function animations(
   const clips: string[] = [];
   let budget = 6000000;
   for (const take of takes(scene, shapes)) {
+    budget -= sources.size + shapes.size;
+    check(budget >= 0, large);
     if (!take.tracks.size) continue;
     let { start, stop } = take;
     if (stop <= start) {
@@ -190,8 +192,11 @@ export function animations(
         model,
         tracks.filter((track) => track.component >= 6),
       );
-    for (const [model, chain] of sources)
+    for (const [model, chain] of sources) {
+      budget -= chain.length;
+      check(budget >= 0, large);
       if (chain.some((p) => scales.get(p)?.length)) moving.add(model);
+    }
     for (const model of moving) {
       const tracks = take.tracks.get(model) ?? [];
       const chain = sources.get(model) ?? [];
@@ -230,7 +235,13 @@ export function animations(
       write(index, "scale", times, s);
     }
     for (const [model, parts] of shapes) {
-      const tracks = parts.flatMap((p) => take.tracks.get(p.channel) ?? []);
+      const tracks: Track[] = [];
+      for (const p of parts) {
+        const related = take.tracks.get(p.channel) ?? [];
+        budget -= 1 + related.length;
+        check(budget >= 0, large);
+        for (const track of related) tracks.push(track);
+      }
       if (!tracks.length) continue;
       const times = timeline(tracks, parts.length),
         weights: number[] = [];

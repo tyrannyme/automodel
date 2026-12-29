@@ -11,20 +11,33 @@ export class RecordNode {
   key: string;
   values: Value[] = [];
   children: RecordNode[] = [];
-  constructor(key: string) {
+  // Charge repeated visits, including instances and shared object links.
+  // A small graph can expand into much more work than its file size suggests.
+  budget: { visits: number };
+  constructor(key: string, budget = { visits: 120_000_000 }) {
+    this.budget = budget;
     this.key = key;
   }
+  spend(n: number) {
+    this.budget.visits -= n;
+    check(this.budget.visits >= 0, tooLarge);
+  }
   all(key: string) {
+    this.spend(this.children.length);
     return this.children.filter((n) => n.key === key);
   }
   get(key: string) {
+    this.spend(this.children.length);
     return this.children.find((n) => n.key === key);
   }
   text(key: string) {
-    return String(this.get(key)?.values[0] ?? "");
+    const value = this.get(key)?.values[0] ?? "";
+    check(!Buffer.isBuffer(value) && String(value).length <= 16384, broken);
+    return String(value);
   }
   numbers(key: string) {
     const values = this.get(key)?.values ?? [];
+    this.spend(values.length);
     check(
       values.every((n) => typeof n === "number" && Number.isFinite(n)),
       "Invalid numbers in " + key + ".",
@@ -39,6 +52,7 @@ function binary(bytes: Buffer) {
   let pos = 23,
     records = 0,
     values = 0;
+  check(bytes[22] === 0 || bytes[22] === 1, broken);
   const le = bytes[22] === 0;
   const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   function take(size: number) {
@@ -120,7 +134,7 @@ function binary(bytes: Buffer) {
       check(end <= limit && end >= pos + name + length && count <= length, broken);
       values += count;
       check(++records <= 400000 && values <= 16000000, tooLarge);
-      const n = new RecordNode(bytes.toString("utf8", take(name), pos));
+      const n = new RecordNode(bytes.toString("utf8", take(name), pos), parent.budget);
       parent.children.push(n);
       const finish = pos + length;
       for (let i = 0; i < count; i++) property(n.values);
@@ -173,7 +187,7 @@ function ascii(source: string) {
     check(depth < 128, broken);
     while (token && token !== "}") {
       check(++records <= 400000, tooLarge);
-      const n = new RecordNode(shift());
+      const n = new RecordNode(shift(), parent.budget);
       parent.children.push(n);
       expect(":");
       if (token === "*") {
@@ -220,7 +234,7 @@ export class FbxObject extends RecordNode {
   links: { object: FbxObject; property: string }[] = [];
   properties = new Map<string, Value[]>();
   constructor(node: RecordNode) {
-    super(node.key);
+    super(node.key, node.budget);
     this.children = node.children;
     this.values = node.values;
     this.id = String(node.values[0]);
@@ -232,14 +246,19 @@ export class FbxObject extends RecordNode {
     }
   }
   connected(key: string) {
+    this.spend(this.links.length);
     return this.links.filter((l) => l.object.key === key).map((l) => l.object);
   }
   number(key: string, fallback = 0) {
-    return Number(this.properties.get(key)?.[0] ?? this.get(key)?.values[0] ?? fallback);
+    const n = Number(this.properties.get(key)?.[0] ?? this.get(key)?.values[0] ?? fallback);
+    check(Number.isFinite(n), "Invalid FBX property " + key + ".");
+    return n;
   }
   vector(key: string, fallback = 0) {
     const p = this.properties.get(key) ?? this.get(key)?.values;
-    return [0, 1, 2].map((i) => Number(p?.[i] ?? fallback));
+    const v = [0, 1, 2].map((i) => Number(p?.[i] ?? fallback));
+    check(v.every(Number.isFinite), "Invalid FBX vector " + key + ".");
+    return v;
   }
 }
 
@@ -254,7 +273,9 @@ export function readFbx(file: string) {
   const objects = new Map<string, FbxObject>();
   for (const node of root.get("Objects")!.children) {
     const obj = new FbxObject(node);
-    check(obj.name.length < 65536 && objects.size < 100000, tooLarge);
+    check(obj.name.length < 4096 && obj.id.length < 4096 && objects.size < 100000, tooLarge);
+    if (["Geometry", "Model", "Material", "Deformer", "Texture", "Video"].includes(obj.key))
+      check(!objects.has(obj.id), "Duplicate FBX object identifier.");
     objects.set(obj.id, obj);
   }
   for (const c of root.get("Connections")?.children ?? []) {

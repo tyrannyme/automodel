@@ -1,8 +1,9 @@
-import { importFbx } from "./import/fbx.ts";
-import { importVox } from "./import/vox.ts";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { validateBytes } from "gltf-validator";
+import { importFbx } from "./import/fbx.ts";
+import { importVox } from "./import/vox.ts";
 import { glbClips } from "../shared/glb-clips.ts";
 import { currentInvocation } from "../engine/context.ts";
 import { requireWholeGlb } from "./glb-check.ts";
@@ -30,18 +31,27 @@ function nativeImport(input: string, output: string) {
 
 async function importFile(input: string, output: string, overwrite: boolean) {
   currentInvocation()?.signal?.throwIfAborted();
+  let converted;
   try {
-    const { bytes, ...result } = /\.vox$/i.test(input) ? importVox(input) : importFbx(input);
-    writeWhole(output, bytes, { overwrite });
-    return result;
+    converted = /\.vox$/i.test(input) ? importVox(input) : importFbx(input);
+    const { issues } = await validateBytes(converted.bytes, { format: "glb", maxIssues: 256 });
+    if (issues.numErrors) {
+      const fault = issues.messages.find((issue) => issue.severity === 0);
+      throw new Error("Invalid converted GLB. " + (fault?.message ?? "Re-export the model."));
+    }
   } catch (error) {
-    if (error instanceof Error && !("code" in error))
+    if (error instanceof Error)
       throw new Error(`CatKit could not convert ${path.basename(input)}: ${error.message}`, {
         cause: error,
       });
     throw error;
   }
+  const { bytes, ...result } = converted;
+  currentInvocation()?.signal?.throwIfAborted();
+  writeWhole(output, bytes, { overwrite });
+  return result;
 }
+
 export function convertModel(
   input: string,
   output: string,

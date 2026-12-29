@@ -318,3 +318,31 @@ test("FBX scale inheritance distinguishes RrSs, RSrs and Rrs under a non-uniform
     fs.unlinkSync(output);
   }
 });
+
+test("FBX rejects conflicting IDs, cycles, bad transforms and excessive key expansion", async (t) => {
+  const { convert, output } = files(t, "fbx");
+  const mesh = `Model:1,"Model::Panel","Mesh" { ${triangle} }`;
+  for (const text of [
+    fbx(mesh + mesh),
+    fbx(mesh, 'C:"OO",1,1'),
+    fbx(
+      mesh.replace(
+        "Vertices:",
+        'Properties70: { P:"Lcl Scaling","Vector3D","","",1,NaN,1 } Vertices:',
+      ),
+    ),
+    fbx(
+      mesh +
+        `
+ AnimationStack: 2,"AnimStack::Long","" {}
+ AnimationLayer: 3,"AnimLayer::Layer","" {}
+ AnimationCurveNode:4,"AnimCurveNode::R","" {}
+ AnimationCurve:5,"AnimCurve::","" { KeyTime:0,461861580000000 KeyValueFloat:0,360 }
+ `,
+      'C:"OO",3,2 C:"OO",4,3 C:"OP",4,1,"Lcl Rotation" C:"OP",5,4,"d|X"',
+    ),
+  ]) {
+    await assert.rejects(convert(text), /could not convert part.fbx/);
+    assert.ok(!fs.existsSync(output));
+  }
+});

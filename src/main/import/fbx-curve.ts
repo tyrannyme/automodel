@@ -31,7 +31,14 @@ function keys(node: RecordNode, ascii: boolean) {
     bits.setFloat32(0, n);
     return bits.getInt32(0);
   }
-  check(time.length === values.length, invalid);
+  check(time.length === values.length && time.length <= 500000, invalid);
+  if (runs.length)
+    check(
+      runs.length === flags.length &&
+        runs.every((n) => Number.isInteger(n) && n > 0) &&
+        runs.reduce((a, b) => a + b, 0) === time.length,
+      invalid,
+    );
   let group = 0,
     end = runs[0] ?? 1;
   return time.map((t, i) => {
@@ -65,6 +72,7 @@ function legacy(node: RecordNode) {
     return typeof c === "number" ? String.fromCharCode(c) : String(c);
   };
   while (i < data.length) {
+    check(out.length < 500000, invalid);
     const time = Number(data[i++]) / ticks,
       value = Number(data[i++]),
       mode = tag();
