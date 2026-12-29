@@ -278,7 +278,9 @@ test("FBX 6.1 reads geometry on the model, string connections and cubic take cha
   const { convert } = files(t, "fbx");
   const { document: d } = await convert(`FBXHeaderExtension: { FBXVersion: 6100 }
  Objects: { Model:"Model::Arm","Mesh" { ${triangle}
- Properties60: { Property:"Lcl Translation","Lcl Translation","A",0,1,0 } }
+ Properties60: { Property:"Lcl Translation","Lcl Translation","A",0,1,0
+ Property:"Smile","Number","A",42 }
+ Shape:"Smile" { Indexes:0 Vertices:0,1,0 } }
  Material:"Material::Paint","" {} }
  Connections: { Connect:"OO","Material::Paint","Model::Arm" }
  Takes: { Take:"Raise" { LocalTime:0,46186158000
@@ -287,6 +289,7 @@ test("FBX 6.1 reads geometry on the model, string connections and cubic take cha
  } } } } } }`);
   assert.equal(d.nodes[1].translation[1], 1);
   assert.equal(d.materials[0].name, "Paint");
+  assert.deepEqual(d.meshes[0].weights, [0.42]);
   assert.equal(d.animations[0].name, "Raise");
   const output = d.accessors[d.animations[0].samplers[0].output];
   assert.ok(output.count > 2);

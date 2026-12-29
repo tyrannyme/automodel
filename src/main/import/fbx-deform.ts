@@ -177,7 +177,7 @@ export function deform(
     }
   for (const node of g.all("Shape")) {
     const shape = new FbxObject(node);
-    shape.properties.set("DeformPercent", [m.number(shape.name)]);
+    shape.properties.set("DeformPercent", [m.properties.get(shape.name)?.[0] ?? 0]);
     channel(shape, [shape]);
   }
   function attributes(control: number[], attributes: Record<string, number>) {
