@@ -432,3 +432,51 @@ test("FBX honours the alternate time base declared in header 1004", async (t) =>
   );
   assert.deepEqual(document.accessors[document.animations[0].samplers[0].input].max, [1]);
 });
+
+test("FBX samples the new value at a step even when its time rounds down to float32", async (t) => {
+  const { convert } = files(t, "fbx");
+  const { document: d, binary } = await convert(
+    fbx(
+      `Model:1,"Model::Panel","Mesh" { ${triangle} }
+ AnimationStack:2,"AnimStack::Snap","" {}
+ AnimationLayer:3,"AnimLayer::Base","" {}
+ AnimationCurveNode:4,"AnimCurveNode::T","" {}
+ AnimationCurve:5,"AnimCurve::","" {
+ KeyTime:0,53883851000,92372316000 KeyValueFloat:0,10,20 KeyAttrFlags:2,4,4
+ }`,
+      'C:"OO",2,1 C:"OO",3,2 C:"OO",4,3 C:"OP",4,1,"Lcl Translation" C:"OP",5,4,"d|X"',
+    ),
+  );
+  const sampler = d.animations[0].samplers[0];
+  const floats = (id: number) => {
+    const v = d.bufferViews[d.accessors[id].bufferView];
+    return new Float32Array(binary.buffer, binary.byteOffset + v.byteOffset, v.byteLength / 4);
+  };
+  const key = floats(sampler.input).indexOf(Math.fround(7 / 6));
+  assert.equal(floats(sampler.output)[key * 3], 10);
+});
+
+test("FBX adds scale channels to the base layer when the layer requests additive scale", async (t) => {
+  const { convert } = files(t, "fbx");
+  const { document: d, binary } = await convert(
+    fbx(
+      `Model:1,"Model::Panel","Mesh" { ${triangle} }
+ AnimationStack:2,"AnimStack::Grow","" {}
+ AnimationLayer:3,"AnimLayer::Base","" {}
+ AnimationCurveNode:4,"AnimCurveNode::S","" { Properties70: { P:"d|X","Number","","",2 } }
+ AnimationLayer:5,"AnimLayer::Top","" { Properties70: { P:"ScaleAccumulationMode","enum","","",1 } }
+ AnimationCurveNode:6,"AnimCurveNode::S","" {}
+ AnimationCurve:7,"AnimCurve::","" { KeyTime:0,46186158000 KeyValueFloat:0,3 }`,
+      'C:"OO",2,1 C:"OO",3,2 C:"OO",4,3 C:"OP",4,1,"Lcl Scaling" C:"OO",5,2 C:"OO",6,5 C:"OP",6,1,"Lcl Scaling" C:"OP",7,6,"d|X"',
+    ),
+  );
+  const sampler = d.animations[0].samplers[2],
+    v = d.bufferViews[d.accessors[sampler.output].bufferView];
+  const values = new Float32Array(
+    binary.buffer,
+    binary.byteOffset + v.byteOffset,
+    v.byteLength / 4,
+  );
+  assert.equal(values[0], 2);
+  assert.equal(values.at(-3), 5);
+});

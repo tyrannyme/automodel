@@ -95,6 +95,7 @@ function legacy(node: RecordNode, ticks: number) {
         right = Number(data[i++]);
         left = Number(data[i++]);
         const weights = tag();
+        if (weights === "a" || weights === "l" || weights === "r") flags |= 0x3000000;
         if (weights === "a" || weights === "r") w0 = Number(data[i++]);
         if (weights === "a" || weights === "l") w1 = Number(data[i++]);
       } else flags |= 256;

@@ -6,7 +6,13 @@ import { localTransform, inherited, type Inheritance } from "./fbx-transform.ts"
 import { check, Glb } from "./glb.ts";
 
 const properties = ["Lcl Translation", "Lcl Rotation", "Lcl Scaling"];
-type Track = { component: number; curve: Curve; weight?: number | Curve; add?: boolean };
+type Track = {
+  component: number;
+  curve: Curve;
+  weight?: number | Curve;
+  add?: boolean;
+  multiply?: boolean;
+};
 type Take = { name: string; start: number; stop: number; tracks: Map<FbxObject, Track[]> };
 const large = "Too many FBX animation keys. Export shorter takes.";
 function takes(scene: Fbx, shapes: Map<FbxObject, Shape[]>) {
@@ -85,21 +91,33 @@ function takes(scene: Fbx, shapes: Map<FbxObject, Shape[]>) {
         for (const { object, property } of links) {
           const prop = properties.indexOf(property);
           if (prop === -1 && property !== "DeformPercent") continue;
+          const components = new Map<number, Curve>();
           for (const { object: c, property: axis } of channel.links) {
             if (c.key !== "AnimationCurve") continue;
-            const data = read(c);
-            const component = prop < 0 ? 0 : 3 * prop + "XYZ".indexOf(axis.slice(-1));
-            if (data && component >= 0)
-              add(object, {
-                component,
-                curve: data,
-                ...(i
-                  ? {
-                      weight: strength ?? layer.number("Weight", 100),
-                      add: layer.number("BlendMode") === 0,
-                    }
-                  : {}),
-              });
+            const data = read(c),
+              component = prop < 0 ? 0 : "XYZ".indexOf(axis.slice(-1));
+            if (data && component >= 0) components.set(component, data);
+          }
+          // A layer can supply an unkeyed axis. Its value belongs to this
+          // layer and can differ from the final pose stored on the model.
+          if (prop >= 0 && layers.length > 1)
+            for (const [axis, key] of ["d|X", "d|Y", "d|Z"].entries()) {
+              if (components.has(axis) || !channel.properties.has(key)) continue;
+              const value = channel.number(key);
+              components.set(axis, { list: [], sample: () => value });
+            }
+          for (const [axis, data] of components) {
+            add(object, {
+              component: prop < 0 ? 0 : 3 * prop + axis,
+              curve: data,
+              ...(i
+                ? {
+                    weight: strength ?? layer.number("Weight", 100),
+                    add: layer.number("BlendMode") === 0,
+                    multiply: prop === 2 && layer.number("ScaleAccumulationMode") === 0,
+                  }
+                : {}),
+            });
           }
         }
       }
@@ -113,7 +131,7 @@ function evaluate(track: Track, time: number, base: number) {
   if (track.weight === undefined) return value;
   const mix = (typeof track.weight === "number" ? track.weight : track.weight.sample(time)) / 100;
   if (!track.add) return base + (value - base) * mix;
-  return track.component >= 6 ? base * (1 + (value - 1) * mix) : base + value * mix;
+  return track.multiply ? base * (1 + (value - 1) * mix) : base + value * mix;
 }
 
 export function animations(
@@ -135,10 +153,12 @@ export function animations(
       stop = -Infinity;
       for (const group of take.tracks.values())
         for (const { curve } of group) {
+          if (!curve.list.length) continue;
           start = Math.min(start, curve.list[0].time);
           stop = Math.max(stop, curve.list.at(-1)!.time);
         }
     }
+    if (start === Infinity) continue;
     const duration = stop - start;
     check(Number.isFinite(duration) && duration >= 0 && duration <= 36000, large);
     const channels: object[] = [],
@@ -146,15 +166,24 @@ export function animations(
     // Keep exact key times. Bake the curved portions, full turns and motion
     // around pivots, which glTF's independent TRS tracks cannot express.
     function timeline(tracks: Track[], width: number, bake = false) {
-      const times = new Set<number>([0, Math.fround(duration)]);
+      // Deduplicate as float32, but evaluate at the original time. Rounding
+      // a step key down before sampling would select the previous pose.
+      const times = new Map<number, number>([
+        [0, 0],
+        [Math.fround(duration), duration],
+      ]);
+      function insert(t: number) {
+        const rounded = Math.fround(t);
+        if (t > 0 && t < duration && !times.has(rounded)) times.set(rounded, t);
+      }
       for (const track of tracks) {
         for (const [i, k] of track.curve.list.entries()) {
           const t = k.time - start;
-          if (t >= 0 && t <= duration) times.add(Math.fround(t));
+          if (t >= 0 && t <= duration) times.set(Math.fround(t), t);
           if (k.flags & 2) {
             const side =
               k.flags & 256 ? t + 1e-6 : (track.curve.list[i + 1]?.time ?? k.time) - start - 1e-6;
-            if (side > 0 && side < duration) times.add(Math.fround(side));
+            insert(side);
           }
           if (
             k.flags & 8 ||
@@ -167,8 +196,8 @@ export function animations(
       const steps = bake ? Math.ceil(duration * 120) : 0;
       budget -= (times.size + steps) * Math.max(width, tracks.length);
       check(budget >= 0, large);
-      for (let i = 1; i < steps; i++) times.add(Math.fround(i / 120));
-      return [...times].sort((a, b) => a - b);
+      for (let i = 1; i < steps; i++) insert(i / 120);
+      return [...times.values()].sort((a, b) => a - b);
     }
     function write(node: number, path: string, times: number[], values: number[]) {
       const width = values.length / times.length;
