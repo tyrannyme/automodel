@@ -245,10 +245,8 @@ export class FbxObject extends RecordNode {
 
 export function readFbx(file: string) {
   const bytes = readFile(file, 256 * 1024 * 1024);
-  const { root, version } =
-    bytes.toString("latin1", 0, 22) === "Kaydara FBX Binary  \0\x1a"
-      ? binary(bytes)
-      : ascii(bytes.toString());
+  const isAscii = bytes.toString("latin1", 0, 22) !== "Kaydara FBX Binary  \0\x1a";
+  const { root, version } = isAscii ? ascii(bytes.toString()) : binary(bytes);
   check(
     (!version || (version >= 6100 && version <= 7700)) && root.get("Objects"),
     "Expected an FBX from version 6.1 to 7.7.",
@@ -269,6 +267,6 @@ export function readFbx(file: string) {
   const settings = new FbxObject(
     root.get("GlobalSettings") ?? root.get("Objects")!.get("GlobalSettings") ?? new RecordNode(""),
   );
-  return { root, version, objects, all, settings };
+  return { root, version, objects, all, settings, isAscii };
 }
 export type Fbx = ReturnType<typeof readFbx>;

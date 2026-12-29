@@ -3,7 +3,8 @@ import { check, Glb } from "./glb.ts";
 import { readFbx, type FbxObject } from "./fbx-tree.ts";
 import { axes, geometric, localTransform } from "./fbx-transform.ts";
 import { geometry } from "./fbx-mesh.ts";
-import { deform, poses } from "./fbx-deform.ts";
+import { animations } from "./fbx-animation.ts";
+import { deform, poses, type Shape } from "./fbx-deform.ts";
 import { materials } from "./fbx-material.ts";
 
 export function importFbx(file: string) {
@@ -13,6 +14,7 @@ export function importFbx(file: string) {
   const models = scene.all("Model"),
     nodes = new Map<FbxObject, number>(),
     parents = new Map<FbxObject, FbxObject>();
+  const targets = new Map<FbxObject, Shape[]>();
   const bind = poses(scene);
   const basis = axes(scene.settings);
   const converted =
@@ -50,6 +52,7 @@ export function importFbx(file: string) {
     try {
       const offset = geometric(m);
       const shapes = deform(glb, m, g, offset, nodes, bind);
+      if (shapes.shapes.length) targets.set(m, shapes.shapes);
       const primitives = geometry(
         glb,
         g,
@@ -64,5 +67,6 @@ export function importFbx(file: string) {
       throw new Error(m.name + ": " + (error as Error).message, { cause: error });
     }
   }
-  return { bytes: glb.finish(), clips: [], missingTextures: [...missing].sort(), leftOut: [] };
+  const clips = animations(scene, glb, nodes, targets);
+  return { bytes: glb.finish(), clips, missingTextures: [...missing].sort(), leftOut: [] };
 }

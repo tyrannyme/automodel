@@ -214,3 +214,76 @@ test("FBX keeps the strongest four weights, a pose fallback and named shape delt
   assert.deepEqual(d.meshes[0].weights, [0.25]);
   assert.equal(new Float32Array(binary.buffer, offset(p.targets[0].POSITION), 9)[4], 10);
 });
+
+test("FBX takes start at zero and bake a turn about an offset pivot and a shape channel", async (t) => {
+  const { convert } = files(t, "fbx");
+  const {
+    document: d,
+    binary,
+    result,
+  } = await convert(
+    fbx(
+      `
+ Model: 1,"Model::Fan","Mesh" { Properties70: { P:"RotationPivot","Vector3D","","",100,0,0 } }
+ Geometry: 2,"Geometry::Fan","Mesh" { ${triangle} }
+ Deformer: 3,"Deformer::Face","BlendShape" {}
+ Deformer: 4,"SubDeformer::Smile","BlendShapeChannel" { FullWeights: 100 }
+ Geometry: 5,"Geometry::Smile","Shape" { Indexes: 1 Vertices: 0,10,0 }
+ AnimationStack: 6,"AnimStack::Turn","" { Properties70: {
+ P:"LocalStart","KTime","","",46186158000
+ P:"LocalStop","KTime","","",92372316000 } }
+ AnimationLayer: 7,"AnimLayer::Turn","" {}
+ AnimationCurveNode: 8,"AnimCurveNode::R","" {}
+ AnimationCurve: 9,"AnimCurve::","" { KeyTime: 46186158000,92372316000 KeyValueFloat: 0,360 }
+ AnimationStack: 10,"AnimStack::Grin","" {}
+ AnimationLayer: 11,"AnimLayer::Smile","" {}
+ AnimationCurveNode: 12,"AnimCurveNode::DeformPercent","" {}
+ AnimationCurve: 13,"AnimCurve::","" { KeyTime: 0,46186158000 KeyValueFloat: 0,100 }
+ `,
+      `C:"OO",2,1 C:"OO",3,2 C:"OO",4,3 C:"OO",5,4
+ C:"OO",7,6 C:"OO",8,7 C:"OP",8,1,"Lcl Rotation" C:"OP",9,8,"d|Z"
+ C:"OO",11,10 C:"OO",12,11 C:"OP",12,4,"DeformPercent" C:"OP",13,12,"d|DeformPercent"`,
+    ),
+  );
+  assert.deepEqual(result.clips, ["Turn", "Grin"]);
+  const [turn, grin] = d.animations;
+  assert.deepEqual(
+    d.animations.map((a: { name: string }) => a.name),
+    result.clips,
+  );
+  const read = (a: number) => {
+    const view = d.bufferViews[d.accessors[a].bufferView];
+    return new Float32Array(
+      binary.buffer,
+      binary.byteOffset + view.byteOffset,
+      view.byteLength / 4,
+    );
+  };
+  const sampler =
+    turn.samplers[turn.channels.find((c: any) => c.target.path === "translation").sampler];
+  const times = read(sampler.input),
+    translation = read(sampler.output);
+  assert.equal(times[0], 0);
+  assert.equal(times.at(-1), 1);
+  assert.equal(translation[times.indexOf(0.5) * 3], 200);
+  assert.equal(grin.channels[0].target.path, "weights");
+  assert.deepEqual([...read(grin.samplers[0].output)], [0, 1]);
+});
+
+test("FBX 6.1 reads geometry on the model, string connections and cubic take channels", async (t) => {
+  const { convert } = files(t, "fbx");
+  const { document: d } = await convert(`FBXHeaderExtension: { FBXVersion: 6100 }
+ Objects: { Model:"Model::Arm","Mesh" { ${triangle}
+ Properties60: { Property:"Lcl Translation","Lcl Translation","A",0,1,0 } }
+ Material:"Material::Paint","" {} }
+ Connections: { Connect:"OO","Material::Paint","Model::Arm" }
+ Takes: { Take:"Raise" { LocalTime:0,46186158000
+ Model:"Model::Arm" { Channel:"Transform" { Channel:"T" { Channel:"Y" {
+ KeyCount:2 Key: 0,1,U,s,0,0,n,46186158000,3,U,s,0,0,n
+ } } } } } }`);
+  assert.equal(d.nodes[1].translation[1], 1);
+  assert.equal(d.materials[0].name, "Paint");
+  assert.equal(d.animations[0].name, "Raise");
+  const output = d.accessors[d.animations[0].samplers[0].output];
+  assert.ok(output.count > 2);
+});
