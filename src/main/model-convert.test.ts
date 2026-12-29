@@ -7,8 +7,8 @@ import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
 import { inspectGlbComplexity } from "../shared/glb-complexity.ts";
-import { parseGlb } from "../shared/glb.ts";
-import { convertFbxBatch, convertModel, convertModelFile } from "./model-convert.ts";
+import { parseGlb, writeGlb } from "../shared/glb.ts";
+import { convertFbxBatch, convertModelFile } from "./model-convert.ts";
 import {
   addModel,
   addRevision,
@@ -72,7 +72,7 @@ test(
       "PNG",
     );
 
-    // The release converts the missing FBX copy with headless Blender.
+    // The release converts the missing FBX copy before Blender imports it.
     await makeFbxCopies(pack.id, planStorePack(getPack(pack.id)).pieces, async () => {});
     const { files, pieces } = await prepareStorePack(
       pack.id,
@@ -132,7 +132,7 @@ function texturesOf(glb: Uint8Array) {
 }
 
 test(
-  "an FBX keeps every texture on its own material, and a wrong one is noticed",
+  "an FBX keeps textures on their own materials and uses their chosen UVs",
   { skip },
   async () => {
     const script = fileURLToPath(new URL("../../tests/blender_convert_test.py", import.meta.url));
@@ -163,22 +163,27 @@ test(
       assert.deepEqual(texturesOf(fs.readFileSync(back)), textures);
       assert.notEqual(textures.Red!.colour, textures.Green!.colour);
     }
+    const output = path.join(directory, "uvs.fbx");
+    assert.deepEqual((await convertModelFile(path.join(directory, "uvs.glb"), output)).leftOut, [
+      "Tiles: Normal, on other UVs than its colour",
+    ]);
+    const checked = spawnSync(
+      blender,
+      [
+        "--background",
+        "--factory-startup",
+        "--python-exit-code",
+        "1",
+        "--python",
+        script,
+        "--",
+        output,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(checked.status, 0, checked.stdout + checked.stderr);
   },
 );
-
-test("FBX import records textures Blender could not find", { skip }, async () => {
-  const pack = createPack("FBX textures");
-  const glb = path.join(directory, "cart.glb");
-  const fbx = path.join(directory, "cart.fbx");
-  fs.copyFileSync(externalTexture, glb);
-  assert.deepEqual((await convertModel(glb, fbx)).missingTextures, ["colormap.png"]);
-  const { pack: imported, missingTextures } = await importConverted(pack.id, null, "Cart", fbx);
-  assert.deepEqual(missingTextures, ["colormap.png"]);
-  assert.equal(
-    imported.models[0]!.revisions[0]!.note,
-    "Imported FBX · missing textures: colormap.png",
-  );
-});
 
 test("FBX import rejects unreadable files without creating a model", async () => {
   const pack = createPack("FBX errors");
@@ -288,34 +293,51 @@ function slidingLantern(generator?: string): Buffer {
   return Buffer.concat([header, body]);
 }
 
-test("a jointed model's FBX has one take per clip", { skip }, async () => {
+test("a jointed model's FBX has one take per clip", async () => {
   const fbx = path.join(directory, "critter.fbx");
   const { clips } = await convertModelFile(fileURLToPath(critter), fbx);
   assert.deepEqual(clips, ["die", "hit", "walk"]);
   assert.equal(fs.readFileSync(fbx).subarray(0, 18).toString(), "Kaydara FBX Binary");
 });
 
-test("a skinned model's FBX has one take per clip", { skip }, async () => {
+test("a skinned model's FBX has one take per clip", async () => {
   const fbx = path.join(directory, "worm.fbx");
   const { clips } = await convertModelFile(fileURLToPath(worm), fbx);
   assert.deepEqual(clips, ["die", "sway"]);
 });
 
-test("an FBX keeps clips that only key expressions, as takes", { skip }, async () => {
+test("an FBX keeps clips that only key expressions, as takes", async () => {
   const fbx = path.join(directory, "head.fbx");
   const { clips } = await convertModelFile(fileURLToPath(expressiveHead), fbx);
   assert.deepEqual(clips, ["blink", "grin", "nod", "talk"]);
 });
 
-test("an FBX that would lose a clip is not written", { skip }, async () => {
+function brokenClip() {
+  const { document, binary } = parseGlb(slidingLantern());
+  const model = document as { animations: { channels: { target: { path: string } }[] }[] };
+  model.animations[0]!.channels[0]!.target.path = "weights";
+  return writeGlb(document, binary);
+}
+
+test("a clip that has no target names the part and leaves no FBX", async () => {
   const glb = path.join(directory, "sliding.glb");
   const fbx = path.join(directory, "sliding.fbx");
-  fs.writeFileSync(glb, slidingLantern());
-  await assert.rejects(convertModelFile(glb, fbx), /would lose the slide clip/);
+  fs.writeFileSync(glb, brokenClip());
+  await assert.rejects(
+    convertModelFile(glb, fbx),
+    /slide, lantern weights: The mesh has no morph targets/,
+  );
   assert.equal(fs.existsSync(fbx), false);
 });
 
-test("clips that move the parts of a model from Flesh become takes", { skip }, async () => {
+test("a clip can move a part without an armature", async () => {
+  const glb = path.join(directory, "sliding.glb");
+  fs.writeFileSync(glb, slidingLantern());
+  const result = await convertModelFile(glb, path.join(directory, "out.fbx"));
+  assert.deepEqual(result.clips, ["slide"]);
+});
+
+test("clips that move the parts of a model from Flesh become takes", async () => {
   const glb = path.join(directory, "flesh.glb");
   const made = slidingLantern("flesh");
   fs.writeFileSync(glb, made);
@@ -327,24 +349,23 @@ test("clips that move the parts of a model from Flesh become takes", { skip }, a
   });
 });
 
-test("one Blender converts several GLBs and checks the clips of each", { skip }, async () => {
+test("a batch stops at the first bad clip and saves the preceding copies", async () => {
   const sliding = path.join(directory, "sliding.glb");
-  fs.writeFileSync(sliding, slidingLantern());
+  fs.writeFileSync(sliding, brokenClip());
   const sources = [fileURLToPath(critter), fileURLToPath(worm), sliding];
   const saved: number[] = [];
   await assert.rejects(
-    convertFbxBatch(sources, (index, glb, fbx, version) => {
+    convertFbxBatch(sources, (index, glb, fbx) => {
       assert.deepEqual(glb, fs.readFileSync(sources[index]!));
       assert.equal(fbx.subarray(0, 18).toString(), "Kaydara FBX Binary");
-      assert.ok(version);
       saved.push(index);
     }),
-    /would lose the slide clip/,
+    /sliding.glb: slide, lantern weights/,
   );
   assert.deepEqual(saved, [0, 1]);
 });
 
-test("a file that appears while Blender converts a model stays", { skip }, async () => {
+test("a file that appears while CatKit converts a model stays", async () => {
   const input = path.join(directory, "lantern.glb");
   const output = path.join(directory, "lantern.fbx");
   fs.copyFileSync(new URL("../../fixtures/lantern.glb", import.meta.url), input);
@@ -362,6 +383,13 @@ test("a model brings in only files from its own folder or below", { skip }, asyn
   });
   assert.equal(made.status, 0, `${made.stdout}\n${made.stderr}`);
   const shop = path.join(directory, "shop");
+  const pack = createPack("FBX textures");
+  const imported = await importConverted(pack.id, null, "Cart", path.join(shop, "missing.fbx"));
+  assert.deepEqual(imported.missingTextures, ["colormap.png"]);
+  assert.equal(
+    imported.pack.models[0]!.revisions[0]!.note,
+    "Imported FBX · missing textures: colormap.png",
+  );
   /** Converts a model as an import does, and returns which pictures the result holds. */
   const convert = async (name: string) => {
     const output = path.join(directory, name.endsWith(".fbx") ? "out.glb" : "out.blend");

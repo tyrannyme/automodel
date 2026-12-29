@@ -708,17 +708,14 @@ test("a piece whose FBX can't be converted fails the build", async () => {
       .join(dataDirectory, "packs", pack.id, selectedRevision(cart)!.path)
       .replace(/\.glb$/, ".checked.fbx"),
   );
-  const previousBlender = process.env.CATKIT_BLENDER;
-  process.env.CATKIT_BLENDER = path.join(dataDirectory, "no-blender");
-  try {
-    await assert.rejects(
-      makeFbxCopies(pack.id, planStorePack(getPack(pack.id)).pieces.slice(0, 1), async () => {}),
-      /^Error: Market Cart has no FBX: Blender was not found\./,
-    );
-  } finally {
-    if (previousBlender === undefined) delete process.env.CATKIT_BLENDER;
-    else process.env.CATKIT_BLENDER = previousBlender;
-  }
+  fs.writeFileSync(
+    path.join(dataDirectory, "packs", pack.id, selectedRevision(cart)!.path),
+    "not a GLB",
+  );
+  await assert.rejects(
+    makeFbxCopies(pack.id, planStorePack(getPack(pack.id)).pieces.slice(0, 1), async () => {}),
+    /Market Cart has no FBX: .* is damaged or isn't a GLB/,
+  );
 });
 
 test("a piece coloured by its vertices says what its material must read", async () => {
@@ -749,7 +746,7 @@ test("an expressive piece lists its expressions in the manifest and README", asy
   const readme = strFromU8(files["README.txt"]!);
   assert.match(readme, /  Talking head — .*expressions: blink, smile, collision: Capsule\n/);
   assert.match(readme, /Expressive pieces have named morph targets/);
-  assert.match(readme, /FBX clips key every expression/);
+  assert.match(readme, /FBX takes keep the expression tracks/);
 });
 
 test("an animated piece lists its clips in the manifest and README", async () => {

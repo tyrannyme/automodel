@@ -9,7 +9,7 @@ Folders set paths in the ZIP without moving revision files.
 
 ```text
 GLB/       each piece's selected version, with its textures and collision inside
-FBX/       converted from the GLB by headless Blender and cached beside it,
+FBX/       written from the GLB by CatKit and cached beside it,
            one take per animation clip
 Blend/     the Blender scene for each version that has one
 VOX/       voxel pieces' MagicaVoxel source, for editing in MagicaVoxel
@@ -55,12 +55,21 @@ opens and again after every change:
 **Build** stays disabled with the number of problems beside it until nothing blocks.
 It renders missing turnarounds, assembles the showcase scene, makes the FBX
 copies it needs, then asks where to save. A missing showcase HDRI stops the build before
-CatKit writes the ZIP. FBX copies are Y-up, −Z forward, metre scale, with their textures inside; this
-was verified by Blender and Assimp round trips, not in Unity or Unreal themselves.
-Each conversion opens its FBX again and compares it with the GLB: triangles, size, node
-names, clips, each material's textures and where they sit on it. A difference fails it, and
-what FBX can't hold is listed as `leftOut`. An FBX doesn't say which UV map a texture uses and
-programs take the first, so the conversion puts the one the textures use there, tiling included.
+CatKit writes the ZIP. CatKit writes binary FBX 7.4 directly from each GLB. Exporting an FBX
+or including it in a release needs no Blender. The file keeps glTF's right-handed Y-up
+coordinates, with the view along −Z. FBX measures units in centimetres, so the file
+specifies 100 centimetres per unit. Vertices, pivots and motion stay in metres.
+
+Images are embedded. The first UV set holds the coordinates the colour texture uses,
+including tiling, rotation and offset. Other sets follow it. The model export's `leftOut`
+lists maps that cannot follow the colour texture's UVs and maps an FBX Phong material
+can't carry, such as metallic and roughness. A mesh or clip that can't be converted
+stops the export before the file is written. Use triangles and embedded PNG or JPEG
+images. Expand GPU instances and decompress compressed geometry before export.
+
+The writer's tests read the result with three.js, Godot and Blender. Unity and Unreal
+have not been tested. For clips keyed at 24 frames per second, use 24 fps or a multiple
+when baking in Godot. A different rate can miss the peak of a fast movement.
 
 A version imported from a GLB can ship as soon as it meets the same review and pack
 requirements as any other version. The ZIP includes its GLB, FBX and preview. If the
@@ -75,11 +84,9 @@ or `build_release` with `fbx: false` overrides the pack. Use `--fbx` or `fbx: tr
 to include copies again for one build. Without FBX, the manifest says `"hasFbx": false`
 and README.txt lists only the formats included.
 
-An FBX copy is made once for each version. Beside it, `….checked.json` has the hashes of the GLB, of
-the converter's scripts and of the copy, and Blender's version. While all four are the same, a
-release uses the copy again. Otherwise it converts the model anew, and so it does with a copy that
-has no such file. The GLBs, with their collision, are made anew for every ZIP, which takes
-milliseconds each. If CatKit cannot verify the Blender version, it tries to convert again.
+Beside each cached copy, `….checked.json` records the writer version and the hashes
+of the GLB and the copy. CatKit makes a new copy if any of these changes or the record
+is missing. The GLBs with their collision are made anew for every ZIP.
 
 Use `catkit pack release PACK --rebuild` or `build_release` with `rebuild: true` to
 make fresh previews and any requested FBX copies for the selected versions. This also works for
@@ -108,9 +115,8 @@ part to rest if any clip moves it. Other rest tracks can go unless they set the 
 length. CatKit leaves the original layout in place for sparse accessors and extensions
 that may refer to the original buffers, such as compressed meshes.
 
-While it runs, other agents go on working. The command draws previews while Blender
-converts the models. Up to four FBX copies share one Blender start, each in an empty scene.
-Other jobs get turns between groups and between pictures. The release holds
+CatKit writes one FBX at a time while previews are drawn. Other jobs can run
+between pieces. The release holds
 no lock on the pack. It ships the versions selected once the showcase scene was drawn,
 whatever is saved after that. Its progress counts the ZIP's files, those that are ready and those
 still to make, and its result says how many FBX copies were `made` and `reused`.
@@ -146,11 +152,11 @@ from), and each piece's source and provenance. Animated pieces also list their c
 with their length and whether they loop, and root-motion clips their `rootMotion`:
 the distance and the travel in the GLB's Y-up metres. Characters on the standard
 humanoid have `"skeleton": "humanoid"`. `README.txt` names the clips beside each piece
-(with "root motion 0.76 m forward") and explains that GLB and FBX carry no loop flag,
+(with "root motion 0.76 m forward") and explains that neither format has a standard loop flag,
 so buyers set looping clips to loop on import; with humanoids or root motion it also
 lists the shared bones and says how to take Root's travel as root motion or drop it. ZIP entries are in byte order and dated by the newest piece version.
 The showcase GLB and picture are generated anew for every full build.
-A fresh conversion can change Blender's FBX metadata and a fresh render can change pixels.
+The same GLB and writer produce the same FBX bytes. A fresh render can change pixels.
 The manifest records the size and hash of each file as written.
 
 **History** lists every build, newest first: its version, date, size, the ZIP's

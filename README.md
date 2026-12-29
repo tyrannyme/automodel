@@ -23,8 +23,8 @@ Backups include conversations, references and every version. Use **Releases** to
 
 | To do this | You need |
 | --- | --- |
-| Try the cats, import GLB, FBX or VOX files or arrange scenes | Just the studio |
-| Build models or export FBX files | [Blender 4.5 or newer](https://www.blender.org/download/) |
+| Try the cats, import GLB, FBX or VOX files, export FBX files or arrange scenes | Just the studio |
+| Build models | [Blender 4.5 or newer](https://www.blender.org/download/) |
 | Build new models in TypeScript, without Blender (off by default, and new) | [Flesh](docs/blender.md#flesh) |
 | Draw scenes, clips or release previews outside the studio | [Chrome, Chromium, Edge or Brave](docs/headless-renderer.md#which-browser) |
 | Check models in Godot (optional) | [Godot 4.7.2](https://github.com/godotengine/godot-builds/releases/tag/4.7.2-stable) |

@@ -3607,7 +3607,7 @@ export async function keepFbxCopy(packId: string, glb: string): Promise<void> {
   await writeFbxBatch(packId, [glb]);
 }
 
-/** Amortize startup, but hand Blender back between groups even for a very large pack. */
+/** Group progress messages on large packs. */
 export const fbxBatchSize = 4;
 
 export async function writeFbxBatch(
@@ -3618,13 +3618,13 @@ export async function writeFbxBatch(
   const sources = glbs.map((glb) => projectFile(packDir(packId), glb));
   await convertFbxBatch(
     sources,
-    (index, bytes, fbx, blender) => {
+    (index, bytes, fbx) => {
       const glb = glbs[index]!;
       saveWithFiles(
         packId,
         [
           [fbxCopyPath(glb), fbx],
-          [fbxRecordPath(glb), fbxRecord(bytes, fbx, blender)],
+          [fbxRecordPath(glb), fbxRecord(bytes, fbx)],
         ],
         () => {},
         withPackLock,

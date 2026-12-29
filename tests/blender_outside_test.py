@@ -65,6 +65,10 @@ bpy.data.images["Secret"].filepath = "//../private/secret.png"
 blend("relative.blend")
 
 empty()
+box("Missing", os.path.join(shop, "colormap.png"))
+fbx("missing.fbx", "RELATIVE")
+
+empty()
 box("Beside", os.path.join(shop, "beside.png"))
 box("Below", os.path.join(shop, "maps", "below.png"))
 fbx("beside.fbx", "RELATIVE")

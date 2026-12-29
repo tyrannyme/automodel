@@ -311,7 +311,7 @@ export const releaseOperations = [
         signal.throwIfAborted();
         run.progress(total - left, total, `files ready, ${left} to make. Now ${label}`);
       };
-      // Each resource has its own queue. Take only one turn at a time in each.
+      // Write the FBX copies while the renderer draws previews.
       const started = performance.now();
       const convert = async () => {
         for (let i = 0; i < copies.length; i += fbxBatchSize) {

@@ -4,10 +4,9 @@ import path from "node:path";
 import { validateBytes } from "gltf-validator";
 import { importFbx } from "./import/fbx.ts";
 import { importVox } from "./import/vox.ts";
-import { glbClips } from "../shared/glb-clips.ts";
+import { writeFbx } from "./fbx/write.ts";
 import { currentInvocation } from "../engine/context.ts";
 import { requireWholeGlb } from "./glb-check.ts";
-import { rigFleshParts } from "./glb-parts.ts";
 import { blenderCommand, blenderScript, blenderStartError } from "./blender.ts";
 import { temporaryFolder } from "./temporary.ts";
 import { writeWhole } from "./whole-file.ts";
@@ -52,19 +51,10 @@ async function importFile(input: string, output: string, overwrite: boolean) {
   return result;
 }
 
-export function convertModel(
+/** Only a glTF with files beside it and copies of Blender scenes need a Blender process. */
+function runConverter(
   input: string,
   output: string,
-  timeoutMs = 120_000,
-): Promise<ConvertResult> {
-  if (nativeImport(input, output)) return importFile(input, output, true);
-  return runConverter([input, output], output, timeoutMs);
-}
-
-function runConverter(
-  args: string[],
-  output: string,
-  timeoutMs: number,
   signal = currentInvocation()?.signal,
 ): Promise<ConvertResult> {
   const [blender, ...before] = blenderCommand() as [string, ...string[]];
@@ -78,7 +68,8 @@ function runConverter(
         "--python",
         blenderScript("blender_convert.py"),
         "--",
-        ...args,
+        input,
+        output,
       ],
       {
         windowsHide: true,
@@ -93,7 +84,7 @@ function runConverter(
     };
     child.stdout.on("data", keep);
     child.stderr.on("data", keep);
-    const timeout = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
+    const timeout = setTimeout(() => child.kill("SIGKILL"), 120_000);
     child.on("error", (error) => {
       clearTimeout(timeout);
       reject(blenderStartError(error));
@@ -106,59 +97,68 @@ function runConverter(
             ok: boolean;
             error?: string;
             missingTextures?: string[];
-            clips?: string[];
-            leftOut?: string[];
             blender?: string;
           })
         : null;
       if (result?.ok && code === 0 && fs.existsSync(output))
         resolve({
           missingTextures: result.missingTextures ?? [],
-          clips: result.clips ?? [],
-          leftOut: result.leftOut ?? [],
+          clips: [],
+          leftOut: [],
           ...(result.blender && { blender: result.blender }),
         });
       else if (signal === "SIGKILL") reject(new Error("Blender model conversion timed out."));
       else
         reject(
           new Error(
-            `Blender could not convert ${args[0] === "--fbx-batch" ? "the FBX files" : path.basename(args[0]!)}: ${result?.error ?? log.slice(-2000)}`,
+            `Blender could not convert ${path.basename(input)}: ${result?.error ?? log.slice(-2000)}`,
           ),
         );
     });
   });
 }
 
-/**
- * Writes the converted file atomically, so concurrent callers never see a partial
- * model. Blender opens an FBX again and fails the conversion if its textures, meshes,
- * names, size or clips differ from the model's. One made from a GLB must keep every clip.
- * A file that is there by the end stays, unless `overwrite` says to replace it.
- */
+/** Convert the same bytes that the release cache will hash. */
+function convertFbx(bytes: Uint8Array, name: string) {
+  requireWholeGlb(bytes, name);
+  try {
+    return writeFbx(bytes);
+  } catch (error) {
+    throw new Error(`${name}: ${(error as Error).message}`, { cause: error });
+  }
+}
+
+export function exportFbx(
+  bytes: Uint8Array,
+  name: string,
+  output: string,
+  overwrite = false,
+): ConvertResult {
+  const { fbx, clips, leftOut } = convertFbx(bytes, name);
+  writeWhole(output, fbx, { overwrite });
+  return { missingTextures: [], clips, leftOut };
+}
+
+/** Publish only a complete file. A file that appeared meanwhile stays unless overwrite is set. */
 export async function convertModelFile(
   input: string,
   output: string,
   overwrite = false,
 ): Promise<ConvertResult> {
   if (nativeImport(input, output)) return importFile(input, output, overwrite);
-  if (/\.glb$/i.test(input)) requireWholeGlb(fs.readFileSync(input), path.basename(input));
+  if (/\.glb$/i.test(input)) {
+    const bytes = await fs.promises.readFile(input);
+    if (/\.fbx$/i.test(output)) return exportFbx(bytes, path.basename(input), output, overwrite);
+    requireWholeGlb(bytes, path.basename(input));
+  }
   const directory = temporaryFolder("convert");
   try {
-    // An FBX names the folder of its textures after itself.
     const temporary = path.join(directory, path.basename(output));
-    let source = input;
-    if (/\.glb$/i.test(input) && /\.fbx$/i.test(output)) {
-      source = path.join(fs.mkdtempSync(path.join(directory, "from-")), path.basename(input));
-      fs.writeFileSync(source, rigFleshParts(fs.readFileSync(input)));
-    }
-    const convert = () => convertModel(source, temporary);
+    const convert = () => runConverter(input, temporary);
     const result = await (currentInvocation()?.blenderTurn(
       `${path.basename(input)} conversion`,
       convert,
     ) ?? convert());
-    if (/\.glb$/i.test(input) && /\.fbx$/i.test(output)) {
-      checkClips(fs.readFileSync(input), result.clips);
-    }
     writeWhole(output, fs.readFileSync(temporary), { overwrite });
     return result;
   } finally {
@@ -166,59 +166,16 @@ export async function convertModelFile(
   }
 }
 
-function checkClips(glb: Uint8Array, clips: string[]) {
-  const lost = glbClips(glb)
-    .map((clip) => clip.name)
-    .filter((name) => !clips.includes(name));
-  if (lost.length)
-    throw new Error(
-      `The FBX would lose the ${lost.join(", ")} ${lost.length === 1 ? "clip" : "clips"}. Only clips that move jointed parts through one rig convert to FBX.`,
-    );
-}
-
-/** One short Blender turn. Each model starts in an empty scene and must pass its own round trip. */
+/** Read one at a time, yielding to cancellation and other jobs between pieces. */
 export async function convertFbxBatch(
   sources: string[],
-  save: (index: number, glb: Buffer, fbx: Buffer, blender: string) => void,
-  signal?: AbortSignal,
+  save: (index: number, glb: Buffer, fbx: Buffer) => void,
+  signal = currentInvocation()?.signal,
 ): Promise<void> {
-  const folder = temporaryFolder("fbx");
-  try {
-    // Convert exactly the bytes that we checked and will hash, even while waiting for Blender.
-    const originals: Buffer[] = [];
-    const files = sources.map((source, index) => {
-      const bytes = fs.readFileSync(source);
-      originals.push(bytes);
-      requireWholeGlb(bytes, path.basename(source));
-      const directory = path.join(folder, String(index));
-      fs.mkdirSync(directory);
-      const input = path.join(directory, path.basename(source));
-      fs.writeFileSync(input, rigFleshParts(bytes));
-      return [input, input.replace(/\.glb$/i, ".checked.fbx")] as const;
-    });
-    const request = path.join(folder, "inputs.json");
-    const output = path.join(folder, "results.json");
-    fs.writeFileSync(request, JSON.stringify(files));
-    const convert = () =>
-      runConverter(["--fbx-batch", request, output], output, 120_000 * files.length, signal);
-    const { blender } = await (currentInvocation()?.blenderTurn(
-      "Release FBX conversion",
-      convert,
-      signal,
-    ) ?? convert());
-    if (!blender) throw new Error("Blender did not report its version.");
-    const results = JSON.parse(fs.readFileSync(output, "utf8")) as {
-      clips: string[];
-      error?: string;
-    }[];
-    for (const [index, [input, made]] of files.entries()) {
-      const result = results[index]!;
-      if ("error" in result) throw new Error(`${path.basename(input)}: ${result.error}`);
-      const glb = originals[index]!;
-      checkClips(glb, result.clips);
-      save(index, glb, fs.readFileSync(made), blender);
-    }
-  } finally {
-    fs.rmSync(folder, { recursive: true, force: true });
+  for (const [index, source] of sources.entries()) {
+    signal?.throwIfAborted();
+    const glb = await fs.promises.readFile(source, { signal });
+    const { fbx } = convertFbx(glb, path.basename(source));
+    save(index, glb, fbx);
   }
 }

@@ -1,4 +1,4 @@
-"""Makes models with several textures, and checks that a wrong FBX is noticed.
+"""Makes models with several textures and UV maps for conversion tests.
 
 Usage: blender --background --factory-startup --python blender_convert_test.py -- FOLDER"""
 
@@ -8,11 +8,19 @@ import sys
 import bpy
 
 folder = sys.argv[sys.argv.index("--") + 1]
-script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "blender_convert.py")
-with open(script, encoding="utf-8") as stream:
-    source, _, _ = stream.read().partition("\ntry:\n    result = ")
-convert = {"__name__": "convert", "__file__": script}
-exec(compile(source, script, "exec"), convert)
+if os.path.isfile(folder):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.fbx(filepath=folder, use_image_search=False)
+    mesh = bpy.data.objects["Label box"].data
+    assert len(mesh.uv_layers) == 3
+    uv = mesh.uv_layers[0].uv
+    halves = {}
+    for face in mesh.polygons:
+        name = mesh.materials[face.material_index].name
+        halves.setdefault(name, []).extend([[round(v, 3) for v in uv[i].vector] for i in face.loop_indices])
+    limits = {name: [min(values), max(values)] for name, values in halves.items()}
+    assert limits == {"Label": [[0, 0.5], [0.458, 0.5]], "Tiles": [[2.25, 2], [4.083, 2]]}, limits
+    sys.exit(0)
 
 
 def image(name, color):
@@ -62,29 +70,10 @@ def save(name, *boxes):
 red = ("Red", {"Base Color": ("Paint", (1, 0, 0, 1))})
 # The same name but for its case is the same file on Windows and macOS.
 green = ("Green", {"Base Color": ("paint", (0, 1, 0, 1))})
-two = save("two.glb", red, green)
+save("two.glb", red, green)
 save("maps.glb", red, green, ("Lamp", {
     "Base Color": ("Lamp/paint", (0, 0, 1, 1)), "Emission Color": ("Glow", (1, 1, 0, 1)),
     "Normal": ("Bumps", (0.5, 0.5, 1, 1)), "Roughness": ("Wear", (0, 0.3, 0, 1))}))
-
-# An FBX of other models than the one it should hold.
-bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=two)
-expected = {**convert["described"](), "shown": {}}
-swapped = save("swapped.glb", ("Red", green[1]), ("Green", red[1]))
-bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=swapped)
-bpy.data.objects["Red box"].location.x -= 1
-convert["ready_textures"]()
-wrong = os.path.join(folder, "wrong.fbx")
-bpy.ops.export_scene.fbx(filepath=wrong, path_mode="COPY", embed_textures=True)
-try:
-    convert["compare_fbx"](wrong, expected, ["walk"])
-except RuntimeError as error:
-    for part in ("Red has another colour texture", "size or position", "no clip walk"):
-        assert part in str(error), str(error)
-else:
-    raise AssertionError("A wrong FBX passed.")
 
 # Textures on a second UV map, one of them tiled, and a cube with a material for each half.
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -110,32 +99,3 @@ for face in list(half.polygons)[3:]:
     face.material_index = 1
 uvs = os.path.join(folder, "uvs.glb")
 bpy.ops.export_scene.gltf(filepath=uvs, export_format="GLB")
-
-
-def written(ready):
-    """Whether an FBX of the model holds its textures in place, with or without the step that sees to it."""
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=uvs)
-    convert["ready_textures"]()
-    shown = {item.name: convert["shown_uvs"](item) for item in bpy.data.objects}
-    left_out = convert["use_first_uv_map"]() if ready else []
-    before = {**convert["described"](), "shown": shown}
-    path = os.path.join(folder, "uvs.fbx")
-    bpy.ops.export_scene.fbx(filepath=path, path_mode="COPY", embed_textures=True)
-    try:
-        convert["compare_fbx"](path, before, [])
-    except RuntimeError as error:
-        return left_out, str(error)
-    return left_out, None
-
-
-_, problem = written(ready=False)
-assert problem and "Label box has its textures in another place" in problem, problem
-left_out, problem = written(ready=True)
-assert problem is None, problem
-assert left_out == ["Tiles: Normal, on other UVs than its colour"], left_out
-first = bpy.data.objects["Label box"].data.uv_layers[0].uv
-found = [[round(value, 3) for value in corner.vector] for corner in first]
-halves = [(min(corners), max(corners)) for corners in (found[:18], found[18:])]
-# glTF measures V from the top, so the tiles turn round the top edge on the way.
-assert halves == [([0, 0.5], [0.458, 0.5]), ([2.25, 2], [4.083, 2])], halves

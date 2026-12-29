@@ -21,7 +21,7 @@ test("a failed or cancelled release names the preview and says why it stopped", 
   const file = packFile(packId, pack.models[0]!.revisions[0]!.path);
   const fbx = Buffer.from("FBX");
   fs.writeFileSync(fbxCopyPath(file), fbx);
-  fs.writeFileSync(fbxRecordPath(file), fbxRecord(glb, fbx, "4.5.1"));
+  fs.writeFileSync(fbxRecordPath(file), fbxRecord(glb, fbx));
   const input = { packId, wip: true, models: [model.id], to: path.join(userData, "out.zip") };
 
   renderer.turnaround = async () => {
@@ -46,7 +46,7 @@ test("a failed or cancelled release names the preview and says why it stopped", 
   assert.equal(fs.existsSync(input.to), false);
 });
 
-test("a release without FBX skips Blender and honours the pack setting and one-off overrides", async (t) => {
+test("a release without FBX honours the pack setting and one-off overrides", async (t) => {
   const renderer = createRenderer();
   renderer.turnaround = async () => encodePng(new Uint8Array(16), { width: 2, height: 2 });
   const { ok, userData } = testEngine(t, { renderer });
@@ -80,7 +80,7 @@ test("a release without FBX skips Blender and honours the pack setting and one-o
   await ok("update_pack", { packId, releaseFbx: false });
   const fbx = Buffer.from("FBX");
   fs.writeFileSync(fbxCopyPath(file), fbx);
-  fs.writeFileSync(fbxRecordPath(file), fbxRecord(glb, fbx, "4.5.1"));
+  fs.writeFileSync(fbxRecordPath(file), fbxRecord(glb, fbx));
   assert.deepEqual((await ok("build_release", input)).fbx, omitted.fbx);
   assert.deepEqual((await ok("build_release", { ...input, fbx: true })).fbx, {
     made: 0,
@@ -88,4 +88,31 @@ test("a release without FBX skips Blender and honours the pack setting and one-o
   });
   assert.equal(getPack(packId).releaseFbx, false);
   assert.equal(strFromU8(unzipSync(fs.readFileSync(input.to))["FBX/critter.fbx"]!), "FBX");
+});
+
+test("model export and a release write the same FBX without Blender", async (t) => {
+  const renderer = createRenderer();
+  renderer.turnaround = async () => encodePng(new Uint8Array(16), { width: 2, height: 2 });
+  const { ok, userData } = testEngine(t, { renderer });
+  const before = process.env.CATKIT_BLENDER;
+  process.env.CATKIT_BLENDER = path.join(userData, "missing-blender");
+  t.after(() => {
+    if (before === undefined) delete process.env.CATKIT_BLENDER;
+    else process.env.CATKIT_BLENDER = before;
+  });
+  const { id: packId } = createPack("Market");
+  const { id } = addModel(packId, "Critter");
+  const glb = fs.readFileSync(new URL("../../fixtures/jointed-critter.glb", import.meta.url));
+  addRevision(packId, id, glb, "import", "First");
+  await ok("update_pack", { packId, license: "CC0" });
+  const input = { packId, models: [id] };
+  const file = path.join(userData, "export.fbx");
+  await ok("export_models", { ...input, to: file, format: "fbx" });
+  const bytes = fs.readFileSync(file);
+  assert.equal(bytes.subarray(0, 18).toString(), "Kaydara FBX Binary");
+  const request = { ...input, wip: true, to: path.join(userData, "models.zip"), overwrite: true };
+  assert.deepEqual((await ok("build_release", request)).fbx, { made: 1, reused: 0 });
+  const zip = unzipSync(fs.readFileSync(request.to));
+  assert.deepEqual(Buffer.from(zip["FBX/critter.fbx"]!), bytes);
+  assert.deepEqual((await ok("build_release", request)).fbx, { made: 0, reused: 1 });
 });

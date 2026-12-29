@@ -20,7 +20,7 @@ frames at the scene's frame rate; a clip whose length that rounds says which len
 asked for. A looping clip must end where it starts, or a whole turn
 from it: windmills and wheels key 0° and 360°. A joint's rotation is keyed as angles, so
 it simply turns; a skeleton's bone has quaternions, which can't tell 360° from 0°, so a
-turning bone gets keys at most 90° apart. Both GLB and FBX sample every frame. Clips are
+turning bone gets keys at most 90° apart. The GLB carries the sampled poses. FBX keeps the keys and adds samples where an Euler rotation or a cubic path needs them. Clips are
 saved in the scene, so refinements keep them; `catkit_clips()`,
 `catkit_remove_clip(name)` and a repeated `catkit_add_clip` read and change them.
 Before export the job builds a hidden armature, `CatKit rig`, from the part
@@ -39,15 +39,16 @@ release, an export or the Godot check, has one node for each part instead, `Lid`
 transform it was modelled with: `mergeGlbParts` in `src/main/glb-parts.ts` merges the two and
 rewrites the clips to match, so a game can play them or turn the node itself. Importing such a
 GLB gives it the joints back. A piece whose skeleton bends a mesh keeps its joints, and so
-does every FBX, whose takes need the armature.
+does its FBX copy. An FBX can also animate parts directly.
 
 The GLB has one animation per clip, named after the clip, with
 `extras.loop` recording whether it loops; glTF has no loop field. Clip names come
 from the NLA tracks, so an action called `walk` elsewhere in Blender cannot rename
-one. FBX conversion writes one take per clip with the same name, and refuses to
-write an FBX that would lose a clip; clips on objects other than one rig, as in some
-imported GLBs, cannot be converted. The clips of a model from Flesh move its parts themselves, so
-the conversion gives a copy of it the armature first (`rigFleshParts`).
+one. CatKit writes one FBX take per clip with its name and duration, including clips
+on parts without an armature and clips that key only expressions. Each animation
+stack has a custom boolean `loop` property. Set looping on import in programs that
+ignore it. Two parts with the same name keep distinct IDs. If a name collision would
+make three.js animate the wrong part, the later part gets a suffix such as `_2`.
 
 In the **Model** view, an animated model shows its clips at the bottom left. Click
 one to play it: looping clips repeat, the others play once and hold their last
@@ -256,15 +257,12 @@ shape keys, so a job with both fails, naming the modifiers. Soften and bake firs
 `catkit_add_clip(name, keys, loop, expressions={"blink": [(0, 0), (0.08, 1), (0.17, 0)]})`
 keys weights beside parts and bones, or alone. Each clip's shape key curves live on a
 muted NLA track named after it, which the export merges with the rig's track of that name.
-Blender needs help in three places, each covered by tests:
+Blender needs help in two places, each covered by tests:
 
 - The glTF export reads each key's value after a frame change, but the animation system
   still evaluates the tracks as they were last synced, which writes the first clip flat and
   can give a later one another clip's keys. `catkit_follow_expression_tracks` sets the
   values itself from whichever track is unmuted.
-- The FBX exporter takes one take per object's strip and knows nothing of strips on shape
-  keys. `scripts/blender_convert.py` adds a still rig strip for a clip with only
-  expressions, and a frame handler sets the keys for the take being written.
 - The glTF importer leaves an empty behind for a skinned mesh whose morph weights animate
   and names the mesh after its data, which `catkit_restore_skinned_names` puts right.
 

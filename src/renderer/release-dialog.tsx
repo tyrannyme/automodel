@@ -430,10 +430,7 @@ export function ReleaseDialog({ pack, onChanged, onOpenModel, onOpenCheck, onClo
         >
           {status}
         </span>
-        <label
-          className="release-wip"
-          title="Include FBX copies in this pack’s releases. Requires Blender."
-        >
+        <label className="release-wip" title="Include FBX copies in this pack’s releases.">
           <input
             type="checkbox"
             checked={includeFbx}

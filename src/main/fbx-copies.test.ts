@@ -11,43 +11,27 @@ test("an FBX copy is used again only while nothing it was made from or with chan
   const file = path.join(folder, "crate.glb");
   const copy = path.join(folder, "crate.checked.fbx");
   const note = path.join(folder, "crate.checked.json");
-  const save = (blender: string | undefined) => {
+  const save = () => {
     fs.writeFileSync(file, "GLB");
     fs.writeFileSync(copy, "FBX");
-    fs.writeFileSync(note, fbxRecord(fs.readFileSync(file), fs.readFileSync(copy), blender));
+    fs.writeFileSync(note, fbxRecord(fs.readFileSync(file), fs.readFileSync(copy)));
   };
-  save("4.5.1 LTS");
+  save();
   assert.equal(await hasCurrentFbx(file), true);
 
   fs.writeFileSync(file, "another GLB");
   assert.equal(await hasCurrentFbx(file), false);
-  save("4.5.1 LTS");
+  save();
   fs.writeFileSync(copy, "FB");
   assert.equal(await hasCurrentFbx(file), false, "cut short");
 
-  save("4.5.1 LTS");
+  save();
   const record = JSON.parse(fs.readFileSync(note, "utf8"));
   fs.writeFileSync(note, JSON.stringify({ ...record, converter: "another" }));
   assert.equal(await hasCurrentFbx(file), false, "other scripts");
 
-  save("4.5.1 LTS");
-  const earlier = fs.readFileSync(note);
-  save("5.0.0");
-  assert.equal(await hasCurrentFbx(file), true);
-  fs.writeFileSync(note, earlier);
-  assert.equal(await hasCurrentFbx(file), false, "another Blender");
-
-  save(undefined);
-  assert.equal(await hasCurrentFbx(file), false, "no version");
-  save("5.0.0");
-  const previous = process.env.CATKIT_BLENDER;
-  try {
-    process.env.CATKIT_BLENDER = path.join(folder, "missing");
-    assert.equal(await hasCurrentFbx(file), false, "cannot verify the converter version");
-  } finally {
-    if (previous === undefined) delete process.env.CATKIT_BLENDER;
-    else process.env.CATKIT_BLENDER = previous;
-  }
+  fs.writeFileSync(note, JSON.stringify({ ...record, converter: "old scripts", blender: "4.5.1" }));
+  assert.equal(await hasCurrentFbx(file), false, "a copy from Blender");
 
   // One from before CatKit kept records could be from any converter.
   fs.rmSync(note);

@@ -3,7 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 import { previewSavedBlenderRevision } from "../../../agent/lib/blender-preview.ts";
 import { runBlenderJob, type BlenderGeometryReport } from "../../../agent/lib/blender-job.ts";
-import { convertModelFile } from "../../main/model-convert.ts";
+import { convertModelFile, exportFbx } from "../../main/model-convert.ts";
 import {
   addModel,
   addModelReference,
@@ -23,7 +23,7 @@ import { inspectGlbComplexity } from "../../shared/glb-complexity.ts";
 import { selectedRevision } from "../../shared/pack.ts";
 import { releaseSlug } from "../../shared/project-exports.ts";
 import { existingFile, failsChecks, operation, type Output, refuseExisting } from "../operation.ts";
-import { removeTemporary, temporaryFolder } from "../../main/temporary.ts";
+import { temporaryFolder } from "../../main/temporary.ts";
 import { writeWhole } from "../../main/whole-file.ts";
 
 const packId = z.string().uuid();
@@ -190,7 +190,7 @@ export const fileOperations = [
     name: "export_models",
     summary: "Write models to GLB, FBX, Blender or VOX files",
     description:
-      "Write models' selected versions to files in a folder. A file is named after its model in lower case with hyphens: Market stall becomes market-stall.glb. An FBX is opened again and compared with the model before it counts as written. A release is build_release.",
+      "Write models' selected versions to files in a folder. A file is named after its model in lower case with hyphens: Market stall becomes market-stall.glb. FBX export needs no Blender. A release is build_release.",
     kind: "blender",
     listed: true,
     annotations: { readOnlyHint: false },
@@ -260,14 +260,8 @@ export const fileOperations = [
           }
           let leftOut: string[] = [];
           if (format === "fbx") {
-            const folder = temporaryFolder("export");
-            try {
-              const source = path.join(folder, "model.glb");
-              await fs.promises.writeFile(source, readModelBytes(packId, id));
-              ({ leftOut } = await convertModelFile(source, file, overwrite));
-            } finally {
-              removeTemporary(folder);
-            }
+            ({ leftOut } = exportFbx(readModelBytes(packId, id), model.name, file, overwrite));
+            await new Promise(setImmediate);
           } else {
             const bytes =
               format === "blend"

@@ -1,7 +1,7 @@
 # The `catkit` command
 
 The standalone command needs Node.js 24 or newer. [The app](#from-the-installed-app) includes
-its own runtime. Use Blender 4.5 or newer for modeling and FBX export and a
+its own runtime. Use Blender 4.5 or newer for modeling and a
 [Chromium-based browser](headless-renderer.md#which-browser) for scenes, clips and release previews.
 
 ```sh

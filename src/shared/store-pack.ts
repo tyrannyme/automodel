@@ -620,9 +620,9 @@ each one follows.${fbx ? " The FBX and Blend files have no collision." : ""}
 Animated pieces move whole parts or bend a mesh on a skeleton. The GLB has one
 animation per clip${fbx ? " and the FBX one take per clip, with the same names" : ""}.
 When included, the Blend file keeps each clip as an NLA track on the CatKit rig.
-${fbx ? "GLB and FBX have" : "GLB has"} no loop flag, so set the looping clips to loop on import (in Godot,
+${fbx ? "GLB and FBX have" : "GLB has"} no standard loop flag, so set the looping clips to loop on import (in Godot,
 the clip's Loop Mode in the import settings). manifest.json and each GLB
-animation's extras record which clips loop.
+animation's extras record which clips loop.${fbx ? " Each FBX take has a custom loop property." : ""}
 
 Each clip says where every part is, but Godot's import drops the tracks that hold a
 part at rest, so a part that one clip moved stays there in the next. Switch off Remove
@@ -631,7 +631,7 @@ Immutable Tracks in the import settings, or blend clips in an AnimationTree.
 In the GLB a part that moves is one node with the part's name, and turns about the
 point it was modelled to: code can turn that node too, while no clip does.
 ${pack.keepPartNames ? "Parts keep their names. Find the model root under rootName in manifest.json." : "A part named like its file is called <name>_part there, so that the model itself keeps the name."}
-${fbx ? "In the FBX, and on" : "On"} a piece with a skeleton, the part hangs from a bone called <part>_joint: turn the bone.
+When a part hangs from a bone called <part>_joint, turn the bone.
 `
     : "";
   const humanoids = pieces.some((piece) => piece.skeleton)
@@ -657,12 +657,7 @@ skeleton's Root bone), or drop Root's track to play the clip in place.
     ? `
 Expressive pieces have named morph targets (blend shapes in Godot and Unity, morph
 targets in Unreal), such as blink, in ${fbx ? "both the GLB and the FBX" : "the GLB"}. Set a weight from 0 to
-1 to pose one and mix them freely.${
-        fbx
-          ? ` FBX clips key every expression. To layer a face
-over a body clip, use the GLB or remove the expression tracks from the FBX clip.`
-          : ""
-      }
+1 to pose one and mix them freely.${fbx ? " FBX takes keep the expression tracks of their GLB clips." : ""}
 `
     : "";
   const voxels = pieces.some((piece) => piece.files.some((file) => file.kind === "vox"))
@@ -697,7 +692,7 @@ ${partial}${unfinished}${notes ? `\n${notes}\n` : ""}
 ${pieces.length} ${pieces.length === 1 ? "piece" : "pieces"}${fbx ? "" : "\nThis release contains no FBX copies."}
 
   GLB/       glTF binary${embedded && ` with ${embedded}`}
-${fbx ? `  FBX/       converted from the GLB by Blender: Y-up, metres${embedded && `, ${embedded}`}\n` : ""}${blends}${voxels}  Previews/  front, side, back and top views of each piece
+${fbx ? `  FBX/       written from the GLB by CatKit, Y-up, metres${embedded && `, ${embedded}`}\n` : ""}${blends}${voxels}  Previews/  front, side, back and top views of each piece
 ${atlases}${leftOut ? "" : `  Scenes/    a showcase scene built from the pieces, as one GLB${lit ? ",\n             with a picture of it and the HDRI it is lit by" : "\n             with a picture of it"}\n`}
 ${
   !leftOut && pack.effectSets?.some((s) => s.effects.length)

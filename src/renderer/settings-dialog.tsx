@@ -270,7 +270,7 @@ function ConnectionSettings({
           />
           <p>
             {providers.engine === "flesh"
-              ? "New models are made with Flesh. Blender changes the models made with it and finished files, and converts FBX files."
+              ? "New models are made with Flesh. Blender changes the models made with it and finished files, and imports FBX files."
               : "Builds, inspects and renders models."}{" "}
             CatKit starts its own, without a window, when there is work. Open Blender to look at or
             edit models yourself.
