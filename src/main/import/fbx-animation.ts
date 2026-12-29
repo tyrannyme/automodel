@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from "three";
-import { type Curve, curve, ticks } from "./fbx-curve.ts";
+import { type Curve, curve, ticksPerSecond } from "./fbx-curve.ts";
 import { type Shape, weightAt } from "./fbx-deform.ts";
 import type { Fbx, FbxObject } from "./fbx-tree.ts";
 import { localTransform, inherited, type Inheritance } from "./fbx-transform.ts";
@@ -10,6 +10,7 @@ type Track = { component: number; curve: Curve; weight?: number | Curve; add?: b
 type Take = { name: string; start: number; stop: number; tracks: Map<FbxObject, Track[]> };
 const large = "Too many FBX animation keys. Export shorter takes.";
 function takes(scene: Fbx, shapes: Map<FbxObject, Shape[]>) {
+  const ticks = ticksPerSecond(scene.root);
   const output: Take[] = [];
   let work = 0;
   const spend = (n: number) => {
@@ -39,12 +40,12 @@ function takes(scene: Fbx, shapes: Map<FbxObject, Shape[]>) {
               for (const axis of group.all("Channel")) {
                 const n = "TRS".indexOf(String(group.values[0])),
                   i = "XYZ".indexOf(String(axis.values[0]));
-                const c = curve(axis, scene.isAscii, true);
+                const c = curve(axis, scene.isAscii, ticks, true);
                 if (c && n >= 0 && i >= 0) add(target, { component: n * 3 + i, curve: c });
               }
           } else {
             const shape = shapes.get(target)?.find((s) => s.name === channel.values[0]);
-            const c = curve(channel, scene.isAscii, true);
+            const c = curve(channel, scene.isAscii, ticks, true);
             if (shape && c) add(shape.channel, { component: 0, curve: c });
           }
         }
@@ -63,7 +64,7 @@ function takes(scene: Fbx, shapes: Map<FbxObject, Shape[]>) {
   function read(c: FbxObject) {
     if (!curves.has(c)) {
       spend(c.get("KeyTime")?.values.length ?? 0);
-      curves.set(c, curve(c, scene.isAscii));
+      curves.set(c, curve(c, scene.isAscii, ticks));
     }
     return curves.get(c);
   }

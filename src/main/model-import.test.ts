@@ -413,3 +413,22 @@ test("FBX 6.1 can place a texture on each face without separate materials", asyn
   assert.equal(document.meshes[0].primitives.length, 2);
   assert.equal(document.materials[0].pbrMetallicRoughness.baseColorTexture.index, 0);
 });
+
+test("FBX honours the alternate time base declared in header 1004", async (t) => {
+  const { convert } = files(t, "fbx");
+  const data = fbx(
+    `Model:1,"Model::Arm","Mesh" { ${triangle} }
+ AnimationStack:2,"AnimStack::Raise","" {}
+ AnimationLayer:3,"AnimLayer::Base","" {}
+ AnimationCurveNode:4,"AnimCurveNode::T","" {}
+ AnimationCurve:5,"AnimCurve::","" { KeyTime:0,141120000 KeyValueFloat:0,100 }`,
+    'C:"OO",3,2 C:"OO",4,3 C:"OP",4,1,"Lcl Translation" C:"OP",5,4,"d|Y"',
+  );
+  const { document } = await convert(
+    data.replace(
+      "FBXVersion: 7500",
+      "FBXHeaderVersion: 1004 FBXVersion: 7700 OtherFlags: { TCDefinition: 0 }",
+    ),
+  );
+  assert.deepEqual(document.accessors[document.animations[0].samplers[0].input].max, [1]);
+});

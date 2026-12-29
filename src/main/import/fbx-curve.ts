@@ -3,7 +3,14 @@ import { check } from "./glb.ts";
 
 // FBX SDK KTime, and the interpolation and tangent flags described by ufbx.
 // Each attribute record describes the right tangent and the next left tangent.
-export const ticks = 46186158000;
+// FBX header 1004 added an opt-in time base (ufbx, TCDefinition).
+export function ticksPerSecond(root: RecordNode) {
+  const header = root.get("FBXHeaderExtension");
+  const code = header?.get("OtherFlags")?.text("TCDefinition");
+  return Number(header?.text("FBXHeaderVersion")) >= 1004 && code && code !== "127"
+    ? 141120000
+    : 46186158000;
+}
 type Key = {
   time: number;
   value: number;
@@ -14,7 +21,7 @@ type Key = {
   w1: number;
 };
 const invalid = "Damaged FBX animation curve.";
-function keys(node: RecordNode, ascii: boolean) {
+function keys(node: RecordNode, ascii: boolean, ticks: number) {
   const time = node.numbers("KeyTime"),
     values = node.numbers("KeyValueFloat");
   const flags = node.numbers("KeyAttrFlags"),
@@ -63,7 +70,7 @@ function keys(node: RecordNode, ascii: boolean) {
 
 // Before 7.x the take holds channels directly. Binary encodes the letter
 // tags as bytes. "a" carries both weights, "r" and "l" just one.
-function legacy(node: RecordNode) {
+function legacy(node: RecordNode, ticks: number) {
   const data = node.get("Key")?.values ?? [],
     out: Key[] = [];
   let i = 0;
@@ -104,8 +111,8 @@ function bezier(a: number, b: number, c: number, d: number, t: number) {
   return s * s * s * a + 3 * s * t * (s * b + t * c) + t * t * t * d;
 }
 
-export function curve(node: RecordNode, ascii: boolean, old = false) {
-  const list = old ? legacy(node) : keys(node, ascii);
+export function curve(node: RecordNode, ascii: boolean, ticks: number, old = false) {
+  const list = old ? legacy(node, ticks) : keys(node, ascii, ticks);
   if (!list.length) return;
   check(
     list.every(
