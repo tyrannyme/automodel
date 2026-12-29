@@ -1,5 +1,6 @@
 import { Matrix3, Matrix4, ShapeUtils, Vector2, Vector3 } from "three";
 import type { FbxObject, RecordNode } from "./fbx-tree.ts";
+import type { deform } from "./fbx-deform.ts";
 import { check, Glb } from "./glb.ts";
 
 const invalid = "Invalid FBX polygon or vertex index.";
@@ -81,6 +82,7 @@ export function geometry(
   g: FbxObject,
   transform: Matrix4,
   materials: FbxObject[],
+  deformAttributes: ReturnType<typeof deform>["attributes"],
   material: (m: FbxObject, sets: string[]) => number,
 ) {
   const vertices = g.numbers("Vertices"),
@@ -220,6 +222,7 @@ export function geometry(
       attributes.TEXCOORD_0 = glb.data(new Float32Array(control.length * 2), "VEC2");
     primitives.push({
       attributes,
+      targets: deformAttributes(control, attributes),
       indices: glb.data(order, "SCALAR", "index"),
       material: m ? material(m, sets) : undefined,
     });

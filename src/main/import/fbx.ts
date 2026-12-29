@@ -3,6 +3,7 @@ import { check, Glb } from "./glb.ts";
 import { readFbx, type FbxObject } from "./fbx-tree.ts";
 import { axes, geometric, localTransform } from "./fbx-transform.ts";
 import { geometry } from "./fbx-mesh.ts";
+import { deform, poses } from "./fbx-deform.ts";
 import { materials } from "./fbx-material.ts";
 
 export function importFbx(file: string) {
@@ -12,8 +13,10 @@ export function importFbx(file: string) {
   const models = scene.all("Model"),
     nodes = new Map<FbxObject, number>(),
     parents = new Map<FbxObject, FbxObject>();
+  const bind = poses(scene);
   const basis = axes(scene.settings);
-  const converted = !basis.equals(new Matrix4());
+  const converted =
+    !basis.equals(new Matrix4()) || scene.all("Deformer").some((d) => d.kind === "Skin");
   if (converted) {
     glb.roots.push(0);
     glb.nodes.push({ name: "FBX", matrix: basis.elements, children: [] });
@@ -45,8 +48,18 @@ export function importFbx(file: string) {
     const g = m.get("Vertices") ? m : m.connected("Geometry").find((g) => g.kind === "Mesh");
     if (!g) continue;
     try {
-      const primitives = geometry(glb, g, geometric(m), m.connected("Material"), material);
-      glb.nodes[index].mesh = glb.meshes.push({ name: g.name || m.name, primitives }) - 1;
+      const offset = geometric(m);
+      const shapes = deform(glb, m, g, offset, nodes, bind);
+      const primitives = geometry(
+        glb,
+        g,
+        offset,
+        m.connected("Material"),
+        shapes.attributes,
+        material,
+      );
+      glb.nodes[index].mesh =
+        glb.meshes.push({ name: g.name || m.name, primitives, ...shapes.extras }) - 1;
     } catch (error) {
       throw new Error(m.name + ": " + (error as Error).message, { cause: error });
     }

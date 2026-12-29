@@ -172,3 +172,45 @@ test("A broken FBX leaves no output", async (t) => {
     assert.ok(!fs.existsSync(output));
   }
 });
+
+test("FBX keeps the strongest four weights, a pose fallback and named shape deltas", async (t) => {
+  const { convert } = files(t, "fbx");
+  const bones = [0, 1, 2, 3, 4];
+  const I = "1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1";
+  const { document: d, binary } = await convert(
+    fbx(
+      `
+ Model: 1,"Model::Body","Mesh" {}
+ Geometry: 2,"Geometry::Body","Mesh" { ${triangle} }
+ Deformer: 3,"Deformer::Rig","Skin" {}
+ Deformer: 4,"Deformer::Face","BlendShape" {}
+ Deformer: 5,"SubDeformer::Smile","BlendShapeChannel" { DeformPercent: 25 FullWeights: 100 }
+ Geometry: 6,"Geometry::Smile","Shape" { Indexes: 1 Vertices: 0,10,0 }
+ Pose: 7,"Pose::Rest","BindPose" { PoseNode: { Node: 1 Matrix: ${I} } }
+ ${bones
+   .map(
+     (i) => `Model: ${10 + i},"Model::Bone${i}","LimbNode" {}
+ Deformer: ${20 + i},"SubDeformer::Bone${i}","Cluster" {
+ Indexes: 0,1,2 Weights: ${i + 1},1,1 TransformLink: ${I}
+ }`,
+   )
+   .join("\n")}`,
+      `C:"OO",2,1 C:"OO",3,2 C:"OO",4,2 C:"OO",5,4 C:"OO",6,5
+ ${bones.map((i) => `C:"OO",${10 + i},${20 + i} C:"OO",${20 + i},3`).join("\n")}`,
+    ),
+  );
+  const p = d.meshes[0].primitives[0];
+  const offset = (i: number) =>
+    d.bufferViews[d.accessors[i].bufferView].byteOffset + binary.byteOffset;
+  assert.deepEqual(
+    [...new Uint16Array(binary.buffer, offset(p.attributes.JOINTS_0), 4)],
+    [4, 3, 2, 1],
+  );
+  assert.deepEqual(
+    [...new Float32Array(binary.buffer, offset(p.attributes.WEIGHTS_0), 4)],
+    [5, 4, 3, 2].map((n) => Math.fround(n / 14)),
+  );
+  assert.deepEqual(d.meshes[0].extras.targetNames, ["Smile"]);
+  assert.deepEqual(d.meshes[0].weights, [0.25]);
+  assert.equal(new Float32Array(binary.buffer, offset(p.targets[0].POSITION), 9)[4], 10);
+});
