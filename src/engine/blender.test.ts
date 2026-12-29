@@ -295,10 +295,7 @@ def body(height):
   assert.equal(drawn.length, 4);
   const rebuilt = unzipSync(fs.readFileSync(forced.file));
   assert.deepEqual(Object.keys(rebuilt), inside);
-  // Blender writes the export date and object IDs. The manifest hashes the resulting files.
-  for (const file of inside)
-    if (!file.endsWith(".fbx") && file !== "manifest.json")
-      assert.deepEqual(rebuilt[file], zip[file], file);
+  for (const file of inside) assert.deepEqual(rebuilt[file], zip[file], file);
 
   const again = await engine.call("build_release", {
     input: { packId, to: "out", version: release.version },
