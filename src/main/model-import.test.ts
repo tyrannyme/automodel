@@ -291,3 +291,30 @@ test("FBX 6.1 reads geometry on the model, string connections and cubic take cha
   const output = d.accessors[d.animations[0].samplers[0].output];
   assert.ok(output.count > 2);
 });
+
+test("FBX scale inheritance distinguishes RrSs, RSrs and Rrs under a non-uniform parent", async (t) => {
+  const { convert, output } = files(t, "fbx");
+  for (const [mode, width, height] of [
+    [0, 3, 2],
+    [1, 2, 3],
+    [2, 1, 1],
+  ]) {
+    const { glb } = await convert(
+      fbx(
+        `
+ Model:1,"Model::Base","Null" { Properties70: { P:"Lcl Scaling","Vector3D","","",2,3,1 } }
+ Model:2,"Model::Tip","Mesh" { ${triangle}
+ Properties70: {
+ P:"Lcl Translation","Vector3D","","",100,0,0
+ P:"Lcl Rotation","Vector3D","","",0,0,90
+ P:"InheritType","enum","","",${mode}
+ } }`,
+        `C:"OO",2,1`,
+      ),
+    );
+    const facts = inspectGlbComplexity(glb);
+    assert.deepEqual(facts.dimensions!.map(Math.round), [width, height, 0]);
+    assert.equal(Math.round(facts.bounds!.max[0]), 2);
+    fs.unlinkSync(output);
+  }
+});

@@ -63,3 +63,22 @@ export function localTransform(m: FbxObject) {
   }
   return { defaults, evaluate };
 }
+
+// FBX SDK inheritance modes: RSrs follows the parent's full transform.
+// RrSs moves the parent's scale after the child's rotation. Rrs omits it
+// except when positioning the child. Split scale from rotation at these forks,
+// so even an animated, non-uniform scale needs neither shear nor division.
+export type Inheritance = { pivot: Map<FbxObject, number>; sources: Map<FbxObject, FbxObject[]> };
+export function inherited(
+  model: FbxObject,
+  parents: FbxObject[],
+  local: ReturnType<ReturnType<typeof localTransform>["evaluate"]>,
+  scaleOf: (p: FbxObject) => Vector3,
+) {
+  for (const parent of parents) {
+    const scale = scaleOf(parent);
+    local.position.multiply(scale);
+    if (model.number("InheritType") === 0) local.scale.multiply(scale);
+  }
+  return local;
+}

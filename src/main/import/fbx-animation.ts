@@ -1,8 +1,8 @@
-import { Quaternion } from "three";
+import { Quaternion, Vector3 } from "three";
 import { type Curve, curve, ticks } from "./fbx-curve.ts";
 import { type Shape, weightAt } from "./fbx-deform.ts";
 import type { Fbx, FbxObject } from "./fbx-tree.ts";
-import { localTransform } from "./fbx-transform.ts";
+import { localTransform, inherited, type Inheritance } from "./fbx-transform.ts";
 import { check, Glb } from "./glb.ts";
 
 const properties = ["Lcl Translation", "Lcl Rotation", "Lcl Scaling"];
@@ -120,6 +120,7 @@ export function animations(
   glb: Glb,
   nodes: Map<FbxObject, number>,
   shapes: Map<FbxObject, Shape[]>,
+  { pivot, sources }: Inheritance,
 ) {
   const clips: string[] = [];
   let budget = 6000000;
@@ -182,11 +183,23 @@ export function animations(
       );
       channels.push({ target: { node, path }, sampler: samplers.push({ input, output }) - 1 });
     }
-    for (const [model, tracks] of take.tracks) {
+    const moving = new Set(take.tracks.keys());
+    const scales = new Map<FbxObject, Track[]>();
+    for (const [model, tracks] of take.tracks)
+      scales.set(
+        model,
+        tracks.filter((track) => track.component >= 6),
+      );
+    for (const [model, chain] of sources)
+      if (chain.some((p) => scales.get(p)?.length)) moving.add(model);
+    for (const model of moving) {
+      const tracks = take.tracks.get(model) ?? [];
+      const chain = sources.get(model) ?? [];
+      const scaleTracks = chain.flatMap((p) => scales.get(p) ?? []);
       const index = nodes.get(model);
       if (index === undefined) continue;
       const local = localTransform(model),
-        times = timeline(tracks, 10);
+        times = timeline([...tracks, ...scaleTracks], 10 + chain.length);
       const p: number[] = [],
         r: number[] = [],
         s: number[] = [];
@@ -198,15 +211,22 @@ export function animations(
             axis = track.component % 3;
           row[axis] = evaluate(track, start + t, row[axis]);
         }
-        const { position, q, scale } = local.evaluate(v);
+        const { position, q, scale } = inherited(model, chain, local.evaluate(v), (parent) => {
+          const values = parent.vector("Lcl Scaling", 1);
+          for (const track of scales.get(parent) ?? []) {
+            const i = track.component - 6;
+            values[i] = evaluate(track, start + t, values[i]);
+          }
+          return new Vector3(...values);
+        });
         if (previous && q.dot(previous) < 0) q.set(-q.x, -q.y, -q.z, -q.w);
         previous = q;
         p.push(...position.toArray());
         r.push(...q.toArray());
         s.push(...scale.toArray());
       }
-      write(index, "translation", times, p);
-      write(index, "rotation", times, r);
+      write(pivot.get(model) ?? index, "translation", times, p);
+      write(pivot.get(model) ?? index, "rotation", times, r);
       write(index, "scale", times, s);
     }
     for (const [model, parts] of shapes) {
