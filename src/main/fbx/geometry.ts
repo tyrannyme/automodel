@@ -141,6 +141,7 @@ export function geometry(
   const vertices: number[] = [],
     corners: number[] = [],
     faces: number[] = [],
+    smoothing: number[] = [],
     normals: number[] = [],
     slots: bigint[] = [];
   const primitives = mesh.primitives;
@@ -189,14 +190,16 @@ export function geometry(
         k = vertex * 3;
       if (i % 3 === 0) {
         faces.push(slot);
-        if (!normal) {
-          origin.fromArray(position, k);
-          flat
-            .fromArray(position, trianglesOfPart[i + 1]! * 3)
-            .sub(origin)
-            .cross(edge.fromArray(position, trianglesOfPart[i + 2]! * 3).sub(origin))
-            .normalize();
-        }
+        origin.fromArray(position, k);
+        flat.fromArray(position, trianglesOfPart[i + 1]! * 3).sub(origin);
+        edge.fromArray(position, trianglesOfPart[i + 2]! * 3).sub(origin);
+        // A split normal already has a separate vertex. Keep collapsed faces
+        // out of the smooth group too, or Blender changes their neighbours'
+        // normals. Compare area to edge length squared so units do not matter.
+        const size = Math.max(flat.lengthSq(), edge.lengthSq());
+        flat.cross(edge);
+        smoothing.push(normal && flat.lengthSq() > Number.EPSILON * size * size ? 1 : 0);
+        if (!normal) flat.normalize();
       }
       corners.push(start + vertex);
       if (normal) normals.push(normal[k]!, normal[k + 1]!, normal[k + 2]!);
@@ -290,15 +293,7 @@ export function geometry(
     "IndexToDirect",
     field("Materials", Int32Array.from(faces)),
   );
-  // A split normal is a split glTF vertex. Smooth only between shared vertices.
-  layer(
-    "Smoothing",
-    0,
-    "",
-    "ByPolygon",
-    "Direct",
-    field("Smoothing", new Int32Array(faces.length).fill(attributes.includes("NORMAL") ? 1 : 0)),
-  );
+  layer("Smoothing", 0, "", "ByPolygon", "Direct", field("Smoothing", Int32Array.from(smoothing)));
   const indices = Int32Array.from(corners);
   if (uvs.length && shown.length !== (vertices.length / 3) * 2)
     throw new Error("A texture uses a missing UV set. Supply its coordinates.");

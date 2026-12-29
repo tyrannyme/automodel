@@ -11,7 +11,7 @@ interface FbxRecord {
 
 const sha = (bytes: Uint8Array) => crypto.createHash("sha256").update(bytes).digest("hex");
 /** Bump when the FBX writer or any export setting changes. */
-const converter = "catkit-fbx-2";
+const converter = "catkit-fbx-3";
 
 export function fbxRecord(glb: Uint8Array, fbx: Uint8Array): Buffer {
   const record: FbxRecord = { glb: sha(glb), converter, fbx: sha(fbx) };

@@ -84,6 +84,27 @@ function triangle() {
   return { input, add, make, primitive };
 }
 
+test("collapsed triangles and primitives without normals stay out of smooth groups", () => {
+  const { make, primitive, add } = triangle();
+  const { POSITION } = primitive.attributes;
+  const collapsed = add("VEC3", 3, [0, 0, 0, 1, 0, 0, 1, 1e-12, 0]);
+  const primitives = [
+    primitive,
+    { attributes: { POSITION } },
+    { attributes: { ...primitive.attributes, POSITION: collapsed } },
+  ];
+  const { fbx } = writeFbx(make({ meshes: [{ primitives }] }));
+  // FBXLoader exposes normals but drops smoothing groups. Read the three
+  // uncompressed integers after the array tag, count, encoding and length.
+  const tag = "Smoothingi";
+  const start = fbx.indexOf(tag) + tag.length + 12;
+  assert.deepEqual(
+    [0, 4, 8].map((i) => fbx.readInt32LE(start + i)),
+    [1, 0, 0],
+  );
+  assert.equal(meshes(open(fbx))[0]!.geometry.attributes.position!.count, 9);
+});
+
 test("binary FBX keeps the pivot, instances, primitive slots, colour, normals and UVs", () => {
   const { make, primitive } = triangle();
   const glb = make({
