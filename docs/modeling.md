@@ -110,6 +110,19 @@ moss or wear was modelled as palette colours,
 `catkit_replace_palette_color(objects, atlas, "Moss")` returns each patch to the
 colour bordering it, so the paint doesn't land on top of it.
 
+## Importing FBX
+
+CatKit reads binary and text FBX files from 6.1 through 7.7 without Blender. It saves a GLB
+in metres, with Y up and +Z forward. It triangulates polygons, keeps UV and colour sets and
+uses the four largest weights at each skinned vertex. A material can use a PNG, JPEG or
+WebP embedded in the file, beside it or below its folder. Missing pictures appear in the
+revision note.
+
+Takes that move parts or change expression weights become named clips. CatKit keeps the
+key times and samples turns and curves at 120 Hz, so motion between keys can differ slightly
+from the original. Bake constraints and complex animation layers into one layer per take
+before exporting. The importer needs a mesh. It does not import cameras or lights as such.
+
 ## Voxel models
 
 The `voxel-art` skill builds MagicaVoxel-style models from cubes on one grid.
@@ -130,8 +143,10 @@ Voxel revisions also save a MagicaVoxel `.vox` of their grids, which releases
 ship in `VOX/`. `.vox` files import like FBX: drop one on CatKit or use **Import
 GLB, FBX or VOX…**. CatKit meshes it without Blender at 1/16 m per voxel and keeps the
 file, which refinements read through `catkit_read_vox(catkit_source_vox, size)`.
-The reader follows MagicaVoxel's scene graph (translations, rotations, hidden
-nodes) and its built-in palette.
+CatKit combines the first frame of each visible model into one mesh. It applies the scene's
+translations and rotations, skips hidden layers and uses the built-in palette if the file
+has none. The mesh is centred on its base. Matching faces merge, and each colour uses one
+slot on a 256-pixel palette strip.
 
 A model that declares `acceptance.voxelSize` is checked as voxel art: every face
 must be axis-aligned and every vertex on that grid, which catches parts built at

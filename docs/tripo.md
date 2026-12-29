@@ -14,7 +14,7 @@ changing it; Tripo changes its API often.
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | Key and status light     | `src/shared/providers.ts` (`tripo`, prefix `tsk_`), Settings → Connections, `TRIPO_API_KEY` as an override             |
 | HTTP client              | `agent/lib/tripo.ts`: a small `fetch` client (no SDK), polling, capped downloads, uploads                              |
-| Saving results           | `agent/lib/tripo-model.ts`: GLB download, FBX→GLB in CatKit, revision with provenance, checks, render   |
+| Saving results           | `agent/lib/tripo-model.ts`: GLB download, FBX→GLB in CatKit, revision with provenance, checks, render                 |
 | Generate                 | `agent/tools/generate_3d_model.ts`: `text`, `image`, `multiview`, or `collectTaskId` for a task that outlived its wait |
 | Follow-ups               | `agent/tools/process_3d_model.ts`: `texture`, `convert`, `retopology`, `rig` (with optional preset animations)         |
 | Prices and approval text | `src/shared/tripo.ts`, `src/renderer/chat-approval-card.tsx`, `src/engine/paid.ts`                                     |
