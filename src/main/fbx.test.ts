@@ -265,3 +265,28 @@ test("two parts with the same name can turn independently through half a circle"
   close(fixed!.quaternion.z, 0);
   close(moving!.quaternion.z, Math.SQRT1_2);
 });
+
+test("rapid multi-axis turns leave enough space for the original keys on import", () => {
+  const { add, make } = triangle();
+  const input = add("SCALAR", 3, [0, 1 / 24, 2 / 24]);
+  const output = add("VEC4", 3, [0, 0, 0, 1, 0.5, 0.5, 0.5, 0.5, 0, 0, 0, 1]);
+  const { fbx } = writeFbx(
+    make({
+      animations: [
+        {
+          name: "Swing",
+          samplers: [{ input, output }],
+          channels: [{ sampler: 0, target: { node: 0, path: "rotation" } }],
+        },
+      ],
+    }),
+  );
+  const root = open(fbx);
+  const { times } = root.animations[0]!.tracks[0]!;
+  assert.ok(times.includes(Math.fround(1 / 24)));
+  for (let i = 1; i < times.length; i++) assert.ok((times[i]! - times[i - 1]!) * 24 > 0.01);
+  const mixer = new AnimationMixer(root);
+  mixer.clipAction(root.animations[0]!).play();
+  mixer.setTime(1 / 24);
+  close(meshes(root)[0]!.quaternion.w, 0.5);
+});

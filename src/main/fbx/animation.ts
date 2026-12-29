@@ -102,10 +102,14 @@ function keys(
       // midpoint alone would look exactly linear.
       const refine = (lo: number, hi: number, left: number[], depth: number) => {
         const right = sample(hi, left);
-        // A 180 degree span is ambiguous to quaternion readers.
+        // Blender merges keys within 0.01 frame, shifting even the original
+        // scale keys on the same bone. Leave that much room on either side
+        // of a new key at 24 fps. Short arcs also keep its component-wise
+        // quaternion interpolation close to glTF's spherical interpolation.
         const split =
           depth < 14 &&
-          ((rotate && right.some((v, k) => Math.abs(v - left[k]!) >= 179.999)) ||
+          dt * (hi - lo) * 24 > 0.021 &&
+          ((rotate && right.some((v, k) => Math.abs(v - left[k]!) > 3)) ||
             [0.25, 0.5, 0.75].some((f) =>
               sample(lo + (hi - lo) * f, left).some(
                 (v, k) =>

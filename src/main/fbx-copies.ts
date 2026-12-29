@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { fbxCopyPath, fbxRecordPath } from "../shared/store-pack.ts";
+
 /** What an FBX copy was made from and with, and the copy itself, each as a hash or a version. */
 interface FbxRecord {
   glb: string;
@@ -10,7 +11,7 @@ interface FbxRecord {
 
 const sha = (bytes: Uint8Array) => crypto.createHash("sha256").update(bytes).digest("hex");
 /** Bump when the FBX writer or any export setting changes. */
-const converter = "catkit-fbx-1";
+const converter = "catkit-fbx-2";
 
 export function fbxRecord(glb: Uint8Array, fbx: Uint8Array): Buffer {
   const record: FbxRecord = { glb: sha(glb), converter, fbx: sha(fbx) };
