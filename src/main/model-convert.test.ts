@@ -195,7 +195,7 @@ test("FBX import rejects unreadable files without creating a model", { skip }, a
   assert.equal(getPack(pack.id).models.length, 0);
 });
 
-test("VOX import builds one voxel mesh and keeps the .vox beside it", { skip }, async () => {
+test("VOX import builds one voxel mesh and keeps the .vox beside it", async () => {
   const pack = createPack("VOX import");
   const vox = fileURLToPath(mushroom);
   const { pack: imported, missingTextures } = await importConverted(pack.id, null, "Mushroom", vox);

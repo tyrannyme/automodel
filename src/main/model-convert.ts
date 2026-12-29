@@ -1,3 +1,4 @@
+import { importVox } from "./import/vox.ts";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -22,16 +23,30 @@ export interface ConvertResult {
   voxels?: { count: number; size: number[]; colors: number };
 }
 
-/**
- * Converts between GLB and FBX, or from a MagicaVoxel .vox, chosen by file
- * extensions, in a headless Blender process. It never touches the user's open
- * Blender session or the MCP bridge.
- */
+function nativeImport(input: string, output: string) {
+  return /\.vox$/i.test(input) && /\.glb$/i.test(output);
+}
+
+async function importFile(input: string, output: string, overwrite: boolean) {
+  currentInvocation()?.signal?.throwIfAborted();
+  try {
+    const { bytes, ...result } = importVox(input);
+    writeWhole(output, bytes, { overwrite });
+    return result;
+  } catch (error) {
+    if (error instanceof Error && !("code" in error))
+      throw new Error(`CatKit could not convert ${path.basename(input)}: ${error.message}`, {
+        cause: error,
+      });
+    throw error;
+  }
+}
 export function convertModel(
   input: string,
   output: string,
   timeoutMs = 120_000,
 ): Promise<ConvertResult> {
+  if (nativeImport(input, output)) return importFile(input, output, true);
   return runConverter([input, output], output, timeoutMs);
 }
 
@@ -116,6 +131,7 @@ export async function convertModelFile(
   output: string,
   overwrite = false,
 ): Promise<ConvertResult> {
+  if (nativeImport(input, output)) return importFile(input, output, overwrite);
   if (/\.glb$/i.test(input)) requireWholeGlb(fs.readFileSync(input), path.basename(input));
   const directory = temporaryFolder("convert");
   try {

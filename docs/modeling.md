@@ -128,7 +128,7 @@ can call `catkit_voxels_from(obj)`, edit and build it again.
 
 Voxel revisions also save a MagicaVoxel `.vox` of their grids, which releases
 ship in `VOX/`. `.vox` files import like FBX: drop one on CatKit or use **Import
-GLB, FBX or VOX…**. Headless Blender meshes it at 1/16 m per voxel and keeps the
+GLB, FBX or VOX…**. CatKit meshes it without Blender at 1/16 m per voxel and keeps the
 file, which refinements read through `catkit_read_vox(catkit_source_vox, size)`.
 The reader follows MagicaVoxel's scene graph (translations, rotations, hidden
 nodes) and its built-in palette.

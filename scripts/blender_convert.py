@@ -1,10 +1,9 @@
-"""Convert one model between GLB and FBX, or a MagicaVoxel .vox or a glTF with
+"""Convert one model between GLB and FBX, or a glTF with
 its .bin and texture files beside it to either, in a headless Blender process.
 An FBX is opened again and compared with what went into it before this reports success.
 A .blend converts only to a .blend, with nothing but its open scene, whole in one file.
 
-Usage: blender --background --factory-startup --python blender_convert.py -- INPUT OUTPUT [VOXEL_SIZE]
-VOXEL_SIZE is metres per voxel for a .vox input, 1/16 by default.
+Usage: blender --background --factory-startup --python blender_convert.py -- INPUT OUTPUT
 Prints one JSON line prefixed with CATKIT_RESULT so the caller can ignore Blender's log.
 """
 
@@ -130,19 +129,6 @@ def restore_skinned_names(source, scene):
               encoding="utf-8") as stream:
         exec(compile(stream.read(), "blender_clips.py", "exec"), clips)
     clips["catkit_restore_skinned_names"](source, scene)
-
-
-def import_vox(source, size):
-    """Build a .vox file as one voxel mesh standing on the origin, returning its facts."""
-    voxels = {}
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "blender_voxels.py"),
-              encoding="utf-8") as stream:
-        exec(compile(stream.read(), "blender_voxels.py", "exec"), voxels)
-    grid = voxels["catkit_read_vox"](source, size)
-    grid.build(os.path.splitext(os.path.basename(source))[0] or "Voxels", origin="bottom")
-    low, high = grid.bounds
-    return {"count": grid.count, "size": [h - l + 1 for l, h in zip(low, high)],
-            "colors": len(grid.colors)}
 
 
 def copy_scene(source, output):
@@ -540,7 +526,6 @@ def compare_fbx(path, before, clips):
 
 def convert(arguments):
     source, output = arguments[:2]
-    voxel_size = float(arguments[2]) if len(arguments) > 2 else 1 / 16
     source_kind = os.path.splitext(source)[1].lower()
     output_kind = os.path.splitext(output)[1].lower()
     if source_kind == ".blend" and output_kind == ".blend":
@@ -550,11 +535,8 @@ def convert(arguments):
     scene.unit_settings.system = "METRIC"
     scene.unit_settings.scale_length = 1.0
 
-    voxels, outside = None, []
-    if source_kind == ".vox":
-        voxels = import_vox(source, voxel_size)
-        imported = {"FINISHED"}
-    elif source_kind == ".fbx":
+    outside = []
+    if source_kind == ".fbx":
         outside = load_pictures_beside(source)
         imported = bpy.ops.import_scene.fbx(filepath=source, use_image_search=False)
     elif source_kind in (".glb", ".gltf"):
@@ -605,8 +587,7 @@ def convert(arguments):
         raise RuntimeError("Blender could not export the model.")
     if output_kind == ".fbx":
         compare_fbx(output, before, clips)
-    return {"missingTextures": missing, "clips": clips, "leftOut": left_out,
-            **({"voxels": voxels} if voxels else {})}
+    return {"missingTextures": missing, "clips": clips, "leftOut": left_out}
 
 
 def main():
