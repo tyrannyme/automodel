@@ -84,7 +84,7 @@ function wording(audience: Audience): Record<string, Words> {
     },
     blender_refine_model: {
       summary: "Change a model with edits to its script",
-      description: `Save a new version of a model. Send one of: edits, exact replacements in the selected version's script ([] reruns it on changed modules), or code with rebuild: true, a whole new script in the language the model was made in. A finished file without a script, such as an import, takes code alone: import model from "model", change its shapes and export the whole new model. Its clips, bones and sockets don't come along. Fails with \`conflict\` if someone else changed the model since.`,
+      description: `Save a new version of a model. Send one of: edits, exact replacements in the selected version's script ([] reruns it on changed modules), or code with rebuild: true, a whole new script in the language the model was made in. A finished file without a script, such as an import, takes code alone: import model from "model", import { moving } from "flesh", and export default moving(model, { parts }) with only the parts that change: the rest stays, clips, bones and sockets too. Fails with \`conflict\` if someone else changed the model since.`,
       fields: {
         timeoutSeconds,
         code: `With rebuild: true, or without it for a finished file. ${code}`,

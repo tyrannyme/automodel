@@ -47,7 +47,7 @@ export async function runFleshJob(options: {
   code: string;
   /** A saved GLB to ask about. */
   model?: Buffer;
-  /** A finished GLB without a script of its own, which the code changes: it exports the whole new model. */
+  /** A finished GLB without a script of its own, which the code changes: it exports `moving(model, { parts, clips })`. */
   change?: Buffer;
   palette?: ProjectPalette;
   /** The pack's TypeScript modules by name; the report lists the ones the code imported. */

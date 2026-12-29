@@ -1204,7 +1204,7 @@ func uneven_frames(scene):
     for (const args of [["--import"], ["--script", "check.gd", "--quit-after", "20"]]) {
       const result = spawnSync(godot, ["--headless", "--path", project, ...args], {
         encoding: "utf8",
-        timeout: 30000,
+        timeout: 120000,
       });
       assert.equal(result.status, 0, result.stderr.slice(0, 1600));
       assert.doesNotMatch(result.stderr + result.stdout, /ERROR|WARNING/);

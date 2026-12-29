@@ -41,11 +41,12 @@ Only `notes` speak of places as your script does.
   it, and `edits: []` runs it again.
 - A finished file, such as an import, has no script. `blender_refine_model { code }` without `rebuild`
   changes it: `import model from "model"` has its shapes by name, each in place with its colours and
-  pictures, and the script exports the whole new model:
-  `export default { ...model, wheel: model.wheel.scale(1.1) }`. Later `edits` change that script, which
-  runs on the same file again. Clips, bones and sockets don't come along, and `notes` say which are
-  missing: `import { clips, bones, sockets } from "model"` tells about them. A model that has to keep
-  its skeleton is Blender's to change.
+  pictures, and the script exports what changes:
+  `export default moving(model, { parts: { wheel: model.wheel.scale(1.1), horn: null } })`. The rest
+  stays as it was, with every clip, bone and socket, and `clips` beside `parts` adds or replaces one.
+  Later `edits` change that script, which runs on the same file again.
+  `import { parts, clips, bones, sockets } from "model"` tells what the file has, and `notes` say what a
+  changed part lost. A new skeleton is Blender's to make.
 - `blender_query_model` answers a question about any saved GLB:
   `import model, { parts, clips, bones, sockets } from "model"; console.log(parts, model.lid.bounds)`.
   `model` has the shape of every part by name, `"arm.hand"` for one inside another.

@@ -239,7 +239,7 @@ function blenderSkill(tools: Record<string, Tool>): string {
   );
   return [
     "# Changing a model with Blender",
-    "A model whose script is Python was made with Blender and keeps it. A finished file, such as an import or a Tripo or Poly Haven result, has no script. Python in Blender changes one in place and keeps its clips and skeleton; for one that stands still, TypeScript does, as `flesh` says. New models are made with Flesh and not with this. Where your instructions and tools speak of TypeScript, this stands instead for such a model.",
+    "A model whose script is Python was made with Blender and keeps it. A finished file, such as an import or a Tripo or Poly Haven result, has no script. TypeScript changes one and keeps its clips, bones and sockets, as `flesh` says. Python in Blender is for what that can't do, such as a new skeleton. New models are made with Flesh and not with this. Where your instructions and tools speak of TypeScript, this stands instead for such a model.",
     "## The rules",
     ...instructionPassages.slice(1, 5).map((passage) => {
       const [from, to] = placeOf(instructions, passage);
@@ -303,7 +303,7 @@ export function fleshSkills(tools: Record<string, Tool>) {
     ),
     blender: {
       description:
-        "Python in Blender, only for changing a model whose saved script is Python, or a finished file whose clips or skeleton must stay, such as a rigged import or Tripo result. Never for a new model.",
+        "Python in Blender, only for changing a model whose saved script is Python, or a finished file that needs what `flesh` can't do to it, such as a new skeleton. Never for a new model.",
       content: blenderSkill(tools),
     },
   };
