@@ -346,3 +346,32 @@ test("FBX rejects conflicting IDs, cycles, bad transforms and excessive key expa
     assert.ok(!fs.existsSync(output));
   }
 });
+
+test("VOX keeps every split edge paired and every corner on the grid", async (t) => {
+  const { convert } = files(t, "vox");
+  const { document: d, binary } = await convert(
+    vox(
+      chunk("SIZE", ints(2, 2, 1)),
+      chunk("XYZI", join(ints(3), Buffer.from([0, 0, 0, 3, 1, 0, 0, 3, 0, 1, 0, 3]))),
+    ),
+  );
+  const p = d.meshes[0].primitives[0];
+  const offset = (a: number) =>
+    binary.byteOffset + d.bufferViews[d.accessors[a].bufferView].byteOffset;
+  const positions = new Float32Array(
+    binary.buffer,
+    offset(p.attributes.POSITION),
+    3 * d.accessors[p.attributes.POSITION].count,
+  );
+  const indices = new Uint32Array(binary.buffer, offset(p.indices), d.accessors[p.indices].count);
+  assert.ok(positions.every((n) => Number.isInteger(n * 16)));
+  const point = (i: number) => positions.slice(indices[i] * 3, indices[i] * 3 + 3).join(",");
+  const edges = new Set<string>();
+  for (let i = 0; i < indices.length; i++) {
+    const a = point(i),
+      b = point(i % 3 === 2 ? i - 2 : i + 1);
+    assert.notEqual(a, b);
+    if (!edges.delete(b + "/" + a)) edges.add(a + "/" + b);
+  }
+  assert.equal(edges.size, 0);
+});

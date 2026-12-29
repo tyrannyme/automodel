@@ -233,20 +233,23 @@ function surface(grid: Map<number, number>, origin: number[], slots: Map<number,
               if (corners.has(p)) ring.push(p);
           const base = positions.length / 3;
           check(base < 560000, "Too many exposed voxel faces. Split the model.");
-          const vertex = (p: number[]) => {
-            const [x, y, z] = p.map((n, i) => (n - origin[i]) / 16);
+          for (const point of ring) {
+            const [x, y, z] = xyz(point).map((n, i) => (n - origin[i]) / 16);
             positions.push(x, z, -y);
             normals.push(normal[0], normal[2], -normal[1]);
             uv.push((slots.get(color)! + 0.5) / 256, 0.5);
-          };
-          for (const p of ring) vertex(xyz(p));
-          if (ring.length === 4) indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
-          else {
-            const opposite = xyz(rect[2]);
-            vertex(xyz(start).map((n, i) => (n + opposite[i]) / 2));
-            for (let i = 0; i < ring.length; i++)
-              indices.push(base + ring.length, base + i, base + ((i + 1) % ring.length));
           }
+          // Split on a diagonal, then fan each half along its two outside
+          // edges. All vertices stay on the grid, even on a subdivided side.
+          const half = (first: number, corner: number, end: number) => {
+            const tip = base + ((corner + 1) % ring.length);
+            for (let i = first; i < corner; i++) indices.push(base + i, base + i + 1, tip);
+            for (let i = corner + 1; i < end; i++)
+              indices.push(base + first, base + i, base + ((i + 1) % ring.length));
+          };
+          const opposite = ring.indexOf(rect[2]);
+          half(0, ring.indexOf(rect[1]), opposite);
+          half(opposite, ring.indexOf(rect[3]), ring.length);
         }
       }
   return { positions, normals, uv, indices };
