@@ -1,5 +1,5 @@
 import { Matrix3, Matrix4, ShapeUtils, Vector2, Vector3 } from "three";
-import type { FbxObject, RecordNode } from "./fbx-tree.ts";
+import { FbxObject, type RecordNode } from "./fbx-tree.ts";
 import type { deform } from "./fbx-deform.ts";
 import { check, Glb } from "./glb.ts";
 
@@ -118,7 +118,22 @@ export function geometry(
   const face = new Int32Array(points.length),
     next = new Int32Array(points.length),
     flat: Vector3[] = [];
-  const groups = new Map<number, number[]>();
+  // 6.x can link textures to a model and assign them by polygon,
+  // independently of the material index (LayerElementTexture).
+  const legacy = g.connected("Texture");
+  const layers = legacy.length
+    ? g.children
+        .filter((l) => l.key.startsWith("LayerElement") && l.key.includes("Texture"))
+        .map((l) => ({
+          property: l.key === "LayerElementTexture" ? "DiffuseColor" : l.key,
+          ids: l.numbers("TextureId"),
+        }))
+    : [];
+  check(
+    layers.length <= 32 && layers.length * points.length < 16000000,
+    "Too many texture layers.",
+  );
+  const groups = new Map<string, { corners: number[]; m: FbxObject | undefined }>();
   let start = 0,
     work = 0;
   for (let end = 0; end < indices.length; end++) {
@@ -127,9 +142,26 @@ export function geometry(
     check(count >= 3, invalid);
     const id = flat.length,
       slot = slots[slots.length === 1 ? 0 : id] ?? 0;
-    if (!groups.has(slot)) groups.set(slot, []);
-    check(groups.size <= 10000, "Too many material slots.");
-    const triangles = groups.get(slot)!;
+    const ids = layers.map((l) => l.ids[l.ids.length === 1 ? 0 : id] ?? -1);
+    const key = [slot, ...ids].join(",");
+    if (!groups.has(key)) {
+      let m = materials[slot];
+      if (ids.some((i) => i >= 0)) {
+        const source = m ?? g;
+        source.spend(source.links.length + source.children.length);
+        m = new FbxObject(source);
+        m.id = JSON.stringify([g.id, key]);
+        m.links = [...(materials[slot]?.links ?? [])];
+        for (const [i, n] of ids.entries())
+          if (n >= 0) {
+            check(legacy[n], "Missing FBX texture layer.");
+            m.links.push({ object: legacy[n], property: layers[i].property });
+          }
+      }
+      groups.set(key, { corners: [], m });
+      check(groups.size <= 10000, "Too many material slots.");
+    }
+    const triangles = groups.get(key)!.corners;
     const n = new Vector3(),
       a = position(points[start]);
     for (let c = start; c <= end; c++) {
@@ -182,7 +214,7 @@ export function geometry(
   const normalMatrix = new Matrix3().getNormalMatrix(transform);
   const flip = transform.determinant() < 0;
   const primitives = [];
-  for (const [slot, corners] of groups) {
+  for (const { m, corners } of groups.values()) {
     if (!corners.length) continue;
     const unique = new Map<string, number>(),
       control: number[] = [],
@@ -222,7 +254,6 @@ export function geometry(
     };
     coords.forEach((t, i) => (attributes["TEXCOORD_" + i] = glb.data(t, "VEC2")));
     rgba.forEach((t, i) => (attributes["COLOR_" + i] = glb.data(t, "VEC4")));
-    const m = materials[slot];
     if (m && !coords.length && m.connected("Texture").length)
       attributes.TEXCOORD_0 = glb.data(new Float32Array(control.length * 2), "VEC2");
     primitives.push({

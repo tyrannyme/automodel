@@ -394,3 +394,22 @@ test("FBX interpolates between two negative blend shapes on the same channel", a
   );
   assert.deepEqual(document.meshes[0].weights, [0.5, 0.5, 0]);
 });
+
+test("FBX 6.1 can place a texture on each face without separate materials", async (t) => {
+  const { source, convert } = files(t, "fbx");
+  const png = encodePng(Uint8Array.of(255, 255, 255, 255), { width: 1, height: 1 });
+  fs.writeFileSync(path.join(path.dirname(source), "face.png"), png);
+  const { document, result } = await convert(`FBXHeaderExtension: { FBXVersion: 6100 }
+ Objects: {
+ Model:"Model::Flag","Mesh" {
+ Vertices: 0,0,0,1,0,0,0,1,0,1,1,0 PolygonVertexIndex: 0,1,-3,1,3,-3
+ LayerElementTexture:0 { MappingInformationType:"ByPolygon" TextureId: 0,1 }
+ }
+ Texture:"Texture::Face","" { RelativeFilename:"face.png" }
+ Texture:"Texture::Back","" { RelativeFilename:"lost.png" }
+ }
+ Connections: { Connect:"OO","Texture::Face","Model::Flag" Connect:"OO","Texture::Back","Model::Flag" }`);
+  assert.deepEqual(result.missingTextures, ["lost.png"]);
+  assert.equal(document.meshes[0].primitives.length, 2);
+  assert.equal(document.materials[0].pbrMetallicRoughness.baseColorTexture.index, 0);
+});

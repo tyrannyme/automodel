@@ -101,11 +101,13 @@ export function materials(file: string, glb: Glb) {
         ? "normal"
         : /emiss/i.test(property)
           ? "glow"
-          : /transparen|opacity/i.test(property)
-            ? "alpha"
-            : /diffuse|base.?color|^$/i.test(property)
-              ? "base"
-              : undefined;
+          : /ambient|occlusion/i.test(property)
+            ? "occlusion"
+            : /transparen|opacity/i.test(property)
+              ? "alpha"
+              : /diffuse|base.?color|^$/i.test(property)
+                ? "base"
+                : undefined;
       if (!slot) continue;
       const info = texture(object, sets);
       if (info) maps.set(slot, info);
@@ -128,6 +130,7 @@ export function materials(file: string, glb: Glb) {
           baseColorTexture: base,
         },
         normalTexture: maps.get("normal"),
+        occlusionTexture: maps.get("occlusion"),
         emissiveTexture: maps.get("glow"),
         emissiveFactor: glow,
       }) - 1;
