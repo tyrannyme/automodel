@@ -3,6 +3,11 @@ import type { FbxObject, RecordNode } from "./fbx-tree.ts";
 import type { deform } from "./fbx-deform.ts";
 import { check, Glb } from "./glb.ts";
 
+// FBX colour layers use sRGB (as in FBXLoader). glTF stores linear RGB.
+function linear(value: number, channel: number) {
+  const v = Math.min(1, Math.max(0, value));
+  return channel === 3 ? v : v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+}
 const invalid = "Invalid FBX polygon or vertex index.";
 function layer(node: RecordNode, key: string, width: number) {
   const data = node.numbers(key);
@@ -203,9 +208,7 @@ export function geometry(
         positions.push(...position(v).applyMatrix4(transform).toArray());
         directions.push(...n.toArray());
         t.forEach(([u, v], i) => coords[i].push(u, 1 - v));
-        colors.forEach((color, i) =>
-          rgba[i].push(...color.map((n) => Math.max(0, Math.min(1, n)))),
-        );
+        colors.forEach((color, i) => rgba[i].push(...color.map(linear)));
       }
       order.push(index);
     }

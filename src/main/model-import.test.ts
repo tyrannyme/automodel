@@ -89,7 +89,7 @@ function fbx(objects: string, links = "", other = "") {
 
 test("FBX preserves pivots, geometry offsets, UV seams, colours and material slots", async (t) => {
   const { convert } = files(t, "fbx");
-  const { glb, document } = await convert(
+  const { glb, document, binary } = await convert(
     fbx(
       `
  Model: 1, "Model::Arm", "Null" { Properties70: {
@@ -104,7 +104,7 @@ test("FBX preserves pivots, geometry offsets, UV seams, colours and material slo
  PolygonVertexIndex: *8 { a: 0,1,2,3,-5, 2,1,-4 }
  LayerElementUV: 0 { MappingInformationType: "ByPolygonVertex" UV: 0,0,1,0,1,1,0,1 UVIndex: 0,1,2,2,3,0,1,2 }
  LayerElementUV: 1 { MappingInformationType: "AllSame" UV: 0.25,0.75 }
- LayerElementColor: 0 { MappingInformationType: "ByPolygon" Colors: 1,0,0,1,0,1,0,1 }
+ LayerElementColor: 0 { MappingInformationType: "ByPolygon" Colors: 0.5,0,0,0.5,0,1,0,1 }
  LayerElementMaterial: 0 { Materials: 0,1 }
  }
  Material: 4, "Material::Red","" {}
@@ -113,6 +113,10 @@ test("FBX preserves pivots, geometry offsets, UV seams, colours and material slo
       `C: "OO",2,1 C: "OO",3,2 C: "OO",4,2 C: "OO",5,2`,
     ),
   );
+  const first = document.meshes[0].primitives[0].attributes.COLOR_0;
+  const view = document.bufferViews[document.accessors[first].bufferView];
+  const color = new Float32Array(binary.buffer, binary.byteOffset + view.byteOffset, 4);
+  assert.deepEqual([...color], [Math.fround(0.21404114048223255), 0, 0, 0.5]);
   assert.equal(document.nodes[1].name, "Arm");
   assert.deepEqual(document.nodes[1].children, [2]);
   assert.equal(document.nodes[2].name, "Hand");
