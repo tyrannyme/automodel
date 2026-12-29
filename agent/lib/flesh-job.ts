@@ -39,13 +39,16 @@ const heapMb = 4096;
 
 /**
  * Runs a script with Flesh: the counterpart of `runBlenderJob`, with the same reply. A script
- * without `model` builds one; with it, the script reads that saved GLB and only prints.
+ * builds a model, from nothing or from the shapes of `change`. With `model` it reads that saved GLB
+ * and only prints.
  */
 export async function runFleshJob(options: {
   name: string;
   code: string;
   /** A saved GLB to ask about. */
   model?: Buffer;
+  /** A finished GLB without a script of its own, which the code changes: it exports the whole new model. */
+  change?: Buffer;
   palette?: ProjectPalette;
   /** The pack's TypeScript modules by name; the report lists the ones the code imported. */
   modules?: Record<string, string>;
@@ -55,7 +58,8 @@ export async function runFleshJob(options: {
   abortSignal?: AbortSignal | undefined;
 }): Promise<{ model: Buffer; report: BlenderGeometryReport }> {
   const folder = fleshFolder();
-  if (options.model) requireWholeGlb(options.model, "The selected revision's GLB");
+  const saved = options.model ?? options.change;
+  if (saved) requireWholeGlb(saved, "The selected revision's GLB");
   const limitMs = currentInvocation()?.timeoutMs ?? 180_000;
   const job = {
     name: options.name,
@@ -67,6 +71,7 @@ export async function runFleshJob(options: {
       Object.entries(options.references ?? {}).map(([id, image]) => [id, pngOf(id, image)]),
     ),
     ...(options.model && { model: options.model }),
+    ...(options.change && { change: options.change }),
   };
   const answer = await fleshTurn(
     () => inProcess(folder, limitMs, job, options.abortSignal),
@@ -74,6 +79,13 @@ export async function runFleshJob(options: {
   );
   const { glb, printed, wrong } = answer;
   if (wrong) {
+    // What a Flesh from before `change` says of the import.
+    if (options.change && wrong.includes("Only a question about a saved model"))
+      throw new CatkitError(
+        "missing",
+        "The Flesh in flesh.folder is too old to change a finished file. Nothing was saved.",
+        "Have the user install a newer Flesh, or send code with rebuild: true to make the model anew from a whole script.",
+      );
     const wanted = /can't import "([^"]+)"/.exec(wrong)?.[1]?.replace(/^\.\/|\.[jt]s$/g, "");
     const python =
       wanted && options.foreign?.includes(wanted)

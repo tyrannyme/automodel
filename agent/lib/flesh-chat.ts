@@ -45,7 +45,7 @@ const instructionPassages: Passage[] = [
   [
     "Load the style skill the request calls for:",
     "a face, hair or an outfit.",
-    "New models are made with Flesh, a modelling engine that runs TypeScript: load `flesh` before your first script. It is all a script can say, and what makes a model good. Load the style skill the request calls for: `flesh-polished-stylized` (smooth, rounded, console-quality work such as the look of a big-studio 3D platformer) or `flesh-stylized-low-poly` (faceted Kenney-like props), plus `flesh-polished-character` for a character with a face, hair or an outfit, `flesh-kits` for pieces that snap together, and `flesh-light` for phones, crowds and things a few centimetres long. Leaves, grass and ivy are in `flesh`. Where the request needs what `flesh` says isn't there, tell the user rather than faking it. A skill named somewhere that isn't in your list is for Blender: leave it. A model whose saved script is Python was made with Blender and stays with it, and a finished file, such as an import or a Tripo or Poly Haven result, is changed in place only there: load `blender` before you change either, and for nothing else.",
+    "New models are made with Flesh, a modelling engine that runs TypeScript: load `flesh` before your first script. It is all a script can say, and what makes a model good. Load the style skill the request calls for: `flesh-polished-stylized` (smooth, rounded, console-quality work such as the look of a big-studio 3D platformer) or `flesh-stylized-low-poly` (faceted Kenney-like props), plus `flesh-polished-character` for a character with a face, hair or an outfit, `flesh-kits` for pieces that snap together, and `flesh-light` for phones, crowds and things a few centimetres long. Leaves, grass and ivy are in `flesh`. Where the request needs what `flesh` says isn't there, tell the user rather than faking it. A skill named somewhere that isn't in your list is for Blender: leave it. A model whose saved script is Python was made with Blender and stays with it: load `blender` before you change one. A finished file without a script, such as an import or a Tripo or Poly Haven result, is changed with `blender_refine_model` and TypeScript in `code`, as `flesh` says under Changing and asking. Only one that moves, with clips or a skeleton to keep, needs `blender`.",
   ],
   [
     "Blender creation/refinement runs Python",
@@ -239,7 +239,7 @@ function blenderSkill(tools: Record<string, Tool>): string {
   );
   return [
     "# Changing a model with Blender",
-    "A model whose script is Python was made with Blender and keeps it. A finished file, such as an import or a Tripo or Poly Haven result, has no script: Python in Blender changes it in place. New models are made with Flesh and not with this. Where your instructions and tools speak of TypeScript, this stands instead for such a model.",
+    "A model whose script is Python was made with Blender and keeps it. A finished file, such as an import or a Tripo or Poly Haven result, has no script. Python in Blender changes one in place and keeps its clips and skeleton; for one that stands still, TypeScript does, as `flesh` says. New models are made with Flesh and not with this. Where your instructions and tools speak of TypeScript, this stands instead for such a model.",
     "## The rules",
     ...instructionPassages.slice(1, 5).map((passage) => {
       const [from, to] = placeOf(instructions, passage);
@@ -303,7 +303,7 @@ export function fleshSkills(tools: Record<string, Tool>) {
     ),
     blender: {
       description:
-        "Python in Blender, only for changing a model whose saved script is Python, or a finished file in place, such as an import or a Tripo or Poly Haven result. Never for a new model.",
+        "Python in Blender, only for changing a model whose saved script is Python, or a finished file whose clips or skeleton must stay, such as a rigged import or Tripo result. Never for a new model.",
       content: blenderSkill(tools),
     },
   };

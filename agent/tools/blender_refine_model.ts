@@ -17,7 +17,6 @@ import {
   type ScriptBase,
 } from "../../src/shared/pack.ts";
 import { CatkitError } from "../../src/shared/errors.ts";
-import { currentInvocation } from "../../src/engine/context.ts";
 import { blenderReferences } from "../lib/blender-references.ts";
 import { previewSavedBlenderRevision, blenderRevisionOutput } from "../lib/blender-preview.ts";
 import { buildPalette } from "../lib/build-palette.ts";
@@ -80,11 +79,9 @@ function engineFor(model: PackModel, previous: ModelRevision, code?: string, reb
     throw new Error(
       `${model.name} was made with ${made === "flesh" ? "Flesh" : "Blender"} and keeps it: its scripts are ${languageOf(made)}, and this code is ${languageOf(asked!)}. Send ${languageOf(made)}, or plan another model for this script. Nothing was run or saved.`,
     );
-  if (asked === "flesh" && code && !rebuild)
+  if (made === "flesh" && code && !rebuild)
     throw new Error(
-      made
-        ? `${model.name} was made with Flesh, which keeps no scene to run more code on: the script is the model. Send edits with what changes in it, or code with rebuild: true and the whole new script. Nothing was run or saved.`
-        : `${model.name} came as a finished file, which Flesh can't change yet. Send code with rebuild: true to make it anew from a whole script. Blender can change it as it is, with Python: ${currentInvocation()?.conversation ? "the `blender` skill" : '`guide { topic: "blender" }`'} says how. Nothing was run or saved.`,
+      `${model.name} was made with Flesh, which keeps no scene to run more code on: the script is the model. Send edits with what changes in it, or code with rebuild: true and the whole new script. Nothing was run or saved.`,
     );
   return asked ?? "blender";
 }
@@ -217,6 +214,7 @@ export default defineTool({
             ...work,
             name: model.name,
             foreign: Object.keys(modulesFor("blender", modules)),
+            ...(job.scene && { change: readModelBytes(packId, modelId, job.scene.id) }),
           }).then((made) => ({ ...made, artifacts: {}, blenderResult: "" }))
         : runBlenderJob({
             ...work,

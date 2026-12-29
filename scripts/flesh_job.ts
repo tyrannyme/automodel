@@ -11,7 +11,13 @@ type Point = [number, number, number];
 interface Asked {
   folder: string;
   limitMs: number;
-  job: { name: string; script: string; model?: Uint8Array; [key: string]: unknown };
+  job: {
+    name: string;
+    script: string;
+    model?: Uint8Array;
+    change?: Uint8Array;
+    [key: string]: unknown;
+  };
 }
 
 // The script won't have it.

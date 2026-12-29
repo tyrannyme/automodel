@@ -139,6 +139,9 @@ next step on. With `blender` it passes on what it got. With `flesh`:
 - `runFleshJob` (`agent/lib/flesh-job.ts`) is `runBlenderJob`'s counterpart. It runs
   `scripts/flesh_job.ts` in a process of its own, which ends with the answer, a cancel or the time
   limit.
+- Code for a finished file, one without a script, gets the file's shapes from `"model"` and exports the
+  whole new model. The version's `scriptBase` is `parent`, so later edits run on the same file. Flesh
+  takes shapes, colours and pictures, and says in `notes` which clips, bones and sockets are missing.
 - A model Flesh made never goes to Blender for its checks, pictures or queries. What Flesh can't do
   with it is an error that says so: a wireframe, a .blend file, a query in Python.
 - `contacts` shows up to nine places: what the checks named, then slits and crossings between parts. It

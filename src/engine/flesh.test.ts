@@ -21,12 +21,13 @@ export const morphs = () => [];`,
 export const unpng = () => { throw new Error("no picture"); };`,
   job: `import fs from "node:fs";
 const tries = (work) => { try { work(); return "open"; } catch (error) { return error.code; } };
-export async function job({ script, modules, palette, model }) {
+export async function job({ script, modules, palette, model, change }) {
+  if (script.includes("old")) throw new Error('Line 1: Only a question about a saved model can import "model".');
   if (script.includes("hang")) while (true);
   if (script.includes("wrong")) throw Object.assign(new Error("Line 3: There is no cylinder. Write drum(radius, height)."), { printed: "so far" });
   const printed = script.includes("reach")
     ? JSON.stringify([tries(() => fs.readFileSync(process.execPath)), tries(() => fs.writeFileSync(new URL("./job.ts", import.meta.url), "")), Object.keys(process.env)])
-    : JSON.stringify({ palette, asked: Boolean(model) });
+    : JSON.stringify({ palette, asked: Boolean(model), change: change?.length });
   const used = Object.keys(modules).filter((name) => script.includes(name));
   if (model) return { printed, modules: used };
   return { glb: new Uint8Array(fs.readFileSync(new URL("./made.glb", import.meta.url))), report: { notes: ["Lid hangs in the air."], ideas: [] }, printed, modules: used };
@@ -238,6 +239,38 @@ test("a TypeScript script builds, changes and answers with Flesh, and no Blender
   assert.match(module.message, /parts is TypeScript/);
   assert.equal(blenders.jobs.length, 0);
   assert.equal(getPack(packId).models[0]!.revisions.length, 3);
+});
+
+test("a finished file is changed by a script that gets it, and edits run on the same file", async (t) => {
+  const { ok, fails, blenders, library, packId } = await workshop(t);
+  const file = path.join(library, "cart.glb");
+  fs.copyFileSync(new URL("../../fixtures/lantern.glb", import.meta.url), file);
+  await ok("import_models", { packId, files: [file] });
+  const model = () => getPack(packId).models.find(({ name }) => /cart/i.test(name))!;
+  const inBlender = blenders.jobs.length;
+  const { length } = fs.readFileSync(file);
+  const refine = (input: object) =>
+    ok("blender_refine_model", { packId, modelId: model().id, note: "x", ...input });
+  const changed = await refine({ code: typescript });
+  assert.equal(JSON.parse(changed.geometry.printed).change, length);
+  assert.equal(changed.scriptBase, "parent");
+  const [first, second] = model().revisions;
+  assert.deepEqual([second!.source, second!.parentRevisionId], ["flesh", first!.id]);
+  const edited = await refine({ edits: [{ oldText: "box(1, 1, 1)", newText: "box(2, 1, 1)" }] });
+  assert.equal(JSON.parse(edited.geometry.printed).change, length);
+  assert.equal(edited.parentRevisionId, first!.id);
+  await ok("edit_model", { packId, modelId: model().id, selectedRevisionId: first!.id });
+  const anew = await refine({ code: typescript, rebuild: true });
+  assert.equal(JSON.parse(anew.geometry.printed).change, undefined);
+  await ok("edit_model", { packId, modelId: model().id, selectedRevisionId: first!.id });
+  const old = await fails("blender_refine_model", {
+    packId,
+    modelId: model().id,
+    code: `// old\n${typescript}`,
+    note: "x",
+  });
+  assert.match(old.message, /too old to change a finished file/);
+  assert.equal(blenders.jobs.length, inBlender);
 });
 
 test("a script for Flesh says what is wrong, ends in time, and reaches no file or key", async (t) => {
