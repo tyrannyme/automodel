@@ -375,3 +375,22 @@ test("VOX keeps every split edge paired and every corner on the grid", async (t)
   }
   assert.equal(edges.size, 0);
 });
+
+test("FBX interpolates between two negative blend shapes on the same channel", async (t) => {
+  const { convert } = files(t, "fbx");
+  const { document } = await convert(
+    fbx(
+      `
+ Model:1,"Model::Panel","Mesh" {}
+ Geometry:2,"Geometry::Panel","Mesh" { ${triangle} }
+ Deformer:3,"Deformer::Face","BlendShape" {}
+ Deformer:4,"SubDeformer::Turn","BlendShapeChannel" { FullWeights: -100,-50,100 DeformPercent: -75 }
+ Geometry:5,"Geometry::Left","Shape" { Indexes: 1 Vertices: -100,0,0 }
+ Geometry:6,"Geometry::Middle","Shape" { Indexes: 1 Vertices: -10,0,0 }
+ Geometry:7,"Geometry::Right","Shape" { Indexes: 1 Vertices: 100,0,0 }
+ `,
+      'C:"OO",2,1 C:"OO",3,2 C:"OO",4,3 C:"OO",5,4 C:"OO",6,4 C:"OO",7,4',
+    ),
+  );
+  assert.deepEqual(document.meshes[0].weights, [0.5, 0.5, 0]);
+});

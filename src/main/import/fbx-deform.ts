@@ -108,12 +108,16 @@ function skinning(
   };
 }
 
-export type Shape = { name: string; channel: FbxObject; start: number; peak: number; end?: number };
-export function weightAt(shape: Shape, value: number) {
-  const { start, peak, end } = shape;
-  if (value > peak && end !== undefined) return Math.max(0, (end - value) / (end - peak));
-  const valueAt = (value - start) / (peak - start);
-  return start === 0 ? valueAt : Math.max(0, valueAt);
+export type Shape = { name: string; channel: FbxObject; peak: number; levels: number[] };
+// An in-between channel is a piecewise linear curve through the base at
+// zero. FBX extrapolates along its end segments, including negative shapes.
+export function weightAt({ levels, peak }: Shape, value: number) {
+  let i = 1;
+  while (i < levels.length - 1 && value > levels[i]) i++;
+  const a = levels[i - 1],
+    b = levels[i],
+    t = (value - a) / (b - a);
+  return peak === a ? 1 - t : peak === b ? t : 0;
 }
 
 export function deform(
@@ -136,20 +140,19 @@ export function deform(
   let work = 0;
   function channel(c: FbxObject, parts: FbxObject[]) {
     const full = c.numbers("FullWeights");
-    let start = 0;
+    check(
+      shapes.length + parts.length <= 256 && (!full.length || full.length === parts.length),
+      "Invalid blend shape count.",
+    );
+    const levels = [0, ...(full.length ? full : [100])].sort((a, b) => a - b);
+    check(
+      levels.length === parts.length + 1 && new Set(levels).size === levels.length,
+      "Invalid blend shape weights.",
+    );
     for (const [i, part] of parts.entries()) {
-      const peak = full[i] ?? 100;
-      check(peak > start && shapes.length < 256, "Invalid blend shape weights.");
       const name = part.name || c.name;
       g.spend(8 * name.length);
-      shapes.push({
-        name,
-        channel: c,
-        start,
-        peak,
-        ...(i + 1 < parts.length ? { end: full[i + 1] } : {}),
-      });
-      start = peak;
+      shapes.push({ name, channel: c, peak: full[i] ?? 100, levels });
       const indices = part.numbers("Indexes"),
         positions = part.numbers("Vertices"),
         normals = part.numbers("Normals");

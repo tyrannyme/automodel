@@ -144,9 +144,8 @@ export function animations(
       samplers: object[] = [];
     // Keep exact key times. Bake the curved portions, full turns and motion
     // around pivots, which glTF's independent TRS tracks cannot express.
-    function timeline(tracks: Track[], width: number) {
+    function timeline(tracks: Track[], width: number, bake = false) {
       const times = new Set<number>([0, Math.fround(duration)]);
-      let bake = false;
       for (const track of tracks) {
         for (const [i, k] of track.curve.list.entries()) {
           const t = k.time - start;
@@ -243,7 +242,11 @@ export function animations(
         for (const track of related) tracks.push(track);
       }
       if (!tracks.length) continue;
-      const times = timeline(tracks, parts.length),
+      const times = timeline(
+          tracks,
+          parts.length,
+          parts.some((p) => p.levels.length > 2),
+        ),
         weights: number[] = [];
       for (const t of times)
         for (const part of parts) {
