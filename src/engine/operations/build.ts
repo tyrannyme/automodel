@@ -11,6 +11,7 @@ import { nearest } from "../../shared/nearest.ts";
 import { packWorld } from "../../shared/scene-shots.ts";
 import type { Target } from "../claims.ts";
 import { failsChecks, operation, shortLength, type Output, type Run } from "../operation.ts";
+import { scriptCode } from "../tools/create_model.ts";
 import { inWorker } from "../worker.ts";
 
 /** How a sheet of previews is laid out: past 12 they get too small to judge. */
@@ -209,7 +210,7 @@ export const buildOperations = [
         .array(
           z.object({
             model: z.string().uuid().describe("Name or ID."),
-            code: z.string().min(1).max(20_000).describe("Or @file, a script's path."),
+            code: scriptCode.describe("Or @file, a script's path."),
             note: z.string().min(1).default("Built in bulk"),
             paletteId: z
               .string()

@@ -37,7 +37,7 @@ const shotInputSchema = z
     film: sentAs(filmSchema.nullable(), {
       type: ["object", "null"],
       description:
-        "A video of the shot; the scene itself stays still. { seconds, fps, loop, orbit: degrees or cameraKeys: [{ at, position, target, fov }], objects: [{ objectId or modelId, clip, path: [[x, y, z], …], closed, turn }] }. See the stage-demo-scene skill. Returns eight frames; null removes it.",
+        "A video of the shot, up to 1920 by 1080; the scene itself stays still. { seconds, fps, loop, orbit: degrees or cameraKeys: [{ at, position, target, fov }], objects: [{ objectId or modelId, clip, path: [[x, y, z], …], closed, turn }] }. The guide's page releases explains them. Returns eight frames; null removes it.",
     }).optional(),
     remove: z.boolean().optional(),
   })

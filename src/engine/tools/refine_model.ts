@@ -33,15 +33,14 @@ interface RefineJob {
 }
 
 /**
- * Patches the selected revision's script, or reruns it unchanged after the pack
- * modules it imported changed, where it first ran, so the result is reproducible.
+ * Patches the selected revision's script, or with no edits reruns it as it is, for pack modules
+ * or acceptance that changed since. It runs where it first ran, so the result is reproducible.
  */
 function editJob(
   packId: string,
   model: PackModel,
   selected: ModelRevision,
   edits: ScriptEdit[],
-  modules: Record<string, { path: string }>,
 ): RefineJob {
   const base = selected.scriptBase;
   if (!base || !selected.scriptPath)
@@ -49,13 +48,6 @@ function editJob(
       "The selected revision has no editable script: it was imported or saved without a script. Send code to change its GLB, or code with rebuild: true to replace it with a complete script that later edits can change.",
     );
   if (isPythonFile(selected.scriptPath)) throw pythonRefused(`The script of ${model.name}`);
-  const imported = Object.entries(selected.modules ?? {});
-  if (!edits.length && imported.every(([name, path]) => modules[name]?.path === path))
-    throw new Error(
-      imported.length
-        ? `edits: [] reruns the script unchanged, but the pack modules it imported (${imported.map(([name]) => name).join(", ")}) have not changed since. Send edits or code.`
-        : "edits: [] reruns the script unchanged, but it imports no pack modules, so nothing would change. Send edits or code.",
-    );
   const saved = readRevisionScript(packId, model.id, selected.id);
   const script = edits.length ? applyScriptEdits(saved, edits) : saved;
   if (base === "empty") return { script, base, parent: selected };
@@ -154,7 +146,7 @@ export default defineTool({
     const modules = readPackModules(packId);
     const job = code
       ? codeJob(model, previous, code, rebuild === true)
-      : editJob(packId, model, previous, edits!, modules);
+      : editJob(packId, model, previous, edits!);
     const started = performance.now();
     const result = await runFleshJob({
       name: model.name,
@@ -171,7 +163,7 @@ export default defineTool({
       throw new Error(
         edits!.length
           ? `The edited script failed; no revision was saved, so the selected revision's script is unchanged. Send corrected edits against it, or fix the pack module that failed. ${said}`
-          : `The rerun with the changed pack modules failed; no revision was saved. Fix the module with pack_module edits, then rerun. ${said}`,
+          : `The rerun failed; no revision was saved. If a pack module it imports is at fault, fix that with pack_module edits, then rerun. ${said}`,
         { cause },
       );
     });
@@ -181,6 +173,7 @@ export default defineTool({
       script: job.script,
       scriptBase: job.base,
       parentRevisionId: job.parent.id,
+      ...(result.vox && { vox: result.vox }),
       modules: used,
       ...(palette ? { paletteId: palette.id } : {}),
       referenceIds: references,

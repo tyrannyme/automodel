@@ -70,8 +70,13 @@ test("a headless browser captures, plays clips and draws a release", { skip }, a
     fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
   });
   const use = async (name: string, input: object) => {
-    const reply = await engine.call(name, { input: { ...input }, owner: "tester", cwd: folder });
-    assert.ok(reply.ok && "result" in reply, JSON.stringify(reply));
+    const call = (asked: string, given: object) =>
+      engine.call(asked, { input: { ...given }, owner: "tester", cwd: folder });
+    let reply = await call(name, input);
+    // A browser that draws without a graphics card can need more than one wait.
+    for (let waits = 0; waits < 3 && reply.ok && "running" in reply; waits += 1)
+      reply = await call("get_job", { jobId: reply.running.jobId, waitSeconds: 45 });
+    assert.ok(reply.ok && "result" in reply, `${name}: ${JSON.stringify(reply)}`);
     return reply.result as { data: Record<string, any>; images?: { path: string }[] };
   };
   const { packId } = (await use("create_pack", { name: "Lanterns" })).data;

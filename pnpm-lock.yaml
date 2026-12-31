@@ -305,8 +305,8 @@ importers:
         specifier: 6.8.11
         version: 6.8.11(supports-color@8.1.1)
       flesh:
-        specifier: https://github.com/tyrannyme/flesh/releases/download/v0.9.1/flesh.tar.gz
-        version: https://github.com/tyrannyme/flesh/releases/download/v0.9.1/flesh.tar.gz
+        specifier: https://github.com/tyrannyme/flesh/releases/download/v0.10.0/flesh.tar.gz
+        version: https://github.com/tyrannyme/flesh/releases/download/v0.10.0/flesh.tar.gz
       gifenc:
         specifier: 1.0.3
         version: 1.0.3
@@ -2477,9 +2477,9 @@ packages:
     resolution: {integrity: sha512-78/PXT1wlLLDgTzDs7sjq9hzz0vXD+zn+7wypEe4fXQxCmdmqfGsEPQxmiCSQI3ajFV91bVSsvNtrJRiW6nGng==}
     engines: {node: '>=10'}
 
-  flesh@https://github.com/tyrannyme/flesh/releases/download/v0.9.1/flesh.tar.gz:
-    resolution: {integrity: sha512-FlI3X/4pN+o0MP8Q0gn3Nn52NA3LQ1AbLCfEkg7bl4pMq/tZgkBgYE9+atXwU5y/kH1pR3xWatOs+xn7Uwzcdw==, tarball: https://github.com/tyrannyme/flesh/releases/download/v0.9.1/flesh.tar.gz}
-    version: 0.9.1
+  flesh@https://github.com/tyrannyme/flesh/releases/download/v0.10.0/flesh.tar.gz:
+    resolution: {integrity: sha512-Wohub2+L9cPkPvFG7KoJ7FhT3dvLYDGAxutGlebHUV9EnBc701Jq3uveqJ7JK6kic9FNLJ/agHIc3Ztfr68VmA==, tarball: https://github.com/tyrannyme/flesh/releases/download/v0.10.0/flesh.tar.gz}
+    version: 0.10.0
     engines: {node: '>=24'}
     hasBin: true
 
@@ -6935,7 +6935,7 @@ snapshots:
       locate-path: 6.0.0
       path-exists: 4.0.0
 
-  flesh@https://github.com/tyrannyme/flesh/releases/download/v0.9.1/flesh.tar.gz: {}
+  flesh@https://github.com/tyrannyme/flesh/releases/download/v0.10.0/flesh.tar.gz: {}
 
   flora-colossus@2.0.0(supports-color@8.1.1):
     dependencies:

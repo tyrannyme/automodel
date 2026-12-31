@@ -28,7 +28,9 @@ named, `"wireframe"` where the triangles go, and `"portrait"` a face.
   pixels and `.png` the picture itself.
 
 Nothing else is there: no files, no network, no Node, no fonts of your own. What `console.log` prints comes back, the
-last 4,000 characters. A script ends after 3 minutes unless `timeoutSeconds` allows more.
+last 4,000 characters. A script has up to 80,000 characters and a module 40,000. It ends after 3 minutes unless
+`timeoutSeconds` allows more. Flesh's `model(bytes)` has no file to read here: another model's shape comes from a shared module, and the
+model being changed is `"model"`, below.
 
 ## Sharing code
 
@@ -86,13 +88,13 @@ fit. A change of `WIDE` then keeps every joint.
 In a script Y is up and the front faces +Z. CatKit measures every model with Z up and the front
 facing −Y: `[x, y, z]` in your script is `[x, -z, y]` in `bounds`, in `checks` and in `acceptance`.
 So `size.height` is your Y, a `pivot` or `grid` on `z` is your Y, and `y: "min"` is your front.
-Only `notes` speak of places as your script does. Scenes are Y up, as scripts are.
+`notes` speak of places as your script does, except where they say "(Z up)". Scenes are Y up, as scripts are.
 
 ## Changing and asking
 
 - The script is the model. `edits` replace exact text in the saved script, which
   `pack_context { modelId }` shows. `code` with `rebuild: true` replaces all of it, and `edits: []` runs
-  it again.
+  it again as it is, such as after a change to its acceptance.
 - `query_model` answers a question about any saved GLB, and saves nothing:
   `import model, { parts, clips, bones, sockets } from "model"; console.log(parts, model.lid.bounds)`.
   `model` has the shape of every part by name, `"arm.hand"` for one inside another.

@@ -17,7 +17,7 @@ together shows sizes, colours and styles that don't match.
 - `capture_playground` takes the picture and saves it in the pack, and in a file with `to`. It also
   traces the light, which the quick looks of the other calls leave out. With `shot: "Gate"` it looks
   through that one. `guide { topic: "flesh" }` says how a shot becomes the view every build is shown in.
-- `film` in a shot makes it a short film, for a store page or a post:
+- `film` in a shot makes it a short film of up to 1920 × 1080, for a store page or a post:
   `set_playground_camera { shot: {"name":"Turn","width":1280,"height":720,"film":{"seconds":4,"loop":true,"orbit":360}} }`.
   Instead of `orbit`, `cameraKeys: [{"at":0,"position":[…],"target":[…]},…]` move the camera, at seconds
   into the film. `objects: [{"objectId":"…","clip":"fly","path":[[-9,3,0],[9,3,0]],"turn":true}]` play a

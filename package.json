@@ -83,7 +83,7 @@
     "app-builder-lib": "26.18.0",
     "electron": "43.10.1",
     "electron-updater": "6.8.11",
-    "flesh": "https://github.com/tyrannyme/flesh/releases/download/v0.9.1/flesh.tar.gz",
+    "flesh": "https://github.com/tyrannyme/flesh/releases/download/v0.10.0/flesh.tar.gz",
     "gifenc": "1.0.3",
     "jsdom": "30.0.1",
     "oxfmt": "0.67.0",

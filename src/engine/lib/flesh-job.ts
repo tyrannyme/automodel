@@ -27,6 +27,8 @@ export class FleshTimeoutError extends CatkitError {
 
 interface Answer {
   glb?: Uint8Array;
+  /** The grids of a model built from voxels, as a MagicaVoxel file. */
+  vox?: Uint8Array;
   report?: { notes: string[]; ideas: string[] };
   bounds?: { min: number[]; max: number[] };
   expressions?: NonNullable<GeometryReport["expressions"]>;
@@ -55,7 +57,7 @@ export async function runFleshJob(options: {
   modules?: Record<string, { path: string; code: string }>;
   references?: Record<string, ScriptImage>;
   abortSignal?: AbortSignal | undefined;
-}): Promise<{ model: Buffer; report: GeometryReport }> {
+}): Promise<{ model: Buffer; vox?: Buffer; report: GeometryReport }> {
   const folder = fleshHome();
   const saved = options.model ?? options.change;
   if (saved) requireWholeGlb(saved, "The selected revision's GLB");
@@ -105,6 +107,7 @@ export async function runFleshJob(options: {
   const { notes = [], ideas = [] } = answer.report ?? {};
   return {
     model,
+    ...(answer.vox && { vox: Buffer.from(answer.vox) }),
     report: {
       ...fleshReport(model, answer),
       ...(notes.length && { notes }),

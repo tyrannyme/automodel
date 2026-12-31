@@ -66,6 +66,10 @@ function godotFindings(packId: string, check: NonNullable<ReleaseCheck["godot"]>
   return {
     checkedAt,
     checked,
+    ...(!checked && {
+      nothingChecked:
+        "Only ready models are checked in Godot, and none is ready: review one and approve it first.",
+    }),
     ...failuresShown(failing),
     ...((failing.length > shown || failing.some(({ more }) => more)) && {
       report: packFile(packId, report),

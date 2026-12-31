@@ -7,7 +7,13 @@ import { glb, png } from "../../tests/glb-builder.ts";
 import { madeWithPython } from "../../tests/python-model.ts";
 import { box, broken, crossing, endless, moved } from "../../tests/scripts.ts";
 import { changedFlesh, testEngine } from "../../tests/test-engine.ts";
-import { addModel, createPack, getPack, readRevisionScript } from "../main/store.ts";
+import {
+  addModel,
+  createPack,
+  getPack,
+  readRevisionScript,
+  readRevisionVoxBytes,
+} from "../main/store.ts";
 import { convertModelFile } from "../main/model-convert.ts";
 import { planStorePack } from "../shared/store-pack.ts";
 import { measureChecks } from "./lib/model-preview.ts";
@@ -76,6 +82,31 @@ test("a picture that fails leaves the version it was for, and says why", async (
   assert.match(message, /can't be drawn: a page is torn/);
   delete process.env.CATKIT_FLESH;
   await inspect("front");
+});
+
+test("a model built from voxels is saved as a MagicaVoxel file too, which comes back the same", async (t) => {
+  const { build, refine, ok, packId, modelId, revisions, userData } = lantern(t);
+  const script = `import { voxels } from "flesh";
+export default { Lamp: voxels([4, 6, 4], (g) => {
+  g.box([0, 0, 0], [4, 1, 4], "#5a5f6b");
+  g.box([1, 1, 1], [2, 4, 2], "#ffd91a");
+}).stand() };
+`;
+  await build(script);
+  await ok("export_models", { packId, models: [modelId], format: "vox", to: userData });
+  const imported = await ok("import_models", {
+    packId,
+    files: [path.join(userData, "lantern.vox")],
+  });
+  const again = getPack(packId).models.find(({ id }) => id === imported.modelId)!;
+  assert.deepEqual(
+    readRevisionVoxBytes(packId, again.id, again.revisions[0]!.id),
+    readRevisionVoxBytes(packId, getPack(packId).models[0]!.id, revisions()[0]!.id),
+  );
+  await refine({ edits: [] });
+  assert.ok(revisions()[1]!.voxPath);
+  await refine({ code: box(), rebuild: true });
+  assert.equal(revisions()[2]!.voxPath, undefined);
 });
 
 test("close-ups show places that can be seen before those shut inside", async (t) => {

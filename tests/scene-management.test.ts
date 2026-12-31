@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import manage, { manageSceneSchema } from "../src/engine/tools/manage_playground_scene.ts";
+import manage from "../src/engine/tools/manage_playground_scene.ts";
 import { createPack, getPack, setScene } from "../src/main/store.ts";
 
 test("create, duplicate, and rename scenes keep independent saved previews", async () => {
@@ -56,11 +56,14 @@ test("create, duplicate, and rename scenes keep independent saved previews", asy
       manage.execute!({ action: "create", packId: pack.id, name: "evening preview" }, {} as never),
     );
     assert.equal(getPack(pack.id).scenes.length, 3);
-    assert.equal(
-      manageSceneSchema.safeParse({ action: "duplicate", packId: pack.id, name: "No source" })
-        .success,
-      false,
+    // With several scenes a call must say which; a pack's only scene needs no naming.
+    assert.throws(
+      () => manage.execute!({ action: "rename", packId: pack.id, name: "Which" }, {} as never),
+      /Say which scene to rename/,
     );
+    const single = createPack("One scene");
+    manage.execute!({ action: "rename", packId: single.id, name: "Harbour" }, {} as never);
+    assert.equal(getPack(single.id).scenes[0]!.name, "Harbour");
   } finally {
     if (previous === undefined) delete process.env.CATKIT_DATA_DIR;
     else process.env.CATKIT_DATA_DIR = previous;

@@ -100,7 +100,7 @@ imports it, outdated ones first (the first 20, or 8 in the index, with counts;
 `pack_context` with `module` lists them all). A model built with an older version
 is marked `outdated`. It is `appended` when the current version only adds new declarations after the whole of
 that one: such a model's script calls the same code, so the agent checks whether it needs rerunning.
-`refine_model` with `edits: []` reruns a model's script unchanged on the
+`refine_model` with `edits: []` reruns a model's script unchanged, on the
 current versions, and `build_models { module }` does so for every outdated model. A pack keeps up to 256 modules of up to
 40,000 characters. `pack_context` with `module` returns one module's whole text. Releases contain no scripts.
 

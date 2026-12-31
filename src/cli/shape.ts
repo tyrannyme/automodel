@@ -21,9 +21,11 @@ export function limits(schema: JsonSchema): string {
 
 type Say = (text: string) => string;
 
-/** A description short enough to stand beside its field, such as a unit. */
-const aside = ({ description }: JsonSchema, say: Say) =>
-  description && description.length <= 90 ? ` (${say(description).replace(/\.$/, "")})` : "";
+/** A description short enough to stand beside its field, or all a field says of its shape. */
+const aside = ({ description, type, properties }: JsonSchema, say: Say) =>
+  description && (description.length <= 90 || ([type].flat().includes("object") && !properties))
+    ? ` (${say(description).replace(/\.$/, "")})`
+    : "";
 
 /** A value's fields by name alone, for one too big to show: `{ skyTopColor, sunAzimuth }`. */
 export function fieldsOf(schema: JsonSchema): string {

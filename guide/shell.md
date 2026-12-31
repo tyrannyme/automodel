@@ -22,7 +22,8 @@ catkit review submit REVIEW --verdicts '[{"model":"Crate","verdict":"ready"}]'
 - Piped output is one JSON value, errors too, as `{"error":{"code","message","next"}}`. A terminal gets
   text; `--json` and `--text` choose. `--help` is always text, and `guide` is unless you add `--json`.
 - `images` are files to open. CatKit clears them after a day: `--images FOLDER` also copies them to
-  a folder of yours.
+  a folder of yours, numbered in the order they came. For one picture under a name you choose, `scene capture` and
+  `model inspect` take `--to FILE`.
 - A command waits until its work is done, however long. The job's ID is on stderr from the start,
   and work on several items says how far it is there: `2 of 7: Daymark`. If the command is cut off, the
   job goes on: `catkit job wait ID` picks it up, and `catkit job show ID` says how it stands right

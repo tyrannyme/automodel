@@ -93,6 +93,11 @@ copy of a `modelId`, along a `path` if you give one; `turn: true` points the fro
 
 Save it once with `capture_playground { shot, format: "webm" }`. Film a GIF at half the size.
 
+## Figures in a still
+
+A still shows every model as it was built. A figure with bones stands in its rest pose, arms out, whatever clips it has. Only a `film` plays
+them. For a store picture with people in it, film the shot, or plan a second model that is built in the pose.
+
 ## Before you show it
 
 Is the sky the colour you say it is? Does the path lead somewhere, does everything touch the ground, can you find the subject in one second?

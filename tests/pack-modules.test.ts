@@ -283,7 +283,7 @@ test("a revision records only module versions that exist in the pack", () => {
   );
 });
 
-test("an empty edit list reruns only when an imported module changed", async () => {
+test("edits: [] is not the same as no edits", async () => {
   const pack = createPack("Chess");
   const model = addModel(pack.id, "Rook");
   const job = {
@@ -298,17 +298,6 @@ test("an empty edit list reruns only when an imported module changed", async () 
     script: "export default box(1, 1, 1);\n",
     scriptBase: "empty",
   });
-  await assert.rejects(run(refine, job), /it imports no pack modules, so nothing would change/);
-  savePackModule(pack.id, "chess_pieces", chess);
-  addRevision(pack.id, model.id, glb, "flesh", "Use module", {
-    script: 'import "chess_pieces";\n',
-    scriptBase: "empty",
-    modules: { chess_pieces: readPackModules(pack.id).chess_pieces!.path },
-  });
-  await assert.rejects(
-    run(refine, job),
-    /the pack modules it imported \(chess_pieces\) have not changed since/,
-  );
   assert.ok((refine.inputSchema as z.ZodType).safeParse({ ...job, code: null }).success);
   await assert.rejects(run(refine, { ...job, edits: null }), /Send exactly one of edits or code/);
 });

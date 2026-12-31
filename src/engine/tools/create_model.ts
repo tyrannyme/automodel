@@ -19,7 +19,8 @@ export const buildFields = {
   preview: z.boolean().default(true),
   world: z.boolean().nullish(),
 };
-export const scriptCode = z.string().min(1).max(20_000);
+/** Room for a whole figure with its clips. `guide/flesh.md` gives this number too. */
+export const scriptCode = z.string().min(1).max(80_000);
 
 export default defineTool({
   inputSchema: z.object({ ...buildFields, code: scriptCode }),
@@ -57,6 +58,7 @@ export default defineTool({
     const updated = addRevision(packId, modelId, result.model, "flesh", note, {
       script: code,
       scriptBase: "empty",
+      ...(result.vox && { vox: result.vox }),
       modules: used,
       ...(palette ? { paletteId: palette.id } : {}),
       referenceIds,
