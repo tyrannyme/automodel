@@ -1,0 +1,5 @@
+{"format":"particle-effects","version":1,
+"kinds":{
+"puff":{"shape":"ball","colors":["FFFFFF","888888"],"life":[10,20],"radius":[5,40]}},
+"effects":{
+"puff":{"emit":[{"kind":"puff"}]}}}

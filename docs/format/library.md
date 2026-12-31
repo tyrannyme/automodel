@@ -1,5 +1,7 @@
 # The library on disk
 
+This is format 1, the one CatKit uses. [Format 2](../format-2/library.md) is to follow it.
+
 What CatKit saves, exactly enough for another program to read and write the same library at the
 same time. This page has the folders, how files are written, the locks and the small files.
 [The pack](pack.md), [remarks](remarks.md) and [backups](backup.md) have pages of their own.

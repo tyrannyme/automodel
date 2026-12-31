@@ -40,7 +40,7 @@ interface TakenPieces {
 }
 
 /** One removal: `removed/ID.json` in the pack, with all it takes to put everything back. */
-interface RemovalRecord {
+export interface RemovalRecord {
   id: string;
   at: string;
   models: Placed<PackModel>[];

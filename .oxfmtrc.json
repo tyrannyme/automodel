@@ -11,6 +11,7 @@
     "/*.md",
     "fixtures/polyhaven",
     "fixtures/format",
+    "fixtures/format-2",
     "guide/examples/*.fx.json"
   ]
 }

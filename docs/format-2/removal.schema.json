@@ -1,0 +1,365 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "removed/<id>.json, format 2",
+  "description": "What a removal took out of pack.json. docs/format-2/pack.md says how to put it back.",
+  "type": "object",
+  "required": [
+    "id",
+    "at",
+    "items",
+    "links"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "pack.schema.json#/definitions/id"
+    },
+    "at": {
+      "$ref": "pack.schema.json#/definitions/time"
+    },
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "description": "In the order they were taken.",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "list",
+              "index",
+              "item"
+            ],
+            "properties": {
+              "list": {
+                "const": "palettes"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its place in the list."
+              },
+              "item": {
+                "$ref": "pack.schema.json#/definitions/palette"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "list",
+              "index",
+              "item"
+            ],
+            "properties": {
+              "list": {
+                "const": "notes"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its place in the list."
+              },
+              "item": {
+                "$ref": "pack.schema.json#/definitions/note"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "list",
+              "index",
+              "item"
+            ],
+            "properties": {
+              "list": {
+                "const": "modules"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its place in the list."
+              },
+              "item": {
+                "$ref": "pack.schema.json#/definitions/module"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "list",
+              "index",
+              "item"
+            ],
+            "properties": {
+              "list": {
+                "const": "effectSets"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its place in the list."
+              },
+              "item": {
+                "$ref": "pack.schema.json#/definitions/effectSet"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "list",
+              "index",
+              "item"
+            ],
+            "properties": {
+              "list": {
+                "const": "references"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its place in the list."
+              },
+              "item": {
+                "$ref": "pack.schema.json#/definitions/reference"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "list",
+              "index",
+              "item"
+            ],
+            "properties": {
+              "list": {
+                "const": "documents"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its place in the list."
+              },
+              "item": {
+                "$ref": "pack.schema.json#/definitions/document"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "list",
+              "index",
+              "item"
+            ],
+            "properties": {
+              "list": {
+                "const": "skies"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its place in the list."
+              },
+              "item": {
+                "$ref": "pack.schema.json#/definitions/sky"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "list",
+              "index",
+              "item"
+            ],
+            "properties": {
+              "list": {
+                "const": "models"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its place in the list."
+              },
+              "item": {
+                "$ref": "pack.schema.json#/definitions/model"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "list",
+              "index",
+              "item"
+            ],
+            "properties": {
+              "list": {
+                "const": "scenes"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its place in the list."
+              },
+              "item": {
+                "$ref": "pack.schema.json#/definitions/scene"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "list",
+              "index",
+              "item"
+            ],
+            "properties": {
+              "list": {
+                "const": "captures"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its place in the list."
+              },
+              "item": {
+                "$ref": "pack.schema.json#/definitions/capture"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "list",
+              "index",
+              "item"
+            ],
+            "properties": {
+              "list": {
+                "const": "films"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its place in the list."
+              },
+              "item": {
+                "$ref": "pack.schema.json#/definitions/packFilm"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "list",
+              "scene",
+              "index",
+              "item"
+            ],
+            "properties": {
+              "list": {
+                "const": "objects"
+              },
+              "scene": {
+                "$ref": "pack.schema.json#/definitions/id"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its place in the list."
+              },
+              "item": {
+                "$ref": "pack.schema.json#/definitions/object"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "list",
+              "scene",
+              "index",
+              "item"
+            ],
+            "properties": {
+              "list": {
+                "const": "groups"
+              },
+              "scene": {
+                "$ref": "pack.schema.json#/definitions/id"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its place in the list."
+              },
+              "item": {
+                "$ref": "pack.schema.json#/definitions/group"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "list",
+              "scene",
+              "index",
+              "item"
+            ],
+            "properties": {
+              "list": {
+                "const": "effects"
+              },
+              "scene": {
+                "$ref": "pack.schema.json#/definitions/id"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its place in the list."
+              },
+              "item": {
+                "$ref": "pack.schema.json#/definitions/sceneEffect"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "links": {
+      "type": "array",
+      "description": "Objects that stayed and were attached to a removed one, as they were.",
+      "items": {
+        "type": "object",
+        "required": [
+          "scene",
+          "object"
+        ],
+        "properties": {
+          "scene": {
+            "$ref": "pack.schema.json#/definitions/id"
+          },
+          "object": {
+            "$ref": "pack.schema.json#/definitions/object"
+          }
+        }
+      }
+    },
+    "cover": {
+      "$ref": "pack.schema.json#/definitions/id",
+      "description": "The removed capture that was the cover."
+    },
+    "world": {
+      "$ref": "pack.schema.json#/definitions/world"
+    },
+    "releaseScene": {
+      "$ref": "pack.schema.json#/definitions/id",
+      "description": "The removed scene that a release showed."
+    }
+  }
+}

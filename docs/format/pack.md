@@ -466,7 +466,7 @@ Every field can be missing. An empty `environment` is left out.
 | `backgroundColor` | colour | By `background`: cream `#f2efe6`, sky `#dce9ec`, slate `#303943` |
 | `groundColor` | colour | Slate `#444f59`, otherwise `#e7e2d5` |
 | `skyTopColor` | colour | `backgroundColor` if it is there; otherwise cream `#dedbd4`, sky `#85bad7`, slate `#303943` |
-| `skyHorizonColor` | colour | Cream `#f2efe6`, sky `#e8f3f2`, slate `#66727e` |
+| `skyHorizonColor` | colour | `backgroundColor` if it is there; otherwise cream `#f2efe6`, sky `#e8f3f2`, slate `#66727e` |
 | `fogColor` | colour | The background's colour |
 | `fogDensity` | 0–0.12 | 0 |
 | `sunColor` | colour | Dusk `#ffc39e`, otherwise `#ffffff` |
