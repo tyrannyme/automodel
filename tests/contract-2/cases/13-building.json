@@ -193,20 +193,21 @@
               },
               "history": {
                 "total": 3,
-                "items": {
-                  "$has": [
-                    {
-                      "id": "${first}",
-                      "number": 1,
-                      "note": "First build",
-                      "source": "flesh"
-                    },
-                    {
-                      "number": 2,
-                      "note": "Taller"
-                    }
-                  ]
-                }
+                "items": [
+                  {
+                    "number": 3
+                  },
+                  {
+                    "number": 2,
+                    "note": "Taller"
+                  },
+                  {
+                    "id": "${first}",
+                    "number": 1,
+                    "note": "First build",
+                    "source": "flesh"
+                  }
+                ]
               }
             }
           ]

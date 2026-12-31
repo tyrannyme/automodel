@@ -34,7 +34,7 @@ commands the cases stopped at: the first of those holds up the most cases.
   if it has the case's variables or a file open in its folder. Only Linux can be asked for that; on
   other systems the check is left out.
 - `needs` can be `renderer`, a program that can draw; `no renderer`; or `linux`. The first two go by the
-  check in `doctor` called `Renderer` or `Browser`.
+  check in `doctor` called `Renderer`.
 
 These are new in a step:
 

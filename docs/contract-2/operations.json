@@ -857,7 +857,7 @@
         "properties": {
           "pack": {"type": "string"},
           "models": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 20},
-          "history": {"type": "boolean", "description": "List the versions of one model."},
+          "history": {"type": "boolean", "description": "List the versions of one model, newest first."},
           "from": {
             "type": "integer",
             "default": 0,
@@ -4634,7 +4634,7 @@
     {
       "name": "study_search",
       "summary": "Search the optional library of CC0 models to learn from",
-      "description": "Search the shared CC0 stylized 3D reference library by subject, creator, or pack. Returns the paths of the original models, which model_import takes, descriptions, measured metadata where available, and license provenance. Empty query lists packs; use collection to browse one's models. These are third-party references, not generated project assets. Inspect geometry and materials before drawing construction conclusions.",
+      "description": "Search the shared CC0 stylized 3D reference library by subject, creator, or pack. Returns the paths of the original models, which model_import takes, descriptions, measured metadata where available, and license provenance. Without a query it lists the collections; collection has the models of one. These are third-party references, not generated project assets. Inspect geometry and materials before drawing construction conclusions.",
       "kind": "read",
       "job": false,
       "annotations": {"readOnlyHint": true, "openWorldHint": false},
@@ -4656,11 +4656,31 @@
           "total": {"type": "integer"},
           "items": {
             "type": "array",
-            "items": {"type": "object", "description": "A row of the installed library."}
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string"},
+                "name": {"type": "string"},
+                "description": {"type": "string"},
+                "tags": {"type": "array", "items": {"type": "string"}},
+                "files": {"type": "array", "items": {"$ref": "#/definitions/File"}},
+                "metadata": {"type": "object", "description": "As the library has it."},
+                "collection": {
+                  "type": "object",
+                  "properties": {"id": {"type": "string"}, "name": {"type": "string"}},
+                  "required": ["id", "name"]
+                },
+                "creator": {"type": "string"},
+                "license": {"type": "string"},
+                "sourceUrl": {"type": "string"}
+              },
+              "required": ["id", "name", "description", "creator", "license"]
+            }
           },
           "next": {"type": "string"}
         },
-        "required": ["total", "items"]
+        "required": ["total", "items"],
+        "description": "Collections, or models with tags, files, metadata and collection."
       }
     },
     {
@@ -5639,8 +5659,8 @@
     {
       "path": "doctor",
       "positional": [],
-      "summary": "Check that CatKit has what it needs: a browser, and Godot if you use it",
-      "description": "Check what CatKit needs on this machine: a browser to draw scenes and clips, and Godot for the release check in it. Says how to get what is missing.",
+      "summary": "Check that CatKit has what it needs: something to draw with, and Godot if you use it",
+      "description": "Check what CatKit needs on this machine: something to draw scenes and clips with, and Godot for the release check in it. Says how to get what is missing.",
       "input": {"type": "object", "properties": {}}
     },
     {
@@ -6051,13 +6071,7 @@
           "properties": {
             "min": {"$ref": "#/definitions/Vector3"},
             "max": {"$ref": "#/definitions/Vector3"},
-            "size": {
-              "type": "array",
-              "items": {"type": "number"},
-              "minItems": 3,
-              "maxItems": 3,
-              "description": "Along X, Y and Z, in metres, with Y up."
-            }
+            "size": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}
           },
           "required": ["min", "max", "size"]
         },

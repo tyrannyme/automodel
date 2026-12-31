@@ -671,7 +671,7 @@
               "name": "Lantern",
               "file": "<none>",
               "error": {
-                "code": "<text>",
+                "code": "bad_input",
                 "message": "<text>"
               }
             },

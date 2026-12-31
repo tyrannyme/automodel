@@ -51,6 +51,7 @@ Positions are in **percent of the picture**, across from its left edge, then dow
 - A remark is free while it is `waiting` and nobody has taken it. The engine gives a free remark to one agent only, when it asks for one or reads
   one whole. Listing remarks takes none.
 - An agent keeps what it took for 30 minutes after its last call to the engine. The engine then removes `takenBy`, so somebody else can have the remark.
+  As an engine often ends after one call, it keeps the time of each holder's last call in `work/`. Where that is missing, `takenAt` counts.
   Any agent may still answer it.
 - `answers` only grows. Everything else but the fields above never changes. With 100 answers a remark is full.
 - Only the person makes, reopens and deletes remarks.

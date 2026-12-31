@@ -45,7 +45,7 @@ unfinished work is lost.
 {"format":2,"exampleMade":true}
 ```
 
-`exampleMade` is `true` once the example pack was made or decided against, so that a deleted one doesn't come back. A new library has none.
+`exampleMade` is `true` once the example pack was made or decided against, so that a deleted one doesn't come back. Until then it isn't there; it is never `false`.
 
 | Found | What to do |
 | --- | --- |

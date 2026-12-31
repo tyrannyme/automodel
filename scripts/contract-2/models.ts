@@ -87,7 +87,7 @@ export const models: Operation[] = [
       "Read up to 20 models in full: brief, acceptance, references, reviews. One model alone comes with the scripts that built it, which edits must quote exactly.",
     input: {
       models: list(model, { minItems: 1, maxItems: 20 }),
-      "history?": bool("List the versions of one model."),
+      "history?": bool("List the versions of one model, newest first."),
       "from?": int({ default: 0, minimum: 0 }, "The first version's place, with history."),
     },
     rules: ["history goes with one model, and from with history."],

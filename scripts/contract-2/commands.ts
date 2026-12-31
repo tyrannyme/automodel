@@ -49,9 +49,9 @@ export const commands = [
   command(
     "doctor",
     [],
-    "Check that CatKit has what it needs: a browser, and Godot if you use it",
+    "Check that CatKit has what it needs: something to draw with, and Godot if you use it",
     {},
-    "Check what CatKit needs on this machine: a browser to draw scenes and clips, and Godot for the release check in it. Says how to get what is missing.",
+    "Check what CatKit needs on this machine: something to draw scenes and clips with, and Godot for the release check in it. Says how to get what is missing.",
   ),
   command(
     "open",

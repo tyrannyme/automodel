@@ -1112,6 +1112,10 @@
       {
         "run": ["scene", "show", "Field"],
         "out": {
+          "objects": {
+            "total": 101,
+            "items": []
+          },
           "byModel": {
             "total": 2,
             "items": {

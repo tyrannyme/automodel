@@ -315,6 +315,10 @@
         "error": "bad_input"
       },
       {
+        "run": ["model", "plan", "--input", "{\"name\":\"Lamp\"}"],
+        "error": "bad_input"
+      },
+      {
         "run": ["model", "list"],
         "out": {
           "total": 4

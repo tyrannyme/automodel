@@ -218,10 +218,24 @@ export const pictures: Operation[] = [
     words: ["query"],
     summary: "Search the optional library of CC0 models to learn from",
     description:
-      "Search the shared CC0 stylized 3D reference library by subject, creator, or pack. Returns the paths of the original models, which model_import takes, descriptions, measured metadata where available, and license provenance. Empty query lists packs; use collection to browse one's models. These are third-party references, not generated project assets. Inspect geometry and materials before drawing construction conclusions.",
+      "Search the shared CC0 stylized 3D reference library by subject, creator, or pack. Returns the paths of the original models, which model_import takes, descriptions, measured metadata where available, and license provenance. Without a query it lists the collections; collection has the models of one. These are third-party references, not generated project assets. Inspect geometry and materials before drawing construction conclusions.",
     input: { "query?": text(), "collection?": text(), ...from },
     rules: ["missing while the library isn't installed."],
-    result: page({ type: "object", description: "A row of the installed library." }),
+    result: page(
+      object({
+        id: text(),
+        name: text(),
+        description: text(),
+        "tags?": list(text()),
+        "files?": list(file),
+        "metadata?": { type: "object", description: "As the library has it." },
+        "collection?": object({ id: text(), name: text() }),
+        creator: text(),
+        license: text(),
+        "sourceUrl?": text(),
+      }),
+      "Collections, or models with tags, files, metadata and collection.",
+    ),
   },
   {
     command: "polyhaven search",

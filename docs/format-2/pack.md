@@ -410,13 +410,13 @@ What anybody removes from `pack.json` can come back, whoever removed it. `remove
 | Field | Type | |
 | --- | --- | --- |
 | `id`, `at` | ID, time | |
-| `items` | list, at least 1 | Each has `list`, the name of the list it was in, `index`, its place there before the removal, and `item`, as it was. `objects`, `groups` and `effects` also have `scene`, the ID of the scene they were in |
+| `items` | list, at least 1 | Each has `list`, the name of the list it was in, `index`, its place there before the removal, and `item`, as it was. `objects`, `groups`, `effects` and `shots` also have `scene`, the ID of the scene they were in |
 | `links` | list | Objects that stayed and were attached to a removed one: `scene`, and `object` as it was |
 | `cover?`, `world?`, `releaseScene?` | | If they went along |
 
 What went along is in it too: a model's references, and its objects in every scene that stayed, with their groups and effects. A scene that is removed is one item, with all that it had. The items of one list are in the order of their `index`. An edit of a scene in the app that takes out an object is undone by its history, and leaves no record.
 
-To put a removal back, go through `items` in order. Skip one whose ID, or name for modules and effect sets, is there again. Insert the others at `index`, or at the end if the list is shorter now. Then
+To put a removal back, go through `items` in order. Skip one whose ID, or name for modules and effect sets, is there again, and one whose `scene` is gone. Insert the others at `index`, or at the end if the list is shorter now. Then
 
 - give an object of `links` its `attached` again, if it has none now and its position, rotation and scale are as they were;
 - leave out what would not be [valid](#a-valid-pack): objects of models that are gone, links to objects that are gone, a `group`, an effect or a `look.sky` that the pack no longer has;

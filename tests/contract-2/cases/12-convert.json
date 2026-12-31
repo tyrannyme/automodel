@@ -122,15 +122,22 @@
       },
       {
         "run": ["library", "convert", "old", "--to", "new"],
-        "exit": [0, 8],
+        "exit": 8,
         "out": {
           "packs": 1,
-          "leftOut": {
-            "$count": 1
-          },
-          "failed": {
-            "$count": 1
-          }
+          "leftOut": [
+            {
+              "id": "00000001-0000-4000-8000-000000000001",
+              "name": "Every field",
+              "leftOut": ["<text>"]
+            }
+          ],
+          "failed": [
+            {
+              "id": "00000002-0000-4000-8000-000000000001",
+              "problem": "<text>"
+            }
+          ]
         },
         "files": {
           "new/converted.json": {

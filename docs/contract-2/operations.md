@@ -95,7 +95,7 @@ model show ¹models history?: bool from?                                        
   → { items: [{ id, name, brief, tags, status, folder?, role?, collision?, provenance?, triangleBudget: Budget, acceptance?, references: [Named], current?: Version,
       versions: int, geometry?, reviews: [{ mode, version: Version, verdict, defects, reviewer, at }],
       script?: { version: Version, base: empty|parent, type, code, over?: [{ version: Version, code }] }, history?: Page<{ id, number, note, source, createdAt, ready?, parent?: int }> }] }
-  `from` goes with `history`, which is for one model. `script` is there for one model: the script of the current version, and in `over`, oldest first, those that it builds on.
+  `from` goes with `history`, which is for one model and has the newest version first. `script` is there for one model: the script of the current version, and in `over`, oldest first, those that it builds on.
 
 model plan models: [{ ¹name, brief?, folder?, tags?, role?, triangleBudget?, acceptance? }]          listed, write, all or nothing. Items: models
   → { items: [{ id, name, folder?, exportsAs? }] }     `exportsAs` when the name in a release will be another.
@@ -168,7 +168,7 @@ scene show ¹scene? query? objects? include?: [look, colors] picture?: bool     
   → { id, name, camera: Camera, bounds?: Bounds, fit: Fit, objects: Page<Object>, byModel?: Page<{ id, name, count, bounds? }>, groups: [{ id, name, objects: int }], shots: [{ id, name, width, height, film?: seconds }],
       look?, terrain?, water?, lights?, particles?, effects?, colors?: { MODEL: { SLOT: colour } } }
     Object { id, model: Named, position, rotation, scale, part?, hidden?, group?: Named, colors?, pose?, attached?, bounds?: Bounds, ground?: number }
-  Of more than 80 objects, only `byModel` is there. `query` and `objects` then choose some, up to 150. `ground` is the height of what is under it.
+  Of more than 80 objects, `objects` has only its `total`, with no `items`, and `byModel` counts them. `query` and `objects` then choose some, up to 150. A pack may have no scene. `ground` is the height of what is under it.
 
 scene arrange ¹scene?                                                         listed, write, all or nothing
     clear?: true
@@ -231,7 +231,9 @@ reference show ¹reference                                                      
 reference read ¹document page? query? view?: bool                              read  → { id, name, note, type, pages: int, items: [{ page, text }], next? }     `view` adds the page's picture.
 reference edit ¹reference name? note?                                          write → { id, name, note }     A document too.
 study show ¹topic                                                             no pack, read → { topic, text }
-study search ¹query? collection? from?                                         no pack, read → Page<text by its installed library>
+study search ¹query? collection? from?                                         no pack, read
+  → Page<{ id, name, description, tags?: [text], files?: [file], metadata?, collection?: Named, creator, license, sourceUrl? }>
+  The library's collections, or with a `query` or `collection` its models: these have `tags`, `files`, `metadata`, as the library has it, and `collection`. At most 30 at a time.
 polyhaven search ¹query? type: textures|hdris|models category? limit? previews?   no pack, read
 polyhaven download ¹id type resolution?                                        no pack, write
 polyhaven import ¹id model? name? resolution? preview?                          job → Built and { cached: bool, polyhaven: [use] }
@@ -244,7 +246,7 @@ The answers of `polyhaven search` and `polyhaven download` stay as they are, wit
 ```text
 remark list ¹pack? state?: waiting|answered|done|all = waiting from?             listed, pack may be left out, read
   → Page<{ id, pack: Named, state, createdAt, text, about?: Named, marks?: int, picks?: int, answers?: int, takenBy? }>
-remark wait ¹pack? waitSeconds? = 45                                          pack may be left out, read → { remark?: Remark }     The oldest free one, taken for the caller. None, and exit code 7, when time ran out.
+remark wait ¹pack? waitSeconds? = 45                                          pack may be left out, read → { remark?: Remark }     The oldest free one, taken for the caller. One that the caller holds already isn't free. None, and exit code 7, when time ran out.
 remark show ¹remark                                                           no pack, read → { remark: Remark }     Takes it, if it is free.
 remark answer ¹remark ²text done?: bool                                        no pack, write → { id, state }
     Remark { id, pack: Named, createdAt, updatedAt, state, text, view?, marks, picks, answers, takenBy?, next }     With its picture.
@@ -290,10 +292,11 @@ A job that still runs is `{ job, state, elapsed, progress?, ahead?, next }`.
 
 | Command | Answer |
 | --- | --- |
-| `tools [WORDS]`, `guide [TOPIC] [FILE]`, `doctor`, `open [PACK]`, `setup CLIENT`, `mcp`, `stop [--force]`, `version` | [As before](../contract/command.md#commands-that-arent-operations) |
+| `tools [WORDS]`, `guide [TOPIC] [FILE]`, `open [PACK]`, `setup CLIENT`, `mcp`, `stop [--force]`, `version` | [As before](../contract/command.md#commands-that-arent-operations) |
 | `status` | `{"running":bool,"library","version"?,"pid"?,"callers"?:int,"jobs"?:{"running":int,"latest":[Job]}}` |
+| `doctor` | As before. The checks are `CatKit`, `Library`, `Settings`, `Engine`, `Renderer`, which can it draw with, and `Godot` |
 | `engine` | Runs the engine here until it is stopped |
-| `library convert FOLDER [--to FOLDER]` | [Converts](../format-2/conversion.md) a library of format 1: `{"library","packs":int,"leftOut":[…],"failed":[…],"bytes":int}`. The old one is only read: `FOLDER` is the folder with `packs/` in it, and `settings.json` and `profile.json` are taken from the folder above it, if they are there. The new one is `--to`, or else [the library](README.md#folders), and must not be there or be empty. `bytes` is the size of the new files together, also of those that share their contents with old ones |
+| `library convert FOLDER [--to FOLDER]` | [Converts](../format-2/conversion.md) a library of format 1: `{"library","packs":int,"leftOut":[{"id","name","leftOut":[text]}],"failed":[{"id","problem"}],"bytes":int}`, as in [its report](../format-2/conversion.md#the-report). Exit code 8 when a pack failed; one that does without something is no failure. The old one is only read: `FOLDER` is the folder with `packs/` in it, and `settings.json` and `profile.json` are taken from the folder above it, if they are there. The new one is `--to`, or else [the library](README.md#folders), and must not be there or be empty. `bytes` is the size of the new files together, also of those that share their contents with old ones |
 
 ## Where everything went
 

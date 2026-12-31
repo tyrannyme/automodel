@@ -513,23 +513,21 @@
             {
               "history": {
                 "total": 2,
-                "items": {
-                  "$has": [
-                    {
-                      "number": 1,
-                      "note": "Imported from door.glb",
-                      "source": "import",
-                      "parent": "<none>"
-                    },
-                    {
-                      "id": "00000001-0002-4000-8000-000000000002",
-                      "number": 2,
-                      "source": "flesh",
-                      "ready": true,
-                      "parent": 1
-                    }
-                  ]
-                }
+                "items": [
+                  {
+                    "id": "00000001-0002-4000-8000-000000000002",
+                    "number": 2,
+                    "source": "flesh",
+                    "ready": true,
+                    "parent": 1
+                  },
+                  {
+                    "number": 1,
+                    "note": "Imported from door.glb",
+                    "source": "import",
+                    "parent": "<none>"
+                  }
+                ]
               }
             }
           ]

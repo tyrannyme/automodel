@@ -114,10 +114,22 @@
           "checks": {
             "$has": [
               {
+                "name": "CatKit"
+              },
+              {
                 "name": "Library"
               },
               {
                 "name": "Settings"
+              },
+              {
+                "name": "Engine"
+              },
+              {
+                "name": "Renderer"
+              },
+              {
+                "name": "Godot"
               }
             ]
           }

@@ -54,9 +54,32 @@
         "run": ["study", "search", "barrel"],
         "out": {
           "total": 1,
-          "items": {
-            "$count": 1
-          }
+          "items": [
+            {
+              "id": "barrel",
+              "name": "Barrel",
+              "files": ["<text>"],
+              "collection": {
+                "id": "harbour",
+                "name": "Harbour"
+              },
+              "creator": "Mia",
+              "license": "CC0-1.0"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["study", "search"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "id": "harbour",
+              "name": "Harbour",
+              "files": "<none>"
+            }
+          ]
         }
       }
     ]

@@ -105,11 +105,8 @@ export const thing = ref("Named");
 export const file = ref("File");
 export const place = ref("Vector3");
 export const status = oneOf("planned|in-progress|ready");
-export const size = list(
-  number(),
-  { minItems: 3, maxItems: 3 },
-  "Along X, Y and Z, in metres, with Y up.",
-);
+const three = { minItems: 3, maxItems: 3 };
+export const size = list(number(), three, "Along X, Y and Z, in metres, with Y up.");
 const pixels = { width: int(), height: int() };
 
 export const shared: Record<string, Schema> = {
@@ -210,7 +207,7 @@ export const shared: Record<string, Schema> = {
       meshCount: int(),
       vertices: int(),
       triangles: int(),
-      bounds: object({ min: place, max: place, size }),
+      bounds: object({ min: place, max: place, size: list(number(), three) }),
       materialCount: int(),
       imageCount: int(),
       meshesWithoutUV: int(),

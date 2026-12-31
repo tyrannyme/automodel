@@ -69,11 +69,10 @@ export const contract: Contract = {
   commandOf: (words) => commandIn(words) ?? words[0]!,
   lacks(need, checks) {
     if (need === "linux") return process.platform === "linux" ? undefined : "It needs Linux.";
-    // The contract has no name yet for this check of a program that draws without a browser.
-    const drawing = checks.find(({ name }) => /^(renderer|browser)$/i.test(name));
+    const drawing = checks.find(({ name }) => name === "Renderer");
     if (need === "no renderer") return drawing?.ok ? "There is a renderer." : undefined;
     if (need !== "renderer") throw new Error(`No case can need ${need}.`);
-    if (!drawing) return "`doctor` has no check called Renderer or Browser.";
+    if (!drawing) return "`doctor` has no check called Renderer.";
     return drawing.ok ? undefined : `${drawing.detail} ${drawing.next ?? ""}`.trim();
   },
   check(answer, say) {

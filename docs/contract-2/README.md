@@ -29,7 +29,7 @@ An operation that works on things of a kind takes a list, and answers a list. Th
 
 - Fields that all of them share stand beside the list, and fields of each stand in it.
 - **In a shell**, where the list holds objects, the fields of its first item also work as words and flags: `catkit model build Crate --code @crate.ts --note "First"` is
-  `{"models":[{"model":"Crate","code":"…","note":"First"}]}`. With the list itself given too, by its flag or `--input`, such a flag is `bad_input`. [The operations](operations.md) says which list that is.
+  `{"models":[{"model":"Crate","code":"…","note":"First"}]}`. With the list itself given too, by its flag or `--input`, such a flag is `bad_input`. `--input` holds the whole input as a tool takes it, so an item's fields are only in its list there. [The operations](operations.md) says which list that is.
 - Each item is done or fails by itself, in the order given, and has an `error` with `code`, `message` and `next?` if it failed. The answer has the same order. When there was only one item and it
   failed, the whole call fails with that error instead. An operation marked **all or nothing** changes nothing if one item is wrong.
 - Exit code 8 when an item failed or doesn't pass its checks, and others did.
@@ -63,7 +63,18 @@ A library of format 1 is `bad_input`, with `next` naming the command that [conve
 
 ## Errors
 
-The codes and exit codes stay. `missing` no longer covers a library of a newer version: that is `damaged`, with a `message` that says it was saved by a newer version.
+The codes and exit codes stay. Where more than one could be meant:
+
+| What happened | Code |
+| --- | --- |
+| The library was saved by a newer version, or its folder has other things in it and isn't a library | `damaged`. The `message` says which |
+| `library convert` to a folder that has something in it | `conflict` |
+| `library convert` from a folder without packs | `bad_input` |
+| What is to be removed is still in use, such as a sky that lights a scene | `bad_input`, naming what uses it |
+| Exporting in a format that the model has no file of, such as `vox` | `bad_input` |
+| A file of the library that the work needs is gone, such as a model's when its pack is backed up | `missing`, naming the file |
+| A file that the caller gave can't be used: a backup that is broken or from a newer version, a picture that isn't one | `failed` |
+| No scene is named, and the pack has none | `not_found`, but for `scene arrange`, which makes one |
 
 ## Reading operations.json
 
