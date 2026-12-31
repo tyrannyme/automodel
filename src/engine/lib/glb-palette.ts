@@ -74,7 +74,7 @@ const channels: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
 /** The most pixels a PNG may have: a small file can say it holds far more than memory does. */
 const maxPngPixels = 100_000_000;
 
-/** Decodes an 8-bit, non-interlaced PNG, which is what Blender and Kenney export. */
+/** Decodes an 8-bit, non-interlaced PNG, as most palette atlases are. */
 export function decodePng(bytes: Uint8Array): Image {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.length < 8 || view.getUint32(0) !== 0x89504e47) throw new Error("Not a PNG.");

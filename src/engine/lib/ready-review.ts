@@ -22,7 +22,7 @@ import {
   type Pack,
   type PackModel,
 } from "../../shared/pack.ts";
-import { measureBlenderChecks, renderBlenderPreview } from "./blender-preview.ts";
+import { measureChecks, renderPreview } from "./model-preview.ts";
 import { inspectGlbValidation } from "./glb-validation.ts";
 import {
   evaluateChecks,
@@ -65,7 +65,7 @@ export type ModelReview = Verdict & {
    */
   carriedOver?: true;
   /**
-   * Meters, on Blender's Z-up axes, the selected revision moved the approved one, such as a corrected pivot;
+   * Meters, with Z up, the selected revision moved the approved one, such as a corrected pivot;
    * nothing else changed, so its approval was carried over.
    */
   moved?: [number, number, number];
@@ -121,7 +121,7 @@ const next = {
   awaiting:
     "Judge the renders against the brief with the rubric, or better, have a fresh subagent that didn't build it do that, then call submit_review.",
   checks:
-    'The automatic checks failed, so no renders were reviewed. Repair these in a new revision, then review again. If a part is meant to float or stand apart, name it in acceptance separateParts. blender_inspect_model { view: "contacts" } shows the places they name up close.',
+    'The automatic checks failed, so no renders were reviewed. Repair these in a new revision, then review again. If a part is meant to float or stand apart, name it in acceptance separateParts. inspect_model { view: "contacts" } shows the places they name up close.',
   revise:
     "Repair these defects in a new revision, then review again. If one is intended by the brief, tell the person why.",
   carriedOver:
@@ -131,7 +131,7 @@ const next = {
   stills:
     "The stills passed. Its clips have not been played, so nothing was recorded and its status was left alone. Review it without stills to make it ready.",
   unchecked:
-    "CatKit's automatic checks could not run, so the model stays in progress: they must pass before it can be ready. Tell the person the reason, and review again once Blender can run them.",
+    "CatKit's automatic checks could not run, so the model stays in progress: they must pass before it can be ready. Tell the person the reason, and review again once they can run.",
   superseded: {
     revision:
       "This verdict doesn't count: another revision was selected after the review began. The status was left alone. Review the model again.",
@@ -247,13 +247,13 @@ export type ReviewCandidate = {
   twinOf?: string;
 };
 
-/** Replaceable in tests; the defaults measure and render with Blender and play clips in CatKit. */
+/** Replaceable in tests; the defaults measure and render with Flesh and play clips in CatKit. */
 export const readyReviewer = {
-  measure: measureBlenderChecks,
-  render: renderBlenderPreview,
+  measure: measureChecks,
+  render: renderPreview,
   play: playModelClips,
 };
-type Render = Awaited<ReturnType<typeof renderBlenderPreview>>;
+type Render = Awaited<ReturnType<typeof renderPreview>>;
 type Playback = Awaited<ReturnType<typeof playModelClips>>;
 
 const lengthLimit = (text: string, limit: number) =>
@@ -568,7 +568,7 @@ function movedApproval(
     return undefined;
   try {
     const offset = glbOffset(readModelBytes(packId, model.id, review.revisionId), bytes);
-    // glTF is Y-up; the builder and the checks work in Blender's Z-up axes.
+    // glTF is Y-up; the checks measure with Z up.
     return offset ? { review, offset: [offset[0], -offset[2], offset[1]] } : undefined;
   } catch {
     return undefined;
@@ -873,7 +873,7 @@ export async function reviewModels(
         });
         abortSignal?.throwIfAborted();
         if (view === "contacts" && render.contactLayout?.panels.length === 0) {
-          // Without places to show, Blender draws the whole model, as the sheet already does.
+          // Without places to show, it draws the whole model, as the sheet already does.
           continue;
         }
         if (view === "review") candidate.report = render.report;

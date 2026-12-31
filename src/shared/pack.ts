@@ -26,6 +26,8 @@ export interface ReferenceImage {
   note: string;
   path: string;
   createdAt: string;
+  /** The Poly Haven texture it is a map of. A model built with it names it as a source. */
+  polyhaven?: PolyHavenUse;
 }
 
 /** A Markdown or PDF file kept in the pack for the agent to read with `read_document`. */
@@ -70,7 +72,7 @@ export interface ModelRevision {
   parentRevisionId?: string;
   path: string;
   scriptPath?: string;
-  /** What the script ran on: an empty scene, so it rebuilds the model, or the parent's saved scene. */
+  /** What the script starts from: nothing, so it builds the whole model, or the parent version. */
   scriptBase?: ScriptBase;
   blendPath?: string;
   /** The model's voxels as a MagicaVoxel file, when it was built from or imported as voxels. */
@@ -92,23 +94,23 @@ export interface ModelRevision {
 }
 
 /**
- * Shared code that model scripts import by name, like a file in a codebase: Blender Python, or
- * TypeScript for Flesh.
+ * Shared TypeScript that model scripts import by name, like a file in a codebase. A pack may
+ * also hold modules in Python, which can be read and no longer run.
  * Versions are immutable files, so a revision keeps the exact sources it ran with.
  */
 export interface PackModule {
   name: string;
-  /** The current version: modules/<name>/<version>.py, or .ts. */
+  /** The current version: modules/<name>/<version>.ts, or .py. */
   path: string;
   updatedAt: string;
   /** Where the module's history starts when it was copied from another pack. */
   copiedFrom?: string;
 }
 
-/** A plain Python module name, so `import <name>` works. */
+/** A name that is also a plain word in a script. */
 export const packModuleName = /^[a-z][a-z0-9_]{0,47}$/;
 
-/** Whether a module can have this name: Python can import it, and a pack can hold its folder. */
+/** Whether a module can have this name: a script can import it, and a pack can hold its folder. */
 export const isModuleName = (name: string) => packModuleName.test(name) && !unusableName(name);
 
 export function checkModuleName(name: string): void {

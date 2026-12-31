@@ -10,7 +10,7 @@ export const scriptEditSchema = z.object({
     .string()
     .min(1)
     .describe(
-      "Exact current text, including indentation, matching exactly once. Include a few surrounding lines when a line repeats.",
+      "Exact current text with its indentation, matching once. Add the lines around one that repeats.",
     ),
   newText: z.string().describe("Replacement text; empty deletes oldText."),
 });
@@ -28,8 +28,7 @@ export interface EditTarget {
 const modelScript: EditTarget = {
   noun: "script",
   reread: "pack_context model details",
-  tooLong:
-    "Simplify it, move shared code into a pack module, or add the next stage as a code refinement on the saved scene.",
+  tooLong: "Simplify it, or move shared code into a pack module.",
 };
 
 export const packModuleTarget = (name: string): EditTarget => ({

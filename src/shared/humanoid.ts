@@ -6,9 +6,9 @@ type Vec3 = [number, number, number];
  * CatKit's standard humanoid skeleton, as a GLB carries it: the bone names Unity's humanoid,
  * VRM 1.0 and Godot's SkeletonProfileHumanoid share (without their optional UpperChest, eyes,
  * jaw and fingers), with Godot's Root on the ground under Hips. The rest pose is a T-pose
- * facing +Z (Blender's -Y). `y` and `x` are each bone's own axes at rest in the file's Y-up
- * space: Blender's bones point along their Y axis with no roll, so every character built with
- * catkit_add_humanoid rests its bones exactly so, and one character's clip plays on another.
+ * facing +Z. `y` and `x` are each bone's own axes at rest in the file's Y-up space: bones point
+ * along their Y axis with no roll. The bones of Flesh's `person(…)` rest exactly so, and one
+ * character's clip plays on another.
  * `next` is the joint the bone points at, which a T-pose puts within `spread` degrees of `y`.
  */
 export const HUMANOID_BONES: Record<
@@ -156,7 +156,7 @@ export function humanoidIssues(document: GlbDocument): string[] {
       return near ? [`${near} should be ${name}`] : [];
     });
     return [
-      `Standard humanoid skeleton: ${bones.size ? `missing ${missing.length} of its ${Object.keys(HUMANOID_BONES).length} bones (${missing.slice(0, 8).join(", ")}${missing.length > 8 ? ", …" : ""})` : "the model has no skeleton"}${misnamed.length ? `; ${misnamed.slice(0, 4).join(", ")}` : ""}. Build it with catkit_add_humanoid.`,
+      `Standard humanoid skeleton: ${bones.size ? `missing ${missing.length} of its ${Object.keys(HUMANOID_BONES).length} bones (${missing.slice(0, 8).join(", ")}${missing.length > 8 ? ", …" : ""})` : "the model has no skeleton"}${misnamed.length ? `; ${misnamed.slice(0, 4).join(", ")}` : ""}. Make its bones with \`person(…)\`.`,
     ];
   }
   const issues: string[] = [];
@@ -184,7 +184,7 @@ export function humanoidIssues(document: GlbDocument): string[] {
   if (parents.length) issues.push(`Standard humanoid skeleton: ${parents.slice(0, 4).join("; ")}.`);
   if (axes.length)
     issues.push(
-      `Standard humanoid skeleton: bones rest turned off the standard (${axes.slice(0, 6).join(", ")}), so other characters' clips would pose them wrongly. Build the skeleton with catkit_add_humanoid rather than by hand.`,
+      `Standard humanoid skeleton: bones rest turned off the standard (${axes.slice(0, 6).join(", ")}), so other characters' clips would pose them wrongly. Make the bones with \`person(…)\` rather than by hand.`,
     );
   const root = bones.get("Root")!.position;
   if (Math.hypot(...root) > ROOT_TOLERANCE)
@@ -193,7 +193,7 @@ export function humanoidIssues(document: GlbDocument): string[] {
     );
   if (bones.get("LeftUpperArm")!.position[0] <= 0 || bones.get("LeftUpperLeg")!.position[0] <= 0)
     issues.push(
-      "Standard humanoid skeleton: the Left bones are on the character's right. It faces -Y in Blender, so its left is +X.",
+      "Standard humanoid skeleton: the Left bones are on the character's right. It faces +Z in the file, so its left is +X.",
     );
   if (pose.length)
     issues.push(

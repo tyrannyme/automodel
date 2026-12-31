@@ -5,7 +5,6 @@ export type ErrorCode =
   | "not_found"
   | "ambiguous"
   | "needs_person"
-  | "blender_missing"
   | "renderer_unavailable"
   | "missing"
   | "damaged"
@@ -14,8 +13,6 @@ export type ErrorCode =
   | "conflict"
   | "busy"
   | "checks_failed"
-  | "blender_crashed"
-  | "blender_timeout"
   | "script_timeout"
   | "cancelled"
   | "interrupted";

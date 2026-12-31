@@ -45,18 +45,18 @@ function fixFor({ area, text }: StoreIssue): string {
   if (area === "pack") return "plan_models, then build_models";
   if (text.startsWith("Not marked"))
     return 'review { models }, or edit_model { modelId, role: "scene-support" }';
-  if (text.startsWith("Has no GLB")) return "blender_create_model or build_models";
+  if (text.startsWith("Has no GLB")) return "create_model or build_models";
   return "edit_model { modelId, name, folder }";
 }
 
 const declarePivot =
-  'For a model that hangs, flies or turns elsewhere, say which point of its bounds is on the origin: edit_model { modelId, acceptance: {"pivot":{"x":"center","y":"center","z":"max","reason":"It hangs from its top"}} }. Each axis takes min, center, max or any, on Blender\'s axes (Z up, the front at -Y): z is max for what hangs, center for what flies and any where it doesn\'t matter. acceptance replaces all the criteria the model has, so send those along.';
+  'For a model that hangs, flies or turns elsewhere, say which point of its bounds is on the origin: edit_model { modelId, acceptance: {"pivot":{"x":"center","y":"center","z":"max","reason":"It hangs from its top"}} }. Each axis takes min, center, max or any, with Z up and the front at -Y: z is max for what hangs, center for what flies and any where it doesn\'t matter. acceptance replaces all the criteria the model has, so send those along.';
 
 /** The call that answers a warning, where one does. */
 const ruleFixes: Partial<Record<NonNullable<StoreIssue["rule"]>, string>> = {
-  triangles: "blender_refine_model to simplify it, or edit_model { modelId, triangleBudget }",
-  pivot: `${declarePivot} Otherwise blender_refine_model moves its origin.`,
-  grid: "blender_refine_model to fit whole cells, or edit_model { modelId, acceptance } without the grid",
+  triangles: "refine_model to simplify it, or edit_model { modelId, triangleBudget }",
+  pivot: `${declarePivot} Otherwise refine_model moves its origin.`,
+  grid: "refine_model to fit whole cells, or edit_model { modelId, acceptance } without the grid",
   name: "edit_model { modelId, name }",
 };
 
@@ -221,7 +221,7 @@ export const releaseOperations = [
     name: "build_release",
     summary: "Build the pack's release ZIP",
     description:
-      "Build a release ZIP with GLB, FBX and a preview per deliverable, any Blend sources, the showcase scene and licence. wip: true builds a draft without recording a release. Use models or folder for a partial draft.",
+      "Build a release ZIP with GLB, FBX and a preview per deliverable, the Blend files of versions that have one, the showcase scene and licence. wip: true builds a draft without recording a release. Use models or folder for a partial draft.",
     kind: "build",
     listed: true,
     cli: { path: "pack release", positional: ["packId"] },

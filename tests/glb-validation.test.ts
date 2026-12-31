@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
-import { previewSavedBlenderRevision } from "../src/engine/lib/blender-preview.ts";
+import { previewSavedRevision } from "../src/engine/lib/model-preview.ts";
 import { inspectGlbComplexity } from "../src/shared/glb-complexity.ts";
 import { inspectGlbValidation } from "../src/engine/lib/glb-validation.ts";
 
 const fixture = fs.readFileSync(new URL("../fixtures/lantern.glb", import.meta.url));
 
-test("validates a real Blender-exported GLB", async () => {
+test("validates a real GLB", async () => {
   const result = await inspectGlbValidation(fixture);
   assert.notEqual(result.status, "failed");
   if (result.status === "failed") return;
@@ -86,11 +86,11 @@ test("does not describe truncated or rejected validation as clean", async () => 
 });
 
 test("saved revision returns actual export counts and validation even with preview disabled", async () => {
-  const result = await previewSavedBlenderRevision({
+  const result = await previewSavedRevision({
     model: fixture,
     enabled: false,
     report: {
-      coordinateSystem: "Blender Z-up",
+      coordinateSystem: "Z up",
       meshCount: 0,
       vertices: 0,
       triangles: 0,

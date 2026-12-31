@@ -41,21 +41,16 @@ Scanned pages using JBIG2 or JPEG 2000 decode normally.
 
 The Pack inspector's **Palettes** section saves named shadow/base/highlight
 swatches. The `project_palette` tool reads or saves the same resource. Pass its
-`paletteId` to Blender creation/refinement to use the tested atlas/UV helpers; without one, a
+`paletteId` to `create_model` or `refine_model` and the script imports the colours by name from `"pack"`; without one, a
 build uses the pack's only palette.
-Palette edits guide future work; existing revisions retain their embedded maps.
-Unchanged palettes reuse their atlas during native-source refinement. Primitive
-and custom meshes use the same palette UV channel, avoiding accidental exported
-material duplication. Existing authored UV coordinates are preserved; relocating
-a UV layer with editing pins/selections produces an explicit error instead of
-silently discarding that state.
+Palette edits guide future work; existing revisions keep the colours they were built with.
 
 ## Copying from another pack
 
 `import_from_pack` copies what a new pack needs, such as a smooth chess set
 starting from Chess Set. A pack module keeps its name, code and version
-file, so `import chess_pieces` works unchanged; a palette keeps its ID; a model
-brings its selected version (GLB, script and Blender source), brief, tags, status
+file, so a script that imports it works unchanged; a palette keeps its ID; a model
+brings its selected version (GLB, script and any Blender or VOX file), brief, tags, status
 and references, plus the palette and modules that version used unless the pack
 has its own of that name. Copies record where they came from: `copiedFrom` on
 modules and palettes, and a version note such as "Copied from Chess Set /

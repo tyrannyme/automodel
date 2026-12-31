@@ -11,7 +11,6 @@ import {
 } from "./app-image.ts";
 import { serveAssets } from "./asset-protocol.ts";
 import { bridgeToken } from "./bridge-token.ts";
-import { blenderAvailable, openBlender } from "./blender.ts";
 import { staysInApp } from "./navigation.ts";
 import { guardClosedOutputPipes } from "./output-pipe.ts";
 import { engineByCommand, runningEngine, stopEngine } from "../engine/client.ts";
@@ -78,7 +77,6 @@ import type { ProjectPalette } from "@shared/project-palette.ts";
 import type { ModelPatch, PackPatch, PlaygroundScene } from "@shared/pack.ts";
 import type { UserProfile } from "@shared/user-profile.ts";
 import type { WindowAction } from "@shared/window-action.ts";
-import { newModels } from "../engine/new-models.ts";
 
 guardClosedOutputPipes();
 app.enableSandbox();
@@ -126,11 +124,11 @@ if (!first) {
 const library = smoke
   ? path.join(app.getPath("userData"), "packs-data")
   : libraryFolder(undefined, { ...process.env, CATKIT_USER_DATA: app.getPath("userData") });
-// Blender outlives CatKit and keeps its working folder, which must not be the install's.
+// The engine outlives CatKit and keeps its working folder, which must not be the install's.
 if (app.isPackaged) process.chdir(app.getPath("home"));
 let playgroundAgent: Awaited<ReturnType<typeof startPlaygroundAgent>> | undefined;
 
-// Headless model conversion in this process locates its Blender scripts here.
+// Model conversion in this process finds Flesh, and the pack check its Godot script, here.
 process.env.CATKIT_APP_ROOT ??= app.isPackaged ? process.resourcesPath : app.getAppPath();
 
 const fixtureRoot = () =>
@@ -231,16 +229,10 @@ function registerIpc(): void {
         break;
     }
   });
-  ipcMain.handle("catkit:blender-status", () => ({
-    // The engine starts Blender when work needs it, unless it was given one that runs already.
-    found: blenderAvailable(),
-    engine: newModels(app.getPath("userData")).engine,
-  }));
   ipcMain.handle("catkit:get-profile", () => readUserProfile(app.getPath("userData")));
   ipcMain.handle("catkit:save-profile", (_event, profile: UserProfile) =>
     saveUserProfile(app.getPath("userData"), profile),
   );
-  ipcMain.handle("catkit:open-blender", () => openBlender());
   ipcMain.handle("catkit:pack-to-open", () => {
     const packId = packToOpen;
     packToOpen = undefined;

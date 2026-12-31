@@ -2,7 +2,6 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Box, ClipboardCheck, Minus, MoveUpRight, Settings, Square, X } from "@/icons.tsx";
 import markIcon from "@/assets/mark.svg";
 import type { PackSummary } from "@shared/pack.ts";
-import type { BlenderStatus } from "./settings-dialog.tsx";
 import { AppMenus, type AppMenuActions } from "./app-menus.tsx";
 import { PackSwitcher, type PackSwitcherActions } from "./pack-switcher.tsx";
 import { useCaptureAsset } from "./capture-preview.tsx";
@@ -25,24 +24,21 @@ export function packProgress(pack: PackSummary): PackProgress {
 
 /**
  * The app bar: CatKit's menus, the open pack and how ready it is on the left;
- * Blender and the pack-wide actions on the right (DESIGN.md "Pack status sits in
+ * The pack-wide actions on the right (DESIGN.md "Pack status sits in
  * the title bar"). It is also the window's drag region.
  */
 export function AppBar({
   packs,
   activePack,
-  blender,
   menus,
   switcher,
   onReadiness,
   onCheck,
   onReleases,
   onSettings,
-  onBlender,
 }: {
   packs: PackSummary[];
   activePack: PackSummary | undefined;
-  blender: BlenderStatus;
   menus: AppMenuActions;
   switcher: PackSwitcherActions;
   /** Shows the ready models in the Assets panel. */
@@ -50,7 +46,6 @@ export function AppBar({
   onCheck: (() => void) | undefined;
   onReleases: (() => void) | undefined;
   onSettings(): void;
-  onBlender(): void;
 }) {
   const [maximized, setMaximized] = useState(false);
 
@@ -100,9 +95,6 @@ export function AppBar({
         />
       )}
       <span className="app-bar-spacer" />
-      <div style={noDragStyle} className="app-bar-group">
-        <BlenderLight status={blender} onOpen={onBlender} />
-      </div>
       <div style={noDragStyle} className="app-bar-group app-bar-actions">
         <UpdateButton />
         {onCheck && (
@@ -216,25 +208,6 @@ export function ReadinessBar({ progress }: { progress: PackProgress }) {
           ),
       )}
     </span>
-  );
-}
-
-/** A Spectrum status light: a dot and a word, so colour is never the only signal. */
-function BlenderLight({ status, onOpen }: { status: BlenderStatus; onOpen(): void }) {
-  // Not missed where new models are made without it.
-  if (!status.found && status.engine === "flesh") return null;
-  const label = status.found ? "Blender found" : "Blender not found";
-  return (
-    <button
-      type="button"
-      className="app-bar-blender status-light"
-      data-status={status.found ? "ready" : "warn"}
-      onClick={onOpen}
-      title={label}
-      aria-label={label}
-    >
-      Blender
-    </button>
   );
 }
 

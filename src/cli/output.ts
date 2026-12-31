@@ -43,7 +43,6 @@ const codes: Partial<Record<ErrorCode, number>> = {
   not_found: 3,
   ambiguous: 3,
   needs_person: 4,
-  blender_missing: 5,
   renderer_unavailable: 5,
   missing: 5,
   damaged: 5,
@@ -58,5 +57,5 @@ export const notPassed = 8;
 export const exitCode = ({ code }: ErrorInfo): number => codes[code] ?? 1;
 
 export const exitCodes = `0 done, 1 failed, 2 wrong usage, 3 not found or ambiguous, 4 needs the person,
-5 something is missing or damaged (Blender, a browser, a file), 6 claimed, busy or changed by someone,
+5 something is missing or damaged (a browser, a file), 6 claimed, busy or changed by someone,
 7 still running when the wait ended, 8 the checks or the review said no`;

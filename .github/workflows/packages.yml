@@ -1,5 +1,5 @@
 # Builds the packages, installs and starts each one, and updates and uninstalls the Windows one.
-# Release builds through it too, so no tests run here: CI and Blender (blender.yml) have those.
+# Release builds through it too, so no tests run here: CI has those.
 name: Packages
 
 on:
@@ -51,8 +51,6 @@ env:
   # No signing certificate exists; don't look for one.
   CSC_IDENTITY_AUTO_DISCOVERY: "false"
   VERSION: ${{ inputs.version }}
-  # The machines have no GPU.
-  CATKIT_CPU_PREVIEW: fast
 
 jobs:
   relay:

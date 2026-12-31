@@ -55,8 +55,7 @@ opens and again after every change:
 **Build** stays disabled with the number of problems beside it until nothing blocks.
 It renders missing turnarounds, assembles the showcase scene, makes the FBX
 copies it needs, then asks where to save. A missing showcase HDRI stops the build before
-CatKit writes the ZIP. CatKit writes binary FBX 7.4 directly from each GLB. Exporting an FBX
-or including it in a release needs no Blender. The file keeps glTF's right-handed Y-up
+CatKit writes the ZIP. CatKit writes binary FBX 7.4 directly from each GLB. The file keeps glTF's right-handed Y-up
 coordinates, with the view along −Z. FBX measures units in centimetres, so the file
 specifies 100 centimetres per unit. Vertices, pivots and motion stay in metres.
 
@@ -67,13 +66,13 @@ can't carry, such as metallic and roughness. A mesh or clip that can't be conver
 stops the export before the file is written. Use triangles and embedded PNG or JPEG
 images. Expand GPU instances and decompress compressed geometry before export.
 
-The writer's tests read the result with three.js, Godot and Blender. Unity and Unreal
-have not been tested. For clips keyed at 24 frames per second, use 24 fps or a multiple
+The writer's tests read the result with three.js and Godot. Unity
+has not been tested. For Unreal, export [one file per clip](animation.md#jointed-animation) instead. For clips keyed at 24 frames per second, use 24 fps or a multiple
 when baking in Godot. A different rate can miss the peak of a fast movement.
 
 A version imported from a GLB can ship as soon as it meets the same review and pack
 requirements as any other version. The ZIP includes its GLB, FBX and preview. If the
-version has no Blender source, its manifest entry says `"hasBlend": false` and README.txt
+version has no Blend file, its manifest entry says `"hasBlend": false` and README.txt
 marks the piece “no Blend file”. A Blend file from an older version stays out of the ZIP.
 
 Leave **Include FBX** checked for both GLB and FBX. Clear it to skip FBX conversion
@@ -215,7 +214,7 @@ To keep part names instead, use `catkit pack edit PACK --keep-part-names` or `up
 The manifest lists each piece’s `rootName` alongside its `parts` in this mode.
 Use `--no-keep-part-names` to restore the default.
 
-Blender files hold their pictures and any font their text uses, and no folder of your computer. Check
+`Blend/` is there only when a version has a .blend, from a CatKit that built with Blender. Those files hold their pictures and any font their text uses, and no folder of your computer. Check
 that the font's license lets you share it, or turn the text into a mesh first.
 
 CatKit picks the shape by filling a 32-cell grid along the piece's longest side, counting
@@ -353,8 +352,7 @@ It checks each file against the backup's checksums as it unpacks it, and each GL
 [files outside itself](modeling.md#importing-models), and for parts that hang from
 themselves or draw more than 50 million vertices and triangle corners, which would take too
 long to open. The pack joins your library once all of it is there. A backup made by a newer CatKit says so. Restoring runs no code.
-Rebuilding runs the pack’s Python with your permissions, so check a stranger's scripts and
-shared modules first.
+Rebuilding runs its scripts [apart from your files](flesh.md#what-a-script-can-reach).
 
 Both work a file at a time on a thread of their own, so the window stays usable, and only
 your disk limits a pack's size. Over 4 GB or 65,534 files the ZIP is a ZIP64, which
@@ -481,7 +479,7 @@ shares of their height.
 
 A model meant to turn or mount somewhere other than its bottom centre declares that
 in its acceptance criteria as `pivot`: which point of its bounds sits on the origin
-along each axis (`min`, `center`, `max` or `any`, on Blender's axes), with why. A door
+along each axis (`min`, `center`, `max` or `any`, with Z up and the front to −Y), with why. A door
 hinged on its left edge is `x: min`; a wall lamp is `y: max, z: any`; a lantern hung
 from its top is `z: max`; a wall kit piece is `x: min, y: min` on the corner its kit
 shares. The check then fails the piece if that point is more than 1 cm from the

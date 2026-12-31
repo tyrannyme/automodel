@@ -10,13 +10,13 @@ const optional = <T extends z.ZodType>(schema: T) => schema.nullable().optional(
 const pivotAnchor = z.enum(["min", "center", "max", "any"]);
 type PivotAnchor = z.infer<typeof pivotAnchor>;
 
-/** The pivot a model declares instead of the usual bottom centre, on Blender's Z-up axes. */
+/** The pivot a model declares instead of the usual bottom centre, with Z up and the front at -Y. */
 export type DeclaredPivot = { x: PivotAnchor; y: PivotAnchor; z: PivotAnchor; reason: string };
 
 /** The base and footprint centre, or a declared pivot, must be this close to the origin, in metres. */
 export const ORIGIN_TOLERANCE = 0.01;
 
-/** The cell sizes a kit piece declares along each axis, in metres, on Blender's Z-up axes. */
+/** The cell sizes a kit piece declares along each axis, in metres, with Z up and the front at -Y. */
 export type KitGrid = { x?: number; y?: number; z?: number };
 
 /** A kit piece may miss a whole number of cells by this much, in metres: past it a gap shows. */
@@ -25,8 +25,8 @@ export const GRID_TOLERANCE = 0.002;
 /**
  * Machine-checkable criteria the builder declares for a model. They run with
  * CatKit's automatic checks after every build, and setting ready requires them.
- * Part names match Blender object names, ignoring case and Blender's ".001"
- * suffixes; a trailing * matches every name that starts with the rest.
+ * Part names match the names of the GLB's nodes, ignoring case and a ".001"
+ * suffix; a trailing * matches every name that starts with the rest.
  */
 export const acceptanceSchema = z.object({
   maxMaterials: optional(z.number().int().positive()),
@@ -71,7 +71,7 @@ export const acceptanceSchema = z.object({
     "Kit pieces and ground tiles: the cell size in meters along each axis that must tile, the same on every piece. A wall 2 m long and 3 m tall is x 2, z 3, leaving its thickness out. The checks then require a whole number of cells on those axes; leave out an axis that parts overhang. Pivot a kit piece on the corner the kit shares.",
   ),
   skeleton: optional(z.enum(STANDARD_SKELETONS)).describe(
-    "humanoid: a character rigged with catkit_add_humanoid on CatKit's standard humanoid skeleton. The checks then require its bone names, hierarchy and T-pose rest, and the pack check plays its clips on the pack's other humanoids.",
+    "humanoid: a character whose bones are those of person(…) in its script, CatKit's standard humanoid skeleton. The checks then require its bone names, hierarchy and T-pose rest, and the pack check plays its clips on the pack's other humanoids.",
   ),
   pivot: optional(
     z.object({
@@ -81,15 +81,15 @@ export const acceptanceSchema = z.object({
       reason: z.string().trim().min(1).max(200),
     }),
   ).describe(
-    "Only for a model meant to turn or mount elsewhere than its bottom centre: which point of its bounds sits on the origin along each axis, on Blender's axes, with why. A door hinged on its left edge is x min; a lamp with its back on a wall is y max, z any; a lantern hung from its top is z max; a wall kit piece on its corner is x min, y min. any leaves an axis unchecked. The checks then use this instead of the bottom centre.",
+    "Only for a model meant to turn or mount elsewhere than its bottom centre: which point of its bounds sits on the origin along each axis, with why. Z is up and -Y the front. A door hinged on its left edge is x min; a lamp with its back on a wall is y max, z any; a lantern hung from its top is z max; a wall kit piece on its corner is x min, y min. any leaves an axis unchecked. The checks then use this instead of the bottom centre.",
   ),
 });
 
 const pivotAxes = ["x", "y", "z"] as const;
 
 /**
- * Where a declared pivot misses the origin. `bounds` are in meters on Blender's
- * Z-up axes, which is how the pivot is declared whatever the file's own axes.
+ * Where a declared pivot misses the origin. `bounds` are in meters with Z up, as the pivot is
+ * declared, whatever the file's own axes.
  */
 export function declaredPivotIssues(
   pivot: DeclaredPivot,
@@ -103,15 +103,15 @@ export function declaredPivotIssues(
     const value = anchor === "min" ? low : anchor === "max" ? high : (low + high) / 2;
     return Math.abs(value) > ORIGIN_TOLERANCE
       ? [
-          `Declared pivot: the ${axis.toUpperCase()} ${anchor} is ${(Math.abs(value) * 100).toFixed(1)} cm from the origin (limit ${(ORIGIN_TOLERANCE * 100).toFixed(1)} cm), on Blender's axes: Z up, the front at -Y.`,
+          `Declared pivot: the ${axis.toUpperCase()} ${anchor} is ${(Math.abs(value) * 100).toFixed(1)} cm from the origin (limit ${(ORIGIN_TOLERANCE * 100).toFixed(1)} cm), with Z up and the front at -Y.`,
         ]
       : [];
   });
 }
 
 /**
- * Where a kit piece misses a whole number of cells. `bounds` are in meters on Blender's
- * Z-up axes, as the grid is declared.
+ * Where a kit piece misses a whole number of cells. `bounds` are in meters with Z up, as
+ * the grid is declared.
  */
 export function gridIssues(grid: KitGrid, bounds: { min: number[]; max: number[] }): string[] {
   return pivotAxes.flatMap((axis, index) => {
@@ -122,7 +122,7 @@ export function gridIssues(grid: KitGrid, bounds: { min: number[]; max: number[]
     const off = Math.abs(size - cells * cell);
     return off > GRID_TOLERANCE
       ? [
-          `Kit grid: ${axis.toUpperCase()} is ${size.toFixed(3)} m, ${(off * 100).toFixed(1)} cm off ${cells} of its ${cell} m ${cells === 1 ? "cell" : "cells"} (limit ${(GRID_TOLERANCE * 100).toFixed(1)} cm), on Blender's axes: Z up.`,
+          `Kit grid: ${axis.toUpperCase()} is ${size.toFixed(3)} m, ${(off * 100).toFixed(1)} cm off ${cells} of its ${cell} m ${cells === 1 ? "cell" : "cells"} (limit ${(GRID_TOLERANCE * 100).toFixed(1)} cm), with Z up.`,
         ]
       : [];
   });

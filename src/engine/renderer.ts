@@ -15,7 +15,7 @@ import type { PlaygroundInput } from "../shared/playground-agent.ts";
 import type { FilmRequest, FilmResult } from "../shared/scene-shots.ts";
 
 /**
- * Draws what Blender doesn't: playground scenes and clips as the studio shows them, and
+ * Draws what Flesh doesn't: playground scenes and clips as the studio shows them, and
  * the turnarounds and showcase scene of a release. The engine calls it for one job at a
  * time. It starts whatever it needs on the first call, and a call that can't be served
  * throws a CatkitError: `renderer_unavailable` when nothing here can draw.

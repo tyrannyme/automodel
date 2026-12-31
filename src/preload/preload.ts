@@ -62,8 +62,6 @@ const api = {
     ipcRenderer.on("catkit:update-changed", listener);
     return () => ipcRenderer.removeListener("catkit:update-changed", listener);
   },
-  blenderStatus: () => ipcRenderer.invoke("catkit:blender-status"),
-  openBlender: () => ipcRenderer.invoke("catkit:open-blender"),
   getProfile: () => ipcRenderer.invoke("catkit:get-profile"),
   saveProfile: (profile: UserProfile) => ipcRenderer.invoke("catkit:save-profile", profile),
   listPacks: () => ipcRenderer.invoke("catkit:list-packs"),

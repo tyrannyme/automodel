@@ -46,7 +46,7 @@ const read = (packId: string): Pack => JSON.parse(fs.readFileSync(manifest(packI
 function oldPack() {
   const pack = createPack("Old market");
   const model = addModel(pack.id, "Lantern");
-  addRevision(pack.id, model.id, fixture, "blender", "First");
+  addRevision(pack.id, model.id, fixture, "flesh", "First");
   const at = "2026-11-02T10:00:00.000Z";
   const thread = (id: string, scope: object, text: string) => ({
     id,
@@ -102,7 +102,7 @@ test("a pack with conversations opens, and every edit leaves them as they were",
   assert.equal(getPack(id).name, "Old market");
   const edits: Record<string, () => unknown> = {
     "a new model": () => addModel(id, "Stall"),
-    "a new version": () => addRevision(id, modelId, fixture, "blender", "Second"),
+    "a new version": () => addRevision(id, modelId, fixture, "flesh", "Second"),
     "a changed model": () => updateModel(id, modelId, { name: "Tall lantern" }),
     "a changed pack": () => updatePack(id, { name: "Market" }),
     "a changed scene": () =>

@@ -6,16 +6,14 @@ import path from "node:path";
 import { z } from "zod";
 import addSampleModel from "../tools/add_sample_model.ts";
 import arrangePlayground from "../tools/arrange_playground.ts";
-import blenderCreateModel from "../tools/blender_create_model.ts";
-import blenderInspectModel from "../tools/blender_inspect_model.ts";
-import blenderQueryModel from "../tools/blender_query_model.ts";
-import blenderRefineModel from "../tools/blender_refine_model.ts";
 import capturePlayground from "../tools/capture_playground.ts";
+import createModel from "../tools/create_model.ts";
 import editModel from "../tools/edit_model.ts";
 import editModels from "../tools/edit_models.ts";
 import groundPlayground from "../tools/ground_playground.ts";
 import importFromPack from "../tools/import_from_pack.ts";
 import inspectGameCamera from "../tools/inspect_game_camera.ts";
+import inspectModel from "../tools/inspect_model.ts";
 import listModels from "../tools/list_models.ts";
 import managePlaygroundScene from "../tools/manage_playground_scene.ts";
 import modelComplexity from "../tools/model_complexity.ts";
@@ -29,10 +27,12 @@ import polyhavenDownload from "../tools/polyhaven_download.ts";
 import polyhavenImportModel from "../tools/polyhaven_import_model.ts";
 import polyhavenSearch from "../tools/polyhaven_search.ts";
 import projectPalette from "../tools/project_palette.ts";
+import queryModel from "../tools/query_model.ts";
 import readAssetStudy from "../tools/read_asset_study.ts";
 import readCapture from "../tools/read_capture.ts";
 import readDocument from "../tools/read_document.ts";
 import readReferenceImage from "../tools/read_reference_image.ts";
+import refineModel from "../tools/refine_model.ts";
 import saveAsReference from "../tools/save_as_reference.ts";
 import saveWorkCheckpoint from "../tools/save_work_checkpoint.ts";
 import searchReferenceLibrary from "../tools/search_reference_library.ts";
@@ -258,55 +258,58 @@ const captureScene = savesPicture(
   "Also write it here: a folder, or a file with the format's ending.",
 );
 
-const blenderCode =
-  "Blender Python, or @file with the path of a script. Z up, metres, standing on Z=0, front facing -Y. Add objects to catkit_scene only. The guide's `blender` page lists the catkit_* helpers.";
+const code = `TypeScript, or @file with the path of a script. It imports its words from "flesh" and ends with export default { part, … }. Y up, metres, standing on y = 0, front facing +Z. The guide's \`flesh\` page has every word.`;
 const acceptance = { size: { width: 0.6, depth: 0.6, height: 0.5 }, requiredParts: ["Lid"] };
-const edits = [{ oldText: "radius=0.3", newText: "radius=0.35" }];
+const edits = [{ oldText: "ball(0.3)", newText: "ball(0.35)" }];
 const provenance = { author: "Ada", license: "CC0-1.0", sourceUrl: "https://example.com" };
 /** Objects in a scene have IDs alone, which its listing gives. */
 const objectId = "5c1f3f0e-8f1b-4b7e-9d55-0b6f6a1f2c11";
 const otherObjectId = "a3b1c9d2-47e0-4f3a-8c26-91d7e5f0b842";
-const palette = "The palette for catkit_make_palette(), by name; the pack's only one if left out.";
-const references = "Reference images to expose as catkit_references[id] paths.";
+const palette = (otherwise: string) =>
+  `The palette for \`import { palette } from "pack"\`, by name; ${otherwise} if left out.`;
+const buildFields = {
+  referenceIds: 'Reference images for `import { references } from "pack"`, PNG or JPEG.',
+  preview: "False skips the picture; the checks still run.",
+  world: "False skips the second picture, in the pack's world.",
+};
 
-const buildModel = agentTool(blenderCreateModel, {
-  name: "blender_create_model",
-  summary: "Build a planned model's first version with Blender Python",
+const buildModel = agentTool(createModel, {
+  name: "create_model",
+  aliases: ["blender_create_model"],
+  summary: "Build a planned model's first version with a TypeScript script",
   description:
-    "Build a planned model's first version from Blender Python in an empty scene. Saves the script, GLB and Blender file, and returns geometry, automatic checks and a preview. If it fails nothing is saved: correct the code and call again. To change a model that has a version, use blender_refine_model.",
-  kind: "blender",
+    "Build a planned model's first version from a TypeScript script. Saves the script and GLB, and returns geometry, automatic checks and a preview. If it fails nothing is saved: correct the code and call again. To change a model that has a version, use refine_model.",
+  kind: "model",
+  runsScripts: true,
   listed: true,
   cli: { path: "model build", positional: ["modelId"] },
   shape: built,
   fields: {
-    code: blenderCode,
+    ...buildFields,
+    code,
     note: "What this version is, in a line.",
-    paletteId: palette,
-    referenceIds: references,
-    preview: "False skips the picture; the checks still run.",
-    world: "False skips the second picture, in the pack's world.",
+    paletteId: palette("the pack's only one"),
   },
 });
 
-const refineModel = agentTool(blenderRefineModel, {
-  name: "blender_refine_model",
-  summary: "Change a model with edits to its script or new Blender Python",
-  description:
-    "Save a new version of a model. Send one of: edits, exact replacements in the selected version's script ([] reruns it on changed modules), or code, which runs on its saved scene, or from an empty one with rebuild: true. Fails with `conflict` if someone else changed the model since.",
-  kind: "blender",
+const changeModel = agentTool(refineModel, {
+  name: "refine_model",
+  aliases: ["blender_refine_model"],
+  summary: "Change a model with edits to its script",
+  description: `Save a new version of a model. Send one of: edits, exact replacements in the selected version's script ([] reruns it on changed modules), or code with rebuild: true, a whole new script. A finished file, such as an import or a model made with Python, takes code alone: import model from "model", import { moving } from "flesh", export default moving(model, { parts }) with the parts that change; the rest stays. Code sent again replaces that script and starts from the same file. Fails with \`conflict\` if someone else changed the model since.`,
+  kind: "model",
+  runsScripts: true,
   listed: true,
   cli: { path: "model refine", positional: ["modelId"] },
   examples: { edits },
   shape: built,
   fields: {
+    ...buildFields,
     edits: "Applied in order to the script shown last in pack_context's sourceScripts.",
-    code: blenderCode,
+    code: "A whole script as for create_model, or what changes in a finished file. Or @file, its path.",
     note: "What changed, in a line.",
-    rebuild: "Run code from an empty scene as the model's whole new script.",
-    paletteId: palette,
-    referenceIds: references,
-    preview: "False skips the picture; the checks still run.",
-    world: "False skips the second picture, in the pack's world.",
+    rebuild: "With code, when it is the model's whole new script.",
+    paletteId: palette("the one it was built with"),
     expectedSelectedRevisionId: "The version you based this on; the one selected now if left out.",
   },
   // Waiting in line must not make a change to a newer version than its author saw.
@@ -384,13 +387,14 @@ export const toolOperations: Operation[] = [
     fields: {
       folder: "Such as Props/Market.",
       triangleBudget: "Only if it differs from the pack's.",
-      acceptance: "What every build is checked against. Sizes are in metres on Blender's axes.",
+      acceptance:
+        "What every build is checked against. Sizes are in metres, with Z up and the front at -Y.",
       mustTouch: "Pairs of parts.",
       separateParts: "Parts meant to float.",
       voxelSize: "Voxel models: metres per voxel.",
       edges: "Ground tiles: sides of one name must match.",
       grid: "Kit pieces, ground tiles: the cell size on each axis that must tile.",
-      skeleton: "For a character rigged with catkit_add_humanoid.",
+      skeleton: "For a character whose bones are those of person(…) in its script.",
       pivot: "Only when the origin isn't the bottom centre: the point of the bounds it sits on.",
     },
     examples: {
@@ -432,25 +436,26 @@ export const toolOperations: Operation[] = [
   }),
   buildModel,
   {
-    ...refineModel,
+    ...changeModel,
     run(input: Record<string, unknown>, run) {
-      // A complete script needs no earlier scene. Use the first build's guard even if
+      // A complete script needs no earlier version. Use the first build's guard even if
       // another job has finished a version while this one waited.
       const first =
         input.rebuild &&
         input.code &&
         input.edits == null &&
         input.expectedSelectedRevisionId == null;
-      return (first ? buildModel : refineModel).run(input as never, run);
+      return (first ? buildModel : changeModel).run(input as never, run);
     },
   },
   savesPicture(
-    agentTool(blenderInspectModel, {
-      name: "blender_inspect_model",
-      summary: "Render a model from one view, or as a review or close-up sheet",
+    agentTool(inspectModel, {
+      name: "inspect_model",
+      aliases: ["blender_inspect_model"],
+      summary: "Draw a model from one view, or as a review or close-up sheet",
       description:
-        "Render a model's selected GLB. review is a sheet of five views; contacts are close-ups where parts meet; wireframe shows where the triangles go; portrait is a character's head; world is the pack's world.",
-      kind: "blender",
+        "Draw a model's selected GLB. review is a sheet of five views; contacts are close-ups of the places the checks named, and where parts cross or leave a slit; portrait is a character's head; world is the pack's world. wireframe shows the exported triangles as dark lines on grey clay.",
+      kind: "model",
       listed: true,
       cli: { path: "model inspect", positional: ["modelId"] },
     }),
@@ -465,12 +470,18 @@ export const toolOperations: Operation[] = [
     }),
     () => "game-camera",
   ),
-  agentTool(blenderQueryModel, {
-    name: "blender_query_model",
-    summary: "Run Python on a model's scene and read what it prints, saving nothing",
-    kind: "blender",
-    // It runs whatever Python it is given.
-    annotations: { openWorldHint: true },
+  agentTool(queryModel, {
+    name: "query_model",
+    aliases: ["blender_query_model"],
+    summary: "Run a TypeScript script on a saved model and read what it prints, saving nothing",
+    description:
+      'Ask about a saved model with TypeScript that prints: import model, { parts, clips, bones, sockets } from "model"; console.log(parts, model.lid.bounds). model has the shape of every part by name. Returns what console.log said, and saves nothing.',
+    kind: "model",
+    runsScripts: true,
+    annotations: { readOnlyHint: true },
+    fields: {
+      code: "TypeScript that prints with console.log. Y is up, as in a script that builds.",
+    },
     cli: { path: "model query", positional: ["modelId"] },
   }),
   agentTool(modelComplexity, {
@@ -596,16 +607,16 @@ export const toolOperations: Operation[] = [
   }),
   agentTool(packModule, {
     name: "pack_module",
-    summary: "Save, edit or remove Python that several models' scripts import",
+    summary: "Save, edit or remove code that several models' scripts import",
     description:
-      "Save shared Blender Python that model scripts import by name: write what a set has in common once, as functions with parameters. Send one of code, edits or remove. Changing a module rebuilds nothing; the result lists the models to rebuild with build_models { module }.",
+      "Save TypeScript that model scripts import by name: write what a set has in common once, as exported functions with parameters. Send one of code, edits or remove. Changing a module rebuilds nothing; the result lists the models to rebuild with build_models { module }.",
     kind: "write",
     listed: true,
     cli: { path: "module save", positional: ["name"] },
     examples: { edits },
     fields: {
-      name: "As imported: chess_pieces for `import chess_pieces`.",
-      code: "The module's whole source, starting with a one-line docstring, or @file with its path.",
+      name: 'As imported: chess_pieces for `import { knight } from "chess_pieces"`.',
+      code: "The module's whole source, starting with a one-line comment that says what it is for, or @file with its path.",
       edits: "Exact replacements in its current source, in order.",
       expectedVersion: "The version you read; fails if someone changed it since.",
       remove: "Remove the module. Versions built with it keep their copy.",
@@ -851,7 +862,7 @@ export const toolOperations: Operation[] = [
   }),
   agentTool(polyhavenDownload, {
     name: "polyhaven_download",
-    summary: "Download a Poly Haven texture for scripts to use",
+    summary: "Download the files of a Poly Haven texture, HDRI or model",
     kind: "write",
     annotations: { ...addsFromWeb, idempotentHint: true },
     cli: { path: "polyhaven download", positional: ["id"] },
@@ -859,7 +870,7 @@ export const toolOperations: Operation[] = [
   agentTool(polyhavenImportModel, {
     name: "polyhaven_import_model",
     summary: "Import a Poly Haven model into the pack",
-    kind: "blender",
+    kind: "model",
     annotations: addsFromWeb,
     cli: { path: "polyhaven import", positional: ["id"] },
   }),

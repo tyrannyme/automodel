@@ -6,6 +6,7 @@ import type { ModelChecks } from "../lib/model-checks.ts";
 import { requireWorld, type WorldPicture } from "../lib/world-picture.ts";
 import { getPack } from "../../main/store.ts";
 import { CatkitError, errorInfo } from "../../shared/errors.ts";
+import { isPythonFile, pythonRefused } from "../../shared/script-language.ts";
 import { nearest } from "../../shared/nearest.ts";
 import { packWorld } from "../../shared/scene-shots.ts";
 import type { Target } from "../claims.ts";
@@ -45,12 +46,14 @@ function outdatedModels(packId: string, module: string, only?: string[]): Build[
       "Use one of the candidates' names.",
       { candidates: nearest(module, modules, ({ name }) => name).map(({ name }) => ({ name })) },
     );
+  if (isPythonFile(modules.find(({ name }) => name === module)!.path))
+    throw pythonRefused(`Module ${module}`);
   return moduleImporters(pack, module)
     .filter(({ outdated, modelId }) => outdated && (!only || only.includes(modelId)))
     .map(({ modelId, name }) => ({
       modelId,
       name,
-      operation: "blender_refine_model",
+      operation: "refine_model",
       input: { edits: [], note: `Rebuilt with the changed ${module} module` },
     }));
 }
@@ -97,8 +100,8 @@ async function buildAll(
   let checksFailed = 0;
   const queue = builds.entries();
   let done = 0;
-  // One more than there are Blenders, so the next script is ready when one is free.
-  const lanes = run.services.scheduler.capacity("blender") + 1;
+  // One more than there are places, so the next script is ready when one is free.
+  const lanes = run.services.scheduler.capacity("flesh") + 1;
   await Promise.all(
     Array.from({ length: lanes }, async () => {
       for (const [index, { modelId, name, operation, input }] of queue) {
@@ -122,8 +125,8 @@ async function buildAll(
         } catch (cause) {
           run.signal.throwIfAborted();
           const { code, message, next } = errorInfo(cause);
-          // Without Blender, or Flesh, every other build fails the same way.
-          if (code === "blender_missing" || code === "missing") throw cause;
+          // Without Flesh every other build fails the same way.
+          if (code === "missing") throw cause;
           // A script's own mistake needs no advice beyond the one at the end.
           const error = {
             code,
@@ -171,7 +174,7 @@ async function buildAll(
         next: [
           failed && "The failed ones saved nothing: correct their code and build those again.",
           checksFailed &&
-            'blender_inspect_model { view: "contacts" } shows the places a model\'s errors name up close.',
+            'inspect_model { view: "contacts" } shows the places a model\'s errors name up close.',
         ]
           .filter(Boolean)
           .join(" "),
@@ -186,13 +189,18 @@ export const buildOperations = [
     name: "build_models",
     summary: "Build many models in one call, or rebuild what a changed module affects",
     description:
-      "Build many models in one call: models with each one's code, or module to rebuild every model made with an older version of it, or only some of them. Each succeeds or fails alone. Returns a short line per model and numbered preview sheets. A model that has versions is rebuilt from an empty scene.",
-    kind: "blender",
+      "Build many models in one call: models with each one's code, or module to rebuild every model made with an older version of it, or only some of them. Each succeeds or fails alone. Returns a short line per model and numbered preview sheets. For a model that has versions, code is its whole new script.",
+    kind: "model",
+    runsScripts: true,
     listed: true,
     cli: { path: "model build-many" },
     examples: {
       models: [
-        { model: "Crate", code: "from market_parts import crate\ncrate()", note: "First build" },
+        {
+          model: "Crate",
+          code: 'import { crate } from "market_parts";\nexport default crate();',
+          note: "First build",
+        },
       ],
     },
     input: z.object({
@@ -264,7 +272,7 @@ export const buildOperations = [
         return {
           modelId,
           name: model.name,
-          operation: started ? "blender_refine_model" : "blender_create_model",
+          operation: started ? "refine_model" : "create_model",
           input: started ? { ...input, rebuild: true } : input,
         };
       });

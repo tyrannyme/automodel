@@ -11,7 +11,7 @@ interface FbxRecord {
 
 const sha = (bytes: Uint8Array) => crypto.createHash("sha256").update(bytes).digest("hex");
 /** Bump when a newer Flesh writes FBX files differently. */
-const converter = "flesh-fbx-1";
+const converter = "flesh-fbx-2";
 
 export function fbxRecord(glb: Uint8Array, fbx: Uint8Array): Buffer {
   const record: FbxRecord = { glb: sha(glb), converter, fbx: sha(fbx) };

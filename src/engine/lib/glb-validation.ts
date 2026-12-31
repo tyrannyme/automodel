@@ -69,7 +69,7 @@ export async function inspectGlbValidation(
       maxIssues: 100,
       writeTimestamp: false,
       // A normal map without tangents: glTF has every program work them out the same way, the
-      // one Blender paints normal maps for, and the file is smaller without them.
+      // one normal maps are painted for, and the file is smaller without them.
       ignoredIssues: ["MESH_PRIMITIVE_GENERATED_TANGENT_SPACE"],
     });
     const found = report.issues;

@@ -9,9 +9,8 @@ import { getPack } from "../main/store.ts";
 import { CatkitError, errorInfo } from "../shared/errors.ts";
 import { decodeText } from "../shared/decode-text.ts";
 import { nearest } from "../shared/nearest.ts";
-import { createBlenderPool, type BlenderPool } from "./blender-pool.ts";
-import { blendersFor, thisMachine } from "./blender-room.ts";
 import { createClaims, type Target } from "./claims.ts";
+import { fleshPlaces } from "./flesh/places.ts";
 import { runInvocation, type Invocation } from "./context.ts";
 import {
   createJobs,
@@ -23,7 +22,6 @@ import {
 import { resolveNames } from "./names.ts";
 import {
   isJob,
-  usesBlender,
   type Operation,
   type Runnable,
   type Output,
@@ -31,7 +29,14 @@ import {
   type Services,
 } from "./operation.ts";
 import { operations } from "./operations.ts";
-import type { CallRequest, ImageFile, JsonSchema, Reply, Result } from "./protocol.ts";
+import {
+  goesBy,
+  type CallRequest,
+  type ImageFile,
+  type JsonSchema,
+  type Reply,
+  type Result,
+} from "./protocol.ts";
 import {
   createRenderer,
   openStudio,
@@ -41,7 +46,7 @@ import {
 } from "./renderer.ts";
 import { remarksWaiting } from "./operations/remarks.ts";
 import { createReviews } from "./reviews.ts";
-import { createScheduler, type Scheduler, type Turn } from "./scheduler.ts";
+import { createScheduler, type Turn } from "./scheduler.ts";
 import { readSettings } from "./settings.ts";
 
 /** Nobody's connection is held longer than this; after it the job's ID comes back. */
@@ -71,14 +76,14 @@ function targetsOf(operation: Runnable, input: Record<string, unknown>): Target[
 const callerPath = (file: string, cwd: string) =>
   file.startsWith("~/") ? path.join(os.homedir(), file.slice(2)) : path.resolve(cwd, file);
 
-const known = (name: string): Runnable | undefined => operations.find((item) => item.name === name);
+const known = (name: string) => operations.find((item) => goesBy(item, name));
 
 const changesPack = (operation: Runnable) =>
   operation.annotations?.readOnlyHint !== true && operation.kind !== "read";
 
 /** One job writes a model at a time; the next one starts from what the first saved. */
 const locksFor = (operation: Runnable, input: Record<string, unknown>): string[] =>
-  changesPack(operation) && operation.kind === "blender" && typeof input.modelId === "string"
+  changesPack(operation) && operation.kind === "model" && typeof input.modelId === "string"
     ? [`model:${input.modelId}`]
     : [];
 
@@ -155,8 +160,8 @@ function checked(
 }
 
 /**
- * A script given as `@crate.py` is that file's text, so a client without a shell can keep
- * its code in files too. No Python is a single line that starts with @.
+ * A script given as `@crate.ts` is that file's text, so a client without a shell can keep
+ * its code in files too. No script is a single line that starts with @.
  */
 function withCode(given: Record<string, unknown>, cwd: string): Record<string, unknown> {
   const read = (code: unknown) => {
@@ -218,10 +223,9 @@ const notSaved = (what: string) => `${what} couldn't be saved. Is the disk full?
 export interface EngineOptions {
   library: string;
   userData: string;
-  /** A Blender someone else runs, by its port. */
-  blenderPort?: number | undefined;
   renderer?: Renderer;
-  blender?: (scheduler: Scheduler) => BlenderPool;
+  /** How many of Flesh's jobs run side by side, instead of what this computer has room for. */
+  places?: number;
 }
 
 /** Runs the operations on one library: names, claims, jobs, turns and results. */
@@ -232,10 +236,9 @@ export function createEngine(options: EngineOptions) {
   process.env.CATKIT_SETTINGS_DIR = userData;
   const events = new EventEmitter<{ event: [EngineEvent] }>().setMaxListeners(0);
   const emit = (event: EngineEvent) => void events.emit("event", event);
-  const { workers } = readSettings(userData).blender;
-  const scheduler = createScheduler({ blender: workers ?? 1 });
-  if (workers === null && !options.blenderPort && !options.blender)
-    void thisMachine().then((machine) => scheduler.widen("blender", blendersFor(machine)));
+  // Damaged settings are told of now, before there is work to lose.
+  readSettings(userData);
+  const scheduler = createScheduler({ flesh: options.places ?? fleshPlaces() });
   const jobs = createJobs({
     library,
     savedBy({ id, packId, operation: name }) {
@@ -252,7 +255,7 @@ export function createEngine(options: EngineOptions) {
       }
       const operation = known(name);
       // Only a version names the job that saved it. Anything else a job changed can't be told.
-      const onlyVersions = operation && (!changesPack(operation) || operation.kind === "blender");
+      const onlyVersions = operation && (!changesPack(operation) || operation.kind === "model");
       return saved.length || onlyVersions ? saved : undefined;
     },
     onChange: ({ id, operation, label, owner, packId, state }) =>
@@ -266,11 +269,7 @@ export function createEngine(options: EngineOptions) {
     claims: createClaims(library),
     reviews: createReviews(library),
     scheduler,
-    blender:
-      options.blender?.(scheduler) ??
-      createBlenderPool({ scheduler, external: options.blenderPort }),
     renderer: options.renderer ?? createRenderer({ studio: () => openStudio(library, userData) }),
-    operations: new Map(operations.map((operation) => [operation.name, operation])),
   };
   const stopping = new AbortController();
   let calls = 0;
@@ -279,9 +278,13 @@ export function createEngine(options: EngineOptions) {
   let lastUsed = Date.now();
 
   const find = (name: string): Operation => {
-    const operation = services.operations.get(name);
+    const operation = known(name);
     if (operation) return operation;
-    const names = nearest(name, [...services.operations.keys()], (item) => item);
+    const names = nearest(
+      name,
+      operations.map((item) => item.name),
+      (item) => item,
+    );
     throw new CatkitError(
       "bad_input",
       `There is no operation ${JSON.stringify(name)}. Nearest: ${names.join(", ")}.`,
@@ -318,9 +321,7 @@ export function createEngine(options: EngineOptions) {
       owner,
       jobId: job?.id ?? null,
       signal,
-      blender: (label, work, extra) =>
-        services.blender.run(during(extra, label), (connection) => work(connection, timeoutMs)),
-      blenderTurn: (label, work, extra) => services.blender.turn(during(extra, label), work),
+      flesh: (label, work, extra) => scheduler.use("flesh", during(extra, label), work),
       effects: (request) =>
         scheduler.use("renderer", during(undefined), async () => {
           if (!renderer.effects) throw new Error("No effect renderer");
@@ -348,7 +349,6 @@ export function createEngine(options: EngineOptions) {
           return film;
         }),
       timeoutMs,
-      newModels: services.settings().models.engine,
       progress,
     };
     const context: Run = {
@@ -441,13 +441,12 @@ export function createEngine(options: EngineOptions) {
     openLibrary(library);
     const operation = find(name);
     const asJob = isJob(operation);
-    const limited = usesBlender(operation);
     // Fields of the call rather than of the operation, which may have its own by these names.
     const { requestId, waitSeconds, timeoutSeconds, ...fields } = request.input;
     const given: Record<string, unknown> = {
       ...withCode(fields, request.cwd),
       ...(!asJob && waitSeconds !== undefined && { waitSeconds }),
-      ...(!limited && timeoutSeconds !== undefined && { timeoutSeconds }),
+      ...(!asJob && timeoutSeconds !== undefined && { timeoutSeconds }),
     };
     const seconds = (value: unknown, most: number, otherwise: number) =>
       Math.min(Math.max(Number(value ?? otherwise) || 0, 0), most) * 1000;
@@ -493,13 +492,13 @@ export function createEngine(options: EngineOptions) {
     const caller = {
       owner,
       cwd,
-      timeoutMs: seconds(limited ? timeoutSeconds : undefined, longestTimeout, defaultTimeout),
+      timeoutMs: seconds(timeoutSeconds, longestTimeout, defaultTimeout),
     };
     // A write that names its request needs a record too, to answer a repeat with.
     if (asJob || (requestId && operation.kind !== "read")) {
       const modelIds = targets.filter(({ kind }) => kind === "model").map(({ id }) => id);
       const asked = {
-        operation: name,
+        operation: operation.name,
         label: labelFor(input, targets),
         owner,
         packId,
@@ -508,7 +507,7 @@ export function createEngine(options: EngineOptions) {
         input: [name, given],
       };
       const record = jobs.start(asked, (job) => {
-        // The others start when a Blender, or the renderer, is theirs.
+        // The others start when a place for Flesh, or the renderer, is theirs.
         if (operation.kind === "build") job.started();
         return run(operation, input, { ...caller, job });
       });
@@ -522,9 +521,6 @@ export function createEngine(options: EngineOptions) {
     library,
     jobs,
     events,
-    get blender() {
-      return services.blender.state();
-    },
     /** True while work runs or a caller waits. */
     get busy(): boolean {
       return calls > 0 || jobs.active > 0;
@@ -556,7 +552,6 @@ export function createEngine(options: EngineOptions) {
         closed = true;
         stopping.abort(new CatkitError("interrupted", "CatKit's engine is stopping."));
         await jobs.close();
-        services.blender.close();
         await services.renderer.close();
       })()),
   };

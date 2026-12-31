@@ -30,13 +30,13 @@ export function smallRelay(): SmallRelay | undefined {
 /** The one argument it takes: `Setup` in relay/main.blood. */
 export function relaySetup(
   { facts }: SmallRelay,
-  { library, blenderPort }: Place,
+  { library }: Place,
   { allTools = false, owner }: { allTools?: boolean; owner?: string | undefined },
 ): string {
   return JSON.stringify({
     facts,
     catkit: [process.execPath, commandProgram],
-    place: ["--library", library, ...(blenderPort ? ["--blender-port", String(blenderPort)] : [])],
+    place: ["--library", library],
     library,
     cwd: process.cwd(),
     all_tools: allTools,

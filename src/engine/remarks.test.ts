@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { testEngine } from "../../tests/fake-worker.ts";
+import { testEngine } from "../../tests/test-engine.ts";
 import { encodePng } from "./lib/image-limits.ts";
 import { addRemark, answerRemark, deleteRemark, packRemarks } from "../main/remarks.ts";
 import { addModels, createPack, getPack } from "../main/store.ts";

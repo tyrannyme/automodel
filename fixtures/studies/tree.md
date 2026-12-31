@@ -1,8 +1,8 @@
 # Tree: a profile with a few deliberate changes
 
 Kenney Nature Kit 2.1 tree_simple, CC0. Measured: 62 triangles, 120 unique glTF
-position-accessor entries, two plain materials, no textures. Imported Blender
-Z-up bounds: 0.3546 × 0.4095 × 1.5194; height is about 3.71 times maximum width.
+position-accessor entries, two plain materials, no textures. Bounds,
+Z up: 0.3546 × 0.4095 × 1.5194; height is about 3.71 times maximum width.
 The two primitives share a position accessor; summing that accessor per material
 would misleadingly report 240 vertices. Normals/seams also separate vertices, so
 neither count should be described as 120 distinct spatial corners.
@@ -19,7 +19,6 @@ height intentionally while retaining related crown/trunk proportions and colors.
 Check overlap from the game camera: crowns that read individually may form an
 undifferentiated wall when repeated.
 
-`catkit_profile_mesh(name, [(height, radius), ...], segments=8)` provides an
-editable starting point for rotational forms. Place rings at shoulder/base
-changes, then offset selected vertices or assemble masses if asymmetry serves
-the species. The helper is a construction tool, not a universal tree generator.
+`lathe([[radius, height], …], 8)` is a starting point for such round forms. Place points
+at shoulder and base changes, then move some of them or join several masses if asymmetry
+serves the species.

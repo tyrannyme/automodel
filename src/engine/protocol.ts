@@ -11,11 +11,13 @@ import type { ErrorInfo } from "../shared/errors.ts";
  */
 export const protocol = 1;
 
-export type OperationKind = "read" | "write" | "blender" | "render" | "review" | "build";
+export type OperationKind = "read" | "write" | "model" | "render" | "review" | "build";
 
 /** One operation as the command line and MCP clients see it. */
 export interface OperationInfo {
   name: string;
+  /** Other names it answers to, which nothing lists. */
+  aliases?: string[];
   /** One line, for lists and searches. */
   summary: string;
   description: string;
@@ -37,6 +39,12 @@ export interface OperationInfo {
   person: boolean;
   cli: { path: string; positional: string[] };
 }
+
+/** Whether a caller's name for a tool means this one. */
+export const goesBy = (
+  { name, aliases }: Pick<OperationInfo, "name" | "aliases">,
+  wanted: string,
+): boolean => name === wanted || (aliases?.includes(wanted) ?? false);
 
 export interface JsonSchema {
   type?: string | string[];
@@ -104,13 +112,6 @@ export type Reply = (
   repeat?: true;
 };
 
-export interface BlenderState {
-  state: "idle" | "running" | "external";
-  workers: number;
-  /** The port of a Blender someone else runs. */
-  port?: number;
-}
-
 export interface Health {
   protocol: number;
   version: string;
@@ -118,5 +119,6 @@ export interface Health {
   pid: number;
   library: string;
   jobs: number;
-  blender: BlenderState;
+  /** Nothing here has one. Other versions of the command read its state all the same. */
+  blender: { state: "idle"; workers: number };
 }

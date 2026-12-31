@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
+import { glb, png } from "../../tests/glb-builder.ts";
 import { inspectGlbComplexity } from "../shared/glb-complexity.ts";
 import { parseGlb, writeGlb } from "../shared/glb.ts";
 import { convertFbxBatch, convertModelFile } from "./model-convert.ts";
@@ -32,8 +32,6 @@ const critter = new URL("../../fixtures/jointed-critter.glb", import.meta.url);
 const worm = new URL("../../fixtures/skinned-worm.glb", import.meta.url);
 const expressiveHead = new URL("../../fixtures/expressive-head.glb", import.meta.url);
 const mushroom = new URL("../../fixtures/voxel-mushroom.vox", import.meta.url);
-const blender = process.env.CATKIT_BLENDER || "blender";
-const skip = spawnSync(blender, ["--version"]).status === 0 ? false : "Blender is not installed";
 let directory: string;
 let previous: string | undefined;
 
@@ -49,63 +47,57 @@ afterEach(() => {
   fs.rmSync(directory, { recursive: true, force: true });
 });
 
-test(
-  "FBX copies in a release round-trip through import with scale and textures intact",
-  { skip },
-  async () => {
-    const pack = createPack("FBX release");
-    const lantern = addModel(pack.id, "Lantern");
-    addRevision(pack.id, lantern.id, fixture, "blender", "Kenney lantern", {
-      blend: Buffer.from("BLENDER lantern"),
-    });
-    updateModel(pack.id, lantern.id, { status: "ready" });
-    updatePack(pack.id, { license: "CC0" });
-    const scene = getPack(pack.id).scenes[0]!;
-    const objects = [
-      { id: "lantern-1", modelId: lantern.id, position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 },
-    ] satisfies typeof scene.objects;
-    setScene(pack.id, { ...scene, objects });
-    const revision = getPack(pack.id).models[0]!.revisions[0]!;
-    // The turnaround is rendered by the renderer; a stand-in keeps this test to Blender.
-    fs.writeFileSync(
-      path.join(directory, "packs", pack.id, revision.path.replace(/\.glb$/, ".turnaround.png")),
-      "PNG",
-    );
+test("FBX copies in a release round-trip through import with scale and textures intact", async () => {
+  const pack = createPack("FBX release");
+  const lantern = addModel(pack.id, "Lantern");
+  addRevision(pack.id, lantern.id, fixture, "import", "Kenney lantern");
+  updateModel(pack.id, lantern.id, { status: "ready" });
+  updatePack(pack.id, { license: "CC0" });
+  const scene = getPack(pack.id).scenes[0]!;
+  const objects = [
+    { id: "lantern-1", modelId: lantern.id, position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 },
+  ] satisfies typeof scene.objects;
+  setScene(pack.id, { ...scene, objects });
+  const revision = getPack(pack.id).models[0]!.revisions[0]!;
+  // The turnaround is rendered by the renderer; a stand-in does here.
+  fs.writeFileSync(
+    path.join(directory, "packs", pack.id, revision.path.replace(/\.glb$/, ".turnaround.png")),
+    "PNG",
+  );
 
-    // The release converts the missing FBX copy before Blender imports it.
-    await makeFbxCopies(pack.id, planStorePack(getPack(pack.id)).pieces, async () => {});
-    const { files, pieces } = await prepareStorePack(
-      pack.id,
-      { glb: fixture, picture: Buffer.from([0x89, 0x50]) },
-      "1.0",
-    );
-    const destination = path.join(directory, "FbxRelease_v1.0.zip");
-    await writeStorePack(files, pieces, destination);
-    const fbx = unzipSync(fs.readFileSync(destination))["FBX/lantern.fbx"]!;
-    assert.equal(Buffer.from(fbx.subarray(0, 18)).toString(), "Kaydara FBX Binary");
+  // The release converts the missing FBX copy.
+  await makeFbxCopies(pack.id, planStorePack(getPack(pack.id)).pieces, async () => {});
+  const { files, pieces } = await prepareStorePack(
+    pack.id,
+    { glb: fixture, picture: Buffer.from([0x89, 0x50]) },
+    "1.0",
+  );
+  const destination = path.join(directory, "FbxRelease_v1.0.zip");
+  await writeStorePack(files, pieces, destination);
+  const fbx = unzipSync(fs.readFileSync(destination))["FBX/lantern.fbx"]!;
+  assert.equal(Buffer.from(fbx.subarray(0, 18)).toString(), "Kaydara FBX Binary");
 
-    const fbxFile = path.join(directory, "lantern.fbx");
-    fs.writeFileSync(fbxFile, fbx);
-    const { pack: imported, missingTextures } = await importConverted(
-      pack.id,
-      null,
-      "Lantern FBX",
-      fbxFile,
-    );
-    assert.deepEqual(missingTextures, []);
-    const model = imported.models.find((item) => item.name === "Lantern FBX")!;
-    assert.equal(model.revisions[0]!.note, "Imported FBX");
-    const roundTrip = inspectGlbComplexity(
-      fs.readFileSync(path.join(directory, "packs", pack.id, model.revisions[0]!.path)),
-    );
-    const original = inspectGlbComplexity(fixture);
-    assert.equal(roundTrip.triangles, original.triangles);
-    assert.equal(roundTrip.images, 1);
-    roundTrip.dimensions!.forEach((size, axis) =>
-      assert.ok(Math.abs(size - original.dimensions![axis]!) < 1e-3, `axis ${axis}: ${size}`),
-    );
-  },
-);
+  const fbxFile = path.join(directory, "lantern.fbx");
+  fs.writeFileSync(fbxFile, fbx);
+  const { pack: imported, missingTextures } = await importConverted(
+    pack.id,
+    null,
+    "Lantern FBX",
+    fbxFile,
+  );
+  assert.deepEqual(missingTextures, []);
+  const model = imported.models.find((item) => item.name === "Lantern FBX")!;
+  assert.equal(model.revisions[0]!.note, "Imported FBX");
+  const roundTrip = inspectGlbComplexity(
+    fs.readFileSync(path.join(directory, "packs", pack.id, model.revisions[0]!.path)),
+  );
+  const original = inspectGlbComplexity(fixture);
+  assert.equal(roundTrip.triangles, original.triangles);
+  assert.equal(roundTrip.images, 1);
+  roundTrip.dimensions!.forEach((size, axis) =>
+    assert.ok(Math.abs(size - original.dimensions![axis]!) < 1e-3, `axis ${axis}: ${size}`),
+  );
+});
 
 /** The bytes of each material's colour, glow and normal texture. */
 function texturesOf(glb: Uint8Array) {
@@ -131,59 +123,145 @@ function texturesOf(glb: Uint8Array) {
   );
 }
 
-test(
-  "an FBX keeps textures on their own materials and uses their chosen UVs",
-  { skip },
-  async () => {
-    const script = fileURLToPath(new URL("../../tests/blender_convert_test.py", import.meta.url));
-    const made = spawnSync(
-      blender,
-      [
-        "--background",
-        "--factory-startup",
-        "--python-exit-code",
-        "1",
-        "--python",
-        script,
-        "--",
-        directory,
+type Texture = { name: string; color: number[]; texCoord?: number; tiled?: boolean };
+
+/** Boxes side by side, each of one material, with a UV map from 0 to 1 and one from 0 to 0.5. */
+function boxes(
+  materials: Record<string, Partial<Record<"colour" | "wear" | "glow" | "normal", Texture>>>,
+): Uint8Array {
+  const parts: Buffer[] = [];
+  const bufferViews: object[] = [];
+  const view = (bytes: Buffer) => {
+    const byteOffset = parts.reduce((sum, part) => sum + part.length, 0);
+    parts.push(Buffer.concat([bytes], Math.ceil(bytes.length / 4) * 4));
+    return bufferViews.push({ buffer: 0, byteOffset, byteLength: bytes.length }) - 1;
+  };
+  const accessors: object[] = [];
+  const floats = (values: number[], type: "VEC2" | "VEC3", more = {}) =>
+    accessors.push({
+      bufferView: view(Buffer.from(new Float32Array(values).buffer)),
+      componentType: 5126,
+      count: values.length / (type === "VEC2" ? 2 : 3),
+      type,
+      ...more,
+    }) - 1;
+  const images: object[] = [];
+  const texture = ({ name, color, texCoord = 0, tiled }: Texture) => {
+    const pixels = Uint8Array.from({ length: 256 }, (_, at) => color[at % 4]!);
+    const index = images.push({ name, mimeType: "image/png", bufferView: view(png(8, 8, pixels)) });
+    const extensions = tiled && {
+      KHR_texture_transform: { scale: [4, 4], offset: [0.25, 0] },
+    };
+    return { index: index - 1, texCoord, ...(extensions && { extensions }) };
+  };
+  const names = Object.keys(materials);
+  const document = {
+    asset: { version: "2.0" },
+    extensionsUsed: ["KHR_texture_transform"],
+    scene: 0,
+    scenes: [{ nodes: names.map((_, at) => at) }],
+    nodes: names.map((name, at) => ({ name: `${name} box`, mesh: at })),
+    meshes: names.map((name, material) => ({
+      name,
+      primitives: [
+        {
+          material,
+          attributes: {
+            POSITION: floats(
+              [0, 0, 0, 1, 0, 0, 0, 1, 0].map((x, at) => (at % 3 ? x : x + material * 2)),
+              "VEC3",
+              { min: [material * 2, 0, 0], max: [material * 2 + 1, 1, 0] },
+            ),
+            NORMAL: floats([0, 0, 1, 0, 0, 1, 0, 0, 1], "VEC3"),
+            TEXCOORD_0: floats([0, 0, 1, 0, 0, 1], "VEC2"),
+            TEXCOORD_1: floats([0, 0, 0.5, 0, 0, 0.5], "VEC2"),
+          },
+        },
       ],
-      { encoding: "utf8" },
+    })),
+    materials: Object.entries(materials).map(([name, { colour, wear, glow, normal }]) => ({
+      name,
+      pbrMetallicRoughness: {
+        ...(colour && { baseColorTexture: texture(colour) }),
+        ...(wear && { metallicRoughnessTexture: texture(wear) }),
+      },
+      ...(glow && { emissiveFactor: [1, 1, 1], emissiveTexture: texture(glow) }),
+      ...(normal && { normalTexture: texture(normal) }),
+    })),
+    images,
+    get textures() {
+      return images.map((_, source) => ({ source }));
+    },
+    accessors,
+    bufferViews,
+    buffers: [{ byteLength: parts.reduce((sum, part) => sum + part.length, 0) }],
+  };
+  return glb(document, Buffer.concat(parts));
+}
+
+test("an FBX keeps textures on their own materials and uses their chosen UVs", async () => {
+  const there = async (name: string, bytes: Uint8Array) => {
+    const [from, fbx, back] = [".glb", ".fbx", "-back.glb"].map((end) =>
+      path.join(directory, `${name}${end}`),
     );
-    assert.equal(made.status, 0, `${made.stdout}\n${made.stderr}`);
-    for (const name of ["two", "maps"]) {
-      const glb = path.join(directory, `${name}.glb`);
-      const fbx = path.join(directory, `${name}.fbx`);
-      const { leftOut } = await convertModelFile(glb, fbx);
-      assert.deepEqual(leftOut, name === "maps" ? ["Lamp: metallic, roughness"] : []);
-      assert.ok(!fs.readFileSync(fbx).includes("catkit-convert-"), "It names its folder.");
-      const back = path.join(directory, `${name}-back.glb`);
-      await convertModelFile(fbx, back);
-      const textures = texturesOf(fs.readFileSync(glb));
-      assert.deepEqual(texturesOf(fs.readFileSync(back)), textures);
-      assert.notEqual(textures.Red!.colour, textures.Green!.colour);
-    }
-    const output = path.join(directory, "uvs.fbx");
-    assert.deepEqual((await convertModelFile(path.join(directory, "uvs.glb"), output)).leftOut, [
-      "Tiles: Normal, on other UVs than its colour",
-    ]);
-    const checked = spawnSync(
-      blender,
-      [
-        "--background",
-        "--factory-startup",
-        "--python-exit-code",
-        "1",
-        "--python",
-        script,
-        "--",
-        output,
-      ],
-      { encoding: "utf8" },
-    );
-    assert.equal(checked.status, 0, checked.stdout + checked.stderr);
-  },
-);
+    fs.writeFileSync(from!, bytes);
+    const { leftOut } = await convertModelFile(from!, fbx!);
+    assert.ok(!fs.readFileSync(fbx!).includes("catkit-convert-"), "It names its folder.");
+    await convertModelFile(fbx!, back!);
+    return { leftOut, back: fs.readFileSync(back!) };
+  };
+  const red = { colour: { name: "Paint", color: [255, 0, 0, 255] } };
+  // The same name but for its case is the same file on Windows and macOS.
+  const green = { colour: { name: "paint", color: [0, 255, 0, 255] } };
+  const lamp = {
+    colour: { name: "Lamp/paint", color: [0, 0, 255, 255] },
+    glow: { name: "Glow", color: [255, 255, 0, 255] },
+    normal: { name: "Bumps", color: [128, 128, 255, 255] },
+    wear: { name: "Wear", color: [0, 77, 0, 255] },
+  };
+  for (const [name, materials] of [
+    ["paints", { Red: red, Green: green }],
+    ["lamp", { Red: red, Green: green, Lamp: lamp }],
+  ] as const) {
+    const made = boxes(materials);
+    const { leftOut, back } = await there(name, made);
+    assert.deepEqual(leftOut, "Lamp" in materials ? ["Lamp: metallic, roughness"] : []);
+    const textures = texturesOf(made);
+    assert.deepEqual(texturesOf(back), textures);
+    assert.notEqual(textures.Red!.colour, textures.Green!.colour);
+  }
+
+  const { leftOut, back } = await there(
+    "uvs",
+    boxes({
+      Label: { colour: { name: "Label", color: [255, 0, 0, 255], texCoord: 1 } },
+      Tiles: {
+        colour: { name: "Tiles", color: [0, 255, 0, 255], texCoord: 1, tiled: true },
+        // The dents use the first map, unlike their material's colour.
+        normal: { name: "Dents", color: [128, 128, 255, 255], tiled: true },
+      },
+    }),
+  );
+  assert.deepEqual(leftOut, ["Tiles: Normal, on other UVs than its colour"]);
+  const { document, binary } = parseGlb(back) as { document: Record<string, any>; binary: Buffer };
+  const widest = (material: string) => {
+    const at = document.materials.findIndex(({ name }: { name: string }) => name === material);
+    const [primitive] = document.meshes
+      .flatMap(({ primitives }: any) => primitives)
+      .filter((item: any) => item.material === at);
+    const { texCoord = 0 } = document.materials[at].pbrMetallicRoughness.baseColorTexture;
+    const {
+      bufferView,
+      byteOffset = 0,
+      count,
+    } = document.accessors[primitive.attributes[`TEXCOORD_${texCoord}`]];
+    const start = (document.bufferViews[bufferView].byteOffset ?? 0) + byteOffset;
+    const across = Array.from({ length: count }, (_, k) => binary.readFloatLE(start + k * 8));
+    return [Math.min(...across), Math.max(...across)];
+  };
+  assert.deepEqual(widest("Label"), [0, 0.5]);
+  assert.deepEqual(widest("Tiles"), [0.25, 2.25]);
+});
 
 test("FBX import rejects unreadable files without creating a model", async () => {
   const pack = createPack("FBX errors");
@@ -225,23 +303,6 @@ test("VOX import builds one voxel mesh and keeps the .vox beside it", async () =
     /could not convert broken\.vox: Not a MagicaVoxel/,
   );
   assert.equal(getPack(pack.id).models.length, 1);
-});
-
-test("FBX import checks the file without a Blender executable", async () => {
-  const pack = createPack("No Blender");
-  const file = path.join(directory, "model.fbx");
-  fs.writeFileSync(file, "placeholder");
-  const old = process.env.CATKIT_BLENDER;
-  process.env.CATKIT_BLENDER = path.join(directory, "missing-blender");
-  try {
-    await assert.rejects(
-      importConverted(pack.id, null, "Model", file),
-      /CatKit could not convert model\.fbx/,
-    );
-  } finally {
-    if (old === undefined) delete process.env.CATKIT_BLENDER;
-    else process.env.CATKIT_BLENDER = old;
-  }
 });
 
 /** The lantern with a clip that slides its first node, an object rather than a rig joint. */
@@ -411,15 +472,8 @@ test("a glTF brings its buffers and pictures, but none from outside its folder",
 test("a GLB that points at another file is refused", async () => {
   const glb = path.join(directory, "cart.glb");
   fs.copyFileSync(externalTexture, glb);
-  const old = process.env.CATKIT_BLENDER;
-  process.env.CATKIT_BLENDER = path.join(directory, "missing-blender");
-  try {
-    await assert.rejects(
-      convertModelFile(glb, path.join(directory, "cart.fbx")),
-      /cart\.glb points at files outside itself: .*colormap\.png/,
-    );
-  } finally {
-    if (old === undefined) delete process.env.CATKIT_BLENDER;
-    else process.env.CATKIT_BLENDER = old;
-  }
+  await assert.rejects(
+    convertModelFile(glb, path.join(directory, "cart.fbx")),
+    /cart\.glb points at files outside itself: .*colormap\.png/,
+  );
 });

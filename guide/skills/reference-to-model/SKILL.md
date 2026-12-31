@@ -1,68 +1,66 @@
 ---
 name: reference-to-model
-description: Reconstruct or revise a CatKit model from supplied images, keeping visible proportions and separating observed features from inferred geometry. Use when a model must match a reference image, photo, concept or turnaround.
+description: Match a picture, a concept or a model sheet, by measuring it and by painting a sheet onto the model. Read it when a model must look like a reference image.
 ---
 
-# Reference to model
+# From a reference to a model
 
-Build the visible structure before decorative detail. A convincing front view
-does not establish that the back, depth or physical dimensions match a reference.
+A front that convinces says nothing about the back, the depth or the size.
 
-## Read the evidence
+## Read the picture
 
-Read `pack_context`, then use `read_reference_image` for the relevant reference
-IDs. Include pack style references as well as the model's construction references.
-Record the following in the model brief with `plan_model` or `edit_model`:
+Open it with `read_reference_image`, and write into the brief:
 
-- The few silhouette features that make this asset identifiable.
-- Major proportional relationships visible in the image, such as handle length
-  relative to the body, opening size or wheel spacing.
-- Likely camera type and viewing angle; separate perspective distortion from
-  actual shape. Do not claim exact dimensions from an uncalibrated photograph.
-- Parts that need separate materials, pivots, or future movement.
-- Hidden surfaces, depth and scale that must be inferred.
-
-For multiple views, identify conflicting details and choose a consistent basis.
-Favor a calibrated orthographic view for measurements when one exists. Do not
-force inconsistent concept views into a fictitious exact match. Explain a
-meaningful unresolved conflict; make routine hidden-side choices consistent with
-the object's construction and pack style.
+- the few features of the outline that make it recognisable;
+- the main ratios: handle to body, the opening's width, wheel to wheel, in heads for a figure;
+- how it was seen: from a corner things shorten, so don't measure a perspective picture as a plan;
+- what each look is made of. A soft painted face on a round head is not a set of eye and mouth parts;
+- what you can't see and must decide: back, depth, scale. When views disagree, choose one to follow and say so.
 
 ## Build and compare
 
-1. Create a model brief if needed, then use `blender_create_model` for its first
-   geometry or `blender_refine_model` for an existing selected revision. Follow
-   `blender-modeling` for the isolated-scene code contract.
-2. Start with primary masses, thickness, ground contact and functional openings.
-   Give important joints and attachments their correct position early. For a
-   multi-part asset, first add the construction plan to the brief: which
-   reference features are modeled and which are painted, triangles per part and
-   materials. Decide how the reference achieves each look: a soft painted face
-   on a rounded head is not the same construction as eyes, muzzle and teeth
-   assembled from separate polygons. Then build a blockout of the masses and
-   those structural features and ask for `review { mode: "blockout" }`
-   before detailing.
-3. Judge the returned preview against the reference, the image rather than only
-   the numbers. When it hides what you need, open the `blender_inspect_model`
-   view closest to the reference, or views that expose depth and hidden
-   intersections.
-4. Compare silhouette and ratios before adding bevels, seams or texture detail.
-   State actionable mismatches such as “the opening is too narrow relative to the
-   body.” Use numbers only when there is a defensible measurement.
-5. Refine the largest discrepancy and compare the new preview. Stop when the requested fidelity is met or identify the specific remaining
-   limitation; do not spend repeated revisions polishing invisible features.
+Large masses, thickness and openings first. Look from the angle nearest to the reference, name the largest difference in
+words that can be acted on, "the opening is too narrow for the body", fix it, and look again **from the same
+view**. Bevels and texture come after the ratios are right.
 
-For a very simple asset these can be one construction pass and one review.
-For a close reference match, retain the same review view across revisions so
-changes in camera framing do not masquerade as improvements in geometry.
+Don't paint a photo's light onto a model that the game will light.
 
-## Coverage and honesty
+## Painted low poly, from a sheet
 
-A front-projected image is not complete texturing for a closed 3D object. Review
-sidewalls and the back, and use `blender-uv-texturing` if the reference must become
-a fitted texture. Do not bake the photograph's lighting into an otherwise PBR
-material without a deliberate style reason.
+A silhouette of a few hundred triangles that wears its drawing. The sheet decides everything: front, side and back at
+one scale, on a plain ground, feet and heads on the same lines, arms off the body, no perspective, no shadows on the
+ground. Ask an image model or the user for exactly that. Check that the three views agree before you build.
 
-Report what was matched, what was inferred and what remains unverified. A visual
-comparison is not proof of topology, rigging or engine readiness; `asset-review`
-owns the delivery check.
+Give the sheet in `referenceIds`. `sheet` cuts it into views and measures them:
+
+```ts
+import { box, paint, sheet } from "flesh";
+import { references } from "pack";
+
+const [drawing] = Object.values(references);
+const plan = sheet(drawing.png, 0.3); // the thing is 0.3 m tall
+const [left, right] = plan.front.spans(0.16)[0]!;
+const [rear, nose] = plan.side.spans(0.16)[0]!;
+const body = box(right - left, 0.273, nose - rear)
+  .round(0.018, 1)
+  .up(0.1635);
+const feet = plan.front
+  .spans(0.01)
+  .map(([a, b]) => box(b - a, 0.035, 0.1).at((a + b) / 2, 0.0175, 0));
+const radio = { body, left: feet[0]!, right: feet[1]! };
+console.log(plan.fit(radio)); // 1 is a perfect match
+export default paint(radio, plan.project, 256);
+```
+
+- Print a table of `spans` every 5% of the height first, and plan the parts from it. Measure 2 cm inside a part: at a hem's
+  very edge you get the leg.
+- Limbs and torso are a `loft` or `tube` through rings whose width comes from the front and depth from the side. Four sides on a limb,
+  five or six on a sleeve, six to eight on a torso and hair.
+- For 256 triangles: head 30, hair 40, torso 45, arms 50, legs 50, feet 20, the rest in reserve.
+- Give the head one wide flat plane in front, so the eyes land on a face that looks forward. Hair is a shell with the face left open.
+- Aim for a fit of 0.85 in each view **before** you paint. Where outline and drawing disagree, the wrong colour lands: skin
+  on a sleeve, ground at an edge, an eye on a cheek. Fix that in the shape, not in the paint.
+- The preview must show the face from the front and from three quarters, and no smeared stripes down the sides. Stripes need another
+  ring.
+
+In the end say what you matched, what you made up, and what you couldn't check.

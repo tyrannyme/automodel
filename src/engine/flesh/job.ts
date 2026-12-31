@@ -1,15 +1,19 @@
 /**
  * Runs one model script with Flesh, in a process of its own that `src/engine/lib/flesh-job.ts` starts
  * and ends. Node's permissions let it read Flesh and this file and nothing else; Flesh takes the
- * rest away before the script runs. Places out are in metres with Z up, as Blender's are.
+ * rest away before the script runs. Places out are in metres with Z up, as the engine reports them.
  */
 import { Worker } from "node:worker_threads";
 import { fleshFiles } from "./files.ts";
 
 type Point = [number, number, number];
 interface Asked {
+  /** The process that asks, which may be gone by the time this one reads it. */
+  engine: number;
   folder: string;
   limitMs: number;
+  /** What the references are called, by ID. */
+  names: Record<string, string>;
   job: {
     name: string;
     script: string;
@@ -22,15 +26,27 @@ interface Asked {
 // The script won't have it.
 const host = process;
 
-host.once("message", async ({ folder, limitMs, job }: Asked) => {
-  // An engine that was killed can't end a script that never does.
-  new Worker(`setTimeout(() => process.kill(${host.pid}, "SIGKILL"), ${limitMs + 5000})`, {
-    eval: true,
-  }).unref();
+host.once("message", async ({ engine, folder, limitMs, names, job }: Asked) => {
+  // An engine that was killed can't end a script that never does. Another process is the parent
+  // then, or on Windows none.
+  new Worker(
+    `const end = () => process.kill(${host.pid}, "SIGKILL");
+    setTimeout(end, ${limitMs + 5000});
+    setInterval(() => {
+      try {
+        if (process.ppid !== ${engine}) end();
+        process.kill(${engine}, 0);
+      } catch {
+        end();
+      }
+    }, 1000);`,
+    { eval: true },
+  ).unref();
   const load = fleshFiles(folder);
   const answer = (said: object) => host.send!(said);
   try {
     const flesh = await load("job");
+    nameReferences(flesh.given, names);
     const { read, morphs } = await load("read");
     const done = await flesh.job(job);
     const glb = done.glb ?? job.model;
@@ -55,6 +71,27 @@ host.once("message", async ({ folder, limitMs, job }: Asked) => {
     answer({ wrong: message, printed: printed ?? "" });
   }
 });
+
+/**
+ * Has a script find a picture by its reference's name too: "Side view.png" is also "Side view" and
+ * side_view. `Object.values(references)` still has each once, in the order they were given.
+ */
+function nameReferences(given: { pack: object }, names: Record<string, string>) {
+  let pack = given.pack;
+  Object.defineProperty(given, "pack", {
+    get: () => pack,
+    set(made: { references: Record<string, unknown> }) {
+      const { references } = made;
+      for (const [id, name] of Object.entries(names)) {
+        const plain = name.replace(/\.(png|jpe?g)$/i, "");
+        for (const called of [name, plain, plain.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "_")])
+          if (!Object.hasOwn(references, called))
+            Object.defineProperty(references, called, { value: references[id] });
+      }
+      pack = made;
+    },
+  });
+}
 
 type Part = { shape?: { bounds: { low: Point; high: Point } }; parts: Part[] };
 

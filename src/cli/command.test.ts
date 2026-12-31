@@ -5,7 +5,8 @@ import http from "node:http";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { children, gone, noBlender as skip, shell, until } from "../../tests/shell.ts";
+import { children, gone, shell, until } from "../../tests/shell.ts";
+import { box as boxScript, broken, endless as slow } from "../../tests/scripts.ts";
 import type { JobRecord } from "../engine/jobs.ts";
 import { connectEngine, engineByCommand } from "../engine/client.ts";
 import { publishDiscovery, type Discovery } from "../engine/library.ts";
@@ -16,9 +17,11 @@ import { startPlaygroundAgent } from "../main/playground-agent.ts";
 import { savePort } from "../main/ports.ts";
 import { CatkitError } from "../shared/errors.ts";
 
-// Real processes: the command, the engine it starts and its Blender.
-const box = "import bpy; bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.5))";
-const slow = "import time; time.sleep(90)";
+// Real processes: the command, the engine it starts and the scripts it runs.
+const box = boxScript();
+/** The same box, about that many seconds later: a script can't read a clock. */
+const after = (seconds: number) =>
+  boxScript(0.5, `let k = 0;\nwhile (k < ${seconds * 1e9}) k++;\n`);
 
 test("ten relays starting at once share one engine", async (t) => {
   const { library, run, relay, engine } = shell(t);
@@ -37,7 +40,7 @@ test("ten relays starting at once share one engine", async (t) => {
   await gone(status.pid);
 });
 
-test("an engine killed in the middle of a build costs that build only", { skip }, async (t) => {
+test("an engine killed in the middle of a build costs that build only", async (t) => {
   const { folder, library, run, start, engine } = shell(t);
   await run("pack", "create", "Market");
   await run(
@@ -46,9 +49,9 @@ test("an engine killed in the middle of a build costs that build only", { skip }
     "--models",
     '[{"name":"Crate","brief":""},{"name":"Barrel","brief":""}]',
   );
-  fs.writeFileSync(path.join(folder, "slow.py"), slow);
-  fs.writeFileSync(path.join(folder, "good one.py"), box);
-  const build = start(["model", "build", "Crate", "--code", "@slow.py", "--note", "First"]);
+  fs.writeFileSync(path.join(folder, "slow.ts"), slow);
+  fs.writeFileSync(path.join(folder, "good one.ts"), box);
+  const build = start(["model", "build", "Crate", "--code", "@slow.ts", "--note", "First"]);
   const first = engine();
   const jobs = path.join(library, "jobs");
   await until(
@@ -60,27 +63,27 @@ test("an engine killed in the middle of a build costs that build only", { skip }
         .some((name) => readDisposable<JobRecord>(path.join(jobs, name))?.state === "running"),
     "the build runs",
   );
-  const [blender] = children(first.pid);
+  const [script] = children(first.pid);
   process.kill(first.pid, "SIGKILL");
-  // Blender ends with its engine, however that ended.
-  await gone(blender!);
+  // The script ends with its engine, however that ended.
+  await gone(script!);
   // The waiting command finds the next engine, which knows what became of the job.
   const { code, json } = await build.ended;
   assert.equal(code, 1);
   assert.equal(json().error.code, "interrupted");
   assert.notEqual(engine().pid, first.pid);
-  const again = await run("model", "build", "Barrel", "--code", "@good one.py", "--note", "First");
+  const again = await run("model", "build", "Barrel", "--code", "@good one.ts", "--note", "First");
   assert.equal(again.code, 0, again.out);
   assert.ok(fs.existsSync(again.json().images[0]));
 });
 
-test("a newer CatKit replaces an idle engine and leaves a busy one alone", { skip }, async (t) => {
+test("a newer CatKit replaces an idle engine and leaves a busy one alone", async (t) => {
   const { run, start, engine } = shell(t);
   await run("pack", "create", "Market");
   await run("model", "plan", "--models", '[{"name":"Crate","brief":""}]');
   const old = engine();
   const build = start(["model", "build", "Crate", "--code", slow, "--note", "First"]);
-  await until(() => children(old.pid).length, "Blender started");
+  await until(() => children(old.pid).length, "the script started");
   const newer = { CATKIT_VERSION: "99.0.0" };
   assert.equal((await start(["pack", "list"], newer).ended).code, 0);
   assert.equal(engine().pid, old.pid);
@@ -174,7 +177,6 @@ test("help is only help, wherever it is asked for", async (t) => {
     ["stop"],
     ["status"],
     ["daemon"],
-    ["blender", "serve"],
     ["mcp"],
     ["setup", "claude", "--write"],
     ["tools"],
@@ -207,15 +209,14 @@ test("help is only help, wherever it is asked for", async (t) => {
 
 test("a noun alone or with --help lists its commands, and with anything else is an error", async (t) => {
   const { run } = shell(t);
-  for (const command of [["pack"], ["pack", "--help"], ["pack", "-h"], ["blender"]]) {
+  for (const command of [["pack"], ["pack", "--help"], ["pack", "-h"]]) {
     const { code, out } = await run(...command);
     assert.equal(code, 0, out);
-    assert.match(out, /^ *(pack list|blender serve) /);
+    assert.match(out, /^ *pack list /);
   }
   for (const command of [
     ["pack", "--bad"],
     ["pack", "--pack", "Market"],
-    ["blender", "--port", "9877"],
   ]) {
     const { code, json } = await run(...command);
     assert.equal(code, 2);
@@ -245,11 +246,6 @@ test("what can't be run is an error, not the general help or a lost answer", asy
   const early = await run("--json", "status");
   assert.equal(early.code, 2);
   assert.match(early.json().error.message, /^Flags go after the command/);
-  for (const port of ["abc", "0", "70000", "80.5"]) {
-    const refused = await run("blender", "serve", "--port", port);
-    assert.equal(refused.code, 2);
-    assert.match(refused.json().error.message, /^--port takes a/);
-  }
   const { version, root } = (await run("version", "--json")).json();
   assert.equal((await run("-v")).out, `${version}\n`);
   assert.ok(fs.existsSync(path.join(root, "bin", "catkit.mjs")));
@@ -309,7 +305,7 @@ test("unknown commands suggest the tool's command or the nearest spelling", asyn
   assert.match(typo.err, /Nearest: doctor/);
 });
 
-test("a command's answer, errors and exit codes are for programs", { skip }, async (t) => {
+test("a command's answer, errors and exit codes are for programs", async (t) => {
   const { run } = shell(t);
   await run("pack", "create", "Market");
   const missing = await run("model", "build", "Crat", "--code", box, "--note", "x");
@@ -325,71 +321,67 @@ test("a command's answer, errors and exit codes are for programs", { skip }, asy
   assert.equal(done.code, 0, done.out);
   assert.equal((await run("job", "wait", started.json().jobId)).code, 0);
   assert.equal((await run("job", "show", started.json().jobId)).code, 0);
-  const failed = await run("model", "refine", "Crate", "--code", "oops", "--note", "x");
+  const failed = await run(
+    "model",
+    "refine",
+    "Crate",
+    "--rebuild",
+    "--code",
+    broken,
+    "--note",
+    "x",
+  );
   assert.equal(failed.code, 1);
-  assert.match(failed.json().error.message, /NameError/);
+  assert.match(failed.json().error.message, /There is no wood on its own/);
   const text = await run("pack", "list", "--text");
   assert.match(text.out, /Market/);
   assert.throws(() => JSON.parse(text.out));
 });
 
-test(
-  "a command cut off has said which job to wait for, and its pictures can be kept",
-  {
-    skip,
-  },
-  async (t) => {
-    const { run, start, folder } = shell(t);
-    await run("pack", "create", "Market");
-    const needs = await run("model", "build", "Crate", "--code", box);
-    assert.equal(needs.code, 2);
-    assert.match(needs.json().error.message, /catkit model build needs --note/);
-    await run("model", "plan", "--models", '[{"name":"Crate","brief":""}]');
-    const pause = `import time; time.sleep(1.5)\n${box}`;
-    const cut = start(["model", "build", "Crate", "--code", pause, "--note", "First"]);
-    let said = "";
-    cut.child.stderr.on("data", (chunk) => (said += chunk));
-    const [, job] = await until(() => /catkit job wait (job-\w+)/.exec(said), "the job was named");
-    cut.child.kill("SIGKILL");
-    // Asking how it stands answers at once; waiting gives what the build would have.
-    const state = await run("job", "show", job!);
-    assert.equal(state.code, 0);
-    assert.match(state.json().state, /queued|running/);
-    const waited = await run("job", "wait", job!, "--images", "kept pictures");
-    assert.equal(waited.code, 0, waited.out);
-    const [image] = waited.json().images;
-    assert.equal(path.dirname(image), path.join(fs.realpathSync(folder), "kept pictures"));
-    assert.ok(fs.existsSync(image));
+test("a command cut off has said which job to wait for, and its pictures can be kept", async (t) => {
+  const { run, start, folder } = shell(t);
+  await run("pack", "create", "Market");
+  const needs = await run("model", "build", "Crate", "--code", box);
+  assert.equal(needs.code, 2);
+  assert.match(needs.json().error.message, /catkit model build needs --note/);
+  await run("model", "plan", "--models", '[{"name":"Crate","brief":""}]');
+  const cut = start(["model", "build", "Crate", "--code", after(1.5), "--note", "First"]);
+  let said = "";
+  cut.child.stderr.on("data", (chunk) => (said += chunk));
+  const [, job] = await until(() => /catkit job wait (job-\w+)/.exec(said), "the job was named");
+  cut.child.kill("SIGKILL");
+  // Asking how it stands answers at once; waiting gives what the build would have.
+  const state = await run("job", "show", job!);
+  assert.equal(state.code, 0);
+  assert.match(state.json().state, /queued|running/);
+  const waited = await run("job", "wait", job!, "--images", "kept pictures");
+  assert.equal(waited.code, 0, waited.out);
+  const [image] = waited.json().images;
+  assert.equal(path.dirname(image), path.join(fs.realpathSync(folder), "kept pictures"));
+  assert.ok(fs.existsSync(image));
 
-    // Saved, but not what was asked for.
-    await run(
-      "model",
-      "edit",
-      "Crate",
-      "--acceptance",
-      '{"size":{"width":4,"depth":4,"height":4}}',
-    );
-    const wrong = await run("model", "refine", "Crate", "--code", box, "--note", "Same");
-    assert.equal(wrong.code, 8, wrong.out);
-    assert.equal(wrong.json().checks.status, "fail");
-    await run(
-      "model",
-      "plan",
-      "--models",
-      '[{"name":"Barrel","brief":""},{"name":"Shelf","brief":""}]',
-    );
-    const models = JSON.stringify([
-      { model: "Crate", code: box },
-      { model: "Barrel", code: pause },
-      { model: "Shelf", code: pause.replace("1.5", "3") },
-    ]);
-    const many = await run("model", "build-many", "--models", models);
-    assert.equal(many.code, 8, many.out);
-    assert.match(many.err, /[12] of 3: \w+/);
-    // Its own builds wait for each other, not for anyone else.
-    assert.doesNotMatch(many.err, /ahead in line/);
-  },
-);
+  // Saved, but not what was asked for.
+  await run("model", "edit", "Crate", "--acceptance", '{"size":{"width":4,"depth":4,"height":4}}');
+  const wrong = await run("model", "refine", "Crate", "--rebuild", "--code", box, "--note", "Same");
+  assert.equal(wrong.code, 8, wrong.out);
+  assert.equal(wrong.json().checks.status, "fail");
+  await run(
+    "model",
+    "plan",
+    "--models",
+    '[{"name":"Barrel","brief":""},{"name":"Shelf","brief":""}]',
+  );
+  const models = JSON.stringify([
+    { model: "Crate", code: box },
+    { model: "Barrel", code: after(1.5) },
+    { model: "Shelf", code: after(3) },
+  ]);
+  const many = await run("model", "build-many", "--models", models);
+  assert.equal(many.code, 8, many.out);
+  assert.match(many.err, /[12] of 3: \w+/);
+  // Its own builds wait for each other, not for anyone else.
+  assert.doesNotMatch(many.err, /ahead in line/);
+});
 
 test("--standalone works without an engine, and not beside one", async (t) => {
   const { run, engine, library } = shell(t);
@@ -419,7 +411,7 @@ test("--standalone refuses to leave a job behind, before anything starts", async
   assert.equal((await run("job", "list", "--standalone")).json().total, 0);
 });
 
-test("--wait and --no-wait win over a saved input's waitSeconds", { skip }, async (t) => {
+test("--wait and --no-wait win over a saved input's waitSeconds", async (t) => {
   const { run } = shell(t);
   await run("pack", "create", "Market");
   await run("model", "plan", "--models", '[{"name":"Crate","brief":""}]');
@@ -434,28 +426,16 @@ test("--wait and --no-wait win over a saved input's waitSeconds", { skip }, asyn
   await run("job", "cancel", jobId);
 });
 
-test("without Blender, all but building works, and the error says what to do", async (t) => {
+test("without Godot nothing is missing but its own check", async (t) => {
   const { start, folder } = shell(t);
-  const none = {
-    CATKIT_BLENDER: path.join(folder, "nowhere", "blender"),
-    CATKIT_GODOT: path.join(folder, "nowhere", "godot"),
-  };
-  const run = (...args: string[]) => start(args, none).ended;
-  assert.equal((await run("pack", "create", "Market")).code, 0);
-  await run("model", "plan", "--models", '[{"name":"Crate","brief":""}]');
-  const build = await run("model", "build", "Crate", "--code", box, "--note", "x");
-  assert.equal(build.code, 5);
-  assert.equal(build.json().error.code, "blender_missing");
-  assert.match(build.json().error.next, /blender\.org/);
-  const doctor = await run("doctor");
-  assert.equal(doctor.code, 5);
-  // Only Godot's own check needs Godot, so its line names that and is no fault.
+  const none = { CATKIT_GODOT: path.join(folder, "nowhere", "godot") };
+  const doctor = await start(["doctor"], none).ended;
   const godot = doctor.json().checks.find(({ name }: { name: string }) => name === "Godot");
   assert.equal(godot.ok, true);
   assert.match(godot.detail, /Optional: `catkit pack check --godot`/);
 });
 
-test("an MCP client over stdio builds a model and outlives its engine", { skip }, async (t) => {
+test("an MCP client over stdio builds a model and outlives its engine", async (t) => {
   const { relay, engine } = shell(t);
   const { client, use } = await relay();
   // Listing tools needs no engine.
@@ -464,7 +444,7 @@ test("an MCP client over stdio builds a model and outlives its engine", { skip }
   await use("create_pack", { name: "Market" });
   await use("plan_models", { packId: "Market", models: [{ name: "Crate", brief: "" }] });
   const build = { packId: "Market", modelId: "Crate", note: "First", code: box };
-  const built = await use("blender_create_model", build);
+  const built = await use("create_model", build);
   assert.ok(built.some(({ type }) => type === "image"));
   const { pid } = engine();
   process.kill(pid, "SIGKILL");

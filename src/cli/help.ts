@@ -11,7 +11,7 @@ const words: JsonSchema = { type: "array", items: word };
 /** Commands that run no operation, with the flags and words they take besides the common ones. */
 export const ownCommands: OperationInfo[] = (
   [
-    ["tools", "Search the commands, Blender helpers, skills and guide pages", { words }],
+    ["tools", "Search the commands, skills and guide pages", { words }],
     ["tool", "Run any operation by the name MCP clients call it", { name: word }],
     [
       "mcp",
@@ -34,11 +34,6 @@ export const ownCommands: OperationInfo[] = (
       "daemon",
       "Run the engine here instead of in the background",
       { idleMinutes: { type: "number", description: "End after this long without work." } },
-    ],
-    [
-      "blender serve",
-      "Run a Blender that other commands use with --blender-port",
-      { port: { type: "integer", description: "Where it listens.", default: 9877 } },
     ],
     ["version", "Print CatKit's version, or with --json also where it is", {}],
   ] satisfies [string, string, Record<string, JsonSchema>][]
@@ -176,7 +171,7 @@ export function help(operations: OperationInfo[]): string {
     ]),
   ];
   return [
-    "CatKit makes 3D models and asset packs with Blender Python, for you or your agent.",
+    "CatKit makes 3D models and asset packs with TypeScript scripts, for you or your agent.",
     `Start here: catkit guide, catkit doctor\n\n${indented(own)}`,
     `Commands; \`catkit NOUN\` says what each does:\n${indented(
       [...nouns].map(([noun, verbs]) => [noun, verbs.join(", ")]),

@@ -27,7 +27,7 @@ test("review cache follows mutable style/reference inputs, not bookkeeping", asy
     pack.id,
     model.id,
     fs.readFileSync(new URL("../fixtures/lantern.glb", import.meta.url)),
-    "blender",
+    "flesh",
     "Create",
   );
   addModelReference(pack.id, model.id, "Sketch", png, "image/png");
@@ -92,7 +92,7 @@ test("review cache follows mutable style/reference inputs, not bookkeeping", asy
     pack.id,
     anchor.id,
     fs.readFileSync(new URL("../fixtures/lantern.glb", import.meta.url)),
-    "blender",
+    "flesh",
     "Create anchor",
   );
   updateModel(pack.id, model.id, { brief: "A chest that matches Lantern." });
@@ -110,7 +110,7 @@ test("review cache follows mutable style/reference inputs, not bookkeeping", asy
     pack.id,
     anchor.id,
     fs.readFileSync(new URL("../fixtures/lantern.glb", import.meta.url)),
-    "blender",
+    "flesh",
     "Revise anchor",
   );
   assert.ok(
@@ -122,8 +122,8 @@ test("review cache follows mutable style/reference inputs, not bookkeeping", asy
   const moduleAnchor = addModel(pack.id, "Bowl", "A bowl.");
   const modules = { vessel: savePackModule(pack.id, "vessel", "RADIUS = 1\n").path };
   const glb = fs.readFileSync(new URL("../fixtures/lantern.glb", import.meta.url));
-  addRevision(pack.id, modular.id, glb, "blender", "Create", { modules });
-  addRevision(pack.id, moduleAnchor.id, glb, "blender", "Create", { modules });
+  addRevision(pack.id, modular.id, glb, "flesh", "Create", { modules });
+  addRevision(pack.id, moduleAnchor.id, glb, "flesh", "Create", { modules });
   const moduleKey = () => {
     const pack = getPack(initial.id);
     return reviewKey(
@@ -136,7 +136,7 @@ test("review cache follows mutable style/reference inputs, not bookkeeping", asy
   const moduleApproved = moduleKey();
   assert.notEqual(moduleApproved, moduleBefore, "approved shared-module sibling is a style anchor");
   const nextModules = { vessel: savePackModule(pack.id, "vessel", "RADIUS = 2\n").path };
-  addRevision(pack.id, moduleAnchor.id, glb, "blender", "New module", { modules: nextModules });
+  addRevision(pack.id, moduleAnchor.id, glb, "flesh", "New module", { modules: nextModules });
   assert.notEqual(
     moduleKey(),
     moduleApproved,
@@ -153,7 +153,7 @@ test("review cache follows mutable style/reference inputs, not bookkeeping", asy
   const batchPack = createPack("Batch");
   const ids = ["Chest", "Desk"].map((name) => {
     const item = addModel(batchPack.id, name, "");
-    addRevision(batchPack.id, item.id, glb, "blender", "Create");
+    addRevision(batchPack.id, item.id, glb, "flesh", "Create");
     return item.id;
   });
   for (const name of ["Style", "Palette", "Wood", "Brass", "Lighting", "Unused"])

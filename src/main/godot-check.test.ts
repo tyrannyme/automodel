@@ -31,7 +31,6 @@ const adult = fs.readFileSync(new URL("../../fixtures/humanoid-adult.glb", impor
 const chibi = fs.readFileSync(new URL("../../fixtures/humanoid-chibi.glb", import.meta.url));
 const door = fs.readFileSync(new URL("../../fixtures/hinged-door.glb", import.meta.url));
 const godot = process.env.CATKIT_GODOT || "godot";
-const blender = process.env.CATKIT_BLENDER || "blender";
 const skip =
   spawnSync(godot, ["--version"], { encoding: "utf8" }).stdout?.trim() === GODOT_VERSION
     ? false
@@ -124,7 +123,7 @@ test("Godot reports import errors for each piece", { skip }, async () => {
 test("a model whose text only Godot could read isn't given to it", { skip }, async () => {
   const pack = createPack("Lenient");
   const model = addModel(pack.id, "Cart");
-  const saved = addRevision(pack.id, model.id, cart, "blender", "Built");
+  const saved = addRevision(pack.id, model.id, cart, "flesh", "Built");
   updateModel(pack.id, model.id, { status: "ready" });
   // A comma too many, which Godot passes over: it would then open the picture.
   const outside = path.join(directory, "outside.png");
@@ -143,7 +142,7 @@ test("Godot imports the collision a release adds, and it fits the mesh", { skip 
   const pack = createPack("Collision");
   const add = (name: string, patch = {}) => {
     const model = addModel(pack.id, name);
-    addRevision(pack.id, model.id, cart, "blender", "Built");
+    addRevision(pack.id, model.id, cart, "flesh", "Built");
     updateModel(pack.id, model.id, { status: "ready", ...patch });
     return name;
   };
@@ -171,7 +170,7 @@ test("Godot imports the collision a release adds, and it fits the mesh", { skip 
 test("Godot plays expressions from the GLB and its FBX copy", { skip }, async () => {
   const pack = createPack("Expressions");
   const model = addModel(pack.id, "Talking head");
-  addRevision(pack.id, model.id, expressiveHead, "blender", "Built");
+  addRevision(pack.id, model.id, expressiveHead, "flesh", "Built");
   updateModel(pack.id, model.id, { status: "ready" });
   const report = await checkPack(pack.id);
   const [piece] = report.pieces;
@@ -191,14 +190,13 @@ test("Godot plays expressions from the GLB and its FBX copy", { skip }, async ()
 test(
   "a door's leaf collision swings with the leaf in the pack check",
   {
-    skip:
-      skip || (spawnSync(blender, ["--version"]).status === 0 ? false : "Blender is not installed"),
+    skip,
     timeout: 180_000,
   },
   async () => {
     const pack = createPack("Door");
     const model = addModel(pack.id, "Door");
-    addRevision(pack.id, model.id, door, "blender", "Open and close");
+    addRevision(pack.id, model.id, door, "flesh", "Open and close");
     updateModel(pack.id, model.id, { status: "ready" });
     const [checked] = (await checkPack(pack.id)).pieces;
     assert.deepEqual(checked!.importErrors, []);
@@ -524,10 +522,10 @@ test("every clip must play and move in Godot, from the GLB and the FBX copy", ()
   assert.deepEqual(broken.importErrors, ["walk: Couldn't resolve track"]);
 
   const missing = checkPiece(piece, measured([played("walk")]), {
-    error: "Blender is not installed",
+    error: "it has no mesh",
   });
   assert.deepEqual(missing.issues, [
-    "Could not make the FBX copy: Blender is not installed",
+    "Could not make the FBX copy: it has no mesh",
     "Godot did not import the die clip.",
   ]);
   assert.equal(missing.clips?.[1]?.move, null);
@@ -536,14 +534,13 @@ test("every clip must play and move in Godot, from the GLB and the FBX copy", ()
 test(
   "a pack check plays a jointed model's clips from its GLB and its FBX copy",
   {
-    skip:
-      skip || (spawnSync(blender, ["--version"]).status === 0 ? false : "Blender is not installed"),
+    skip,
     timeout: 180_000,
   },
   async () => {
     const pack = createPack("Jointed check");
     const model = addModel(pack.id, "Critter");
-    addRevision(pack.id, model.id, critter, "blender", "Walk, hit and die");
+    addRevision(pack.id, model.id, critter, "flesh", "Walk, hit and die");
     updateModel(pack.id, model.id, { status: "ready" });
     const [checked] = (await checkPack(pack.id)).pieces;
     // The box critter stands on two small feet, which reads as lying on a side.
@@ -573,14 +570,13 @@ test(
 test(
   "a pack check bends a skinned model's mesh as its clips play",
   {
-    skip:
-      skip || (spawnSync(blender, ["--version"]).status === 0 ? false : "Blender is not installed"),
+    skip,
     timeout: 180_000,
   },
   async () => {
     const pack = createPack("Skinned check");
     const model = addModel(pack.id, "Worm");
-    addRevision(pack.id, model.id, worm, "blender", "Sway and die");
+    addRevision(pack.id, model.id, worm, "flesh", "Sway and die");
     updateModel(pack.id, model.id, { status: "ready" });
     const [checked] = (await checkPack(pack.id)).pieces;
     assert.deepEqual(checked!.importErrors, []);
@@ -614,8 +610,7 @@ test(
 test(
   "a pack check plays each humanoid's clips on the other, root motion and all",
   {
-    skip:
-      skip || (spawnSync(blender, ["--version"]).status === 0 ? false : "Blender is not installed"),
+    skip,
     timeout: 240_000,
   },
   async () => {
@@ -625,7 +620,7 @@ test(
       ["Chibi", chibi],
     ] as const) {
       const model = addModel(pack.id, name);
-      addRevision(pack.id, model.id, glb, "blender", "Idle, walk and wave");
+      addRevision(pack.id, model.id, glb, "flesh", "Idle, walk and wave");
       updateModelReviews(pack.id, model.id, { acceptance: { skeleton: "humanoid" } });
       updateModel(pack.id, model.id, { status: "ready" });
     }

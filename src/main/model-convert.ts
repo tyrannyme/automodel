@@ -67,12 +67,23 @@ async function importFile(input: string, output: string, overwrite: boolean) {
   return result;
 }
 
+interface FbxFor {
+  /** Vertex colours as Unreal reads them. */
+  unreal?: boolean;
+  /** Only this one of its clips. */
+  clip?: string;
+}
+
 /** Convert the same bytes that the release cache will hash. */
-async function convertFbx(bytes: Uint8Array, name: string) {
+async function convertFbx(bytes: Uint8Array, name: string, { unreal, clip }: FbxFor = {}) {
   requireWholeGlb(bytes, name);
   const { writeFbx } = await fleshFbx();
   try {
-    return writeFbx(bytes, { decode });
+    return writeFbx(bytes, {
+      decode,
+      ...(clip !== undefined && { clip }),
+      ...(unreal && { vertexColors: "linear" }),
+    });
   } catch (error) {
     throw new Error(`${name}: ${(error as Error).message}`, { cause: error });
   }
@@ -82,9 +93,9 @@ export async function exportFbx(
   bytes: Uint8Array,
   name: string,
   output: string,
-  overwrite = false,
+  { overwrite = false, ...target }: FbxFor & { overwrite?: boolean } = {},
 ): Promise<ConvertResult> {
-  const { bytes: fbx, ...result } = await convertFbx(bytes, name);
+  const { bytes: fbx, ...result } = await convertFbx(bytes, name, target);
   writeWhole(output, fbx, { overwrite });
   return result;
 }
@@ -100,7 +111,7 @@ export async function convertModelFile(
 ): Promise<ConvertResult> {
   if (!/\.glb$/i.test(input)) return importFile(input, output, overwrite);
   const bytes = await fs.promises.readFile(input);
-  return exportFbx(bytes, path.basename(input), output, overwrite);
+  return exportFbx(bytes, path.basename(input), output, { overwrite });
 }
 
 /** Read one at a time, yielding to cancellation and other jobs between pieces. */

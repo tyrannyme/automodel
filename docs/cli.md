@@ -1,7 +1,7 @@
 # The `catkit` command
 
 The standalone command needs Node.js 24 or newer. [The app](#from-the-installed-app) includes
-its own runtime. Use Blender 4.5 or newer for modeling and a
+its own runtime. Models need nothing else. Use a
 [Chromium-based browser](headless-renderer.md#which-browser) for scenes, clips and release previews.
 
 ```sh
@@ -114,8 +114,7 @@ catkit remark answer REMARK "Rounded the lid."
 | `CATKIT_PACK`                     | `--pack`         | The pack                                          |
 | `CATKIT_AGENT`                    | `--as`           | Who you are, for claims and fair turns            |
 | `CATKIT_LIBRARY`                  | `--library`      | The library folder; the app's own if neither is set |
-| `CATKIT_BLENDER_PORT`             | `--blender-port` | A Blender that already runs, instead of CatKit's own |
-| `CATKIT_BLENDER`, `CATKIT_GODOT`  |                  | Those programs, when they aren't found by themselves |
+| `CATKIT_GODOT`                    |                  | Godot, when it isn't found by itself              |
 | `CATKIT_BROWSER`                  |                  | The browser that draws, and no other              |
 | `CATKIT_GRAPHICS`                 |                  | `software` or `gpu`, when the browser picks wrongly |
 | `CATKIT_USER_DATA`                |                  | The folder with the settings and the default library |
@@ -143,7 +142,7 @@ stay as they are. A new field that names a tool goes in that list.
 | 2         | Wrong usage                                                    |
 | 3         | Not found, or the name fits more than one                      |
 | 4         | It needs the person: a review to decide                        |
-| 5         | Blender, a browser or Godot is missing, the engine can't be reached, or a file is damaged or from a newer CatKit |
+| 5         | A browser or Godot is missing, the engine can't be reached, or a file is damaged or from a newer CatKit |
 | 6         | Claimed by someone else, changed since you read it, or busy    |
 | 7         | Still running when `--wait SECONDS` ran out                    |
 | 8         | It ran and the answer is no: checks, a review, a release check. A build is saved all the same; of several, one failed is enough |
@@ -154,14 +153,13 @@ says at once how the job stands, `catkit job wait ID` waits for its result, and
 printed at the start still works. Results last a day. Output that can't be written, as on a full
 disk, ends with 1, also after the work was saved.
 
-`catkit tools WORDS` searches the commands, the [Blender helpers](../guide/helpers.md), the skills
-and the guide.
+`catkit tools WORDS` searches the commands, the skills and the guide.
 
 ## The engine
 
 The first command starts an engine in the background, and every command, MCP client and agent on
-the same library shares it, the app included. It queues the work fairly between them, runs its own headless
-Blender and browser, and ends after 30 minutes without use (Blender after 10, the browser after 5).
+the same library shares it, the app included. It shares the work out fairly between them, runs
+[model scripts](flesh.md) side by side and its own headless browser, and ends after 30 minutes without use (the browser after 5).
 
 It draws scenes and plays clips in the studio's window while the app is open on the same library,
 so that you can watch, and in a headless browser otherwise. `catkit doctor` names the browser and
@@ -182,25 +180,18 @@ framing are right, the light is plain.
 - If a job's record or its pictures can't be saved, as on a full disk, its result still comes back, with a
   `warning`. The engine goes on, and writes the record when it can.
 - `--standalone` runs the engine inside the command, for sandboxes that allow no local connection
-  or background process. It is slower, as each command starts its own Blender, and can't be used
+  or background process. It is slower, as each command starts its own engine, and can't be used
   while the library has an engine. The engine ends with the command, so `--no-wait` and
   `--wait SECONDS` are refused: they would end the job too.
 - It listens on 127.0.0.1 only. Each request needs the token in `engine.json`, in the library folder,
   and requests from web pages are refused. Its log is `engine.log` beside it.
 
-`catkit blender serve --port 9877` runs a standing Blender for other scripts, or for an engine
-started with `--blender-port 9877`.
-
 ## Settings and reviews
 
-`catkit settings` shows the settings and `catkit settings set NAME VALUE` changes one; `null` clears
-it.
+`catkit settings` shows the settings and `catkit settings set NAME VALUE` changes one.
 
 | Setting               | Values                                                                                                                              |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `review.by`           | `agent`: the calling agent judges (the default). `person`: you. `off`: automatic checks alone |
-| `flesh.folder`        | The folder of [Flesh](https://github.com/tyrannyme/flesh#install), to check and draw finished GLBs with it and not with Blender. Off without one ([what it does](blender.md#flesh)) |
-| `models.engine`       | What new models are made with: `blender`, Python (the default), or `flesh`, TypeScript, which needs `flesh.folder`. A saved model keeps its own. Restart MCP clients after a change ([what it does](blender.md#new-models)) |
-| `blender.workers`     | How many Blenders build at once. Without a number: 2 on a computer with room, else 1                                                                              |
 
 A shell agent has your permissions, so it can change settings and decide reviews as you.

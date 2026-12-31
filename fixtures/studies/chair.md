@@ -1,7 +1,7 @@
 # Chair: proportion and negative space without a texture
 
 Kenney Furniture Kit 2.1 chair, CC0. Measured: 170 triangles, 230 glTF position
-entries, one plain material, no image textures. Imported Blender Z-up bounds:
+entries, one plain material, no image textures. Bounds, Z up:
 0.200 × 0.200 × 0.470; overall height is 2.35 times the footprint width.
 Source dimensions are not real-world furniture sizing instructions.
 

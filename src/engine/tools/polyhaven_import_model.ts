@@ -4,7 +4,7 @@ import { importPolyHavenModel } from "../lib/polyhaven-model.ts";
 
 export default defineTool({
   description:
-    "Import a Poly Haven (CC0) model into a pack as a new selected revision of a model. It downloads the glTF with its .bin and textures at the chosen texture resolution (once; the cache is shared), has Blender convert it to one GLB with the textures embedded, and records the asset's id, URL, authors and licence on the revision. Poly Haven models are realistic photo-scanned props with PBR textures and often thousands of triangles: use one when the brief is realistic or the user names one, not for palette low-poly, PS1, voxel or painted packs. Returns the exported size, the automatic checks and a render. Fix scale, pivot, orientation, triangle count or restyle with blender_refine_model code; the revision's Poly Haven provenance carries over to refinements. Say the model comes from Poly Haven when you show it.",
+    "Import a Poly Haven (CC0) model into a pack as a new selected revision of a model. It downloads the glTF with its .bin and textures at the chosen texture resolution (once; the cache is shared), makes one GLB of it with the textures embedded, and records the asset's id, URL, authors and licence on the revision. Poly Haven models are realistic photo-scanned props with PBR textures and often thousands of triangles: use one when the brief is realistic or the user names one, not for palette low-poly, PS1, voxel or painted packs. Returns the exported size, the automatic checks and a render. Fix scale, pivot, orientation, triangle count or restyle with refine_model code; the revision's Poly Haven provenance carries over to refinements. Say the model comes from Poly Haven when you show it.",
   inputSchema: z.object({
     packId: z.string().uuid(),
     modelId: z
@@ -30,7 +30,7 @@ export default defineTool({
     preview: z
       .boolean()
       .nullish()
-      .describe("Run the Blender checks and render after saving (default true)."),
+      .describe("Run the checks and draw it after saving (default true)."),
   }),
   async execute(input, ctx) {
     return importPolyHavenModel({

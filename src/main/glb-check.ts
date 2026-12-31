@@ -14,9 +14,9 @@ const jsonChunk = 0x4e4f534a;
 const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
 
 /**
- * The files a GLB's own text points at, such as a picture or a buffer beside it. Blender
- * reads them from wherever they are, so a model made by someone else could bring a file of
- * yours into an export. Only contents kept inside the GLB count as its own: for Blender a
+ * The files a GLB's own text points at, such as a picture or a buffer beside it. A
+ * program may read them from wherever they are, so a model made by someone else could bring a file of
+ * yours into an export. Only contents kept inside the GLB count as its own: for some a
  * `data:` address without `;base64,` is a file name too.
  */
 function outsideFiles(document: unknown): string[] {
@@ -110,7 +110,7 @@ function checkDocument(document: unknown, name: string): void {
 const isGlb = (head: Uint8Array) => Buffer.from(head).toString("latin1") === "glTF";
 
 /**
- * Every glTF text in a file that a program could go by. Blender takes a GLB's first chunk and
+ * Every glTF text in a file that a program could go by. Some take a GLB's first chunk and
  * the window its last JSON one, and both read a file without a GLB's header as text. One that
  * doesn't parse is null. Read from disk, the geometry is left where it is.
  */

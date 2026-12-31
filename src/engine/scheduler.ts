@@ -45,7 +45,7 @@ function turnsBefore(line: Line, wanted: (turn: Turn) => boolean): number | null
 }
 
 /**
- * Shares out what there is little of: Blender workers, the renderer, and each model,
+ * Shares out what there is little of: places for Flesh's jobs, the renderer, and each model,
  * which one job writes at a time. Every resource has its own line, served round robin
  * across owners, so one agent's fifty builds don't hold up another's single one.
  */
@@ -107,14 +107,6 @@ export function createScheduler(capacities: Record<string, number>) {
 
   return {
     capacity: (resource: string) => capacities[resource] ?? 1,
-    /** Serves more turns of a resource at once, those already waiting included. */
-    widen(resource: string, capacity: number) {
-      capacities[resource] = capacity;
-      const line = lines.get(resource);
-      if (!line) return;
-      line.capacity = capacity;
-      serve(resource, line);
-    },
     async use<T>(resource: string, turn: Turn, run: () => Promise<T>): Promise<T> {
       const leave = await enter(resource, turn);
       try {

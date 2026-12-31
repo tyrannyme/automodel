@@ -15,7 +15,7 @@ import { test } from "node:test";
 import { filmView } from "../src/engine/lib/playground.ts";
 import { defineTool, maxToolResultChars, shownOutput } from "../src/engine/lib/define-tool.ts";
 import arrangePlayground, { arrangementSchema } from "../src/engine/tools/arrange_playground.ts";
-import { inspectionReport } from "../src/engine/tools/blender_inspect_model.ts";
+import { inspectionReport } from "../src/engine/tools/inspect_model.ts";
 import editModel from "../src/engine/tools/edit_model.ts";
 import listModels from "../src/engine/tools/list_models.ts";
 import packContext from "../src/engine/tools/pack_context.ts";
@@ -111,8 +111,7 @@ test("pack tools stay small on a pack with hundreds of everything", async (t) =>
     owner: "scale",
     jobId: null,
     signal: new AbortController().signal,
-    blender: () => assert.fail(),
-    blenderTurn: () => assert.fail(),
+    flesh: () => assert.fail(),
     playground: () => assert.fail(),
     film: () => assert.fail(),
     effects: async ({ table }: PreviewRequest) => {
@@ -150,14 +149,14 @@ test("pack tools stay small on a pack with hundreds of everything", async (t) =>
   const glb = fs.readFileSync(new URL("../fixtures/lantern.glb", import.meta.url));
   const revised = models[0]!;
   for (let index = 0; index < 60; index++)
-    addRevision(pack.id, revised.id, glb, "blender", `Pass ${index}: ${brief.slice(0, 100)}`, {
-      script: `# pass ${index}\nbox()\n`,
+    addRevision(pack.id, revised.id, glb, "flesh", `Pass ${index}: ${brief.slice(0, 100)}`, {
+      script: `// pass ${index}\nexport default box(1, 1, 1);\n`,
     });
   for (let index = 0; index < 120; index++)
     savePackModule(
       pack.id,
       `kit_${index}`,
-      `"""Shared construction for kit ${index}: ${brief.slice(0, 140)}"""\n${"X = 1\n".repeat(200)}`,
+      `// Shared construction for kit ${index}: ${brief.slice(0, 140)}\n${"export {};\n".repeat(200)}`,
     );
   const png = fs.readFileSync(
     new URL("../fixtures/texture-paint-panel-annotated.png", import.meta.url),
@@ -365,7 +364,7 @@ test("pack tools stay small on a pack with hundreds of everything", async (t) =>
   assert.ok(sizes["arrange_playground 1,000 parts"] < 4000);
   t.diagnostic("1,000 kit parts in " + Math.round(performance.now() - kitStart) + " ms");
   const batch = models.slice(-8);
-  for (const model of batch) addRevision(pack.id, model.id, glb, "blender", "Lamp");
+  for (const model of batch) addRevision(pack.id, model.id, glb, "flesh", "Lamp");
   const input = {
     packId: pack.id,
     modelIds: batch.map((model) => model.id),
@@ -401,8 +400,8 @@ test("pack tools stay small on a pack with hundreds of everything", async (t) =>
       " ms",
   );
   await assert.rejects(run(inspectGameCamera, { ...input, width: 640, height: 360 }), /megapixels/);
-  // A plain view's report beside its image, on a model of 315 meshes; Blender isn't
-  // needed to shape it.
+  // A plain view's report beside its image, on a model of 315 meshes. It
+  // needs no picture to shape it.
   const meshes = Array.from({ length: 315 }, (_, index) => ({
     name: `Market_Stall_Awning_Panel_${index}`,
     vertices: 24 + index,
@@ -413,7 +412,7 @@ test("pack tools stay small on a pack with hundreds of everything", async (t) =>
     scale: [1, 1, 1],
     negativeScale: false,
   }));
-  sizes["blender_inspect_model perspective"] = JSON.stringify(
+  sizes["inspect_model perspective"] = JSON.stringify(
     inspectionReport("perspective", {
       coordinateSystem: "Z-up",
       meshCount: meshes.length,
@@ -424,7 +423,7 @@ test("pack tools stay small on a pack with hundreds of everything", async (t) =>
       materials: ["Canvas", "Wood", "Rope"].map((name) => ({
         name,
         usesNodes: true,
-        nodeTypes: ["BSDF_PRINCIPLED", "TEX_IMAGE"],
+        nodeTypes: [],
         images: [`${name}.png`],
       })),
       warnings: [],

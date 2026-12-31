@@ -1,8 +1,8 @@
 # Cart: spend geometry on construction
 
 Kenney Fantasy Town Kit 2.0 cart, CC0. Measured from the supplied local GLB:
-608 triangles, 940 glTF position entries, one material. Bounds in imported Blender
-Z-up units: X 0.893, Y 1.340, Z 0.5355 (width:length:height ≈ 1:1.50:0.60).
+608 triangles, 940 glTF position entries, one material. Bounds in metres,
+Z up: X 0.893, Y 1.340, Z 0.5355 (width:length:height ≈ 1:1.50:0.60).
 These are source dimensions, not a recommendation for human-scale cart size.
 
 The low bed, exposed wheels, long shafts and large gaps under the rails carry
@@ -21,7 +21,7 @@ bevels, bolts and crooked planks over a generic rectangle to imitate craft.
 The palette is a 512×512 PNG (11,143 bytes), referenced by one material. It has
 broad color/value regions rather than plank photographs. UVs sample those regions
 to create surface color variation. `read_asset_study` topic `palette` shows the
-actual map and the helper workflow. Geometry and color variation solve different
+actual map. Geometry and color variation solve different
 problems: the openings and rim relief remain visible in the clay wire view.
 
 The vendored original GLB references `Textures/colormap.png`; the adjacent image

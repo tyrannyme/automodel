@@ -4,7 +4,7 @@ CatKit is an Electron app where a person and their own agents make 3D asset pack
 of its own: agents work through the command and MCP, and the app is where a person looks, arranges,
 marks and releases. `src/` is the app (main, preload, renderer, shared), the shared engine
 (`src/engine`) and the `catkit` command (`src/cli`), `relay/` the small `catkit mcp` in Blood,
-`guide/` what agents read, with their skills, `scripts/` the Blender and Godot helpers and the
+`guide/` what agents read, with their skills, `scripts/` the Godot helpers and the
 developer commands. Read `README.md` first, then only the file in `docs/` for the area you are changing
 (the README lists them), and `DESIGN.md` before UI work.
 
@@ -36,7 +36,7 @@ and a dozen agents at once. What works on the sample pack can fail there:
 - Every object of a large scene read whole is about 70K tokens, and an index resent with
   every read of one item fills the context before any work begins. Fixing one tool's output
   doesn't fix another that returns the same data; check them all.
-- A Blender job that carries every pack module, or a review that gets every reference, grows
+- A job that carries every pack module, or a review that gets every reference, grows
   until it hits a limit.
 
 So for any tool, route, window state or job you add or change:
@@ -78,17 +78,12 @@ its data, engine and ports in its own `.catkit-data/` (gitignored).
 - Use a real GPU for the viewport, path tracer, denoising, captures and any timing of them.
   Software renderers such as SwiftShader on Xvfb are far too slow and their numbers mean
   nothing. Xvfb is fine for checks that don't depend on the GPU, such as a dialog's layout.
-- Stop only the processes you started, by PID. Don't kill Electron, Vite or Blender by
+- Stop only the processes you started, by PID. Don't kill Electron or Vite by
   name.
 
-## Blender
+## Flesh
 
-- The engine starts its own Blender, without a window, when a job needs it: leave
-  `CATKIT_BLENDER_PORT` unset. `node bin/catkit.mjs stop` ends this checkout's engine and its Blender.
-- `scripts/blender-bench.ts` needs a standing one: run
-  `node bin/catkit.mjs blender serve --port <port>` and set `CATKIT_BLENDER_PORT=<port>`. Port
-  9876 may belong to a Blender that other checkouts or apps use.
-- Never open a visible Blender window unasked. On Xvfb, set
-  `WAYLAND_DISPLAY=no-wayland-headless` (a socket that doesn't exist) rather than unsetting
-  it, or Blender falls back to the desktop's `wayland-0`.
-- Without a GPU, set `CATKIT_CPU_PREVIEW=fast` before the engine starts.
+- [Flesh](docs/flesh.md) builds, checks, draws and converts models. It is a dependency at an exact version and needs no graphics card.
+  Never edit `node_modules/flesh`: a fix goes to Flesh, and `CATKIT_FLESH=<folder>` tries another copy of it.
+- Tests run it with the small scripts in `tests/scripts.ts`. `tests/test-engine.ts` has what stands in for a job that waits or breaks.
+- When a script must do something Flesh can't, say what is missing. Don't work around it in CatKit.

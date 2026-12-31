@@ -48,7 +48,7 @@ function startError(log: string, from: number, how: string): CatkitError {
 }
 
 /** Starts an engine that outlives this process. */
-function launch({ library, blenderPort }: Place) {
+function launch({ library }: Place) {
   // Inside an AppImage these files vanish with this process, so the engine mounts its own.
   const appImage = runningAppImage();
   const [program, ...before] = appImage ? [appImage] : [process.execPath, commandProgram];
@@ -68,13 +68,7 @@ function launch({ library, blenderPort }: Place) {
   const from = fs.fstatSync(output).size;
   const child = spawn(
     program!,
-    [
-      ...before,
-      "daemon",
-      "--library",
-      library,
-      ...(blenderPort ? ["--blender-port", String(blenderPort)] : []),
-    ],
+    [...before, "daemon", "--library", library],
     // Elsewhere than the caller's folder, which it would keep in use on Windows.
     {
       detached: true,
@@ -137,17 +131,13 @@ export async function findEngine(place: Place): Promise<Discovery> {
           `A newer CatKit (${state.version}) runs this library's engine.`,
           "Update this one. If you have, restart the program that asks, such as your MCP client.",
         );
-      const { blenderPort } = place;
-      const other = blenderPort !== undefined && state.blender.port !== blenderPort;
-      if (!other && !supersedes(state)) return discovery;
+      if (!supersedes(state)) return discovery;
       // Work in progress outranks a newer build, as long as the two understand each other.
       if (await stopEngine(discovery, true)) replaced = discovery.token;
-      else if (other || state.protocol < protocol)
+      else if (state.protocol < protocol)
         throw new CatkitError(
           "busy",
-          other
-            ? "The engine is busy with another Blender, so it can't change to that port now."
-            : `An older CatKit (${state.version}) is busy in this library.`,
+          `An older CatKit (${state.version}) is busy in this library.`,
           "Try again when its jobs are done; `catkit status` shows them.",
         );
       else return discovery;

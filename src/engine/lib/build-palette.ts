@@ -1,7 +1,7 @@
 import type { Pack } from "../../shared/pack.ts";
 
 /**
- * The palette a script gets as catkit_palette: the one asked for, else the one the model was
+ * The palette a script gets as `palette`: the one asked for, else the one the model was
  * built with, else the pack's only one. A pack with several leaves the choice to the caller.
  */
 export function buildPalette(

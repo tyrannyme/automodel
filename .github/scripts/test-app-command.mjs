@@ -36,9 +36,11 @@ try {
   assert.match(catkit("--help"), /Start here: catkit guide/);
   const { checks } = doctor();
   console.log(checks);
-  // Building models has tests of its own; a package starts without Blender.
-  const missing = checks.filter(({ name, ok }) => !ok && name !== "Blender");
-  assert.deepEqual(missing, [], "doctor finds everything else");
+  assert.deepEqual(
+    checks.filter(({ ok }) => !ok),
+    [],
+    "doctor finds everything",
+  );
 
   catkit("setup", "claude", "--write");
   const { mcpServers } = JSON.parse(fs.readFileSync(path.join(folder, ".mcp.json"), "utf8"));

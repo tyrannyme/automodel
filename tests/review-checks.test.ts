@@ -1,11 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { buildBlenderJobScript } from "../src/engine/lib/blender-job.ts";
 import {
   checksNext,
   evaluateChecks,
@@ -13,6 +7,7 @@ import {
   type CheckFacts,
   type Finding,
 } from "../src/engine/lib/model-checks.ts";
+import { measureChecks } from "../src/engine/lib/model-preview.ts";
 import { checksReviewer, readyReviewer } from "../src/engine/lib/ready-review.ts";
 import { cleanAcceptance } from "../src/shared/model-review.ts";
 import editModel from "../src/engine/tools/edit_model.ts";
@@ -21,9 +16,6 @@ import { addRevision, createPack, getPack } from "../src/main/store.ts";
 import { glbCutouts } from "../src/engine/lib/glb-cutouts.ts";
 import { moveGlb, texturedGlb } from "./glb-builder.ts";
 import { fixture, reviewBench } from "./reviewer.ts";
-
-const blender = process.env.CATKIT_TEST_BLENDER ?? "blender";
-const available = spawnSync(blender, ["--version"], { timeout: 10_000 }).status === 0;
 
 const box = (name: string, min: number[], max: number[], triangles = 12) => ({
   name,
@@ -64,7 +56,7 @@ test("an empty counts as a required part, though it has no mesh", () => {
   assert.equal(evaluateChecks(marked, undefined, wanted, undefined).status, "pass");
 });
 
-test("a sound model passes; part names ignore case, Blender suffixes and match prefixes", () => {
+test("a sound model passes; part names ignore case, number suffixes and match prefixes", () => {
   assert.ok(partMatches("hinge", "Hinge.001"));
   assert.ok(partMatches("Leg*", "Leg_L"));
   assert.equal(partMatches("Leg", "Leg_L"), false);
@@ -250,7 +242,7 @@ test("a finding says where it is, and its place goes to the close-ups, errors fi
   );
   assert.match(
     checks.errors[0]!,
-    /^Floating: "Key" is 2\.9 cm from "Shelf" at X=1\.200, Y=0\.300, Z=0\.890 m \(Blender, Z up\) and 89\.0 cm above/,
+    /^Floating: "Key" is 2\.9 cm from "Shelf" at X=1\.200, Y=0\.300, Z=0\.890 m \(Z up\) and 89\.0 cm above/,
   );
   // A loose piece of a part that is otherwise held is told apart from the part itself.
   const arm = evaluateChecks(
@@ -275,11 +267,11 @@ test("a finding says where it is, and its place goes to the close-ups, errors fi
   );
   assert.match(
     checks.errors[1]!,
-    /two pieces of "Room" share a plane with different colours at X=0\.312, Y=-0\.250, Z=0\.900 m \(Blender, Z up\), where triangles 4 of "Room" and 31 of "Room" in the exported GLB are 0\.3° and 0\.12 mm apart and 3 more places, such as X=0\.500.*; X=0\.700.* m, which flickers/,
+    /two pieces of "Room" share a plane with different colours at X=0\.312, Y=-0\.250, Z=0\.900 m \(Z up\), where triangles 4 of "Room" and 31 of "Room" in the exported GLB are 0\.3° and 0\.12 mm apart and 3 more places, such as X=0\.500.*; X=0\.700.* m, which flickers/,
   );
   assert.match(
     checks.notes.join(),
-    /slit between panels at X=0\.000, Y=0\.000, Z=2\.000 m \(Blender, Z up\); close/,
+    /slit between panels at X=0\.000, Y=0\.000, Z=2\.000 m \(Z up\); close/,
   );
   assert.deepEqual(
     places.map(({ kind }) => kind),
@@ -483,7 +475,7 @@ test("voxel models keep faces on the axes and vertices on the declared grid", ()
   const sloped = voxels({ faces: 400, aligned: 360 });
   assert.match(
     sloped.errors[0]!,
-    /^Voxel grid: 40 of 400 triangles \(10%\) do not face along an axis, but a voxel model is cubes on one grid\. Rebuild the sloped or round parts with catkit_voxels at 0\.0625 m/,
+    /^Voxel grid: 40 of 400 triangles \(10%\) do not face along an axis, but a voxel model is cubes on one grid\. Rebuild the sloped or round parts from boxes of 0\.0625 m/,
   );
 
   // A part built at 1/32 in a 1/16 pack puts vertices between the pack's voxels.
@@ -577,7 +569,7 @@ test("ready runs the checks first, and the reviewer follows up on its previous f
   assert.equal(planned.triangleBudget, 40);
   assert.deepEqual(planned.effectiveTriangleBudget, { triangles: 40, source: "model" });
   const glb = fixture("lantern.glb");
-  addRevision(pack.id, planned.id, glb, "blender", "Create");
+  addRevision(pack.id, planned.id, glb, "flesh", "Create");
   const saved = () => getPack(pack.id).models[0]!;
   const ready = () => bench.one(pack.id, planned.id);
   const edit = (input: object) =>
@@ -622,9 +614,9 @@ test("ready runs the checks first, and the reviewer follows up on its previous f
   assert.equal(saved().reviews?.length, 2);
 
   // A pivot fix moves the approved revision as a whole: the checks run, the approval stands.
-  // glTF's +Y is Blender's +Z.
+  // The file's +Y is +Z here.
   bench.answer = () => assert.fail("a moved model isn't judged again");
-  addRevision(pack.id, planned.id, moveGlb(glb, [0, 0.01, 0]), "blender", "Lower the pivot");
+  addRevision(pack.id, planned.id, moveGlb(glb, [0, 0.01, 0]), "flesh", "Lower the pivot");
   measured = 0;
   const pivot = await ready();
   assert.equal(measured, 1);
@@ -638,7 +630,7 @@ test("ready runs the checks first, and the reviewer follows up on its previous f
   assert.equal((await ready()).carriedOver, true);
   assert.equal(measured, 1);
   assert.equal(saved().reviews?.length, 3);
-  addRevision(pack.id, planned.id, moveGlb(glb, [0, 0.02, 0]), "blender", "Lower it more");
+  addRevision(pack.id, planned.id, moveGlb(glb, [0, 0.02, 0]), "flesh", "Lower it more");
   await edit({ brief: "An oak chest, pivot at its base." });
   const asked = bench.asked.length;
   bench.answer = () => ({ verdict: "ready" });
@@ -653,74 +645,13 @@ test("ready runs the checks first, and the reviewer follows up on its previous f
   assert.equal(cleared.acceptance, undefined);
 });
 
-test(
-  "Blender measures floating, coincident and inside-out parts, and keeps palette colours saturated",
-  {
-    skip: available ? false : "Blender executable unavailable; set CATKIT_TEST_BLENDER.",
-    timeout: 120_000,
-  },
-  () => {
-    const result = spawnSync(
-      blender,
-      [
-        "--background",
-        "--factory-startup",
-        "--python-exit-code",
-        "1",
-        "--python",
-        fileURLToPath(new URL("./blender_checks_test.py", import.meta.url)),
-      ],
-      { encoding: "utf8", timeout: 110_000, maxBuffer: 4 * 1024 * 1024 },
-    );
-    assert.equal(result.status, 0, result.error?.message ?? `${result.stdout}\n${result.stderr}`);
-  },
-);
-
-test(
-  "the checks view measures an exported GLB without rendering",
-  {
-    skip: available ? false : "Blender executable unavailable; set CATKIT_TEST_BLENDER.",
-    timeout: 120_000,
-  },
-  () => {
-    const measure = (fixture: string) => {
-      const work = fs.mkdtempSync(path.join(os.tmpdir(), "catkit-checks-test-"));
-      try {
-        const render = fs.readFileSync(
-          new URL("../scripts/blender_inspect.py", import.meta.url),
-          "utf8",
-        );
-        const script = buildBlenderJobScript({
-          work,
-          input: fileURLToPath(new URL(`../fixtures/${fixture}`, import.meta.url)),
-          report: path.join(work, "report.json"),
-          code: `catkit_view = "checks"\n${render}`,
-        });
-        fs.writeFileSync(path.join(work, "job.py"), script);
-        const result = spawnSync(
-          blender,
-          [
-            "--background",
-            "--factory-startup",
-            "--python-exit-code",
-            "1",
-            "--python",
-            path.join(work, "job.py"),
-          ],
-          { encoding: "utf8", timeout: 100_000, maxBuffer: 4 * 1024 * 1024 },
-        );
-        assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-        assert.equal(fs.existsSync(path.join(work, "preview.png")), false);
-        return JSON.parse(fs.readFileSync(path.join(work, "checks.json"), "utf8")) as CheckFacts;
-      } finally {
-        fs.rmSync(work, { recursive: true, force: true });
-      }
-    };
-    const lantern = evaluateChecks(measure("lantern.glb"));
-    assert.equal(lantern.status, "pass", lantern.errors.join("\n"));
-    // The test critter's head hovers 2.5 cm above its body.
-    const critter = evaluateChecks(measure("jointed-critter.glb"));
-    assert.equal(critter.status, "fail");
-    assert.match(critter.errors[0]!, /^Floating: "head" is 2\.5 cm from "body" at X=/);
-  },
-);
+test("a finished GLB is measured without a picture", async () => {
+  const measured = async (name: string) =>
+    evaluateChecks(await measureChecks(Buffer.from(fixture(name))));
+  const lantern = await measured("lantern.glb");
+  assert.equal(lantern.status, "pass", lantern.errors.join("\n"));
+  // The test critter's head hovers 2.5 cm above its body.
+  const critter = await measured("jointed-critter.glb");
+  assert.equal(critter.status, "fail");
+  assert.match(critter.errors[0]!, /^Floating: "head" is 2\.5 cm from "body" at X=/);
+});

@@ -7,7 +7,7 @@ together shows sizes, colours and styles that don't match.
 
 - `arrange_playground { additions: [{"modelId":"Crate","position":[0,0,0]},{"modelId":"Shelf","position":[1.5,0,0]}] }`
   places models, as many as you like at once. It also moves, groups, aligns and lights them, and
-  adds ground and water. Scenes are Y-up, in metres, with rotations in radians, unlike Blender.
+  adds ground and water. Scenes are Y up, in metres, as scripts are, with rotations in radians.
   To lay a scene out anew, send `clear: true` with the new `additions`; its light and ground stay.
 - `ground_playground` stands things on what is below them, and `set_playground_camera { frameAll: true }`
   puts everything in view.
@@ -16,7 +16,7 @@ together shows sizes, colours and styles that don't match.
   saves that view, and `remove: true` in `shot` deletes it. A release's scene JSON lists them.
 - `capture_playground` takes the picture and saves it in the pack, and in a file with `to`. It also
   traces the light, which the quick looks of the other calls leave out. With `shot: "Gate"` it looks
-  through that one. `guide { topic: "blender" }` says how a shot becomes the view every build is shown in.
+  through that one. `guide { topic: "flesh" }` says how a shot becomes the view every build is shown in.
 - `film` in a shot makes it a short film, for a store page or a post:
   `set_playground_camera { shot: {"name":"Turn","width":1280,"height":720,"film":{"seconds":4,"loop":true,"orbit":360}} }`.
   Instead of `orbit`, `cameraKeys: [{"at":0,"position":[…],"target":[…]},…]` move the camera, at seconds
@@ -52,8 +52,7 @@ what came out different, and why.
 - `edit_model { modelId, collision: "none" }` changes a shape that doesn't fit, such as none for a
   decal, or `box`, `convex` or `trimesh`.
 - A model used only as scenery doesn't ship: `edit_model { modelId, role: "scene-support" }`.
-- `build_release` writes each deliverable as GLB and FBX with a preview, plus its Blend file
-  when the selected version has one. A Ready GLB import can ship as it is. The ZIP also
+- `build_release` writes each deliverable as GLB and FBX with a preview. A Ready GLB import can ship as it is. The ZIP also
   includes the license and the showcase scene with a picture of it. `wip: true` makes a draft
   of an unfinished pack. An existing ZIP is replaced only with `overwrite: true`.
 
@@ -67,7 +66,7 @@ as `crate_part` (or `crate_part2` if taken). The saved revision keeps the origin
 
 ## Files
 
-- `export_models` writes models as GLB, Blend, FBX or VOX to a folder. `Market stall` becomes
+- `export_models` writes models as GLB, FBX or VOX to a folder. `Market stall` becomes
   `market-stall.glb`: lower case with hyphens, the same names the release has. Only Latin letters
   and digits stay, so a name in another script exports as `model.glb`, and the release check flags
   it: planning returns that name as `exportsAs`. Give the model a Latin name, or export it alone to
@@ -75,6 +74,8 @@ as `crate_part` (or `crate_part2` if taken). The saved revision keeps the origin
 - An FBX carries shapes, names, clips and each material's colour, transparency, glow and normal map.
   It has no place for roughness and metal maps, and `leftOut` names the materials that had them.
   Use the GLB where you can.
-- `import_models` brings in GLB, FBX, VOX and Blend files.
+- Unreal reads only the first clip of an FBX: `export_models { format: "fbx", for: "unreal" }` writes a file per
+  clip, `market-stall-open.fbx`, with vertex colours as Unreal reads them. A model without clips stays one file.
+- `import_models` brings in GLB, FBX and VOX files.
 - `backup_pack` saves a whole pack with every version in one file, which can be many times the size
   of a release. `restore_pack` adds it as a new pack next to the ones there are.

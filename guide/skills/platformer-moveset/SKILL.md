@@ -1,6 +1,6 @@
 ---
 name: platformer-moveset
-description: Plan and key a 3D platformer hero's moveset in the manner of Super Mario 64 (runs, jumps, attacks, ledge grabs, swims, hurt and victory) with lengths, key poses, cancel frames and loops. Use with character-animation for any player character in a 3D platformer.
+description: The clips a 3D platformer's hero needs, with lengths, key poses, loops and when the game may cut them short. Read it with character-animation for a player character.
 ---
 
 # Platformer moveset
@@ -17,9 +17,8 @@ marked SM64 come from the Super Mario 64 decompilation, which runs at 30 fps
   rising clip that plays once and holds its last pose, and a fall the game picks by
   vertical speed; the landing is its own transition. The game, not the clip,
   decides airtime.
-- Give every clip the whole body: hips, the three spine bones, neck and head, both
-  arms down to the fingers, both legs down to the toes. A held fist or splayed hand
-  counts; a T-posed hand doesn't.
+- Give every clip the whole body, from the hips to the hands and toes. A held fist counts; an arm
+  left straight out doesn't.
 - Write each clip's cancel frame in the brief: the frame from which the game may
   leave it. Landings and recoveries are long for the eye and short for the hands.
 - Name clips plainly in snake_case (`idle`, `run`, `jump`, `jump_land`,
@@ -54,7 +53,7 @@ marked SM64 come from the Super Mario 64 decompilation, which runs at 30 fps
 | fall               | loop or hold | 0.4–0.6 s                       | arms up and out, legs apart, slow flail                                                   | Picked when falling without a jump.                                                                              |
 | jump_land          | transition   | 0.3–0.5 s                       | squash on frame 1 (hips down 15–25% of leg length, knees 50–80°, arms down), recover      | SM64: 16 frames; cancel at 3 frames for the stick, 0 for jump.                                                   |
 | double_jump        | once, hold   | 0.2–0.3 s                       | bigger stretch, one arm thrown up, legs split                                             | SM64: a 6-frame rise, then a fall pose. Clearly different from jump.                                             |
-| triple_jump        | once         | 1.2 s                           | forward somersault: launch, tuck, 360° roll over 0.6–0.8 s, open out for the landing      | SM64: 36 frames, the whole airtime. Key the roll every ≤ 90°.                                                    |
+| triple_jump        | once         | 1.2 s                           | forward somersault: launch, tuck, 360° roll over 0.6–0.8 s, open out for the landing      | SM64: 36 frames, the whole airtime. Turn a bone at the hips, with `air: true`.                                   |
 | triple_jump_land   | transition   | 0.6–1.0 s                       | deep squash, arms out, rise with a flourish                                               | SM64: 32 frames; also the backflip's landing.                                                                    |
 | long_jump          | once, hold   | 0.5–0.8 s                       | low launch, body pitched 50–70° forward, arms reaching ahead, legs trailing               | SM64: 23 frames fast, 15 slow; it starts from a crouching slide.                                                 |
 | backflip           | once         | 1.1 s                           | crouch, spring up arching back, tuck, 360° backward roll, open for the landing            | SM64: 33 frames from a crouch, rising high and drifting back.                                                    |
@@ -88,3 +87,4 @@ marked SM64 come from the Super Mario 64 decompilation, which runs at 30 fps
   told apart at a glance.
 - Every landing squashes on its first frame and is cancellable soon after; every
   hit reacts on its first frame.
+- A clip that leaves the ground says `air: true`, or the build reports feet that hang.

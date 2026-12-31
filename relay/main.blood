@@ -12,7 +12,7 @@ pub struct Setup {
     facts: str
     /// Runs `catkit`: a program and its first arguments.
     catkit: Vec<str>
-    /// The flags that say which library, and which Blender.
+    /// The flags that say which library.
     place: Vec<str>
     library: str
     cwd: str

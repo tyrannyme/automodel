@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { encodePng, imageSize } from "./lib/image-limits.ts";
-import { testEngine } from "../../tests/fake-worker.ts";
+import { testEngine } from "../../tests/test-engine.ts";
 import { getPack } from "../main/store.ts";
 import type { PlaygroundInput } from "../shared/playground-agent.ts";
 import type { FilmRequest, FilmResult } from "../shared/scene-shots.ts";

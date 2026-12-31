@@ -50,7 +50,10 @@ interface Fbx {
     fbx: Uint8Array,
     options: { file(name: string, written?: string): Uint8Array | undefined; decode: Decode },
   ): Converted;
-  writeFbx(glb: Uint8Array, options: { decode: Decode }): Converted;
+  writeFbx(
+    glb: Uint8Array,
+    options: { decode: Decode; clip?: string; vertexColors?: "srgb" | "linear" },
+  ): Converted;
 }
 
 let fbx: Promise<Fbx> | undefined;

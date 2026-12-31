@@ -35,7 +35,7 @@ export default defineTool({
       from: { packId: fromPackId, name: getPack(fromPackId).name },
       ...copied,
       ...(copied.models.length && {
-        next: "The copies belong to this pack now: change them with blender_refine_model, which runs their scripts on this pack's modules.",
+        next: "The copies belong to this pack now: change them with refine_model, which runs their scripts on this pack's modules.",
       }),
     };
   },

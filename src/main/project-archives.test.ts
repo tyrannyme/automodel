@@ -7,6 +7,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { strFromU8, unzipSync, zipSync } from "fflate";
 import { tinyHdr } from "../../tests/hdri-fixture.ts";
+import { madeWithPython } from "../../tests/python-model.ts";
 import {
   addModel,
   addRevision,
@@ -47,11 +48,9 @@ function archiveFile(name: string): string {
 test("full backup restores history, sources, and removed captures under a new project ID", async () => {
   const pack = createPack("Backup test");
   const model = addModel(pack.id, "Lantern");
-  addRevision(pack.id, model.id, fixture, "blender", "First", {
-    script: "# make lantern\n",
-    blend: Buffer.from("BLENDER source"),
-    vox: Buffer.from("VOX source"),
-  });
+  addRevision(pack.id, model.id, fixture, "import", "First", { vox: Buffer.from("VOX source") });
+  const script = "# make lantern\n";
+  madeWithPython(directory, pack.id, model.id, { script, blend: "BLENDER source" });
   const capture = saveCapture(pack.id, Buffer.from("old image").toString("base64")).captures[0]!;
   removeCapture(pack.id, capture);
   const backup = archiveFile("backup.zip");

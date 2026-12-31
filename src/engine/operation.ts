@@ -4,7 +4,6 @@ import { shownOutput, type Shown } from "./lib/define-tool.ts";
 import { objectSchema, withoutTupleItems } from "./lib/tool-schema.ts";
 import { alreadyThere } from "../main/whole-file.ts";
 import { CatkitError, errorInfo } from "../shared/errors.ts";
-import type { BlenderPool } from "./blender-pool.ts";
 import type { Claims, Target } from "./claims.ts";
 import type { JobRecord, Jobs } from "./jobs.ts";
 import type { JsonSchema, OperationInfo, OperationKind } from "./protocol.ts";
@@ -22,9 +21,7 @@ export interface Services {
   claims: Claims;
   reviews: Reviews;
   scheduler: Scheduler;
-  blender: BlenderPool;
   renderer: Renderer;
-  operations: Map<string, Operation>;
 }
 
 export interface Run {
@@ -62,6 +59,8 @@ export type Runnable = Pick<
 
 export interface Operation {
   name: string;
+  /** Other names it answers to, which nothing lists. */
+  aliases?: string[];
   summary: string;
   description: string;
   kind: OperationKind;
@@ -74,6 +73,8 @@ export interface Operation {
   person?: boolean;
   /** It is about whoever asks, as a claim is, so one client's answer is no other's. */
   perOwner?: boolean;
+  /** It runs scripts, whose time limit the caller may raise. */
+  runsScripts?: boolean;
   /** Overrides what the kind implies. */
   annotations?: Partial<OperationInfo["annotations"]>;
   /** Field descriptions that replace the schema's own, by field name. */
@@ -178,9 +179,6 @@ export function agentTool(
 
 const runsAsJob = (kind: OperationKind) => kind !== "read" && kind !== "write";
 export const isJob = (operation: Runnable): boolean => runsAsJob(operation.kind);
-/** Jobs whose Blender time limit the caller may raise. */
-export const usesBlender = ({ kind }: Runnable): boolean =>
-  kind === "blender" || kind === "review" || kind === "build";
 
 const waitField: JsonSchema = {
   type: "integer",
@@ -188,7 +186,7 @@ const waitField: JsonSchema = {
 };
 const timeoutField: JsonSchema = {
   type: "integer",
-  description: "Limit for one run, up to 600 (default 180).",
+  description: "Limit for a script, up to 600 (default 180).",
 };
 
 const isSchema = (value: unknown): value is JsonSchema =>
@@ -239,7 +237,7 @@ const implied: Record<OperationKind, OperationInfo["annotations"]> = {
   read: { readOnlyHint: true, openWorldHint: false },
   // Writes keep the protocol's cautious default, destructive, unless they only add.
   write: { readOnlyHint: false, openWorldHint: false },
-  blender: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  model: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   render: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   review: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   build: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
@@ -257,11 +255,12 @@ export function describeOperation(operation: Operation): OperationInfo {
   );
   const properties = {
     ...schema.properties,
-    ...(usesBlender(operation) && { timeoutSeconds: timeoutField }),
+    ...(operation.runsScripts && { timeoutSeconds: timeoutField }),
     ...(isJob(operation) && { waitSeconds: waitField }),
   };
   return {
     name: operation.name,
+    ...(operation.aliases && { aliases: operation.aliases }),
     summary: operation.summary,
     description: operation.description,
     kind: operation.kind,

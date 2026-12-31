@@ -194,8 +194,8 @@ test("the footprint centre must be within 1 cm unless the model declares its piv
   assert.deepEqual(declared.pivot, free);
 });
 
-test("a declared pivot reads Blender's axes from the file's Y-up bounds", () => {
-  // Blender's -Y, the front, is the file's +Z, so a wall lamp's back (Blender Y max)
+test("a declared pivot is read with Z up from the file's Y-up bounds", () => {
+  // With Z up, -Y, the front, is the file's +Z, so a wall lamp's back (Y max)
   // on the origin has its bounds run from file Z 0 to the front at 0.3.
   const wall = { x: "center", y: "max", z: "any", reason: "Mounts on a wall." } as const;
   const lamp = measured({ min: [-0.1, 1.5, 0], max: [0.1, 1.9, 0.3] });
@@ -205,7 +205,7 @@ test("a declared pivot reads Blender's axes from the file's Y-up bounds", () => 
   const wrong = checkPiece({ ...piece, pivot: wall }, reversed);
   assert.equal(wrong.status, "fail");
   assert.match(wrong.issues[0]!, /^Declared pivot: the Y max is 30\.0 cm from the origin/);
-  // Hung from its top: Blender's Z max is the file's Y max.
+  // Hung from its top: Z max is the file's Y max.
   const hung = { x: "center", y: "center", z: "max", reason: "Hangs from a hook." } as const;
   const lantern = measured({ min: [-0.1, -0.5, -0.1], max: [0.1, 0, 0.1] });
   assert.equal(checkPiece({ ...piece, pivot: hung }, lantern).status, "pass");
@@ -232,7 +232,7 @@ test("a clip that only keys expressions moves something, and its FBX must keep t
   assert.deepEqual(still.issues, ["blink moves nothing in Godot."]);
 });
 
-test("a kit piece must span whole cells, read on Blender's axes", () => {
+test("a kit piece must span whole cells, read with Z up", () => {
   // A wall 2 m along X, 3 m tall and 0.2 m thick; in the file, height is Y and depth Z.
   type Box = { min: [number, number, number]; max: [number, number, number] };
   const wall: Box = { min: [0, 0, -0.2], max: [2, 3, 0] };
@@ -243,11 +243,11 @@ test("a kit piece must span whole cells, read on Blender's axes", () => {
     );
   assert.equal(walls({ x: 2, z: 3 }).status, "pass");
   assert.equal(walls({ x: 1, z: 1.5 }).status, "pass", "several cells count");
-  assert.equal(walls({ y: 0.2 }).status, "pass", "Blender's Y is the file's depth");
+  assert.equal(walls({ y: 0.2 }).status, "pass", "Y is the file's depth");
   const short = walls({ x: 2 }, { min: [0, 0, -0.2], max: [1.96, 3, 0] });
   assert.equal(short.status, "fail");
   assert.deepEqual(short.issues, [
-    "Kit grid: X is 1.960 m, 4.0 cm off 1 of its 2 m cell (limit 0.2 cm), on Blender's axes: Z up.",
+    "Kit grid: X is 1.960 m, 4.0 cm off 1 of its 2 m cell (limit 0.2 cm), with Z up.",
   ]);
   assert.equal(
     walls({ x: 2 }, { min: [0, 0, -0.2], max: [2.0015, 3, 0] }).status,

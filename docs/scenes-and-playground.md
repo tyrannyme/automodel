@@ -17,8 +17,7 @@ Camera changes, inspection, and capture return image pixels to the agent; `read_
 reopens a saved image. Inspection images do not fill the capture gallery.
 The studio draws these pictures while it is open, over an authenticated loopback bridge on
 a free port saved in the data folder's `ports.json`. For the `catkit` command and MCP
-clients a [headless browser](headless-renderer.md) draws them when it is closed. Blender
-isn't involved either way.
+clients a [headless browser](headless-renderer.md) draws them when it is closed.
 
 `arrange_playground` also controls terrain, water, sky and lighting, depth of
 field, bloom, color grading and particles. Terrain can be flat or shaped;
@@ -47,7 +46,7 @@ the largest in the picture is measured; if not, one stands at the world's point 
 is never saved. Notes say when the model is under 16 pixels, cut off by the edge or out of the shot.
 They fail nothing.
 
-The second picture is drawn while Blender renders the first, so it rarely adds to a build's time. The
+The second picture is drawn beside the first, so it rarely adds to a build's time. The
 first one after the engine starts has to load the scene and takes a few seconds. If it can't be drawn
 the build is saved all the same and `worldError` says why. `update_pack { world }` picks another shot
 or, with `null`, none. Removing the shot does the same.
@@ -153,7 +152,7 @@ The inspector names the mount. Move the parent to carry the assembly. Move a chi
 alone to detach it. Copying a set keeps links inside the copy. Grounding the whole
 scene places the roots and carries their attached pieces.
 
-The [kit guide](../guide/kits.md#assemble-the-kit) shows how to join pieces and fill
+The [kit guide](../guide/kits.md#the-test-build) shows how to join pieces and fill
 mounts in bulk. Objects keep their world transforms alongside the attachment, so a
 rebuild leaves the scene in place for inspection. The scene tools report missing
 spots and joints off by more than 2 mm or 0.5°. They also look for nearly facing

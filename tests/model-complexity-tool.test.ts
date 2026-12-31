@@ -17,10 +17,10 @@ test("agent reads identical UI metrics and branches without changing selected re
     const model = addModel(pack.id, "Tree");
     const bytes = fs.readFileSync(new URL("../fixtures/tree.glb", import.meta.url));
     const first = addRevision(pack.id, model.id, bytes, "import", "Base").models[0]!.revisions[0]!;
-    const second = addRevision(pack.id, model.id, bytes, "blender", "Branch", {
+    const second = addRevision(pack.id, model.id, bytes, "flesh", "Branch", {
       parentRevisionId: first.id,
     }).models[0]!.revisions[1]!;
-    const third = addRevision(pack.id, model.id, bytes, "blender", "Earlier base", {
+    const third = addRevision(pack.id, model.id, bytes, "flesh", "Earlier base", {
       parentRevisionId: first.id,
     }).models[0]!.revisions[2]!;
     const input = { packId: pack.id, modelId: model.id, partLimit: 3 };

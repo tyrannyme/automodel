@@ -9,8 +9,6 @@ import type { CallRequest, Health, Reply } from "./protocol.ts";
 export interface Place {
   library: string;
   userData: string;
-  /** Use a Blender that runs already, on this port, when this starts the engine. */
-  blenderPort?: number | undefined;
 }
 
 /** Calls the engine, wherever it runs. */

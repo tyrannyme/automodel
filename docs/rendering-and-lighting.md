@@ -148,7 +148,7 @@ above 24 MB) and lists the pack's HDRIs as previews. Its settings live in the sc
 the **backdrop** (otherwise the generated sky stays and the HDRI only lights and
 reflects), a backdrop **blur**, and whether it also lights the **Model view**. That is
 off by default, so models are still judged under the neutral stage; it never shows
-there as a backdrop. Thumbnails and Blender reviews are unaffected.
+there as a backdrop. Thumbnails and review pictures are unaffected.
 
 The sun stays a directional light, since only it casts raster shadows. On import
 CatKit finds the map's sun (the region 24 times brighter than the median sky,

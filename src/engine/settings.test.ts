@@ -73,22 +73,26 @@ test("a setting isn't undone by another saved at the same moment", async (t) => 
     t,
     userData,
     "settings.json",
-    () => changeSetting(userData, "blender.workers", 2),
+    () => changeSetting(userData, "review.by", "agent"),
     `changeSetting(userData, "review.by", "off")`,
   );
   const settings = saved(userData, "settings.json");
   assert.equal(settings.review.by, "off");
-  assert.equal(settings.blender.workers, 2);
 });
 
-test("settings saved for a model that judged and for paid work still open", (t) => {
+test("settings saved for a model that judged, for paid work and for Blender still open", (t) => {
   const userData = profile(t);
-  const old = { review: { by: "model" }, paid: { mode: "ask", dailyLimitUsd: 5 } };
+  const old = {
+    review: { by: "model" },
+    paid: { mode: "ask", dailyLimitUsd: 5 },
+    models: { engine: "blender" },
+    blender: { workers: 2 },
+  };
   fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify(old));
   assert.equal(readSettings(userData).review.by, "agent");
   assert.throws(() => changeSetting(userData, "review.by", "model"));
-  changeSetting(userData, "blender.workers", 2);
-  assert.equal(readSettings(userData).review.by, "agent");
+  changeSetting(userData, "review.by", "person");
+  assert.deepEqual(saved(userData, "settings.json"), { ...old, review: { by: "person" } });
 });
 
 test("a profile is saved whole, after whoever saves it already", async (t) => {

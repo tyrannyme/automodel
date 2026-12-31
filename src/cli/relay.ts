@@ -13,6 +13,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import type { Client, Place } from "../engine/client.ts";
 import {
+  goesBy,
   replyPictureBytes,
   type OperationInfo,
   type Reply,
@@ -20,14 +21,12 @@ import {
 } from "../engine/protocol.ts";
 import { CatkitError, errorInfo, type ErrorInfo } from "../shared/errors.ts";
 import { nearest } from "../shared/nearest.ts";
-import type { Engine } from "../shared/script-language.ts";
 import { commandProgram, install } from "./install.ts";
 import { doctorOperation, findTools, guideOperation, type LocalOperation } from "./local.ts";
-import { newModels } from "../engine/new-models.ts";
 import { resultValue } from "./output.ts";
 
-const instructionsFor = (engine: Engine) =>
-  `CatKit makes 3D models and asset packs with ${engine === "flesh" ? "TypeScript scripts" : "Blender Python"}: plan models, build and refine them with scripts, look at the renders, review, and release. Call guide first. find_tools has the tools that aren't listed.`;
+const instructions =
+  "CatKit makes 3D models and asset packs with TypeScript scripts: plan models, build and refine them with scripts, look at the renders, review, and release. Call guide first. find_tools has the tools that aren't listed.";
 
 const tool = (
   name: string,
@@ -43,7 +42,7 @@ const tool = (
 const findTool: Tool = {
   ...tool(
     "find_tools",
-    "Search CatKit's other tools (palettes, references, textures, animation, backups, claims, jobs), the helpers its Blender scripts have, and the guide. Exact names, several at once, give those tools' input.",
+    "Search CatKit's other tools (palettes, references, textures, animation, backups, claims, jobs) and the guide. Exact names, several at once, give those tools' input.",
     {
       query: { type: "string", description: 'Words, or tools\' names: "edit_model review_view".' },
     },
@@ -106,12 +105,14 @@ export function relayFacts(operations: OperationInfo[]) {
     server: {
       capabilities: { tools: {} },
       serverInfo: { name: "catkit", version },
-      instructions: instructionsFor("blender"),
+      instructions,
     },
     tools: listedTools(operations),
     allTools: listedTools(operations, true),
     kinds: Object.fromEntries(
-      operations.filter(({ person }) => !person).map(({ name, kind }) => [name, kind]),
+      operations
+        .filter(({ person }) => !person)
+        .flatMap(({ name, aliases = [], kind }) => [name, ...aliases].map((it) => [it, kind])),
     ),
   };
 }
@@ -189,7 +190,7 @@ function toolCalls({ operations, client, place, owner }: RelayOptions, server?: 
     input: Record<string, unknown>,
     askedAt: number,
   ): Promise<CallToolResult> => {
-    const operation = known.find((item) => item.name === name);
+    const operation = known.find((item) => goesBy(item, name));
     if (!operation)
       throw new CatkitError(
         "bad_input",
@@ -215,7 +216,7 @@ function toolCalls({ operations, client, place, owner }: RelayOptions, server?: 
       if (name === findTool.name)
         return answer({
           ok: true,
-          result: { data: findTools(known, String(input.query ?? ""), place.userData) },
+          result: { data: findTools(known, String(input.query ?? "")) },
         });
       if (name !== callTool.name) return await call(name, input, askedAt);
       return await call(
@@ -249,7 +250,7 @@ export function createRelay(options: RelayOptions): Server {
     { name: "catkit", version: install().version },
     {
       capabilities: { tools: {} },
-      instructions: instructionsFor(newModels(options.place.userData).engine),
+      instructions,
     },
   );
   const handle = toolCalls(options, server);

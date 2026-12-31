@@ -29,7 +29,7 @@ test("both characters are on the standard humanoid, whatever their proportions",
     assert.ok(hasHumanoidSkeleton(documentOf(glb)));
   }
   const worm = documentOf(fixture("skinned-worm.glb"));
-  assert.match(humanoidIssues(worm)[0]!, /missing 22 of its 22 bones.*catkit_add_humanoid/);
+  assert.match(humanoidIssues(worm)[0]!, /missing 22 of its 22 bones.*person\(…\)/);
   assert.match(humanoidIssues(documentOf(fixture("cart.glb")))[0]!, /has no skeleton/);
 });
 

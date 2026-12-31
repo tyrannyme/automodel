@@ -23,7 +23,6 @@ export const commonFlags: Record<string, { takes?: string; help: string }> = {
   wait: { takes: "SECONDS", help: "Give up waiting after this long, with exit code 7." },
   "no-wait": { help: "Start the job and print its ID." },
   standalone: { help: "Run without the shared engine, for sandboxes." },
-  "blender-port": { takes: "PORT", help: "Use the Blender that runs on this port." },
   help: { help: "Show this." },
 };
 

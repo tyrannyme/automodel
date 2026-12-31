@@ -23,7 +23,7 @@ type Asset = {
 
 export default defineTool({
   description:
-    "Search the shared CC0 stylized 3D reference library by subject, creator, or pack. Returns original model paths for Blender inspection, descriptions, measured metadata where available, and license provenance. Empty query lists packs; use a collectionId to browse its models. These are third-party references, not generated project assets. Inspect geometry and materials before drawing construction conclusions.",
+    "Search the shared CC0 stylized 3D reference library by subject, creator, or pack. Returns the paths of the original models, which import_models takes, descriptions, measured metadata where available, and license provenance. Empty query lists packs; use a collectionId to browse its models. These are third-party references, not generated project assets. Inspect geometry and materials before drawing construction conclusions.",
   inputSchema: z.object({
     query: z.string().default(""),
     collectionId: z.string().optional(),

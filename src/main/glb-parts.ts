@@ -275,7 +275,7 @@ export function mergeGlbParts(bytes: Uint8Array, name?: string, keepPartNames = 
 
 /**
  * The reverse of mergeGlbParts, for a GLB that comes back into a pack: each part hangs from a
- * joint again and the joints are a skin's, so Blender gives CatKit's rig its armature and the
+ * joint again and the joints are a skin's, so CatKit's rig has its bones back and the
  * clips can be changed and converted. Other GLBs come back unchanged.
  */
 export function restoreGlbRig(bytes: Uint8Array): Uint8Array {

@@ -16,7 +16,7 @@ Out of scope:
 
 - A hosted service, accounts, or anything the core path would need a network for.
 - A chat, a language model or paid generation inside CatKit.
-- A replacement for Blender. CatKit drives Blender and keeps its files; it doesn't edit meshes by hand.
+- An editor for pushing vertices by hand. Models are scripts, built by [Flesh](docs/flesh.md).
 
 If you aren't sure, open an issue and ask before you build.
 
@@ -42,7 +42,7 @@ pnpm check   # exact versions, formatting, lint and types
 pnpm test
 ```
 
-`pnpm fmt` fixes formatting. Tests that need Blender or Godot are skipped when those aren't installed. [Blender](.github/workflows/blender.yml) runs the full suite with both on Windows, and [Packages](.github/workflows/packages.yml) builds and starts the app on Linux and Windows.
+`pnpm fmt` fixes formatting. Tests that need Godot are skipped when it isn't installed. CI runs the full suite with it on Windows, and [Packages](.github/workflows/packages.yml) builds and starts the app on Linux and Windows.
 
 For guide, tool description or skill edits, say which task you tried with an agent, and what it did before and after.
 

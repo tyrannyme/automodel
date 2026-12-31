@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blendersFor } from "./blender-room.ts";
+import { fleshPlaces } from "./flesh/places.ts";
 import { createScheduler } from "./scheduler.ts";
 
+const gib = 1024 ** 3;
+
 test("turns go round the owners, so many jobs of one don't hold up another's single one", async () => {
-  const scheduler = createScheduler({ blender: 1 });
+  const scheduler = createScheduler({ flesh: 1 });
   const order: string[] = [];
   const gate = Promise.withResolvers<void>();
   const job = (owner: string, name: string) =>
-    scheduler.use("blender", { owner, jobId: name }, async () => {
+    scheduler.use("flesh", { owner, jobId: name }, async () => {
       order.push(name);
       await gate.promise;
     });
@@ -27,19 +29,15 @@ test("turns go round the owners, so many jobs of one don't hold up another's sin
 });
 
 test("a job that gives up leaves the line, and one that fails frees its turn", async () => {
-  const scheduler = createScheduler({ blender: 1 });
+  const scheduler = createScheduler({ flesh: 1 });
   const gate = Promise.withResolvers<void>();
-  const first = scheduler.use("blender", { owner: "ada" }, async () => {
+  const first = scheduler.use("flesh", { owner: "ada" }, async () => {
     await gate.promise;
     throw new Error("broken");
   });
   const controller = new AbortController();
-  const second = scheduler.use(
-    "blender",
-    { owner: "ada", signal: controller.signal },
-    async () => 2,
-  );
-  const third = scheduler.use("blender", { owner: "ada", jobId: "third" }, async () => 3);
+  const second = scheduler.use("flesh", { owner: "ada", signal: controller.signal }, async () => 2);
+  const third = scheduler.use("flesh", { owner: "ada", jobId: "third" }, async () => 3);
   controller.abort(new Error("cancelled"));
   await assert.rejects(second, /cancelled/);
   assert.equal(scheduler.ahead("third"), 1);
@@ -49,7 +47,7 @@ test("a job that gives up leaves the line, and one that fails frees its turn", a
 });
 
 test("two jobs that need the same things never wait for each other", async () => {
-  const scheduler = createScheduler({ blender: 2 });
+  const scheduler = createScheduler({ flesh: 2 });
   let writing = 0;
   const write = (resources: string[]) =>
     scheduler.useAll(resources, { owner: "ada" }, async () => {
@@ -62,54 +60,46 @@ test("two jobs that need the same things never wait for each other", async () =>
 });
 
 test("an owner's place says how many are ahead, and whose turn it is", async () => {
-  const scheduler = createScheduler({ blender: 1 });
+  const scheduler = createScheduler({ flesh: 1 });
   const gate = Promise.withResolvers<void>();
   const job = (owner: string, label: string, signal?: AbortSignal) =>
-    scheduler.use("blender", { owner, label, signal }, () => gate.promise);
-  assert.equal(scheduler.place("blender", "ada"), null);
+    scheduler.use("flesh", { owner, label, signal }, () => gate.promise);
+  assert.equal(scheduler.place("flesh", "ada"), null);
   const leaving = new AbortController();
   const all = [job("ada", "Golem build"), job("cy", "Barrel")];
   const gone = job("bo", "Crate", leaving.signal);
   const last = job("di", "Lamp");
   await Promise.resolve();
   const label = "Golem build";
-  assert.deepEqual(scheduler.place("blender", "ada"), { ahead: 0, running: true, label });
-  assert.deepEqual(scheduler.place("blender", "cy"), { ahead: 1, running: false, label });
-  assert.deepEqual(scheduler.place("blender", "di"), { ahead: 3, running: false, label });
-  assert.equal(scheduler.place("blender", "nobody"), null);
+  assert.deepEqual(scheduler.place("flesh", "ada"), { ahead: 0, running: true, label });
+  assert.deepEqual(scheduler.place("flesh", "cy"), { ahead: 1, running: false, label });
+  assert.deepEqual(scheduler.place("flesh", "di"), { ahead: 3, running: false, label });
+  assert.equal(scheduler.place("flesh", "nobody"), null);
   leaving.abort();
   await assert.rejects(gone);
-  assert.equal(scheduler.place("blender", "bo"), null);
-  assert.equal(scheduler.place("blender", "di")!.ahead, 2);
+  assert.equal(scheduler.place("flesh", "bo"), null);
+  assert.equal(scheduler.place("flesh", "di")!.ahead, 2);
   gate.resolve();
   await Promise.all([...all, last]);
-  assert.equal(scheduler.place("blender", "ada"), null);
+  assert.equal(scheduler.place("flesh", "ada"), null);
 });
 
-test("a second Blender takes those already waiting, and only where there is room", async () => {
-  const scheduler = createScheduler({ blender: 1 });
+test("more places take more jobs at once, and a small computer still has one", async () => {
+  const scheduler = createScheduler({ flesh: 2 });
   const gate = Promise.withResolvers<void>();
   const started: number[] = [];
   const all = [1, 2, 3].map((job) =>
-    scheduler.use("blender", { owner: "ada" }, async () => {
+    scheduler.use("flesh", { owner: "ada" }, async () => {
       started.push(job);
       await gate.promise;
     }),
   );
   await Promise.resolve();
-  assert.deepEqual(started, [1]);
-  scheduler.widen("blender", 2);
-  await Promise.resolve();
-  assert.deepEqual([started, scheduler.capacity("blender")], [[1, 2], 2]);
+  assert.deepEqual(started, [1, 2]);
   gate.resolve();
   await Promise.all(all);
-
-  const gib = 1024 ** 3;
-  const desktop = { platform: "linux", memory: 15.5 * gib, threads: 8 } as const;
-  assert.equal(blendersFor(desktop), 2);
-  assert.equal(blendersFor({ ...desktop, graphicsMemory: 8_188 }), 2);
-  assert.equal(blendersFor({ ...desktop, graphicsMemory: 6_144 }), 1);
-  assert.equal(blendersFor({ ...desktop, memory: 8 * gib }), 1);
-  assert.equal(blendersFor({ ...desktop, threads: 4 }), 1);
-  assert.equal(blendersFor({ ...desktop, platform: "darwin", memory: 16 * gib }), 1);
+  assert.deepEqual(started, [1, 2, 3]);
+  assert.equal(fleshPlaces(2, 4 * gib), 1);
+  assert.ok(fleshPlaces(24, 64 * gib) > fleshPlaces(4, 64 * gib));
+  assert.ok(fleshPlaces(24, 64 * gib) > fleshPlaces(24, 8 * gib));
 });

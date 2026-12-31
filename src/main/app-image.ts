@@ -18,7 +18,7 @@ export function runningAppImage(
 }
 
 /**
- * The AppImage launcher puts its mounted folder first in these lists. Blender and other
+ * The AppImage launcher puts its mounted folder first in these lists. Browsers and other
  * programs CatKit starts must not load CatKit's libraries, which vanish when it quits.
  */
 export function leaveAppImageEnvironment(env: NodeJS.ProcessEnv = process.env): void {

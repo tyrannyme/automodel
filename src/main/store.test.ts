@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { unzipSync } from "fflate";
+import { madeWithPython } from "../../tests/python-model.ts";
 import {
   addModel,
   addModels,
@@ -63,8 +64,10 @@ test("editable sources survive revisions and pack export", async () => {
   const script = "import bpy\n# Lantern construction\n";
   const blend = Buffer.from("BLENDER-v420isolated model fixture");
   const vox = Buffer.from("VOX model fixture");
-  addRevision(pack.id, model.id, fixture, "blender", "Created", { script, blend, vox });
-  addRevision(pack.id, model.id, fixture, "blender", "Refined", { script: "# Refine lantern\n" });
+  addRevision(pack.id, model.id, fixture, "import", "Created", { vox });
+  madeWithPython(dataDirectory, pack.id, model.id, { script, blend: `${blend}` });
+  const next = "// Refine lantern\n";
+  addRevision(pack.id, model.id, fixture, "flesh", "Refined", { script: next });
 
   const savedModel = getPack(pack.id).models[0]!;
   const original = savedModel.revisions[0]!;
@@ -81,7 +84,7 @@ test("editable sources survive revisions and pack export", async () => {
   const archive = unzipSync(fs.readFileSync(destination));
   assert.equal(Buffer.from(archive[original.scriptPath]!).toString("utf8"), script);
   assert.deepEqual(Buffer.from(archive[original.blendPath]!), blend);
-  assert.equal(Buffer.from(archive[refined.scriptPath]!).toString("utf8"), "# Refine lantern\n");
+  assert.equal(Buffer.from(archive[refined.scriptPath]!).toString("utf8"), next);
   assert.deepEqual(Buffer.from(archive[original.path]!), fixture);
   assert.deepEqual(Buffer.from(archive[refined.path]!), fixture);
   assert.deepEqual(readRevisionBlendBytes(pack.id, model.id, original.id), blend);
@@ -90,7 +93,7 @@ test("editable sources survive revisions and pack export", async () => {
   assert.equal(readRevisionVoxBytes(pack.id, model.id, refined.id), undefined);
   assert.throws(
     () =>
-      addRevision(pack.id, model.id, fixture, "blender", "Bad voxels", {
+      addRevision(pack.id, model.id, fixture, "flesh", "Bad voxels", {
         vox: Buffer.from("not a vox"),
       }),
     /Only MagicaVoxel/,
@@ -103,11 +106,11 @@ test("revision ancestry records the source revision", () => {
   const model = addModel(pack.id, "Lantern");
   addRevision(pack.id, model.id, fixture, "import", "Original");
   const original = getPack(pack.id).models[0]!.revisions[0]!;
-  addRevision(pack.id, model.id, fixture, "blender", "Edited", { parentRevisionId: original.id });
+  addRevision(pack.id, model.id, fixture, "flesh", "Edited", { parentRevisionId: original.id });
   assert.equal(getPack(pack.id).models[0]!.revisions[1]!.parentRevisionId, original.id);
   assert.throws(
     () =>
-      addRevision(pack.id, model.id, fixture, "blender", "Invalid", {
+      addRevision(pack.id, model.id, fixture, "flesh", "Invalid", {
         parentRevisionId: crypto.randomUUID(),
       }),
     /Parent revision not found/,
@@ -127,7 +130,7 @@ test("GLB-only revisions remain compatible with export", async () => {
   const archive = unzipSync(fs.readFileSync(destination));
   assert.deepEqual(Buffer.from(archive[revision.path]!), fixture);
   assert.equal(
-    Object.keys(archive).some((name) => /\.(py|blend)$/.test(name)),
+    Object.keys(archive).some((name) => /\.(py|ts|blend)$/.test(name)),
     false,
   );
 });
@@ -137,8 +140,8 @@ test("invalid model bytes do not persist source artifacts or revisions", () => {
   const model = addModel(pack.id, "Broken model");
   assert.throws(
     () =>
-      addRevision(pack.id, model.id, Buffer.from("invalid"), "blender", "Broken", {
-        script: "# Should never be saved\n",
+      addRevision(pack.id, model.id, Buffer.from("invalid"), "flesh", "Broken", {
+        script: "// Should never be saved\n",
       }),
     /valid binary GLB/,
   );
@@ -151,7 +154,7 @@ test("oversized scripts are rejected before model files or manifest changes", ()
   const model = addModel(pack.id, "Lantern");
   assert.throws(
     () =>
-      addRevision(pack.id, model.id, fixture, "blender", "Too large", {
+      addRevision(pack.id, model.id, fixture, "flesh", "Too large", {
         script: "x".repeat(1024 * 1024 + 1),
       }),
     /scripts must be under 1 MB/,
@@ -223,7 +226,7 @@ test("deleting a model removes every scene instance while retaining old asset fi
 test("saved thumbnails stay outside the pack and redraw when the model file changes", () => {
   const pack = createPack("Thumbnails");
   const model = addModel(pack.id, "Lantern");
-  addRevision(pack.id, model.id, fixture, "blender", "Created");
+  addRevision(pack.id, model.id, fixture, "flesh", "Created");
   const revisionPath = getPack(pack.id).models[0]!.revisions[0]!.path;
   const image = new Uint8Array([82, 73, 70, 70]);
 
@@ -359,7 +362,7 @@ test("the window's copy follows every save without being read again", () => {
   const first = JSON.parse(getPackText(pack.id));
   assert.equal(first.models.length, 0);
   const model = addModel(pack.id, "Lantern");
-  addRevision(pack.id, model.id, fixture, "blender", "first");
+  addRevision(pack.id, model.id, fixture, "flesh", "first");
   const text = JSON.parse(getPackText(pack.id));
   assert.deepEqual(text, JSON.parse(JSON.stringify(getPack(pack.id))));
   assert.equal(text.models[0].revisions.length, 1);
@@ -380,47 +383,41 @@ test("a revision's files are written before the pack lock is taken, and kept onl
   const original = fs.writeFileSync;
   const lockedWrites: string[] = [];
   fs.writeFileSync = ((target: fs.PathOrFileDescriptor, ...rest: unknown[]) => {
-    if (typeof target === "string" && /\.(glb|blend|py)$/.test(target) && fs.existsSync(lock))
+    if (typeof target === "string" && /\.(glb|ts)$/.test(target) && fs.existsSync(lock))
       lockedWrites.push(target);
     return (original as (...args: unknown[]) => void)(target, ...rest);
   }) as typeof fs.writeFileSync;
   try {
-    addRevision(pack.id, model.id, fixture, "blender", "ok", {
-      script: "print(1)",
-      blend: Buffer.from("BLENDER"),
+    addRevision(pack.id, model.id, fixture, "flesh", "ok", {
+      script: "export default 1;",
     });
     assert.deepEqual(lockedWrites, []);
     const revision = getPack(pack.id).models[0]!.revisions[0]!;
     assert.deepEqual(
       fs.readdirSync(folder).sort(),
-      [
-        path.basename(revision.path),
-        path.basename(revision.scriptPath!),
-        path.basename(revision.blendPath!),
-      ].sort(),
+      [path.basename(revision.path), path.basename(revision.scriptPath!)].sort(),
     );
     // A manifest edit that is refused leaves none of the new files behind.
     assert.throws(
       () =>
-        addRevision(pack.id, model.id, fixture, "blender", "bad parent", {
-          script: "print(2)",
-          blend: Buffer.from("BLENDER"),
+        addRevision(pack.id, model.id, fixture, "flesh", "bad parent", {
+          script: "export default 2;",
           parentRevisionId: crypto.randomUUID(),
         }),
       /Parent revision not found/,
     );
-    assert.equal(fs.readdirSync(folder).length, 3);
+    assert.equal(fs.readdirSync(folder).length, 2);
     assert.equal(getPack(pack.id).models[0]!.revisions.length, 1);
     assert.equal(fs.existsSync(lock), false);
     // A model that isn't there leaves no folder either.
     const missing = crypto.randomUUID();
-    assert.throws(() => addRevision(pack.id, missing, fixture, "blender", "x"), /Model not found/);
+    assert.throws(() => addRevision(pack.id, missing, fixture, "flesh", "x"), /Model not found/);
     assert.equal(
       fs.existsSync(path.join(dataDirectory, "packs", pack.id, "models", missing)),
       false,
     );
     assert.throws(
-      () => addRevision(crypto.randomUUID(), model.id, fixture, "blender", "x"),
+      () => addRevision(crypto.randomUUID(), model.id, fixture, "flesh", "x"),
       /Pack not found/,
     );
   } finally {
@@ -458,7 +455,7 @@ test("a revision's files stay once the manifest names them, even if something fa
   const originalError = console.error;
   console.error = () => {};
   try {
-    addRevision(pack.id, model.id, fixture, "blender", "saved", { script: "print(1)" });
+    addRevision(pack.id, model.id, fixture, "flesh", "saved", { script: "export default 1;" });
   } finally {
     fs.rmSync = originalRemove;
     console.error = originalError;
@@ -480,7 +477,7 @@ test("a saved revision is not undone when the window's copy can't be kept", () =
     return (originalStat as (...args: unknown[]) => unknown)(target, ...rest);
   }) as typeof fs.statSync;
   try {
-    addRevision(pack.id, model.id, fixture, "blender", "saved");
+    addRevision(pack.id, model.id, fixture, "flesh", "saved");
   } finally {
     fs.statSync = originalStat;
   }
@@ -574,7 +571,9 @@ test("a dropped GLB that fails its checks leaves no empty model", () => {
 test("an imported revision has no source script, even after a scripted one", () => {
   const pack = createPack("Imports");
   const model = addModel(pack.id, "Crate");
-  addRevision(pack.id, model.id, fixture, "blender", "Create", { script: "box()\n" });
+  addRevision(pack.id, model.id, fixture, "flesh", "Create", {
+    script: "export default box(1, 1, 1);\n",
+  });
   assert.equal(readRevisionScripts(pack.id, model.id).length, 1);
   // A Tripo or dropped GLB records neither a script nor a parent.
   addRevision(pack.id, model.id, fixture, "tripo", "Generated");
@@ -634,8 +633,8 @@ test("a copy from another pack that fails leaves none of the files it copied", (
     Buffer.from("image").toString("base64"),
     "image/png",
   );
-  const revision = addRevision(source.id, model.id, fixture, "blender", "Create", {
-    script: "box()\n",
+  const revision = addRevision(source.id, model.id, fixture, "flesh", "Create", {
+    script: "export default box(1, 1, 1);\n",
   }).models[0]!.revisions[0]!;
   // The reference copies, then the GLB can't be read.
   fs.rmSync(path.join(dataDirectory, "packs", source.id, revision.path));

@@ -19,7 +19,7 @@ test("one review covers several models, settling what it can first", async (t) =
   const modules = { chess_pieces: savePackModule(pack.id, "chess_pieces", "MITRE = 1\n").path };
   const add = (name: string, glb: Buffer, options = {}) => {
     const model = addModel(pack.id, name, `${name}, for the board.`);
-    addRevision(pack.id, model.id, glb, "blender", "Create", options);
+    addRevision(pack.id, model.id, glb, "flesh", "Create", options);
     return model;
   };
   const black = add("Bishop – Black", lantern, { modules });
@@ -139,7 +139,7 @@ test("a verdict on a portrait needs every feature of the face", async (t) => {
   const bench = reviewBench(t);
   const pack = createPack("Faces");
   const model = addModel(pack.id, "Guard", "A guard.");
-  addRevision(pack.id, model.id, fixture("lantern.glb"), "blender", "Create");
+  addRevision(pack.id, model.id, fixture("lantern.glb"), "flesh", "Create");
   updateModel(pack.id, model.id, { tags: ["character"] });
   for (const face of [undefined, { ...cleanFace, brow: "hidden: " }, { ...cleanFace, brow: "" }]) {
     bench.answer = () => ({ verdict: "ready", face });

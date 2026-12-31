@@ -121,7 +121,7 @@ import type { NewRemark, Remark } from "@shared/remarks.ts";
 import { RemarksPanel, type RemarkPick } from "./remarks-panel.tsx";
 import { ReleaseDialog } from "./release-dialog.tsx";
 import { PackCheckDialog } from "./pack-check-dialog.tsx";
-import { SettingsDialog, useBlenderStatus, type SettingsSection } from "./settings-dialog.tsx";
+import { SettingsDialog, type SettingsSection } from "./settings-dialog.tsx";
 
 /** Everything Ctrl K can find, read from the open studio when the search opens. */
 function commandIndex({
@@ -269,10 +269,9 @@ function commandIndex({
     ...(
       [
         ["appearance", "Appearance", ["theme", "dark", "light"]],
-        ["blender", "Blender", ["connection", "path"]],
         ["shortcuts", "Keyboard shortcuts", ["keys", "help"]],
         ["profile", "Profile", ["license", "author", "name"]],
-        ["about", "About CatKit", ["credits", "poly haven", "blender", "three.js"]],
+        ["about", "About CatKit", ["credits", "poly haven", "three.js"]],
       ] as const
     ).map(([section, label, keywords]): Command => ({
       id: `settings-${section}`,
@@ -323,7 +322,6 @@ export function App() {
     setSettingsOpen(section);
     setSettingsRequest((count) => count + 1);
   };
-  const blender = useBlenderStatus();
   const [newName, setNewName] = useState("");
   const [error, setError] = useState<string | null>(null);
   // One toast for the app and the studio, so two never sit in the same spot.
@@ -509,7 +507,6 @@ export function App() {
       <AppBar
         packs={packs}
         activePack={activePack}
-        blender={blender}
         switcher={packActions}
         menus={{
           pack: packActions,
@@ -527,7 +524,6 @@ export function App() {
         onCheck={activeId ? () => setCheckOpen(true) : undefined}
         onReleases={activeId ? () => setReleaseOpen(true) : undefined}
         onSettings={openSettings}
-        onBlender={() => openSettingsAt("blender")}
       />
       <ViewErrorBoundary>
         {activeId ? (
@@ -672,7 +668,6 @@ export function App() {
         <SettingsDialog
           key={settingsRequest}
           section={settingsOpen}
-          blender={blender}
           theme={theme}
           onTheme={setTheme}
           onClose={() => setSettingsOpen(null)}

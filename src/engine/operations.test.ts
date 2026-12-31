@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { testEngine } from "../../tests/fake-worker.ts";
+import { box } from "../../tests/scripts.ts";
+import { testEngine } from "../../tests/test-engine.ts";
 import {
   addModels,
   addRevision,
@@ -54,14 +55,18 @@ test("reads stay short and quick on a pack with hundreds of everything", async (
   );
   const saveModules = (value: number) => {
     for (let index = 0; index < 120; index++)
-      savePackModule(pack.id, `kit_${index}`, `"""Parts for kit ${index}."""\nX = ${value}\n`);
+      savePackModule(
+        pack.id,
+        `kit_${index}`,
+        `// Parts for kit ${index}.\nexport const X = ${value};\n`,
+      );
     return (getPack(pack.id).modules ?? []).map((saved) => saved.path);
   };
   const versions = saveModules(1);
   const glb = fs.readFileSync(new URL("../../fixtures/lantern.glb", import.meta.url));
   for (const [index, { id }] of models.slice(0, 300).entries())
-    addRevision(pack.id, id, glb, "blender", "First", {
-      script: `import kit_${index % 120}\nbox()\n`,
+    addRevision(pack.id, id, glb, "flesh", "First", {
+      script: box(0.5, `import { X } from "kit_${index % 120}";\n`),
       modules: { [`kit_${index % 120}`]: versions[index % 120]! },
     });
   // Every one of those models is now out of date.
@@ -81,8 +86,8 @@ test("reads stay short and quick on a pack with hundreds of everything", async (
   for (let index = 0; index < 60; index++) {
     const owner = `agent-${index % 12}`;
     const model = models[300 + index]!.name;
-    const build = { packId: "Huge", modelId: model, note: "First", code: "box()" };
-    if (index < 24) await ok("blender_create_model", build, owner);
+    const build = { packId: "Huge", modelId: model, note: "First", code: box() };
+    if (index < 24) await ok("create_model", build, owner);
     await ok("claim", { packId: "Huge", models: [model], note: "Mine for now" }, owner);
   }
   const sizes: Record<string, string> = {};
@@ -131,14 +136,14 @@ test("reads stay short and quick on a pack with hundreds of everything", async (
   fs.writeFileSync(path.join(checks, "godot-1.json"), JSON.stringify(report));
   await measure("prepare_release", { packId: "Huge" }, 14_000);
   const { godot, collision } = await ok("prepare_release", { packId: "Huge" });
-  // The builds above also gave some of the planned models their first GLB.
-  const withGlb = getPack(pack.id).models.filter((model) => model.revisions.length);
+  // The builds above are boxes, which stand apart from the lanterns.
+  const lanterns = getPack(pack.id).models.slice(0, 300);
   assert.equal(collision.shapes[0].models.length, 12);
-  assert.equal(collision.shapes[0].moreModels, withGlb.length - 12);
+  assert.equal(collision.shapes[0].moreModels, lanterns.length - 12);
   const full = JSON.parse(fs.readFileSync(collision.report, "utf8"));
   assert.deepEqual(
     full.shapes[0].models,
-    withGlb.map(({ name }) => name),
+    lanterns.map(({ name }) => name),
   );
   assert.equal(full.shapes[0].shape, collision.shapes[0].shape);
   assert.deepEqual(
@@ -155,8 +160,8 @@ test("reads stay short and quick on a pack with hundreds of everything", async (
   assert.match(godot.fix, /acceptance: /);
   assert.equal(JSON.parse(fs.readFileSync(godot.report, "utf8")).pieces.length, 300);
   await measure(
-    "blender_create_model",
-    { packId: "Huge", modelId: "Prop 399", note: "x", code: "box()" },
+    "create_model",
+    { packId: "Huge", modelId: "Prop 399", note: "x", code: box() },
     4_000,
   );
   t.diagnostic(JSON.stringify(sizes, null, 2));

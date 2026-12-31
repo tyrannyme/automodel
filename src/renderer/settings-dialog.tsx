@@ -1,43 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
-import { Info, Palette, Cuboid, Type, UserRound, X } from "@/icons.tsx";
+import { useEffect, useState } from "react";
+import { Info, Palette, Type, UserRound, X } from "@/icons.tsx";
 import type { UserProfile } from "@shared/user-profile.ts";
-import blenderGlyph from "@/assets/blender-glyph.svg";
 import { errorMessage } from "./error-message.ts";
 import { Modal } from "./modal.tsx";
 import { ShortcutList } from "./shortcut-list.tsx";
 import type { Theme } from "./theme.ts";
 import "./settings-dialog.css";
 
-export type BlenderStatus = Awaited<ReturnType<typeof window.catkit.blenderStatus>>;
-export type SettingsSection = "appearance" | "blender" | "shortcuts" | "profile" | "about";
+export type SettingsSection = "appearance" | "shortcuts" | "profile" | "about";
 
-export const blenderDownload = "https://www.blender.org/download/";
-
-/** Whether Blender is there, for the settings and the title bar; it may be installed at any time. */
-export function useBlenderStatus(): BlenderStatus {
-  const [status, setStatus] = useState<BlenderStatus>({ found: true, engine: "blender" });
-  const refresh = useCallback(async () => {
-    try {
-      const next = await window.catkit.blenderStatus();
-      // An unchanged status keeps its object, so the poll doesn't re-render the whole app.
-      setStatus((current) =>
-        current.found === next.found && current.engine === next.engine ? current : next,
-      );
-    } catch {
-      // Keep the last known status.
-    }
-  }, []);
-  useEffect(() => {
-    void refresh();
-    const interval = window.setInterval(() => void refresh(), 5000);
-    return () => window.clearInterval(interval);
-  }, [refresh]);
-  return status;
-}
-
-const sections: Array<{ id: SettingsSection; label: string; icon: typeof Cuboid }> = [
+const sections: Array<{ id: SettingsSection; label: string; icon: typeof Info }> = [
   { id: "appearance", label: "Appearance", icon: Palette },
-  { id: "blender", label: "Blender", icon: Cuboid },
   { id: "shortcuts", label: "Shortcuts", icon: Type },
   { id: "profile", label: "Profile", icon: UserRound },
   { id: "about", label: "About", icon: Info },
@@ -50,23 +23,16 @@ const credits: Array<{ name: string; url: string; note: string }> = [
     url: "https://polyhaven.com",
     note: "CC0 textures and HDRIs your agent can search and download.",
   },
-  {
-    name: "Blender",
-    url: "https://www.blender.org",
-    note: "Builds, bakes and exports every model.",
-  },
   { name: "three.js", url: "https://threejs.org", note: "Draws the viewport." },
 ];
 
 export function SettingsDialog({
   section: initialSection,
-  blender,
   theme,
   onTheme,
   onClose,
 }: {
   section: SettingsSection;
-  blender: BlenderStatus;
   theme: Theme;
   onTheme(theme: Theme): void;
   onClose(): void;
@@ -98,9 +64,7 @@ export function SettingsDialog({
         >
           <X size={18} />
         </button>
-        {section === "blender" ? (
-          <BlenderSettings status={blender} />
-        ) : section === "appearance" ? (
+        {section === "appearance" ? (
           <section aria-labelledby="settings-appearance-title">
             <h3 id="settings-appearance-title">Appearance</h3>
             <p className="settings-intro">
@@ -158,51 +122,6 @@ export function SettingsDialog({
         )}
       </div>
     </Modal>
-  );
-}
-
-function BlenderSettings({ status: { found, engine } }: { status: BlenderStatus }) {
-  const [openError, setOpenError] = useState<string | null>(null);
-  return (
-    <section aria-labelledby="settings-blender-title">
-      <h3 id="settings-blender-title">
-        <img className="settings-blender-logo" src={blenderGlyph} alt="" draggable={false} />
-        Blender
-        <span className="status-light" data-status={found ? "ready" : "idle"}>
-          {found ? "Found" : "Not found"}
-        </span>
-      </h3>
-      <p className="settings-intro">
-        {engine === "flesh"
-          ? "New models are made with Flesh. Blender changes the models made with it and finished files, and imports FBX files."
-          : "Builds, inspects and renders models."}{" "}
-        CatKit starts its own, without a window, when there is work. Open Blender to look at or edit
-        models yourself.
-      </p>
-      <div className="settings-actions">
-        {found ? (
-          <button
-            type="button"
-            className="small-button"
-            onClick={() => {
-              setOpenError(null);
-              window.catkit.openBlender().catch((cause) => setOpenError(errorMessage(cause)));
-            }}
-          >
-            Open Blender
-          </button>
-        ) : (
-          <a className="small-button" href={blenderDownload} target="_blank" rel="noreferrer">
-            Get Blender
-          </a>
-        )}
-      </div>
-      {openError && (
-        <p className="modal-error" role="alert">
-          {openError}
-        </p>
-      )}
-    </section>
   );
 }
 

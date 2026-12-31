@@ -7,9 +7,11 @@ import { fleshHome, fleshProgram } from "../flesh/home.ts";
 import { orderTextureSets } from "../../main/glb-texture-sets.ts";
 import { requireWholeGlb } from "../../main/glb-check.ts";
 import { CatkitError } from "../../shared/errors.ts";
+import { isPythonFile } from "../../shared/script-language.ts";
 import type { ProjectPalette } from "../../shared/project-palette.ts";
-import type { BlenderGeometryReport } from "./blender-job.ts";
+import type { GeometryReport } from "./geometry-report.ts";
 import { fleshReport, fleshTurn } from "./flesh.ts";
+import type { ScriptImage } from "./pack-references.ts";
 
 /** A script that ran past its time limit: it may be right, only slow. */
 export class FleshTimeoutError extends CatkitError {
@@ -27,7 +29,7 @@ interface Answer {
   glb?: Uint8Array;
   report?: { notes: string[]; ideas: string[] };
   bounds?: { min: number[]; max: number[] };
-  expressions?: NonNullable<BlenderGeometryReport["expressions"]>;
+  expressions?: NonNullable<GeometryReport["expressions"]>;
   printed: string;
   modules: string[];
   /** What is wrong with the script, and where. */
@@ -38,8 +40,7 @@ interface Answer {
 const heapMb = 4096;
 
 /**
- * Runs a script with Flesh: the counterpart of `runBlenderJob`, with the same reply. A script
- * builds a model, from nothing or from the shapes of `change`. With `model` it reads that saved GLB
+ * Runs a script with Flesh. It builds a model, from nothing or from the shapes of `change`. With `model` it reads that saved GLB
  * and only prints.
  */
 export async function runFleshJob(options: {
@@ -50,39 +51,50 @@ export async function runFleshJob(options: {
   /** A finished GLB without a script of its own, which the code changes: it exports `moving(model, { parts, clips })`. */
   change?: Buffer;
   palette?: ProjectPalette;
-  /** The pack's TypeScript modules by name; the report lists the ones the code imported. */
-  modules?: Record<string, string>;
-  /** The pack's modules in Python, which it can't import. */
-  foreign?: string[];
-  references?: Record<string, { bytes: Buffer; extension: string }>;
+  /** The pack's modules by name; the report lists the ones the code imported. */
+  modules?: Record<string, { path: string; code: string }>;
+  references?: Record<string, ScriptImage>;
   abortSignal?: AbortSignal | undefined;
-}): Promise<{ model: Buffer; report: BlenderGeometryReport }> {
+}): Promise<{ model: Buffer; report: GeometryReport }> {
   const folder = fleshHome();
   const saved = options.model ?? options.change;
   if (saved) requireWholeGlb(saved, "The selected revision's GLB");
   const limitMs = currentInvocation()?.timeoutMs ?? 180_000;
+  const modules = Object.entries(options.modules ?? {});
+  const images = options.references ?? {};
   const job = {
     name: options.name,
     script: options.code,
     // All of them, so that a name that is written wrong can be told from one that isn't there.
-    modules: options.modules ?? {},
+    modules: Object.fromEntries(
+      modules.flatMap(([name, { path, code }]) => (isPythonFile(path) ? [] : [[name, code]])),
+    ),
     ...(options.palette && { palette: coloursOf(options.palette) }),
     references: Object.fromEntries(
-      Object.entries(options.references ?? {}).map(([id, image]) => [id, pngOf(id, image)]),
+      Object.entries(images).map(([id, image]) => [id, pngOf(id, image)]),
     ),
     ...(options.model && { model: options.model }),
     ...(options.change && { change: options.change }),
   };
+  const names = Object.fromEntries(Object.entries(images).map(([id, { name }]) => [id, name]));
   const answer = await fleshTurn(
-    () => inProcess(folder, limitMs, job, options.abortSignal),
+    options.name,
+    () => inProcess({ folder, limitMs, names, job }, options.abortSignal),
     options.abortSignal,
   );
-  const { glb, printed, wrong } = answer;
+  const { glb, printed } = answer;
+  // It lists the pictures there are by their IDs.
+  const wrong = answer.wrong?.replace(/(?<=in references\. ).+/, (listed) =>
+    Object.entries(names).reduce(
+      (text, [id, name]) => text.replace(id, `${JSON.stringify(name)} (${id})`),
+      listed,
+    ),
+  );
   if (wrong) {
     const wanted = /can't import "([^"]+)"/.exec(wrong)?.[1]?.replace(/^\.\/|\.[jt]s$/g, "");
     const python =
-      wanted && options.foreign?.includes(wanted)
-        ? `\nThe pack's module ${wanted} is Python, for Blender. Write what you need of it as a TypeScript module with another name.`
+      wanted && modules.some(([name, { path }]) => name === wanted && isPythonFile(path))
+        ? `\nThe pack's module ${wanted} is Python. Write what you need of it as a TypeScript module with another name.`
         : "";
     throw new Error(
       `${wrong}${python}${printed && `\nBefore that it printed:\n${printed.slice(-2000)}`}`,
@@ -120,7 +132,7 @@ function pngOf(id: string, { bytes, extension }: { bytes: Buffer; extension: str
     return encodePng(data, { width, height });
   }
   throw new Error(
-    `Reference ${id} is a ${extension.slice(1).toUpperCase()} picture, which a script for Flesh can't read. Add it to the pack as a PNG or JPEG file.`,
+    `Reference ${id} is a ${extension.slice(1).toUpperCase()} picture, which a script can't read. Add it to the pack as a PNG or JPEG file.`,
   );
 }
 
@@ -129,11 +141,10 @@ function pngOf(id: string, { bytes, extension }: { bytes: Buffer; extension: str
  * nothing of this one's environment, where keys may be.
  */
 function inProcess(
-  folder: string,
-  limitMs: number,
-  job: object,
+  asked: { folder: string; limitMs: number; names: Record<string, string>; job: object },
   abortSignal?: AbortSignal,
 ): Promise<Answer> {
+  const { folder, limitMs } = asked;
   return new Promise((resolve, reject) => {
     const script = fs.realpathSync(fleshProgram("job"));
     const reads = [
@@ -186,6 +197,6 @@ function inProcess(
         ),
       ),
     );
-    child.send({ folder, limitMs, job });
+    child.send({ engine: process.pid, ...asked });
   });
 }

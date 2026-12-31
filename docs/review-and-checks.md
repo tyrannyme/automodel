@@ -2,28 +2,24 @@
 
 ## Model evidence
 
-The agent can view stored references directly and pass reference IDs to Blender
-as texture inputs. Blender revisions retain authored Python and a `.blend` source
-containing the job scene, alongside the GLB; pack ZIP exports include those source
-files. Each script records where it ran: an empty scene (creations, so the script
-rebuilds the model) or its parent's saved scene. `blender_refine_model` takes
+The agent can view stored references directly and pass reference IDs to a script
+as pictures. A revision keeps its script beside the GLB. Each script records where it ran: from nothing, so it
+rebuilds the model, or on a finished GLB, which it changes. `refine_model` takes
 `edits`, exact `oldText`/`newText` replacements in the selected revision's script
 that each must match once; the patched script reruns where the original ran and
-is saved whole, so a one-line fix costs one line instead of a resent script.
-Plain `code` runs on the selected editable `.blend` scene instead, retaining its
-modifier stack, material nodes, UVs, and packed images (revisions without Blender
-source import the selected GLB); with `rebuild: true` it runs from an empty scene
-as the model's new complete script. Imported revisions have no editable script. `pack_context` model
+is saved whole, so a one-line fix costs one line instead of a resent script. `code` with `rebuild: true` is the
+model's new complete script. On a finished file, such as an import or a model made with Python, plain `code` [changes
+that file](flesh.md#scripts). `pack_context` model
 details list the scripts back to the latest complete one, with the selected
 revision's whole. Every refinement saves a new revision and its parent ID; select
 an earlier Version to branch from it. New revisions stay in
-progress until reviewed. Rendered
-inspection checks a Blender round trip, not compatibility with a target engine.
-Creation and refinement return exported-GLB previews by default, avoiding a
+progress until reviewed.
+
+Creation and refinement return a picture of the exported GLB by default, avoiding a
 separate inspection call for the first review. Additional views remain available.
-Use `blender_inspect_model` with `view: "review"` for front, side, back,
+Use `inspect_model` with `view: "review"` for front, side, back,
 perspective and low three-quarter views plus a small silhouette thumbnail in one
-GPU render job. The low view looks up under hems, into cuffs and under the chin.
+picture. The low view looks up under hems, into cuffs and under the chin.
 `view: "contacts"` renders up to nine close-ups: first the places the automatic checks
 named, then where distant views hide construction defects: open rims such as a cuff, hem or collar with a part
 inside, parts crossing a panel, a panel stopping just short of another, coincident faces that z-fight, and palette seams where a ramp restarts
@@ -33,8 +29,8 @@ only picks where to look; the reviewer judges each panel. `view: "wireframe"`
 renders the exported triangles as dark lines on grey clay from the perspective
 angle, to show where the triangle budget goes. `view: "world"` shows the model in
 [the pack's world](scenes-and-playground.md#shots-and-the-packs-world), at the size the game
-shows it. `blender_query_model`
-runs Python against the selected revision and returns what it prints, without
+shows it. `query_model`
+runs a script about the selected revision and returns what it prints, without
 saving a revision.
 
 Shaded inspection views and review sheets cull back faces on single-sided materials.
@@ -72,18 +68,9 @@ It leaves the scene alone. Lighting and shaders can differ in your game.
 either side and 4,194,304 pixels in all. Split larger comparisons into batches
 to keep each pixel at its original size.
 
-## Compact palettes
-
-To fit 32 colours in a 128 × 64 atlas, use
-`catkit_make_palette(dict(catkit_palette, stripWidth=4))` in a Blender build.
-This gives each colour four pixels across and keeps the whole vertical ramp.
-The default is 32 pixels across. Use the same width throughout a model so its
-parts share a material. Narrow strips leave less room for texture filtering in
-a game. Check the result at the distances you play at.
-
 ## Character portraits
 
-`blender_inspect_model` with `view: "portrait"` shows the front and both
+`inspect_model` with `view: "portrait"` shows the front and both
 three-quarter views of the exported head in 512 px panels. When the head
 uses a single directly connected base-colour image up to 512 × 512, the last
 panel shows it with nearest-neighbour sampling. Inspect the atlas alongside
@@ -128,10 +115,8 @@ approval carries over with the offset as `moved`.
 Animated and skinned models always get a new review. A verdict on a revision that is no longer
 selected, or on a brief that changed since its renders, can't make a model ready.
 
-Every create and refine also runs automatic checks on the exported GLB in the
-same Blender job as its preview (or in a short job without a render when the
-preview is skipped), and returns `checks`: `errors`, `notes` and the names of
-the checks that `passed`. A finding names its parts, the place in Blender coordinates
+Every create and refine also runs automatic checks on the exported GLB, and returns `checks`: `errors`, `notes` and the names of
+the checks that `passed`. A finding names its parts, the place with Z up
 and the `contacts` close-up that shows it; a model over its triangle limit names its
 heaviest parts. Errors are parts that float (touching nothing that
 rests on the ground), coincident faces of two colours that z-fight, closed parts
@@ -202,8 +187,8 @@ A model's triangle limit is its **effective budget**: the model's own `triangleB
 else the pack's `triangleBudget`, else 25,000. Both fields are optional whole numbers
 from 1 to 1,000,000 in the pack file; without them a pack reads with the default.
 
-- **Why 25,000:** it is the top of the polished-stylized range (4,000–25,000
-  triangles), so nothing stylized needs more, and it only catches unprocessed output
+- **Why 25,000:** it is about what the most detailed stylized character takes, so nothing stylized
+  needs more, and it only catches unprocessed output
   such as a generated mesh of hundreds of thousands of triangles. A pack that wants a
   tighter limit sets one, say 16,000 for its characters and 2,600 for a platform.
 - **Pack budget:** the **Pack** view's Style tab has a Triangle budget field. Empty
@@ -219,7 +204,7 @@ from 1 to 1,000,000 in the pack file; without them a pack reads with the default
 ## Pack rules and turnarounds
 
 The model inspector's pack rules check the selected version, reading the GLB directly
-without Godot or Blender. When every rule passes they fold to one chip that lists them
+without Godot. When every rule passes they fold to one chip that lists them
 when clicked; a failing or warning rule keeps the list open:
 
 - **Triangles under budget:** at most the model's effective budget, reported as
@@ -238,7 +223,7 @@ when clicked; a failing or warning rule keeps the list open:
   a model says so (`exportsAs`), and `catkit model export NAME --to crate.glb` names one
   model's file.
 - **Palette materials:** one material with a base colour texture (a palette atlas), or
-  up to 8 materials of flat colours and tiling surfaces such as `catkit_detail_material`'s
+  up to 8 materials of flat colours and tiling surfaces such as a
   wood grain, one each, beside one textured material such as the atlas or printed eyes.
   Both let placed copies recolour each palette colour on its own. Several atlases or
   painted textures, or more than 8 materials, warn. For a pack that uses only flat

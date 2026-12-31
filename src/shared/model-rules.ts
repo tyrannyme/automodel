@@ -6,7 +6,7 @@ import { budgetSourceLabel, type TriangleBudget } from "./triangle-budget.ts";
 
 /** Words that mark a working copy rather than a finished piece. */
 const WORKING_WORDS = /^(v\d+|final|copy|wip|draft|temp|tmp|test|untitled)$/;
-/** Names Blender and other tools give new objects. */
+/** Names modelling programs give new objects. */
 const DEFAULT_NAMES = /^(cube|sphere|cylinder|cone|plane|mesh|object|model|scene)(-\d+)*$/;
 
 export type RuleStatus = "pass" | "warn" | "fail";

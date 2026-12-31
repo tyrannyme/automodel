@@ -1,3 +1,4 @@
+import { type PolyHavenUse, polyHavenSummary } from "./polyhaven.ts";
 import { Euler, Quaternion } from "three";
 import type { SceneAttachment } from "./pack.ts";
 import { describeCollision, type GlbCollision } from "./collision.ts";
@@ -40,6 +41,8 @@ export interface StorePiece {
   revisionCreatedAt: string;
   source: ModelSource;
   provenance?: ModelProvenance;
+  /** What its version has of Poly Haven's. */
+  polyhaven?: PolyHavenUse[];
   files: StoreFile[];
   tile?: import("./glb-edges.ts").TileGrid;
   tileOmission?: string;
@@ -404,6 +407,7 @@ export function planStorePack(
       revisionCreatedAt: revision.createdAt,
       source: revision.source,
       ...(model.provenance ? { provenance: { ...model.provenance } } : {}),
+      ...(revision.polyhaven?.length ? { polyhaven: revision.polyhaven } : {}),
       files,
     });
   }
@@ -578,16 +582,17 @@ export function storePackReadme(
   const fbx = pack.releaseFbx !== false;
   const hasBlend = (piece: StorePiece) => piece.files.some((file) => file.kind === "blend");
   const blends = pieces.some(hasBlend)
-    ? "  Blend/     editable Blender scenes for the versions built in Blender\n"
+    ? "  Blend/     Blender scenes for the versions that have one\n"
     : "";
   const list = pieces
     .map((piece) => {
       const notes = [
-        ...(!hasBlend(piece) ? ["no Blend file"] : []),
+        ...(blends && !hasBlend(piece) ? ["no Blend file"] : []),
         ...(piece.skeleton ? ["standard humanoid skeleton"] : []),
         ...(piece.vertexColors ? ["vertex colours"] : []),
         ...(piece.clips ?? []).map(describeClip),
         ...(piece.expressions?.length ? [`expressions: ${piece.expressions.join(", ")}`] : []),
+        ...(piece.polyhaven ? [polyHavenSummary(piece.polyhaven)] : []),
         ...(piece.collision ? [`collision: ${describeCollision(piece.collision, true)}`] : []),
       ];
       return `  ${piece.name}${notes.length ? ` — ${notes.join(", ")}` : ""}`;

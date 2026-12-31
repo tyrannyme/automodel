@@ -1,6 +1,6 @@
 # Sources behind the skills
 
-What CatKit's skills and Blender helpers were built from. The skills are original
+What CatKit's skills were built from. The skills are original
 text unless a section says otherwise.
 
 ## Asset skills
@@ -16,7 +16,7 @@ installation instructions and tool declarations were not copied or installed.
 | [blender-materials](https://github.com/roble3/cc-blender-skill/blob/HEAD/plugin/skills/blender-materials/SKILL.md)                            | Intentional material roles and portable shader setup.                                                              | Correct the claim that intermediate metallic values are inherently invalid. Prefer Principled emission; do not imply a Cycles effect automatically survives GLB export.                                                                                                           |
 | [blender-uv-texturing](https://github.com/roble3/cc-blender-skill/blob/HEAD/plugin/skills/blender-uv-texturing/SKILL.md)                      | Atlas regions, map color spaces and complete surface coverage.                                                     | Separate RGB normal maps from scalar height maps; avoid its Bump-for-both recipe and version-specific alpha API. Require real texture access, UV coverage and exported inspection.                                                                                                |
 | [blender-export](https://github.com/roble3/cc-blender-skill/blob/HEAD/plugin/skills/blender-export/SKILL.md)                                  | Deliberate delivery format and validation after export.                                                            | CatKit tools own GLB export. Replace file-existence checks with visual and statistical review; use task-specific budgets instead of arbitrary universal caps.                                                                                                                     |
-| [vgpu Blender assets](https://github.com/vercel-labs/vgpu/tree/b102ed88ca1937a02f3a1fd19894958dccca9b00/skills/vgpu/blender) (MIT)            | Detail representation, high-to-low baking, cylinder cap normals, fitted parts, feature scaling and contact repair. | Condensed into `blender-modeling`, `blender-uv-texturing` and `asset-review`, sized to CatKit's three-minute job and tangent-less GLB. The cap-normal fix was checked on an exported Blender 4.5 cylinder. Omitted WebGPU delivery, codecs, bake caches and multi-agent handoffs. |
+| [vgpu Blender assets](https://github.com/vercel-labs/vgpu/tree/b102ed88ca1937a02f3a1fd19894958dccca9b00/skills/vgpu/blender) (MIT)            | Detail representation, high-to-low baking, cylinder cap normals, fitted parts, feature scaling and contact repair. | Condensed into `stylized-props`, `surface-painting` and the guide's `review` page, sized to CatKit's three-minute job and tangent-less GLB. Omitted WebGPU delivery, codecs, bake caches and multi-agent handoffs. |
 
 ## Poly Haven
 
@@ -28,70 +28,37 @@ User-Agent, say where shown content comes from) and its
 [docs/polyhaven.md](polyhaven.md). No Poly Haven code or assets are bundled; they
 are downloaded on request.
 
-## Correctness references
-
-- [Blender Principled BSDF](https://docs.blender.org/manual/en/4.0/render/shader_nodes/shader/principled.html)
-  describes metallic as a blend and includes emission in the material model.
-- [Blender glTF material export](https://docs.blender.org/manual/en/3.3/addons/import_export/scene_gltf2.html)
-  documents recognized texture connections, tangent-space normal maps, Non-Color
-  data, and metallic/roughness/occlusion channel conventions. Installed Blender
-  and renderer capabilities still determine support for optional extensions.
-- [Blender 4.1 Python API changes](https://developer.blender.org/docs/release_notes/4.1/python_api/)
-  records removal of `Mesh.use_auto_smooth`; it was not first removed in 5.x as
-  the upstream modeling skill suggests.
-
 ## Deliberate runtime limits
 
 The skills name CatKit tools rather than upstream MCP commands or shell helpers.
-Reference image
-inspection does not itself load a texture; create/refine accept `referenceIds`
-and expose temporary texture paths through `catkit_references`. GLB creation and
-refinement use an isolated scene and retain in-progress status. Visual inspection
+Create and refine accept `referenceIds`, and a script imports those pictures from `"pack"`. New revisions stay
+in progress. Visual inspection
 is required before a completion claim; unavailable inspection must be disclosed.
 
 ## Polished stylized craft
 
-`polished-stylized` is an original CatKit skill for smooth, console-quality
-stylized assets. Its helpers live in
-`scripts/blender_surfaces.py`; their detail maps are generated from filtered
-noise in Blender and contain no third-party texture data.
+The smooth half of `stylized-props` is original CatKit text for console-quality
+stylized assets. Surface grain is generated by Flesh and contains no third-party texture data.
 
 ## Authored stylized low-poly field guide
 
-`stylized-low-poly` is an original CatKit skill grounded in three measured CC0
+The low-poly half of `stylized-props` is original CatKit text grounded in three measured CC0
 Kenney assets, not copied modeling prose. The small vendored set lives in
 `fixtures/studies`: Fantasy Town Kit 2.0 cart plus its colormap; Furniture Kit 2.1
 chair; Nature Kit 2.1 tree_simple. Each original license and a SHA-256 provenance
-manifest are included. Headless Blender produces shaded/clay-wire studies; the
-sheets include explicit 96px/48px screen-footprint examples. Measurements and
-source-render scripts are checked in. `read_asset_study` makes one guide/sheet
+manifest are included, with shaded and clay-wire studies; the
+sheets include explicit 96px/48px screen-footprint examples. Measurements are checked in. `read_asset_study` makes one guide/sheet
 callable by any agent, with no web access. The `barrel`
 and `handcart` studies are props made with CatKit, kept as examples of minimal props;
-their guides include the authored job code.
-
-The reusable `scripts/blender_palette.py` implementation is original: packed
-vertical-gradient atlas, explicit palette UVs and ring-profile geometry. Blender
-job tests validate exported image/UV data, source-image persistence, profile
-triangle count and face normals. Saved project palette edits never mutate an
-existing model revision.
-
-## Tested geometry generators
-
-`blender-generators` documents CatKit's small adapter over the official
-[Extra Mesh Objects](https://extensions.blender.org/add-ons/extra-mesh-objects/)
-0.4.1 geometry modules. Setup downloads a pinned, hash-verified GPL-3-or-later
-archive into CatKit's data directory and retains its license; upstream source is
-not copied into this repository. The adapter uses geometry functions without
-registering interactive operators. It fixes measured dimensional/topology issues
-and checks scene isolation and real GLB exports.
+their guides include a script that builds each.
 
 ## Voxel art
 
-For `voxel-art` and `scripts/blender_voxels.py`.
+For `voxel-art` and the `.vox` reader (`src/main/import/vox.ts`).
 
 - The [MagicaVoxel file format](https://github.com/ephtracy/voxel-model/blob/master/MagicaVoxel-file-format-vox.txt)
   and its [scene extension](https://github.com/ephtracy/voxel-model/blob/master/MagicaVoxel-file-format-vox-extension.txt)
-  define the chunks the reader and writer use. Where the spec and real files
+  define the chunks the reader uses. Where the spec and real files
   differ, jpaver's [`ogt_vox.h`](https://github.com/jpaver/opengametools/blob/master/src/ogt_vox.h)
   decided: version 200 files, rotation rows applied as columns, and the RGBA
   chunk's off-by-one colour index.
@@ -105,7 +72,7 @@ For `voxel-art` and `scripts/blender_voxels.py`.
 
 ## PS1 style
 
-For `ps1-style` and `scripts/blender_psx.py`.
+For `ps1-style`.
 
 - PS1 hardware facts come from [psx-spx](https://psx-spx.consoledev.net/graphicsprocessingunitgpu/):
   256×256 texture pages, 4-bit and 8-bit palettes, colour 0 as transparency,
@@ -125,15 +92,14 @@ For `ps1-style` and `scripts/blender_psx.py`.
 
 ## Facial expressions
 
-For `facial-expressions`. The expression names follow the
+For the expressions in `characters`. The expression names follow the
 presets of [VRM 1.0](https://github.com/vrm-c/vrm-specification), so a game can drive any
 character the same way. The advice against bending paint, and the technique of painted
 patches that lift through the skin, come from CatKit's own renders of a painted head.
 
 ## Character animation
 
-For `character-animation`, `imported-rig-animation` and
-`platformer-moveset`. The text is original; the sources set its numbers.
+For `character-animation` and `platformer-moveset`. The text is original; the sources set its numbers.
 
 - **Principles.** Frank Thomas and Ollie Johnston, _The Illusion of Life_ (1981), as
   summarised in [Twelve basic principles of animation](https://en.wikipedia.org/wiki/Twelve_basic_principles_of_animation),
@@ -159,39 +125,19 @@ For `character-animation`, `imported-rig-animation` and
   `assets/anims/` headers for each animation's frame count. Airtimes are derived
   from its gravity and jump speeds.
 - **glTF and engines.** The [glTF 2.0 specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html)
-  (interpolation modes, slerp, four joints per set, no loop flag); Blender 4.5's
-  [glTF manual](https://docs.blender.org/manual/en/4.5/addons/import_export/scene_gltf2.html)
-  and [export operator](https://docs.blender.org/api/4.5/bpy.ops.export_scene.html)
-  (actions mode, sampling every frame, reset pose bones); three.js's
+  (interpolation modes, slerp, four joints per set, no loop flag); three.js's
   [GLTFLoader](https://github.com/mrdoob/three.js/blob/dev/examples/jsm/loaders/GLTFLoader.js)
   (cubic splines, sanitized node names); Godot's
   [import naming](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/node_type_customization.html)
   (clips named with `loop` or `cycle` loop). Candy-wrapper twist under linear blend
   skinning follows Autodesk's [smooth skinning notes](https://help.autodesk.com/cloudhelp/ENU/MayaCRE-CharacterAnimation/files/GUID-630C335C-B63E-4F2E-A4A4-AEA1DD00B0D6.htm).
 
-Measured in a headless Blender 4.5, and why the helpers do what they do:
-
-- The helper, probe, run and pose check work on rigs with Mixamo's 65 bone names, with or
-  without the `mixamorig` prefix, in centimetres under a 0.01 scale, with odd bone rolls, and
-  on three.js's Mixamo examples Michelle (splayed legs, a mirrored leg axis) and Xbot (every
-  bone at world axes).
-- `catkit_add_clip` can't key an imported armature's bones. Keyed on the skinned mesh instead,
-  it would build a second rig whose motion does nothing, so it refuses.
-- Sparse keys ease to a stop at a loop's seam: a fin passing through rest mid-swing slows to
-  2.96° a frame there against 7.41 a frame later. With cyclic curves it keeps 9.91 against
-  9.35.
-- Importing a 30 fps clip into a 24 fps scene cuts a walk short (a 3.2 cm gap) or, exported
-  by track, pads it a frame. Importing at the clip's own rate returns every clip with its
-  original length, key count and seam.
-- Cyclic curves repeat over their own keys, so a part keyed over only part of a looping clip
-  would repeat: a 1 s idle's fin flick at 0–0.3 s plays 3.4 times and pops 50° at the seam.
-  Each part's curves therefore span the clip, holding its first and last poses.
-- Measuring a skinned mesh per vertex through its joints reads straight from the binary into
-  running bounds: 33 ms for 300,000 vertices, against 404 ms through per-vertex objects.
+Measuring a skinned mesh per vertex through its joints reads straight from the binary into
+running bounds: 33 ms for 300,000 vertices, against 404 ms through per-vertex objects.
 
 ## Standard humanoid skeleton
 
-For `humanoid-characters`. The bone names and hierarchy were
+For the humanoid clips in `character-animation` and `platformer-moveset`. The bone names and hierarchy were
 checked against three primary sources, which agree on them:
 
 - Godot 4.7.2's `SkeletonProfileHumanoid`, read from the engine itself

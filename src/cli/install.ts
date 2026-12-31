@@ -3,7 +3,6 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { OperationInfo } from "../engine/protocol.ts";
 import { CatkitError } from "../shared/errors.ts";
-import { newModels, toolsFor } from "../engine/new-models.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 /** A checkout runs the sources; everyone else has the two bundles side by side. */
@@ -17,7 +16,7 @@ const engineProgram = fromSource
 /** The folder with CatKit's scripts, skills, guide and fixtures: the nearest one above. */
 function installRoot(): string {
   for (let folder = here; ; folder = path.dirname(folder)) {
-    if (fs.existsSync(path.join(folder, "scripts", "blender_job.py"))) return folder;
+    if (fs.existsSync(path.join(folder, "scripts", "godot_pack_check.gd"))) return folder;
     if (folder === path.dirname(folder))
       throw new CatkitError(
         "missing",
@@ -68,8 +67,7 @@ export const loadEngine = (): Promise<typeof import("../engine/index.ts")> =>
 /** Every operation, as described when the command was built, so help needs no engine. */
 export async function loadOperations(): Promise<OperationInfo[]> {
   const file = path.join(here, "operations.json");
-  const operations = fromSource
+  return fromSource
     ? (await loadEngine()).describeOperations()
     : (JSON.parse(fs.readFileSync(file, "utf8")) as OperationInfo[]);
-  return toolsFor(newModels().engine, operations);
 }

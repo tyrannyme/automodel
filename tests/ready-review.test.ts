@@ -18,7 +18,7 @@ function one(t: TestContext, name: string, glb: string) {
   const bench = reviewBench(t);
   const pack = createPack("Review");
   const model = addModel(pack.id, name, `A ${name.toLowerCase()}.`);
-  addRevision(pack.id, model.id, fixture(glb), "blender", "Create");
+  addRevision(pack.id, model.id, fixture(glb), "flesh", "Create");
   return {
     bench,
     pack,
@@ -221,7 +221,7 @@ test("an animated model plays its clips in the viewport before it can be ready",
   // A review that stops before playback can't make it ready either.
   bench.answer = approve;
   readyReviewer.render = async () => {
-    throw new Error("Blender is busy.");
+    throw new Error("Flesh is busy.");
   };
   const unrendered = await again({ scope: "Busy." });
   assert.equal(unrendered.verdict, "unavailable");

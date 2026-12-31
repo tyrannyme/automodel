@@ -9,7 +9,7 @@ import {
   type Place,
 } from "../engine/client.ts";
 import { libraryFolder, userDataFolder } from "../engine/library.ts";
-import type { OperationInfo, Reply, Result } from "../engine/protocol.ts";
+import { goesBy, type OperationInfo, type Reply, type Result } from "../engine/protocol.ts";
 import { leaveAppImageEnvironment } from "../main/app-image.ts";
 import { CatkitError, errorInfo, type ErrorInfo } from "../shared/errors.ts";
 import { releaseSlug } from "../shared/project-exports.ts";
@@ -29,7 +29,6 @@ import {
   type LocalOperation,
 } from "./local.ts";
 import { becomeRelay, relaySetup, smallRelay } from "./small-relay.ts";
-import { newModels } from "../engine/new-models.ts";
 import { shellWording, type Wording } from "./wording.ts";
 import { exitCode, notPassed, readable, resultValue, stillRunning } from "./output.ts";
 
@@ -37,21 +36,10 @@ type Flags = Parsed["flags"];
 
 const usageError = (message: string, next?: string) => new CatkitError("bad_input", message, next);
 
-function portFrom(given: unknown, flag: string): number {
-  const port = Number(given);
-  if (!Number.isInteger(port) || port < 1 || port > 65535)
-    throw usageError(`--${flag} takes a port number, from 1 to 65535.`);
-  return port;
-}
-
-function placeFrom(flags: Flags): Place {
-  const port = flags["blender-port"] ?? process.env.CATKIT_BLENDER_PORT;
-  return {
-    library: libraryFolder(typeof flags.library === "string" ? flags.library : undefined),
-    userData: userDataFolder(),
-    ...(port !== undefined && { blenderPort: portFrom(port, "blender-port") }),
-  };
-}
+const placeFrom = (flags: Flags): Place => ({
+  library: libraryFolder(typeof flags.library === "string" ? flags.library : undefined),
+  userData: userDataFolder(),
+});
 
 const prints = (flags: Flags) =>
   flags.json ? "json" : flags.text || process.stdout.isTTY ? "text" : "json";
@@ -269,9 +257,9 @@ async function status(place: Place, flags: Flags): Promise<number> {
     total?: number;
     jobs?: unknown[];
   };
-  const { version, pid, blender } = running.health;
+  const { version, pid } = running.health;
   const latest = wording!.answer(list.slice(0, 5));
-  print({ running: true, library, version, pid, blender, jobs: { today: total, latest } }, flags);
+  print({ running: true, library, version, pid, jobs: { today: total, latest } }, flags);
   return 0;
 }
 
@@ -319,7 +307,7 @@ async function runOwn(command: string, { flags, input }: Parsed): Promise<number
     return 0;
   }
   if (command === "daemon") {
-    // What the engine starts, Blender above all, must not inherit how it was started itself.
+    // What the engine starts, such as a browser, must not inherit how it was started itself.
     delete process.env.ELECTRON_RUN_AS_NODE;
     leaveAppImageEnvironment();
     const daemon = await (
@@ -336,14 +324,7 @@ async function runOwn(command: string, { flags, input }: Parsed): Promise<number
     await daemon.ended;
     return 0;
   }
-  if (command === "blender serve") {
-    const port = portFrom(input.port ?? 9877, "port");
-    process.env.CATKIT_APP_ROOT ??= install().root;
-    return (await loadEngine()).serveBlender(port);
-  }
-  // The small relay's words were written for Blender when it was built.
-  const small =
-    command === "mcp" && !flags.standalone && newModels().engine === "blender" && smallRelay();
+  const small = command === "mcp" && !flags.standalone && smallRelay();
   if (small) {
     const place = placeFrom(flags);
     const options = { allTools: input.allTools === true, owner: agentName(flags) };
@@ -381,15 +362,12 @@ async function runOwn(command: string, { flags, input }: Parsed): Promise<number
   }
   const { say } = wording;
   const asked = ((input.words ?? []) as string[]).join(" ");
-  const { helpers, guide } = searchGuide(asked);
+  const guide = searchGuide(asked);
   const found = {
     commands: findOperations(operations, asked).map(({ cli, summary }) => ({
       command: `catkit ${cli.path}`,
       summary: say(summary),
     })),
-    ...(helpers.length && {
-      helpers: helpers.map((item) => ({ ...item, about: say(item.about) })),
-    }),
     ...(guide.length && {
       guide: guide.map(({ topic, about }) => ({
         command: `catkit guide ${topic}`,
@@ -446,7 +424,7 @@ async function main(words: string[]): Promise<number> {
   // The longest command that the words start with: "model build" before "model".
   const named =
     first === "tool"
-      ? operations.find(({ name }) => name === second)
+      ? operations.find((item) => goesBy(item, second ?? ""))
       : operations
           .filter(({ cli }) => cli.path.split(" ").every((word, at) => words[at] === word))
           .sort((a, b) => b.cli.path.length - a.cli.path.length)[0];
@@ -488,7 +466,7 @@ async function main(words: string[]): Promise<number> {
           .filter((word) => !word.startsWith("-"))
           .join(" ");
   // A tool's exact name, as in "model claim", is a better clue than spelling.
-  const exact = operations.find(({ name }) => name === (group ? second : first));
+  const exact = operations.find((item) => goesBy(item, (group ? second : first) ?? ""));
   if (exact)
     throw usageError(
       `There is no command ${JSON.stringify(wanted)}. Try \`catkit ${exact.cli.path}\`.`,

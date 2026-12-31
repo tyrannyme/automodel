@@ -17,9 +17,8 @@ and `pnpm make` run `pnpm build:cli` first.
 
 The installed folder is read-only to CatKit. Everything it writes
 goes to the user data directory. [forge/resources.ts](../forge/resources.ts) lists the files
-shipped beside `app.asar`, because Blender, Godot and the engine read them from disk: add a new
-script or fixture there if the installed app needs it. Any `scripts/blender_*.py` ships by itself,
-and so does everything `pnpm build:cli` writes to `cli/`.
+shipped beside `app.asar`, because Godot and the engine read them from disk: add a new
+script or fixture there if the installed app needs it. Flesh ships there, and so does everything `pnpm build:cli` writes to `cli/`.
 
 ### The small MCP relay
 
@@ -40,8 +39,8 @@ and otherwise serves from `src/cli/relay.ts`, as it always does with `--standalo
   `blood check`, `blood test` and `blood build --release -o bin/catkit-mcp-linux-x64`. That one needs glibc 2.34;
   the released one has musl in it (`--target x86_64-unknown-linux-musl`) and runs on any Linux.
 - On Windows a program can't become another, so a Node waits beside it there.
-The patches in `patches/` are already applied to the code that is bundled. Blender and
-Godot are not included.
+The patches in `patches/` are already applied to the code that is bundled. Godot is not
+included.
 
 Electron almost alone decides the size. CatKit's own code and resources are about 25 MB
 of the 290 MB installed.
@@ -71,11 +70,8 @@ An AppImage in a folder CatKit can't write to doesn't look for updates. The code
 
 ## CI
 
-- [ci.yml](../.github/workflows/ci.yml) runs `pnpm check` and `pnpm test` on Linux unless
-  only `site/`, `docs/` or top-level Markdown changed.
-- [blender.yml](../.github/workflows/blender.yml) runs every test on Windows with real Blender and
-  Godot, and the command with Blender on both systems. It is slow, so it runs only when something
-  Blender or Godot could notice changes, or by hand.
+- [ci.yml](../.github/workflows/ci.yml) runs `pnpm check` and `pnpm test` on Linux, and every test
+  on Windows with real Godot, unless only `site/`, `docs/` or top-level Markdown changed.
 - [packages.yml](../.github/workflows/packages.yml) builds, installs and starts the packages on both
   systems, when something they hold changes, or by hand. It runs no tests but those of relay.yml.
 - [relay.yml](../.github/workflows/relay.yml) builds the small MCP relay on three systems and runs the

@@ -20,7 +20,7 @@ import search from "../src/engine/tools/polyhaven_search.ts";
 import { addModel, addRevision, createPack, getPack } from "../src/main/store.ts";
 import { tinyHdr } from "./hdri-fixture.ts";
 import arrange, { arrangementSchema } from "../src/engine/tools/arrange_playground.ts";
-import { mergePolyHavenUses, polyHavenSummary } from "../src/shared/polyhaven.ts";
+import { polyHavenSummary } from "../src/shared/polyhaven.ts";
 
 const fixture = (name: string) =>
   JSON.parse(
@@ -291,7 +291,7 @@ test("a downloaded HDRI lights a scene from the pack, with its Poly Haven proven
   assert.equal(entry.polyhaven?.resolution, "1k");
 });
 
-test("revisions merge Poly Haven uses by asset and name their source", () => {
+test("a line names what a version has of Poly Haven's", () => {
   const use = (id: string, name: string) => ({
     id,
     name,
@@ -301,12 +301,10 @@ test("revisions merge Poly Haven uses by asset and name their source", () => {
     license: "CC0-1.0" as const,
     resolution: "1k",
   });
-  const merged = mergePolyHavenUses([use("a", "A")], [use("a", "A"), use("b", "B")]);
-  assert.deepEqual(
-    merged.map((item) => item.id),
-    ["a", "b"],
+  assert.equal(
+    polyHavenSummary([use("a", "A"), use("b", "B")]),
+    "Poly Haven (CC0): A by Amal Kumar; B by Amal Kumar",
   );
-  assert.match(polyHavenSummary(merged), /^Poly Haven \(CC0\): A by Amal Kumar; B by Amal Kumar$/);
 });
 
 const ctx = { abortSignal: new AbortController().signal } as never;
@@ -325,7 +323,7 @@ test("the tools return what the agent needs to continue", async (t) => {
   assert.deepEqual(shown.images, [{ base64: "AA==", mimeType: "image/png" }]);
 
   const texture = await run(download, { type: "textures", id: "wood_planks", resolution: "1k" });
-  assert.match(texture.next, /catkit_polyhaven_material\("wood_planks", resolution="1k"\)/);
+  assert.equal(texture.next, undefined);
   assert.match(texture.source, /Poly Haven.*CC0/);
   const hdri = await run(download, {
     type: "hdris",
@@ -359,7 +357,7 @@ test("a revision keeps the Poly Haven provenance it was given, bounded", (t) => 
     pack.id,
     model.id,
     fs.readFileSync(new URL("../fixtures/tree.glb", import.meta.url)),
-    "blender",
+    "flesh",
     "Crate",
     { polyhaven: [use] },
   );
@@ -465,7 +463,7 @@ test("an imported Poly Haven model becomes a revision with its provenance", asyn
   const pack = packWithData(t);
   const converted: string[] = [];
   const convert = async (input: string, output: string) => {
-    // The glTF and its sidecar files are all in place when Blender is asked to convert.
+    // The glTF and its sidecar files are all in place when it is converted.
     converted.push(input);
     assert.ok(fs.existsSync(path.join(path.dirname(input), "WetFloorSign_01.bin")));
     fs.writeFileSync(output, fs.readFileSync(new URL("../fixtures/tree.glb", import.meta.url)));
@@ -551,8 +549,6 @@ test("the import tool and the download tool return what the agent needs", async 
   assert.ok(downloaded.path.endsWith(".gltf") && fs.existsSync(downloaded.path));
   assert.match(downloaded.next, /polyhaven_import_model/);
   assert.match(downloaded.source, /Poly Haven.*CC0/);
-  // Blender is not run here: the tool is exercised up to the conversion, which a real
-  // Blender run covers (see the pull request).
   assert.ok(importModel.description && importModel.inputSchema);
   assert.ok(pack.id);
 });

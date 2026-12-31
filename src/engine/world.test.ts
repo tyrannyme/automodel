@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test, type TestContext } from "node:test";
 import { encodePng, imageSize } from "./lib/image-limits.ts";
-import { testEngine } from "../../tests/fake-worker.ts";
+import { box } from "../../tests/scripts.ts";
+import { testEngine } from "../../tests/test-engine.ts";
 import { getPack } from "../main/store.ts";
 import type {
   PlaygroundInput,
@@ -80,12 +81,12 @@ async function night(t: TestContext) {
   return { ...engine, fake, packId: packId as string, game, images };
 }
 
-const build = { modelId: "Torch", note: "First", code: "box()" };
+const build = { modelId: "Torch", note: "First", code: box() };
 
 test("a saved shot can be the pack's world, which every build is then shown in", async (t) => {
   const { fake, ok, packId, game, images } = await night(t);
   const before = getPack(packId).scenes[0]!;
-  assert.equal((await images("blender_create_model", build)).sizes.length, 1, "no world yet");
+  assert.equal((await images("create_model", build)).sizes.length, 1, "no world yet");
 
   const saved = await game({ worldAt: [2, 0, 1] }, { position: [0, 2, 6], target: [0, 1, 0] });
   assert.deepEqual(saved.shot.camera.position, [0, 2, 6]);
@@ -94,8 +95,8 @@ test("a saved shot can be the pack's world, which every build is then shown in",
   assert.deepEqual(scene, before, "the scene's own camera stays");
   assert.equal(shots!.length, 1);
 
-  const edits = [{ oldText: "box()", newText: "box(1)" }];
-  const { data, sizes } = await images("blender_refine_model", {
+  const edits = [{ oldText: "box(0.5", newText: "box(0.6" }];
+  const { data, sizes } = await images("refine_model", {
     modelId: "Torch",
     note: "Larger",
     edits,
@@ -116,10 +117,10 @@ test("a saved shot can be the pack's world, which every build is then shown in",
   assert.equal(typeof data.timingMs.world, "number");
   assert.deepEqual(fake.drawn.at(-1)!.subject!.position, [2, 0, 1]);
 
-  const looked = await images("blender_inspect_model", { modelId: "Torch", view: "world" });
+  const looked = await images("inspect_model", { modelId: "Torch", view: "world" });
   assert.deepEqual(looked.sizes, [[640, 360]]);
-  const again = [{ oldText: "box(1)", newText: "box(2)" }];
-  const without = await images("blender_refine_model", {
+  const again = [{ oldText: "box(0.6", newText: "box(0.7" }];
+  const without = await images("refine_model", {
     modelId: "Torch",
     note: "Larger still",
     edits: again,
@@ -142,10 +143,10 @@ test("a saved shot can be the pack's world, which every build is then shown in",
 test("a model too small, cut off or out of sight is pointed out, and fails nothing", async (t) => {
   const { fake, game, images } = await night(t);
   await game({ worldAt: [0, 0, 0] });
-  await images("blender_create_model", build);
+  await images("create_model", build);
   const notes = async (subject: ShotSubject) => {
     fake.subject = subject;
-    const { data } = await images("blender_inspect_model", { modelId: "Torch", view: "world" });
+    const { data } = await images("inspect_model", { modelId: "Torch", view: "world" });
     return data.world.notes as string[];
   };
   const onScreen = { width: 9, height: 12, center: [5, 6] as [number, number], cut: true };
@@ -161,11 +162,11 @@ test("a model too small, cut off or out of sight is pointed out, and fails nothi
 
 test("a world that can't be drawn never costs the build", async (t) => {
   const { fake, game, images, packId, fails } = await night(t);
-  const none = await fails("blender_inspect_model", { packId, modelId: "Torch", view: "world" });
+  const none = await fails("inspect_model", { packId, modelId: "Torch", view: "world" });
   assert.match(none.message, /needs a selected GLB|no world/);
   await game({ worldAt: [0, 0, 0] });
   fake.fails = "No browser found.";
-  const { data, sizes } = await images("blender_create_model", build);
+  const { data, sizes } = await images("create_model", build);
   assert.equal(sizes.length, 1);
   assert.match(data.worldError, /The model is saved\. No browser found\./);
   assert.equal(getPack(packId).models.find(({ name }) => name === "Torch")!.revisions.length, 1);
@@ -173,7 +174,7 @@ test("a world that can't be drawn never costs the build", async (t) => {
 
 test("many builds can be shown in the world instead of on the grey stage", async (t) => {
   const { game, images, fails, packId } = await night(t);
-  const models = ["Torch", "Crate"].map((model) => ({ model, code: "box()" }));
+  const models = ["Torch", "Crate"].map((model) => ({ model, code: box() }));
   const early = await fails("build_models", { packId, models, world: true });
   assert.match(early.message, /no world/);
   assert.equal(getPack(packId).models[0]!.revisions.length, 0, "refused before any build");

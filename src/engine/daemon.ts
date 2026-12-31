@@ -77,7 +77,7 @@ export async function runDaemon(options: DaemonOptions) {
     pid: process.pid,
     library,
     jobs: engine.jobs.active,
-    blender: engine.blender,
+    blender: { state: "idle", workers: 0 },
   });
   let stopped: Promise<void> | undefined;
   const { promise: ended, resolve: end } = Promise.withResolvers<void>();

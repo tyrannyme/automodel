@@ -6,7 +6,6 @@ import { describeOperation } from "./operation.ts";
 import { operations } from "./operations.ts";
 import { readSettings } from "./settings.ts";
 
-export { checkBlender, serveBlender } from "./blender-pool.ts";
 export { openEngine, runDaemon } from "./daemon.ts";
 export { checkRenderer } from "./renderer.ts";
 export { godotVersion } from "../main/godot-check.ts";

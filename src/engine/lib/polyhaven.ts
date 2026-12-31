@@ -48,7 +48,7 @@ export interface PolyHavenResult {
   /** Textures: real-world size of one repeat, in metres. */
   sizeMeters?: [number, number];
   maxResolution?: [number, number];
-  /** Models: triangles at full detail, and the extent in metres as width, depth, height (Blender axes). */
+  /** Models: triangles at full detail, and the extent in metres as width, depth, height. */
   polycount?: number;
   dimensionsMeters?: [number, number, number];
   thumbnailUrl: string;
@@ -286,7 +286,7 @@ const fileFor = (tree: FilesTree, map: string, resolution: string, formats: stri
   return format ? { format, entry: files![format]! } : undefined;
 };
 
-/** What a texture folder keeps beside its maps. Blender's helper reads it too. */
+/** What a texture folder keeps beside its maps.  */
 export interface DownloadedTexture extends PolyHavenUse {
   type: "textures";
   folder: string;

@@ -3,21 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { crossingParts, callers, testEngine } from "../../tests/fake-worker.ts";
-import { encodePng } from "./lib/image-limits.ts";
-import { readyReviewer } from "./lib/ready-review.ts";
-import {
-  addReference,
-  addRevision,
-  ensureSamplePack,
-  getPack,
-  updateModel,
-} from "../main/store.ts";
+import { children } from "../../tests/shell.ts";
+import { box, broken, endless } from "../../tests/scripts.ts";
+import { holdScripts, testEngine, until } from "../../tests/test-engine.ts";
+import { ensureSamplePack, getPack } from "../main/store.ts";
 import { reservePack } from "../main/pack-deletion.ts";
-import { faceFeatures } from "../shared/model-review.ts";
 
-const build = (model: string, code = "box()", more: object = {}) => ({
+const build = (model: string, code = box(), more: object = {}) => ({
   packId: "Market",
   modelId: model,
   note: "First",
@@ -25,8 +17,12 @@ const build = (model: string, code = "box()", more: object = {}) => ({
   ...more,
 });
 
-async function market(t: Parameters<typeof testEngine>[0], names = ["Barrel", "Crate"]) {
-  const engine = testEngine(t);
+async function market(
+  t: Parameters<typeof testEngine>[0],
+  names = ["Barrel", "Crate"],
+  options: Parameters<typeof testEngine>[1] = {},
+) {
+  const engine = testEngine(t, options);
   const { packId } = await engine.ok("create_pack", { name: "Market" });
   const { planned } = await engine.ok("plan_models", {
     packId,
@@ -40,7 +36,7 @@ async function market(t: Parameters<typeof testEngine>[0], names = ["Barrel", "C
 
 test("a build saves a version, its picture as a file, and the job that made it", async (t) => {
   const { call, packId, ids } = await market(t);
-  const reply = await call("blender_create_model", build("barrel"));
+  const reply = await call("create_model", build("barrel"));
   assert.ok(reply.ok && "result" in reply, JSON.stringify(reply));
   const { data, images } = reply.result;
   assert.equal((data as { modelId: string }).modelId, ids.Barrel);
@@ -52,15 +48,15 @@ test("a build saves a version, its picture as a file, and the job that made it",
 
 test("a rebuild can make the first version and then replace its script", async (t) => {
   const { ok, fails } = await market(t);
-  const rebuild = build("Barrel", "box()", { rebuild: true, preview: false });
-  const refine = "blender_refine_model";
+  const rebuild = build("Barrel", box(), { rebuild: true, preview: false });
+  const refine = "refine_model";
   await fails(refine, build("Barrel"));
   await fails(refine, { ...rebuild, edits: [] });
   await fails(refine, { ...rebuild, expectedSelectedRevisionId: crypto.randomUUID() });
   const first = await ok(refine, rebuild);
   assert.equal(first.revisionCount, 1);
   assert.equal(first.parentRevisionId, undefined);
-  const second = await ok(refine, { ...rebuild, code: "larger()" });
+  const second = await ok(refine, { ...rebuild, code: box(0.6) });
   assert.equal(second.revisionCount, 2);
   assert.equal(second.parentRevisionId, first.revisionId);
   assert.equal(second.scriptBase, "empty");
@@ -69,7 +65,7 @@ test("a rebuild can make the first version and then replace its script", async (
 test("pack deletion requires its exact name and saves a restorable backup first", async (t) => {
   const { ok, fails, packId, library } = await market(t);
   const remove = { packId, confirm: "Market" };
-  const { revisionId } = await ok("blender_create_model", build("Crate"));
+  const { revisionId } = await ok("create_model", build("Crate"));
   assert.equal((await fails("delete_pack", { packId })).code, "bad_input");
   assert.equal((await fails("delete_pack", { ...remove, confirm: "market" })).code, "bad_input");
   assert.equal(getPack(packId).name, "Market");
@@ -84,7 +80,7 @@ test("pack deletion requires its exact name and saves a restorable backup first"
 });
 
 test("claims, studio releases, jobs and failed backups leave the pack in place", async (t) => {
-  const { ok, fails, call, running, packId, library, blenders } = await market(t);
+  const { ok, fails, call, running, packId, library } = await market(t);
   const remove = () => fails("delete_pack", { packId, confirm: "Market" });
   await ok("claim", { packId, models: ["Crate"], note: "Fixing the lid" });
   assert.match((await remove()).message, /ada.*Fixing the lid/);
@@ -95,15 +91,12 @@ test("claims, studio releases, jobs and failed backups leave the pack in place",
   } finally {
     end();
   }
-  const gate = Promise.withResolvers<void>();
-  blenders.before = () => gate.promise;
-  const { jobId } = running(
-    await call("blender_create_model", build("Crate", "box()", { waitSeconds: 0 })),
-  );
+  const release = holdScripts(t);
+  const { jobId } = running(await call("create_model", build("Crate", box(), { waitSeconds: 0 })));
   try {
     assert.ok((await remove()).message.includes(jobId));
   } finally {
-    gate.resolve();
+    release();
   }
   await ok("get_job", { jobId });
   fs.writeFileSync(path.join(library, "deleted-packs"), "occupied");
@@ -135,29 +128,31 @@ test("of two backups to one file at the same time, one is kept and the other say
   assert.deepEqual(fs.readdirSync(folder), ["market.zip"]);
 });
 
-test("a script that fails saves nothing, says why, and keeps its Blender", async (t) => {
-  const { fails, ok, blenders, packId, ids } = await market(t);
-  const error = await fails("blender_create_model", build("Barrel", "raise"));
+test("a script that fails saves nothing and says why", async (t) => {
+  const { fails, ok, packId, ids } = await market(t);
+  const error = await fails("create_model", build("Barrel", broken));
   assert.equal(error.code, "failed");
-  assert.match(error.message, /name 'wood' is not defined/);
+  assert.match(error.message, /There is no wood on its own/);
   assert.equal(getPack(packId).models.find(({ id }) => id === ids.Barrel)!.revisions.length, 0);
-  await ok("blender_create_model", build("Barrel"));
-  assert.equal(blenders.started, 1);
+  await ok("create_model", build("Barrel"));
 });
 
-test("a Blender that crashes or hangs is replaced, and the next job works", async (t) => {
-  const { fails, ok, blenders } = await market(t);
-  const crash = await fails("blender_create_model", build("Barrel", "crash"));
-  assert.equal(crash.code, "blender_crashed");
-  assert.match(crash.message, /Segmentation fault/);
-  const slow = await fails(
-    "blender_create_model",
-    build("Barrel", "hang", { timeoutSeconds: 0.2 }),
+test("a script that dies or never ends says so, and the next job works", async (t) => {
+  const { call, fails, ok, running } = await market(t);
+  const { jobId } = running(
+    await call("create_model", build("Barrel", endless, { waitSeconds: 0 })),
   );
-  assert.equal(slow.code, "blender_timeout");
+  const child = await until(() => {
+    // The program that lists them is one too, each time another.
+    const again = children(process.pid);
+    return children(process.pid).find((pid) => again.includes(pid));
+  });
+  process.kill(child, "SIGKILL");
+  assert.match((await fails("get_job", { jobId })).message, /Flesh ended without an answer/);
+  const slow = await fails("create_model", build("Barrel", endless, { timeoutSeconds: 1 }));
+  assert.equal(slow.code, "script_timeout");
   assert.match(slow.next!, /timeoutSeconds/);
-  await ok("blender_create_model", build("Barrel"));
-  assert.equal(blenders.started, 3);
+  await ok("create_model", build("Barrel"));
 });
 
 test("names resolve everywhere an ID goes, and say what is near when they don't", async (t) => {
@@ -222,24 +217,23 @@ test("a misspelt field or operation is refused by name", async (t) => {
 });
 
 test("two agents who change one model: the second is told, and loses nothing", async (t) => {
-  const { ok, call, blenders, packId, ids } = await market(t);
-  await ok("blender_create_model", build("Barrel", "box()"));
+  const { ok, call, packId, ids } = await market(t);
+  await ok("create_model", build("Barrel"));
   // Both read the same version, then both send an edit before either has run.
-  const gate = Promise.withResolvers<void>();
-  blenders.before = () => gate.promise;
+  const release = holdScripts(t);
   const edit = (to: string, owner: string) =>
     call(
-      "blender_refine_model",
+      "refine_model",
       {
         packId,
         modelId: "Barrel",
         note: to,
-        edits: [{ oldText: "box()", newText: `box(${to})` }],
+        edits: [{ oldText: "box(0.5", newText: `box(0.${to}` }],
       },
       owner,
     );
-  const both = [edit("1", "ada"), edit("2", "bo")];
-  gate.resolve();
+  const both = [edit("6", "ada"), edit("7", "bo")];
+  release();
   const [first, second] = await Promise.all(both);
   assert.ok(first!.ok);
   assert.ok(!second!.ok && second!.error.code === "conflict", JSON.stringify(second));
@@ -250,30 +244,25 @@ test("two agents who change one model: the second is told, and loses nothing", a
 test("a claim keeps others off a model until its owner lets go", async (t) => {
   const { ok, fails } = await market(t);
   await ok("claim", { packId: "Market", models: ["Barrel"], note: "Reworking the hoops" }, "ada");
-  const refused = await fails("blender_create_model", build("Barrel"), "bo");
+  const refused = await fails("create_model", build("Barrel"), "bo");
   assert.equal(refused.code, "claimed");
   assert.match(refused.message, /ada is working on this model: Reworking the hoops/);
-  await ok("blender_create_model", build("Crate"), "bo");
-  await ok("blender_create_model", build("Barrel"), "ada");
+  await ok("create_model", build("Crate"), "bo");
+  await ok("create_model", build("Barrel"), "ada");
   await ok("release_claims", {}, "ada");
   await ok(
-    "blender_refine_model",
-    { packId: "Market", modelId: "Barrel", note: "Again", code: "more()" },
+    "refine_model",
+    { packId: "Market", modelId: "Barrel", note: "Again", code: box(0.6), rebuild: true },
     "bo",
   );
   assert.equal((await fails("claim", { packId: "Market" }, "shell")).code, "bad_input");
 });
 
 test("a long job gives its ID, and get_job what the call would have", async (t) => {
-  const { call, running, blenders, ok } = await market(t);
-  const gate = Promise.withResolvers<void>();
-  blenders.before = () => gate.promise;
-  const first = running(
-    await call("blender_create_model", build("Barrel", "a()", { waitSeconds: 0 })),
-  );
-  const second = running(
-    await call("blender_create_model", build("Crate", "b()", { waitSeconds: 0 })),
-  );
+  const { call, running, ok } = await market(t, undefined, { places: 1 });
+  const release = holdScripts(t);
+  const first = running(await call("create_model", build("Barrel", box(), { waitSeconds: 0 })));
+  const second = running(await call("create_model", build("Crate", box(), { waitSeconds: 0 })));
   const waiting = running(await call("get_job", { jobId: second.jobId, waitSeconds: 0 }));
   assert.equal(waiting.state, "queued");
   assert.equal(waiting.ahead, 1);
@@ -281,43 +270,36 @@ test("a long job gives its ID, and get_job what the call would have", async (t) 
     running(await call("get_job", { jobId: first.jobId, waitSeconds: 0 })).state,
     "running",
   );
-  gate.resolve();
+  release();
   const done = await call("get_job", { jobId: second.jobId });
   assert.ok(done.ok && "result" in done && done.result.images?.length === 1);
   await ok("get_job", { jobId: first.jobId });
   const { jobs } = await ok("list_jobs", { packId: "Market", state: "done" });
   assert.deepEqual(
     (jobs as { operation: string }[]).map(({ operation }) => operation),
-    ["blender_create_model", "blender_create_model"],
+    ["create_model", "create_model"],
   );
 });
 
-test("a cancelled job stops, frees its Blender and its place in line", async (t) => {
-  const { call, running, fails, ok, packId, ids, blenders } = await market(t);
-  const job = running(
-    await call("blender_create_model", build("Barrel", "hang", { waitSeconds: 0 })),
-  );
-  const queued = running(
-    await call("blender_create_model", build("Crate", "box()", { waitSeconds: 0 })),
-  );
+test("a cancelled job stops and frees its place in line", async (t) => {
+  const { call, running, fails, ok, packId, ids } = await market(t, undefined, { places: 1 });
+  const job = running(await call("create_model", build("Barrel", endless, { waitSeconds: 0 })));
+  const queued = running(await call("create_model", build("Crate", box(), { waitSeconds: 0 })));
   assert.equal((await ok("cancel_job", { jobId: queued.jobId })).state, "cancelled");
   assert.equal((await ok("cancel_job", { jobId: job.jobId })).state, "cancelled");
   assert.equal((await fails("get_job", { jobId: job.jobId })).code, "cancelled");
   assert.equal(getPack(packId).models.find(({ id }) => id === ids.Barrel)!.revisions.length, 0);
-  await ok("blender_create_model", build("Barrel"));
-  assert.ok(blenders.jobs.every(({ code }) => !code.includes("Crate")));
+  await ok("create_model", build("Barrel"));
+  assert.equal(getPack(packId).models.find(({ id }) => id === ids.Crate)!.revisions.length, 0);
 });
 
 test("the same requestId is done once, and answered twice", async (t) => {
   const { ok, fails, packId, ids } = await market(t);
-  const request = build("Barrel", "box()", { requestId: "mine-1" });
-  const first = await ok("blender_create_model", request);
-  assert.deepEqual(await ok("blender_create_model", request), first);
+  const request = build("Barrel", box(), { requestId: "mine-1" });
+  const first = await ok("create_model", request);
+  assert.deepEqual(await ok("create_model", request), first);
   assert.equal(getPack(packId).models.find(({ id }) => id === ids.Barrel)!.revisions.length, 1);
-  assert.equal(
-    (await fails("blender_create_model", { ...request, note: "Other" })).code,
-    "conflict",
-  );
+  assert.equal((await fails("create_model", { ...request, note: "Other" })).code, "conflict");
   await ok("create_pack", { name: "Harbour", requestId: "mine-2" });
   await ok("create_pack", { name: "Harbour", requestId: "mine-2" });
   assert.equal((await ok("list_packs")).packs.length, 2);
@@ -369,52 +351,53 @@ test("a claim stays its client's, however another names the request", async (t) 
 });
 
 test("a request asked again while it runs, or by two at once, is one job", async (t) => {
-  const { call, running, blenders, packId, ids } = await market(t);
-  const gate = Promise.withResolvers<void>();
-  blenders.before = () => gate.promise;
-  const request = build("Barrel", "box()", { requestId: "once", waitSeconds: 0 });
+  const { call, running, packId, ids } = await market(t);
+  const release = holdScripts(t);
+  const request = build("Barrel", box(), { requestId: "once", waitSeconds: 0 });
   const both = await Promise.all(
-    ["client-1", "client-2"].map((owner) => call("blender_create_model", request, owner)),
+    ["client-1", "client-2"].map((owner) => call("create_model", request, owner)),
   );
-  const later = await call("blender_create_model", request, "client-3");
+  const later = await call("create_model", request, "client-3");
   const jobs = [...both, later].map((reply) => running(reply).jobId);
   assert.deepEqual(jobs, [jobs[0], jobs[0], jobs[0]]);
   assert.deepEqual(
     [...both, later].map(({ repeat }) => repeat),
     [undefined, true, true],
   );
-  gate.resolve();
-  const waited = await call("blender_create_model", { ...request, waitSeconds: 45 }, "client-4");
+  release();
+  const waited = await call("create_model", { ...request, waitSeconds: 45 }, "client-4");
   assert.ok(waited.ok && "result" in waited && waited.result.images?.length === 1);
   assert.equal(getPack(packId).models.find(({ id }) => id === ids.Barrel)!.revisions.length, 1);
 });
 
 test("a request that came to nothing runs again, unless only its connection broke", async (t) => {
-  const { engine, call, fails, running, blenders, open, packId, ids } = await market(t);
-  const request = build("Barrel", "box()", { requestId: "once" });
-  const failing = { ...request, code: "raise", requestId: "fails" };
-  await fails("blender_create_model", failing, "client-1");
-  const jobsRun = blenders.jobs.length;
+  const { engine, call, fails, running, open, packId, ids } = await market(t);
+  const request = build("Barrel", box(), { requestId: "once" });
+  const failing = { ...request, code: broken, requestId: "fails" };
+  await fails("create_model", failing, "client-1");
+  const { id } = engine.jobs.list().find(({ requestId }) => requestId === "fails")!;
+  const first = engine.jobs.read(id);
   // The connection asks what became of the call it had made.
   const asked = { input: failing, owner: "client-1", cwd: "/", resent: true };
-  const resent = await engine.call("blender_create_model", asked);
+  const resent = await engine.call("create_model", asked);
   assert.ok(!resent.ok && !resent.repeat);
-  assert.equal(blenders.jobs.length, jobsRun);
+  assert.equal(resent.jobId, id);
+  assert.deepEqual(engine.jobs.read(id), first);
   // The caller asks for the work, from either client.
-  for (const owner of ["client-1", "client-2"]) {
-    const reply = await call("blender_create_model", failing, owner);
-    assert.ok(!reply.ok && !reply.repeat);
-  }
-  assert.equal(blenders.jobs.length, jobsRun + 2);
+  const mine = await call("create_model", failing, "client-1");
+  assert.ok(!mine.ok && !mine.repeat);
+  assert.notEqual(engine.jobs.read(mine.jobId!).startedAt, first.startedAt);
+  const theirs = await call("create_model", failing, "client-2");
+  assert.ok(!theirs.ok && !theirs.repeat && theirs.jobId !== mine.jobId);
 
   // Cut short by its engine's end before it saved anything.
-  const hanging = { ...request, code: "hang", requestId: "cut", waitSeconds: 0 };
-  running(await call("blender_create_model", hanging, "client-1"));
+  const hanging = { ...request, code: endless, requestId: "cut", waitSeconds: 0 };
+  running(await call("create_model", hanging, "client-1"));
   await engine.close();
   const next = open();
   t.after(() => next.close());
   const again = (resent: boolean) =>
-    next.call("blender_create_model", { input: hanging, owner: "client-1", cwd: "/", resent });
+    next.call("create_model", { input: hanging, owner: "client-1", cwd: "/", resent });
   const cut = await again(true);
   assert.ok(!cut.ok && cut.error.code === "interrupted");
   assert.ok("running" in (await again(false)));
@@ -423,11 +406,9 @@ test("a request that came to nothing runs again, unless only its connection brok
 
 test("a job cut short by a dead engine says so, with what it had saved", async (t) => {
   const { call, running, open, library, packId, ids } = await market(t);
-  const built = await call("blender_create_model", build("Crate"));
+  const built = await call("create_model", build("Crate"));
   assert.ok(built.ok && "result" in built);
-  const cut = running(
-    await call("blender_create_model", build("Barrel", "hang", { waitSeconds: 0 })),
-  );
+  const cut = running(await call("create_model", build("Barrel", endless, { waitSeconds: 0 })));
   // As kill -9 leaves them: one job died after its version was saved, one before.
   const record = path.join(library, "jobs", `${built.jobId}.json`);
   const {
@@ -455,37 +436,37 @@ test("a script can be a file, by its path from the caller's folder", async (t) =
   const { engine, ok, packId, library } = await market(t, ["Crate", "Barrel"]);
   const cwd = path.join(library, "with space");
   fs.mkdirSync(cwd);
-  // As Notepad saves it: Python wouldn't take the mark.
-  fs.writeFileSync(path.join(cwd, "crate.py"), "\ufeffbox()\n");
+  // As Notepad saves it, with a mark before the first letter.
+  fs.writeFileSync(path.join(cwd, "crate.ts"), `\ufeff${box()}`);
   const call = async (name: string, input: object) => {
     const reply = await engine.call(name, { input: { packId, ...input }, owner: "a", cwd });
     assert.ok(reply.ok && "result" in reply, JSON.stringify(reply));
     return reply.result.data as Record<string, any>;
   };
-  await call("pack_module", { name: "shared", code: "@crate.py" });
-  assert.match((await ok("pack_context", { packId, module: "shared" })).module.code, /^box\(\)/);
+  await call("pack_module", { name: "shared", code: "@crate.ts" });
+  assert.match((await ok("pack_context", { packId, module: "shared" })).module.code, /^import/);
   assert.equal(
     (
       await call("build_models", {
         models: [
-          { model: "Crate", code: "@crate.py" },
-          { model: "Barrel", code: `@${path.join(cwd, "crate.py")}` },
+          { model: "Crate", code: "@crate.ts" },
+          { model: "Barrel", code: `@${path.join(cwd, "crate.ts")}` },
         ],
       })
     ).built,
     2,
   );
   const missing = await engine.call("pack_module", {
-    input: { packId, name: "shared", code: "@nowhere.py" },
+    input: { packId, name: "shared", code: "@nowhere.ts" },
     owner: "a",
     cwd,
   });
-  assert.ok(!missing.ok && missing.error.message.includes(path.join(cwd, "nowhere.py")));
+  assert.ok(!missing.ok && missing.error.message.includes(path.join(cwd, "nowhere.ts")));
 });
 
 test("an edited model's answer is what changed, not its versions", async (t) => {
   const { ok, packId } = await market(t, ["Crate"]);
-  await ok("blender_create_model", { packId, modelId: "Crate", note: "First", code: "box()" });
+  await ok("create_model", { packId, modelId: "Crate", note: "First", code: box() });
   const { modelId, selectedRevisionId, ...edited } = await ok("edit_model", {
     packId,
     modelId: "Crate",
@@ -514,16 +495,16 @@ test("a build uses the pack's only palette, and with two the one it names", asyn
     return palettes!.find(({ id }) => id === paletteId)?.name;
   };
   await ok("project_palette", { packId, palette: { name: "Market", colors } });
-  await ok("build_models", { packId, models: [{ model: "Crate", code: "box()" }] });
+  await ok("build_models", { packId, models: [{ model: "Crate", code: box() }] });
   assert.equal(await palette("Crate"), "Market");
 
   await ok("project_palette", { packId, palette: { name: "Night", colors } });
   await ok("build_models", {
     packId,
     models: [
-      { model: "Crate", code: "box()" },
-      { model: "Barrel", code: "box()", paletteId: "Night" },
-      { model: "Post", code: "box()" },
+      { model: "Crate", code: box() },
+      { model: "Barrel", code: box(), paletteId: "Night" },
+      { model: "Post", code: box() },
     ],
   });
   assert.equal(await palette("Crate"), "Market", "the one it was built with");
@@ -536,27 +517,27 @@ test("many builds in one call succeed or fail alone, with numbered previews", as
   const { call, ok, packId } = await market(t, names);
   const reply = await call("build_models", {
     packId,
-    models: names.map((model, index) => ({ model, code: index === 2 ? "raise" : "box()" })),
+    models: names.map((model, index) => ({ model, code: index === 2 ? broken : box() })),
   });
   assert.ok(reply.ok && "result" in reply, JSON.stringify(reply));
   const { data, images, passed } = reply.result;
   const { built, failed, models } = data as { built: number; failed: number; models: any[] };
   assert.deepEqual([built, failed, passed], [13, 1, false]);
   assert.equal(models[2].name, "Prop 3");
-  assert.match(models[2].error.message, /'wood' is not defined/);
+  assert.match(models[2].error.message, /There is no wood on its own/);
   assert.equal(images?.length, 2);
   assert.ok(JSON.stringify(data).length < 14 * 400, "short results");
 
   await ok("pack_module", {
     packId,
     name: "shared",
-    code: '"""Shared parts."""\ndef part(): pass\n',
+    code: "// Shared parts.\nexport const wide = 0.5;\n",
   });
   await ok("build_models", {
     packId,
     models: [
-      { model: "Prop 1", code: "import shared" },
-      { model: "Prop 2", code: "import shared" },
+      { model: "Prop 1", code: `import { wide } from "shared";\n${box().replace("0.5", "wide")}` },
+      { model: "Prop 2", code: `import { wide } from "shared";\n${box().replace("0.5", "wide")}` },
     ],
   });
   const none = await ok("build_models", { packId, module: "shared" });
@@ -564,7 +545,7 @@ test("many builds in one call succeed or fail alone, with numbered previews", as
   const edited = await ok("pack_module", {
     packId,
     name: "shared",
-    edits: [{ oldText: "pass", newText: "return 1" }],
+    edits: [{ oldText: "0.5", newText: "0.6" }],
   });
   assert.match(edited.next, /build_models \{ module: "shared" \}/);
   assert.equal((await ok("workspace_status", { packId })).outdatedModules[0].models, 2);
@@ -584,11 +565,11 @@ test("a model that fails its checks is saved, and the answer is no", async (t) =
   const { call, ok, packId } = await market(t);
   const acceptance = { size: { width: 4, depth: 4, height: 4 } };
   await ok("edit_model", { packId, modelId: "Crate", acceptance });
-  const one = await call("blender_create_model", build("Crate"));
+  const one = await call("create_model", build("Crate"));
   assert.ok(one.ok && "result" in one, JSON.stringify(one));
   assert.equal(one.result.passed, false);
   assert.equal((one.result.data as Record<string, any>).checks.status, "fail");
-  const code = "box()";
+  const code = box();
   const many = await call("build_models", {
     packId,
     models: [
@@ -601,18 +582,17 @@ test("a model that fails its checks is saved, and the answer is no", async (t) =
   const { built, failed, checksFailed } = many.result.data as Record<string, number>;
   assert.deepEqual([built, failed, checksFailed], [2, 0, 1]);
   assert.equal(getPack(packId).models.find(({ name }) => name === "Crate")!.revisions.length, 2);
-  const fine = await call("blender_refine_model", build("Barrel", "again()"));
+  const fine = await call("refine_model", build("Barrel", box(0.6), { rebuild: true }));
   assert.ok(fine.ok && "result" in fine, JSON.stringify(fine));
   assert.notEqual(fine.result.passed, false);
 });
 
 test("bulk work says how far it is, without waiting for its end", async (t) => {
-  const { call, ok, running, packId, blenders } = await market(t, ["One", "Two", "Three"]);
-  const held = Promise.withResolvers<void>();
-  blenders.before = ({ code }) => (code.includes("last()") ? held.promise : undefined);
+  const { call, ok, running, packId } = await market(t, ["One", "Two", "Three"]);
+  const release = holdScripts(t, "// last");
   const models = ["One", "Two", "Three"].map((model, index) => ({
     model,
-    code: index === 2 ? "last()" : "box()",
+    code: index === 2 ? `// last\n${box()}` : box(),
   }));
   const { jobId } = running(await call("build_models", { packId, models, waitSeconds: 0 }));
   const now = async () => running(await call("job_state", { jobId }));
@@ -623,313 +603,7 @@ test("bulk work says how far it is, without waiting for its end", async (t) => {
   assert.match((await now()).progress!, two);
   const [job] = (await ok("list_jobs")).jobs;
   assert.match(job.progress, two);
-  held.resolve();
+  release();
   assert.equal((await ok("get_job", { jobId })).built, 3);
   assert.equal((await ok("job_state", { jobId })).built, 3);
-});
-
-test("an agent reviews what was built, and only that makes it ready", async (t) => {
-  const { call, ok, fails, packId, ids, blenders } = await market(t);
-  blenders.model = crossingParts();
-  await ok("build_models", {
-    packId,
-    models: [
-      { model: "Barrel", code: "a()" },
-      { model: "Crate", code: "b()" },
-    ],
-  });
-  assert.equal(
-    (await fails("edit_model", { packId, modelId: "Crate", status: "ready" })).code,
-    "bad_input",
-  );
-  const opened = await call("review", { packId, models: ["Barrel", "Crate"], scope: "First look" });
-  assert.ok(opened.ok && "result" in opened, JSON.stringify(opened));
-  const { reviewId, rubric, models, answer } = opened.result.data as Record<string, any>;
-  assert.match(rubric, /A defect is a concrete problem/);
-  assert.match(rubric, /^Judge whether this model is ready, .*You see its brief/);
-  assert.doesNotMatch(rubric, /Another agent/);
-  assert.deepEqual(
-    models.map((model: { name: string }) => model.name),
-    ["Barrel", "Crate"],
-  );
-  const { shown, notShown } = opened.result.data as Record<string, any>;
-  assert.deepEqual(shown, [
-    "Each model's review sheet, numbered as in models",
-    "Close-ups: Barrel",
-  ]);
-  assert.match(models[1].closeUpsOf, /^Barrel, /);
-  assert.equal(opened.result.images?.length, 2);
-  assert.equal(notShown, undefined);
-  // The call that answers it names every model, and is refused until the verdicts are filled in.
-  const [, id, given] = /^submit_review \{ reviewId: "(.+?)", verdicts: (.+) \}$/.exec(answer)!;
-  assert.equal(id, reviewId);
-  const template = JSON.parse(given!) as { model: string }[];
-  assert.deepEqual(
-    template.map(({ model }) => model),
-    ["Barrel", "Crate"],
-  );
-  assert.equal((await fails("submit_review", { reviewId, verdicts: template })).code, "bad_input");
-  // Asking again for a model takes it out of the review that waited for it.
-  const first = (await ok("review", { packId, models: ["Crate"] })).reviewId;
-  const second = (await ok("review", { packId, models: ["Crate"] })).reviewId;
-  const open = (await ok("list_reviews", { packId })).reviews;
-  assert.deepEqual(
-    open.map((review: { reviewId: string }) => review.reviewId).sort(),
-    [reviewId, second].sort(),
-    first,
-  );
-  assert.deepEqual(open.at(-1).models, ["Barrel"]);
-  const larger = await call("review_view", { reviewId, model: "barrel" });
-  assert.ok(larger.ok && "result" in larger && larger.result.images?.length === 1);
-
-  // Someone changes the crate while the reviewer looks at its old renders.
-  await ok("blender_refine_model", { packId, modelId: "Crate", note: "Lid", code: "lid()" });
-  const judge = async (id: string, model: string) => {
-    const verdicts = [{ model, verdict: "ready" }];
-    return (await ok("submit_review", { reviewId: id, independent: true, verdicts })).reviews[0];
-  };
-  assert.equal((await judge(reviewId, "Barrel")).status, "ready");
-  assert.equal((await judge(second, "Crate")).superseded, true);
-  const status = (id: string) => getPack(packId).models.find((model) => model.id === id)!.status;
-  assert.equal(status(ids.Barrel!), "ready");
-  assert.equal(status(ids.Crate!), "in-progress");
-  assert.equal(
-    (await fails("submit_review", { reviewId, verdicts: [{ model: "Barrel", verdict: "ready" }] }))
-      .code,
-    "not_found",
-  );
-});
-
-test("after a rebuild, defects stay with the reviewed revision and approvals are refused", async (t) => {
-  const { ok, packId, ids } = await market(t);
-  const models = ["Crate", "Barrel"];
-  const buildBoth = (code: string) =>
-    ok("build_models", { packId, models: models.map((model) => ({ model, code })) });
-  await buildBoth("base()");
-  const { reviewId } = await ok("review", { packId, models });
-  const crate = () => getPack(packId).models.find(({ id }) => id === ids.Crate)!;
-  const reviewed = crate().selectedRevisionId;
-  await buildBoth("with_lid()");
-  const rebuilt = crate().selectedRevisionId;
-  assert.notEqual(rebuilt, reviewed);
-  updateModel(packId, ids.Crate!, { status: "ready" });
-  const defects = ["The lid is missing."];
-  const result = await ok("submit_review", {
-    reviewId,
-    verdicts: [
-      { model: "Crate", verdict: "revise", defects },
-      { model: "Barrel", verdict: "ready" },
-    ],
-  });
-  assert.equal(Object.keys(result)[0], "summary");
-  assert.deepEqual(result.summary, [
-    "Crate — accepted revise (1 defect on the earlier revision)",
-    "Barrel — refused (reviewed revision no longer selected)",
-  ]);
-  const { reviews } = result;
-  assert.equal(reviews[0].earlierRevision, true);
-  assert.equal(reviews[0].superseded, undefined);
-  assert.equal(reviews[0].status, undefined);
-  assert.equal(reviews[1].superseded, true);
-  const saved = crate();
-  assert.equal(saved.status, "ready");
-  assert.equal(saved.selectedRevisionId, rebuilt);
-  assert.equal(saved.reviews?.at(-1)?.revisionId, reviewed);
-  assert.deepEqual(saved.reviews?.at(-1)?.defects, defects);
-  const again = await ok("review", { packId, models: ["Crate"] });
-  assert.deepEqual(again.models[0].lastFindings, defects);
-});
-
-test("a partial review submission reports every decision before long findings", async (t) => {
-  const models = ["Crate", "Barrel", "Cart"];
-  const { ok, packId, ids } = await market(t, models);
-  await ok("build_models", { packId, models: models.map((model) => ({ model, code: "box()" })) });
-  const { reviewId } = await ok("review", { packId, models });
-  const crate = { model: "Crate", verdict: "ready" };
-  const first = await ok("submit_review", { reviewId, verdicts: [crate] });
-  assert.deepEqual(first.summary, ["Crate — accepted ready"]);
-  assert.equal(first.waiting, 2);
-  updateModel(packId, ids.Cart!, { brief: "A cart with tall wheels." });
-  const defects = ["Missing hoop. ".repeat(40), "The base floats."];
-  const last = await ok("submit_review", {
-    reviewId,
-    verdicts: [
-      crate,
-      { model: "Barrel", verdict: "revise", defects },
-      { model: "Cart", verdict: "ready" },
-    ],
-  });
-  assert.deepEqual(last.summary, [
-    "Crate — refused (no longer waiting for a verdict)",
-    "Barrel — accepted revise (2 defects)",
-    "Cart — refused (brief, acceptance, references or style changed)",
-  ]);
-  assert.match(JSON.stringify(last).slice(0, 200), /Cart — refused/);
-  assert.deepEqual(last.reviews[0].defects, defects);
-  assert.equal(last.reviews[1].superseded, true);
-});
-
-test("a review over the limit explains how to split the work", async (t) => {
-  const models = Array.from({ length: 13 }, (_, index) => `Crate ${index + 1}`);
-  const { packId, fails } = await market(t, models);
-  const error = await fails("review", { packId, models });
-  assert.equal(error.code, "bad_input");
-  assert.match(error.message, /groups of up to 12.*each group.*review ID/);
-});
-
-test("a review of many models sends six pictures, and the call that shows each of the others", async (t) => {
-  const names = Array.from({ length: 12 }, (_, index) => `Crate ${index + 1}`);
-  const { call, ok, packId, ids, blenders } = await market(t, names);
-  blenders.model = crossingParts();
-  await ok("build_models", { packId, models: names.map((model) => ({ model, code: "a()" })) });
-  // A character is judged by its portrait too.
-  for (const modelId of Object.values(ids)) updateModel(packId, modelId, { tags: ["character"] });
-  const png = encodePng(new Uint8Array(8 * 8 * 4).fill(90), { width: 8, height: 8 });
-  addReference(packId, "Harbour", Buffer.from(png).toString("base64"), "image/png");
-  const opened = await call("review", { packId, models: names });
-  assert.ok(opened.ok && "result" in opened, JSON.stringify(opened));
-  const { data, images } = opened.result;
-  const { shown, notShown, next } = data as Record<string, any>;
-  assert.equal(images?.length, 6);
-  assert.equal(shown.length, 6);
-  assert.match(next, /^See the pictures in notShown/);
-  // Twelve portraits, of which five are here, and the close-ups they share.
-  assert.deepEqual(
-    notShown.map(({ view, models = [] }: { view: string; models?: string[] }) => [
-      view,
-      models.length,
-    ]),
-    [
-      ["contacts", 1],
-      ["portrait", 7],
-      ["Reference: Harbour", 0],
-    ],
-  );
-  const ask = async (text: string) => {
-    const [, name, input] = /^(\w+) \{ (.+) \}$/.exec(text)!;
-    const fields = JSON.parse(`{${input!.replace(/(\w+): (?=["[])/g, '"$1": ')}}`);
-    const seen = await call(name!, fields);
-    assert.ok(seen.ok && "result" in seen, `${text}: ${JSON.stringify(seen)}`);
-    return { data: seen.result.data as Record<string, any>, images: seen.result.images };
-  };
-  for (const { call: text, view } of notShown) assert.ok((await ask(text)).images?.length, view);
-  // Six at a time, and the call for the rest.
-  const portraits = await ask(notShown[1].call);
-  assert.deepEqual([portraits.images?.length, portraits.data.notShown.length], [6, 1]);
-  const last = await ask(portraits.data.next);
-  assert.deepEqual([last.images?.length, last.data.next], [1, undefined]);
-  // Without models it is the whole review.
-  const { reviewId } = data as Record<string, any>;
-  const closeUps = await ask(`review_view { reviewId: "${reviewId}", view: "contacts" }`);
-  assert.deepEqual([closeUps.data.shown.length, closeUps.data.without.length], [1, 11]);
-});
-
-test("a review of stills plays no clips, and its approval makes nothing ready", async (t) => {
-  const { ok, packId, ids } = await market(t, ["Crab"]);
-  const crab = new URL("../../fixtures/skinned-worm.glb", import.meta.url);
-  addRevision(packId, ids.Crab!, fs.readFileSync(crab), "blender", "Clips");
-  const { play } = readyReviewer;
-  t.after(() => Object.assign(readyReviewer, { play }));
-  readyReviewer.play = async () => assert.fail("a review of stills plays nothing");
-  const review = await ok("review", { packId, models: ["Crab"], stills: true });
-  assert.match(review.models[0].stills, /clips were not played/);
-  assert.ok(!review.models[0].views.includes("playback"));
-  const { reviewId } = review;
-  const face = Object.fromEntries(faceFeatures.map((key) => [key, "clean"]));
-  const verdict = { model: "Crab", verdict: "ready", ...(review.models[0].needsFace && { face }) };
-  const settled = await ok("submit_review", { reviewId, verdicts: [verdict] });
-  assert.match(settled.summary[0], /accepted stills \(not ready until its clips play\)/);
-  assert.match(settled.reviews[0].next, /Review it without stills/);
-  const model = getPack(packId).models.find(({ id }) => id === ids.Crab)!;
-  assert.notEqual(model.status, "ready");
-  assert.equal(model.reviews?.length ?? 0, 0);
-});
-
-test("review pages identify models that share a name across folders", async (t) => {
-  const names = Array.from({ length: 7 }, (_, index) => `Pot ${index}`);
-  const { ok, packId, ids } = await market(t, names);
-  await ok("build_models", { packId, models: names.map((model) => ({ model, code: "a()" })) });
-  const models = names.map((name) => ids[name]!);
-  updateModel(packId, models[6]!, { name: names[0]!, folder: "Garden" });
-  const { reviewId } = await ok("review", { packId, models });
-  const first = await ok("review_view", { reviewId });
-  assert.equal(first.shown.length, 6);
-  assert.deepEqual(first.notShown, [models[6]]);
-  assert.ok(first.next.includes(models[6]));
-  const last = await ok("review_view", { reviewId, models: first.notShown });
-  assert.deepEqual(last.shown, [models[6]]);
-  assert.equal(last.next, undefined);
-});
-
-test("finished review pictures survive a restart without reopening the review", async (t) => {
-  const { engine, ok, open, packId, blenders } = await market(t);
-  blenders.model = crossingParts();
-  const models = ["Barrel", "Crate"];
-  await ok("build_models", { packId, models: models.map((model) => ({ model, code: "box()" })) });
-  const { reviewId } = await ok("review", { packId, models });
-  for (const model of models)
-    await ok("submit_review", { reviewId, verdicts: [{ model, verdict: "ready" }] });
-  await engine.close();
-  const next = open();
-  t.after(() => next.close());
-  const restarted = callers(next);
-  assert.deepEqual((await restarted.ok("list_reviews", { packId })).reviews, []);
-  const verdicts = [{ model: "Barrel", verdict: "ready" }];
-  assert.equal((await restarted.fails("submit_review", { reviewId, verdicts })).code, "not_found");
-  const viewed = await restarted.call("review_view", { reviewId });
-  assert.ok(viewed.ok && "result" in viewed);
-  assert.deepEqual(viewed.result.data, { view: "review", shown: models });
-  const images = viewed.result.images!;
-  assert.equal(images.length, 2);
-  fs.unlinkSync(images[0]!.path);
-  assert.deepEqual(await restarted.ok("review_view", { reviewId }), {
-    view: "review",
-    shown: ["Crate"],
-    without: ["Barrel"],
-  });
-  fs.unlinkSync(images[1]!.path);
-  assert.equal((await restarted.fails("review_view", { reviewId })).code, "not_found");
-  assert.deepEqual((await restarted.ok("review_view", { reviewId, view: "contacts" })).shown, [
-    "Barrel",
-  ]);
-});
-
-test("a person's review waits for them", async (t) => {
-  const { ok, fails, packId, ids } = await market(t);
-  await ok("change_setting", { name: "review.by", value: "person" });
-  await ok("blender_create_model", build("Barrel"));
-  const { reviewId } = await ok("review", { packId, models: ["Barrel"] });
-  const verdicts = [{ model: "Barrel", verdict: "ready" }];
-  assert.equal((await fails("submit_review", { reviewId, verdicts })).code, "needs_person");
-  await ok("approve_review", { reviewId }, "shell");
-  assert.equal(getPack(packId).models.find(({ id }) => id === ids.Barrel)!.status, "ready");
-});
-
-test("without Blender everything else works, and a build says how to get it", async (t) => {
-  const previous = process.env.CATKIT_BLENDER;
-  process.env.CATKIT_BLENDER = "/nowhere/blender";
-  t.after(() => {
-    if (previous === undefined) delete process.env.CATKIT_BLENDER;
-    else process.env.CATKIT_BLENDER = previous;
-  });
-  const { open, ok: _ok, ...rest } = await market(t);
-  const { createBlenderPool } = await import("./blender-pool.ts");
-  const engine = open({ blender: (scheduler) => createBlenderPool({ scheduler }) });
-  t.after(() => engine.close());
-  const call = (name: string, input: Record<string, unknown>) =>
-    engine.call(name, {
-      input,
-      owner: "ada",
-      cwd: fileURLToPath(new URL("../../fixtures", import.meta.url)),
-    });
-  const built = await call("blender_create_model", build("Barrel"));
-  assert.ok(!built.ok);
-  assert.equal(built.error.code, "blender_missing");
-  assert.match(built.error.next!, /blender\.org|CATKIT_BLENDER/);
-  const imported = await call("import_models", { packId: rest.packId, files: ["cart.glb"] });
-  assert.ok(imported.ok && "result" in imported, JSON.stringify(imported));
-  const { name, triangles } = imported.result.data as Record<string, unknown>;
-  assert.equal(name, "Cart");
-  assert.ok((triangles as number) > 100);
-  assert.equal(imported.result.images?.length, 1);
 });

@@ -70,5 +70,5 @@ test("a shape shows every field, down to the numbers in a list", () => {
     '[{ name: string, at?: [number, number, number], kind?: "row"|"ring", colors?: { [name]: string } }, ...]',
   );
   assert.match(helpFor("set_playground_camera"), /--position X Y Z/);
-  assert.match(helpFor("blender_create_model"), /--no-preview +Skips the picture/);
+  assert.match(helpFor("create_model"), /--no-preview +Skips the picture/);
 });

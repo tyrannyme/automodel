@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { buildBlenderJobScript } from "../src/engine/lib/blender-job.ts";
+import { runFleshJob } from "../src/engine/lib/flesh-job.ts";
 import importFromPack from "../src/engine/tools/import_from_pack.ts";
 import readCapture from "../src/engine/tools/read_capture.ts";
 import saveAsReference from "../src/engine/tools/save_as_reference.ts";
@@ -41,12 +40,14 @@ afterEach(() => {
 type Tool = { execute: (input: any, ctx: never) => unknown };
 const run = async <T>(tool: Tool, input: object) => (await tool.execute(input, {} as never)) as T;
 
-const chessSource = `"""Chess pieces in any palette color."""
+const chessSource = `// Chess pieces in any palette color.
+import { drum } from "flesh";
+import { palette } from "pack";
 
-def build_piece(kind, color):
-    bpy.ops.mesh.primitive_cylinder_add(radius=0.02, depth=0.05, location=(0, 0, 0.025))
-    print("built", kind, color)
-    return kind
+export function buildPiece(kind, color) {
+  console.log("built", kind, color);
+  return { [kind]: drum(0.02, 0.05).stand().color(palette[color]) };
+}
 `;
 
 /** The Chess Set the new pack builds on: a module, a palette and a pawn using both. */
@@ -65,12 +66,13 @@ function chessPack() {
   const pawn = addModel(pack.id, "White Pawn", "A turned wooden pawn, 5 cm tall.");
   addModelReference(pack.id, pawn.id, "Pawn sketch", png, "image/png");
   const referenceId = getPack(pack.id).models[0]!.references[0]!.id;
-  addRevision(pack.id, pawn.id, glb, "blender", "Blockout", {
-    script: "box()\n",
+  addRevision(pack.id, pawn.id, glb, "flesh", "Blockout", {
+    script: "export default box(1, 1, 1);\n",
     scriptBase: "empty",
   });
-  addRevision(pack.id, pawn.id, glb, "blender", "Use the module", {
-    script: "from chess_pieces import build_piece\nbuild_piece('pawn', 'Ivory')\n",
+  addRevision(pack.id, pawn.id, glb, "flesh", "Use the module", {
+    script:
+      'import { buildPiece } from "chess_pieces";\nexport default buildPiece("pawn", "Ivory");\n',
     scriptBase: "empty",
     modules: { chess_pieces: module.path },
     paletteId,
@@ -129,7 +131,7 @@ test("an image pasted into an old chat stays out of the references until an agen
   );
 });
 
-test("a copied module keeps its code and version, and imports in the new pack", async (t) => {
+test("a copied module keeps its code and version, and imports in the new pack", async () => {
   const { pack: chess, module } = chessPack();
   const own = createPack("Smooth Chess");
   const copied = await run<{
@@ -146,7 +148,7 @@ test("a copied module keeps its code and version, and imports in the new pack", 
   assert.equal(modules.chess_pieces!.path, module.path, "The history starts at the same version");
   assert.equal(getPack(own.id).modules![0]!.copiedFrom, `Chess Set / chess_pieces ${version}`);
   // Editing the copy changes this pack only and keeps where it came from.
-  savePackModule(own.id, "chess_pieces", `${chessSource}\nSMOOTH = True\n`);
+  savePackModule(own.id, "chess_pieces", `${chessSource}\nexport const smooth = true;\n`);
   assert.match(getPack(own.id).modules![0]!.copiedFrom!, /^Chess Set/);
   assert.equal(readPackModules(chess.id).chess_pieces!.code, chessSource);
   assert.throws(
@@ -154,33 +156,17 @@ test("a copied module keeps its code and version, and imports in the new pack", 
     /already has a different module named chess_pieces/,
   );
 
-  const blender = process.env.CATKIT_TEST_BLENDER ?? "blender";
-  if (spawnSync(blender, ["--version"], { timeout: 10_000 }).status !== 0)
-    return t.skip("Blender executable unavailable; set CATKIT_TEST_BLENDER.");
   // The job a model script in the new pack runs: this pack's modules, by name.
-  const work = fs.mkdtempSync(path.join(directory, "job-"));
-  const script = path.join(work, "job.py");
-  fs.writeFileSync(
-    script,
-    buildBlenderJobScript({
-      work,
-      report: path.join(work, "report.json"),
-      code: "import chess_pieces\nchess_pieces.build_piece('pawn', 'Ivory')\nprint(chess_pieces.SMOOTH)\n",
-      references: {},
-      modules: Object.fromEntries(
-        Object.entries(readPackModules(own.id)).map(([name, { code }]) => [name, code]),
-      ),
-    }),
-  );
-  const result = spawnSync(
-    blender,
-    ["--background", "--factory-startup", "--python-exit-code", "1", "--python", script],
-    { encoding: "utf8", timeout: 80_000 },
-  );
-  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-  const report = JSON.parse(fs.readFileSync(path.join(work, "report.json"), "utf8"));
+  const { report } = await runFleshJob({
+    name: "Pawn",
+    code: `import { buildPiece, smooth } from "chess_pieces";
+export default buildPiece("pawn", "Ivory");
+console.log(smooth);`,
+    modules: readPackModules(own.id),
+    palette: getPack(chess.id).palettes![0]!,
+  });
   assert.deepEqual(report.modules, ["chess_pieces"]);
-  assert.equal(report.printed, "built pawn Ivory\nTrue\n");
+  assert.match(report.printed!, /built pawn Ivory\ntrue/);
 });
 
 test("a copied model brings its version, script, palette, references and modules, with provenance", () => {
@@ -212,7 +198,7 @@ test("a copied model brings its version, script, palette, references and modules
   assert.equal(model.references[0]!.id, referenceId);
   const file = (relative: string) => path.join(directory, "packs", own.id, relative);
   assert.deepEqual(fs.readFileSync(file(revision.path)), glb);
-  assert.match(fs.readFileSync(file(revision.scriptPath!), "utf8"), /build_piece\('pawn'/);
+  assert.match(fs.readFileSync(file(revision.scriptPath!), "utf8"), /buildPiece\("pawn"/);
   assert.equal(revision.voxPath, `models/${model.id}/${revision.id}.vox`);
   assert.equal(fs.readFileSync(file(revision.voxPath!), "utf8"), "VOX pawn");
   assert.ok(fs.existsSync(file(model.references[0]!.path)));

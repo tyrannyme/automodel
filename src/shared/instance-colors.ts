@@ -61,7 +61,7 @@ export const hexOf = (rgb: Rgb) =>
 export const rgbOf = (value: string): Rgb =>
   [1, 3, 5].map((at) => parseInt(value.slice(at, at + 2), 16)) as Rgb;
 
-/** The row's colour in catkit_make_palette's ramp; `y` counts from the shadow end. */
+/** The row's colour in a palette atlas's ramp; `y` counts from the shadow end. */
 function rampAt(tones: Pick<Swatch, "shadow" | "color" | "highlight">, y: number): Rgb {
   const t = Math.max(0, Math.min(1, (y - 2) / (atlasHeight - 5)));
   const [a, b, f] =

@@ -258,7 +258,7 @@ export const lacksPivot = (issue: string): boolean => issue.endsWith(undeclaredP
 
 /**
  * Where the origin misses the model's pivot: the bottom centre, or the pivot it
- * declares. `min` and `max` are the file's own Y-up bounds, whose Z is Blender's -Y.
+ * declares. `min` and `max` are the file's own Y-up bounds, whose Z is -Y where Z is up.
  */
 export function pivotIssues(
   min: readonly number[],
@@ -275,7 +275,7 @@ export function pivotIssues(
   return issue ? [`${issue} ${undeclaredPivot}`] : [];
 }
 
-/** `min` and `max` are the file's own Y-up bounds, whose Z is Blender's -Y. */
+/** `min` and `max` are the file's own Y-up bounds, whose Z is -Y where Z is up. */
 export function kitGridIssues(
   min: readonly number[],
   max: readonly number[],

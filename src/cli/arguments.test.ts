@@ -18,14 +18,13 @@ const parse = (name: string, ...words: string[]) =>
 
 test("flags and words become the operation's input, by its schema", () => {
   assert.deepEqual(
-    parse("blender_create_model", "Barrel", "--note", "First", "--code=box()", "--no-preview")
-      .input,
+    parse("create_model", "Barrel", "--note", "First", "--code=box()", "--no-preview").input,
     { modelId: "Barrel", note: "First", code: "box()", preview: false },
   );
   // Names make the Id in a flag unnecessary, and a list takes a flag again or a JSON list.
   assert.deepEqual(
     parse(
-      "blender_refine_model",
+      "refine_model",
       "--model",
       "Barrel",
       "--reference",
@@ -42,10 +41,6 @@ test("flags and words become the operation's input, by its schema", () => {
   assert.deepEqual(parse("update_pack", "Market", "--triangle-budget", "800").input, {
     packId: "Market",
     triangleBudget: 800,
-  });
-  assert.deepEqual(parse("change_setting", "blender.workers", "5").input, {
-    name: "blender.workers",
-    value: 5,
   });
   assert.deepEqual(parse("change_setting", "review.by", "off").input, {
     name: "review.by",
@@ -83,19 +78,17 @@ test("text and JSON come from files, for code no shell has to quote", (t) => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "catkit words "));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
   const code = path.join(folder, "barrel.py");
-  fs.writeFileSync(code, 'print("it\'s \\"fine\\"")\n');
+  fs.writeFileSync(code, 'console.log("it\'s \\"fine\\"");\n');
   const input = path.join(folder, "input.json");
   // Windows editors and PowerShell start a file with a byte order mark.
   fs.writeFileSync(input, '﻿{"note":"From a file","code":"replaced"}');
-  assert.deepEqual(
-    parse("blender_create_model", "Barrel", "--input", input, "--code", `@${code}`).input,
-    { modelId: "Barrel", note: "From a file", code: 'print("it\'s \\"fine\\"")\n' },
-  );
+  assert.deepEqual(parse("create_model", "Barrel", "--input", input, "--code", `@${code}`).input, {
+    modelId: "Barrel",
+    note: "From a file",
+    code: 'console.log("it\'s \\"fine\\"");\n',
+  });
   assert.equal(parse("save_pack_note", "@@home", "Text").input.title, "@home");
-  assert.throws(
-    () => parse("blender_create_model", "B", "--code", "@nowhere.py"),
-    /no file .*nowhere/,
-  );
+  assert.throws(() => parse("create_model", "B", "--code", "@nowhere.py"), /no file .*nowhere/);
 });
 
 test("files saved with a byte order mark or as UTF-16 are read as what they say", (t) => {
@@ -111,7 +104,7 @@ test("files saved with a byte order mark or as UTF-16 are read as what they say"
     Buffer.from(marked).swap16(),
   ]) {
     fs.writeFileSync(file, bytes);
-    assert.equal(parse("blender_create_model", "B", "--code", `@${file}`).input.code, code);
+    assert.equal(parse("create_model", "B", "--code", `@${file}`).input.code, code);
   }
   // Text that comes as a word is left as it is.
   assert.equal(parse("update_pack", "--style", "\ufeffWarm").input.style, "\ufeffWarm");
@@ -186,7 +179,7 @@ test("what is typed wins over --input, which wins over CATKIT_PACK", (t) => {
   const build = '{"model":"File","note":"File","preview":true,"referenceIds":["File"]}';
   assert.deepEqual(
     parse(
-      "blender_refine_model",
+      "refine_model",
       "Word",
       "--input",
       build,

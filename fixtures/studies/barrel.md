@@ -13,27 +13,31 @@ The first revision read as a barrel but the hoops were blurred into wide gray
 zones. The one refinement added two narrow rings per hoop and reassigned only
 those faces. It did not rebuild the design or add detail elsewhere.
 
-Its whole job:
+The same prop as a script, with the profile as `[radius, height]` pairs:
 
-```python
-import math
-rings = [(0.00, .34), (.10, .39), (.17, .405), (.23, .415), (.30, .43),
-         (.72, .46), (.97, .435), (1.03, .425), (1.10, .415), (1.30, .35)]
-n = 10
-verts = [(r * math.cos(2 * math.pi * i / n + math.pi / 10),
-          r * math.sin(2 * math.pi * i / n + math.pi / 10), z)
-         for z, r in rings for i in range(n)]
-faces = [(j * n + i, j * n + (i + 1) % n, j * n + (i + 1) % n + n, j * n + i + n)
-         for j in range(len(rings) - 1) for i in range(n)]
-faces += [tuple(range(n - 1, -1, -1)), tuple((len(rings) - 1) * n + i for i in range(n))]
-mesh = bpy.data.meshes.new("Barrel shell"); mesh.from_pydata(verts, [], faces); mesh.update()
-obj = bpy.data.objects.new("Market Barrel", mesh); catkit_scene.collection.objects.link(obj)
-atlas = catkit_make_palette()
-catkit_assign_palette(obj, atlas, "Oak", axis="Z", gradient=True)
-hoops = [f for j in range(len(rings) - 1) for f in range(j * n, (j + 1) * n)
-         if .17 <= (rings[j][0] + rings[j + 1][0]) / 2 <= .23
-         or .97 <= (rings[j][0] + rings[j + 1][0]) / 2 <= 1.03]
-catkit_assign_palette(obj, atlas, "Iron", gradient=False, faces=hoops)
+```ts
+import { lathe } from "flesh";
+import { palette } from "pack";
+
+const { Oak, Iron } = palette;
+// [radius, height]: the bulge, with a ring just above and below each hoop.
+const rings: [number, number][] = [
+  [0.34, 0],
+  [0.39, 0.1],
+  [0.405, 0.17],
+  [0.415, 0.23],
+  [0.43, 0.3],
+  [0.46, 0.72],
+  [0.435, 0.97],
+  [0.425, 1.03],
+  [0.415, 1.1],
+  [0.35, 1.3],
+];
+const hoop = (low: number) => low === 0.17 || low === 0.97;
+const colours = rings.slice(1).map((_, k) => (hoop(rings[k][1]) ? Iron : Oak));
+export default {
+  "Market Barrel": lathe([[0, 0], ...rings, [0, 1.3]], 10, [Oak, ...colours, Oak]).flat(),
+};
 ```
 
 The same approach suits other turned or round props: buckets, pots, posts,

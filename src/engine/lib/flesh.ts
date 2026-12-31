@@ -5,8 +5,8 @@ import { glbClips } from "../../shared/glb-clips.ts";
 import type { GlbDocument } from "../../shared/glb-complexity.ts";
 import { CatkitError } from "../../shared/errors.ts";
 import { parseGlb } from "../../shared/glb.ts";
-import type { BlenderGeometryReport, BlenderPaintView } from "./blender-job.ts";
-import { madeByFlesh } from "./flesh-words.ts";
+import { currentInvocation } from "../context.ts";
+import type { GeometryReport } from "./geometry-report.ts";
 import { decodeJpeg } from "./image-limits.ts";
 import type { CheckFacts, Finding } from "./model-checks.ts";
 
@@ -17,7 +17,6 @@ export interface FleshJob {
   checks?: boolean;
   /** The moment to draw of the GLB's one clip. */
   seconds?: number | undefined;
-  paintViews?: BlenderPaintView[] | undefined;
   /** Places the checks named, for close-ups. */
   findings?: Finding[] | undefined;
 }
@@ -25,10 +24,9 @@ export interface FleshJob {
 interface Looked {
   facts?: CheckFacts;
   preview?: Uint8Array;
-  paint?: Uint8Array;
   layout?: object;
   bounds?: { min: number[]; max: number[] };
-  expressions?: NonNullable<BlenderGeometryReport["expressions"]>;
+  expressions?: NonNullable<GeometryReport["expressions"]>;
 }
 
 interface Decoded {
@@ -40,30 +38,21 @@ interface Decoded {
 /** Longer than its slowest models take. */
 const limitMs = 60_000;
 
-/** So many at once: each uses one core and some hundred megabytes. */
-const most = 2;
-let working = 0;
-const waiting: Array<() => void> = [];
-
-/** Does one piece of work for Flesh when it is its turn. */
-export async function fleshTurn<T>(work: () => Promise<T>, abortSignal?: AbortSignal): Promise<T> {
-  if (working >= most) await new Promise<void>((resolve) => waiting.push(resolve));
-  else working += 1;
-  try {
-    abortSignal?.throwIfAborted();
-    return await work();
-  } finally {
-    // The next in line takes this place over.
-    const next = waiting.shift();
-    if (next) next();
-    else working -= 1;
-  }
-}
+/** Does one piece of work for Flesh when the engine says it is its turn. */
+export const fleshTurn = <T>(
+  label: string,
+  work: () => Promise<T>,
+  abortSignal?: AbortSignal,
+): Promise<T> => currentInvocation()?.flesh(label, work, abortSignal) ?? work();
 
 /** Checks or draws a finished GLB. */
 export async function lookWithFlesh(job: FleshJob, abortSignal?: AbortSignal): Promise<Looked> {
   try {
-    return await fleshTurn(() => inWorker(job, abortSignal), abortSignal);
+    return await fleshTurn(
+      job.view ? "a picture" : "checks",
+      () => inWorker(job, abortSignal),
+      abortSignal,
+    );
   } catch (cause) {
     abortSignal?.throwIfAborted();
     const why = cause instanceof Error ? cause.message : String(cause);
@@ -97,6 +86,8 @@ function inWorker(job: FleshJob, abortSignal?: AbortSignal): Promise<Looked> {
       workerData: { folder: fleshHome(), decoded: decodedPictures(job.model), ...job },
       // A model that says something on the way must not write into an MCP client's pipe.
       stdout: true,
+      // Node warns each time that taking the types out of Flesh's files is new to it.
+      execArgv: ["--no-warnings"],
     });
     const end = (settle: () => void) => {
       clearTimeout(timer);
@@ -125,6 +116,7 @@ type Node = {
   skin?: number;
 };
 type Document = GlbDocument & {
+  asset?: { generator?: string };
   scenes?: Array<{
     nodes?: number[];
     extras?: { catkit_clips?: string; catkit_skeleton?: string };
@@ -162,14 +154,13 @@ function rootTravel(clip: SavedClip): { rootTravel?: number[] } {
 }
 
 /**
- * The geometry report `run_catkit_job` writes, read from the GLB. A `moment` of a clip stands
- * still, so it lists no clips.
+ * The geometry report of a finished GLB. A `moment` of a clip stands still, so it lists no clips.
  */
 export function fleshReport(
   model: Buffer,
   looked: Pick<Looked, "bounds" | "expressions">,
   moment = false,
-): BlenderGeometryReport {
+): GeometryReport {
   const document = parseGlb(model).document as Document;
   const { nodes = [], meshes = [], materials = [], textures = [], images = [] } = document;
   const count = (index?: number) => document.accessors?.[index ?? -1]?.count ?? 0;
@@ -205,7 +196,7 @@ export function fleshReport(
       polygons: triangles,
       uvLayers: Array.from({ length: sets }, (_, k) => (k ? `UVMap.00${k}` : "UVMap")),
       materials: looks.map(named),
-      // Blender's Z is the file's Y.
+      // The report's Z is the file's Y.
       scale: [scale[0]!, scale[2]!, scale[1]!],
       negativeScale: scale.reduce((product, axis) => product * axis, 1) < 0,
     };
@@ -224,19 +215,17 @@ export function fleshReport(
     );
     return Math.round(Math.max(0, ...last) * 1e4) / 1e4;
   };
-  const own: NonNullable<BlenderGeometryReport["clips"]> = Object.entries(saved).map(
-    ([name, clip]) => ({
-      name,
-      loop: clip.loop === true,
-      seconds: seconds(clips.findIndex((exported) => exported.name === name)),
-      parts: Object.keys(clip.keys ?? {}).sort(),
-      ...(clip.expressions &&
-        Object.keys(clip.expressions).length && {
-          expressions: Object.keys(clip.expressions).sort(),
-        }),
-      ...rootTravel(clip),
-    }),
-  );
+  const own: NonNullable<GeometryReport["clips"]> = Object.entries(saved).map(([name, clip]) => ({
+    name,
+    loop: clip.loop === true,
+    seconds: seconds(clips.findIndex((exported) => exported.name === name)),
+    parts: Object.keys(clip.keys ?? {}).sort(),
+    ...(clip.expressions &&
+      Object.keys(clip.expressions).length && {
+        expressions: Object.keys(clip.expressions).sort(),
+      }),
+    ...rootTravel(clip),
+  }));
   const parent = new Map(nodes.flatMap((node, at) => (node.children ?? []).map((c) => [c, at])));
   const joints = new Set((document.skins ?? []).flatMap((skin) => skin.joints ?? []));
   const rigOf = (at?: number): string => {
@@ -244,8 +233,7 @@ export function fleshReport(
     while (top !== undefined && joints.has(top) && parent.has(top)) top = parent.get(top);
     return nodes[top ?? -1]?.name ?? "Armature";
   };
-  const ours = madeByFlesh(model);
-  const byFlesh = ours && !moment;
+  const byFlesh = document.asset?.generator === "flesh" && !moment;
   const others = clips.flatMap(({ name }, index) => {
     if (Object.hasOwn(saved, name)) return [];
     const animation = document.animations?.[index];
@@ -272,13 +260,11 @@ export function fleshReport(
       },
     ];
   });
-  // Blender lists its actions by name.
   others.sort((a, b) => (a.name < b.name ? -1 : 1));
   const expressions = looked.expressions ?? [];
   return {
-    coordinateSystem: ours
-      ? "Metres with Z up, as CatKit measures every model: [x, y, z] in the script is [x, -z, y] here, and height is size[2]."
-      : "Blender world space, meters: bounds [X,Y,Z], height=size[2], ground=Z0. GLB export converts Z-up to Y-up automatically.",
+    coordinateSystem:
+      "Metres with Z up, as CatKit measures every model: [x, y, z] in a script is [x, -z, y] here, and height is size[2].",
     meshCount: objects.length,
     vertices: objects.reduce((sum, object) => sum + object.vertices, 0),
     triangles: objects.reduce((sum, object) => sum + object.triangles, 0),
@@ -317,7 +303,7 @@ export function fleshReport(
         ? [`Expression ${name} moves nothing: its shape is the rest shape.`]
         : vertices < 12
           ? [
-              `Expression ${name} moves only ${vertices} vertices, too few to bend paint or a lid cleanly. ${byFlesh ? "Give the shape more points there with `.subdivide` before its `.morph`." : "Add some there with catkit_add_vertices before adding the expression."}`,
+              `Expression ${name} moves only ${vertices} vertices, too few to bend paint or a lid cleanly. Give the shape more points there with \`.subdivide\` before its \`.morph\`.`,
             ]
           : [],
     ),

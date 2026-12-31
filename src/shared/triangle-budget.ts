@@ -1,8 +1,8 @@
 import type { Pack, PackModel } from "./pack.ts";
 
 /**
- * The limit for a pack that sets none: the top of the polished-stylized range
- * (4,000–25,000 triangles). No stylized piece needs more, so it only catches
+ * The limit for a pack that sets none: about what the most detailed
+ * stylized character takes. No stylized piece needs more, so it only catches
  * unprocessed output, such as a Tripo mesh of hundreds of thousands of triangles.
  * A pack that wants a tighter limit sets its own.
  */

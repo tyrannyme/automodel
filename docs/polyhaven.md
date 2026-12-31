@@ -42,9 +42,8 @@ and the [OpenAPI spec](https://api.polyhaven.com/api-docs/swagger.json).
 - `polyhaven_download` fetches into the cache, checking each file's size and MD5.
 - `polyhaven_import_model` downloads a model if needed and saves it into a pack. See
   [Models](#models).
-- `catkit_polyhaven_material(asset_id, tile=None, resolution=None, normal_strength=1.0)` in
-  Blender job code builds a Principled material from a cached texture. It lives in
-  `scripts/blender_polyhaven.py`. A job never touches the network.
+- `add_references` with a texture's files makes them pictures of the pack, which a script gives to a `material`. The
+  `polyhaven` skill has the script. A script never touches the network.
 
 ## Cache
 
@@ -61,26 +60,16 @@ models/<id>/<res>/<id>_<res>.gltf <id>.bin textures/*.jpg asset.json
 `asset.json` is written last, so a folder that has it is complete. A texture's `arm.jpg` is
 AO (R), roughness (G) and metal (B), the glTF packing. Without an `arm` map the client fetches
 `rough`, `ao` and `metal` instead. A texture without an OpenGL normal map gets its DirectX one,
-marked `normalFormat: "dx"`, and the helper flips its green channel.
-
-## In the GLB
-
-The material has three images: colour (sRGB), normal and the packed map. Occlusion goes
-through the `glTF Material Output` group so the exporter writes `occlusionTexture`, and it
-shares one texture with `metallicRoughnessTexture`. The tile is a Mapping node, exported as
-`KHR_texture_transform`. The images are embedded JPEGs, not re-encoded. Blender's exporter logs
-"More than one shader node tex image used for a texture" for roughness plus metal from one
-image; the GLB is correct. `gltf-validator` reports tangent-space warnings, as it does for
-`catkit_detail_material`. A 1k set is 1.5 to 3 MB. `size=512` shrinks the maps in the job
-(Poly Haven's smallest download is 1k), renormalizing the normal map, and the images stay
-JPEG: `wood_planks` exports at 1.6 MB full size, 71 KB at 512 and 25 KB at 256.
+marked `normalFormat: "dx"`: its green channel points the other way.
 
 ## Provenance
 
-A revision records `polyhaven: [{ id, name, type, url, authors, license: "CC0-1.0",
-resolution }]` for each texture its materials used: the job reports them, and
-`blender_create_model` and `blender_refine_model` save them. A refinement on the saved scene
-keeps its parent's. They travel with the pack's data and show in the model's version panel.
+`add_references` keeps the record of a texture's `asset.json` on each reference it makes from the cache. A
+revision records `polyhaven: [{ id, name, type, url, authors, license: "CC0-1.0",
+resolution }]` for the textures among its `referenceIds`, one for each asset however many of its maps the script
+got, and `edits` keep them. The records show in the model's version panel, and a release names them in `README.txt` and
+`manifest.json`. A map that was renamed or copied out of the cache first has no record: write its source in the
+model's provenance.
 
 ## HDRIs
 
@@ -110,8 +99,7 @@ and a picture. Poly Haven's models stand on the ground and are in
 metres, so nothing else is changed; the checks flag a pivot or scale that is off.
 
 The revision's `polyhaven` is `[{ id, name, type: "models", url, authors, license: "CC0-1.0",
-resolution }]`, the record a texture gets. A refinement keeps its parent's (a refinement on the
-saved scene merges it with the textures its job reports), and the version panel shows
+resolution }]`, the record a texture gets. A script that changes the import keeps it and adds the textures it was given, and the version panel shows
 "Poly Haven (CC0): Wet Floor Sign 01 by Fran Calvente".
 
 Poly Haven's models are photo-scans with realistic PBR textures, 200 to 100,000 triangles. They

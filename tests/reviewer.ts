@@ -78,7 +78,7 @@ interface Asking {
 }
 
 /**
- * Reviews in a data folder of their own, with Blender and the viewport stubbed and a reviewer
+ * Reviews in a data folder of their own, with the checks and the viewport stubbed and a reviewer
  * that `answer` speaks for. `views` lists what was rendered, `asked` what the reviewer got.
  */
 export function reviewBench(t: TestContext) {

@@ -17,6 +17,7 @@ import { tinyHdr } from "../../tests/hdri-fixture.ts";
 import { spawnSync } from "node:child_process";
 import starter from "../../guide/examples/starter.fx.json" with { type: "json" };
 import { saveEffects, readAssetBytes } from "./store.ts";
+import { madeWithPython } from "../../tests/python-model.ts";
 import {
   nextReleaseVersion,
   releaseChanges,
@@ -66,7 +67,7 @@ afterEach(() => {
 
 /**
  * An accepted piece with a Blend file. Its FBX copy and turnaround are written
- * beside the GLB, where CatKit caches them, so the test needs neither Blender nor WebGL.
+ * beside the GLB, where CatKit caches them, so the test needs no WebGL.
  */
 function acceptedPiece(
   packId: string,
@@ -76,11 +77,9 @@ function acceptedPiece(
   vox?: Buffer,
 ) {
   const model = addModel(packId, name);
-  addRevision(packId, model.id, glb(fixture), "blender", "Built", {
-    script: "import bpy\n",
-    blend: Buffer.from(`BLENDER ${name}`),
-    ...(vox && { vox }),
-  });
+  addRevision(packId, model.id, glb(fixture), "import", "Built", { ...(vox && { vox }) });
+  const made = { script: "import bpy\n", blend: `BLENDER ${name}` };
+  madeWithPython(dataDirectory, packId, model.id, made);
   updateModel(packId, model.id, { status: "ready", ...(folder ? { folder } : {}) });
   const revision = selectedRevision(getPack(packId).models.find((item) => item.id === model.id)!)!;
   const file = path.join(dataDirectory, "packs", packId, revision.path);
@@ -613,7 +612,7 @@ function untextured(): Buffer {
 test("pieces in flat colours ship without a Textures folder, and export to distinct paths", async () => {
   const flat = createPack("Flat colours");
   const piece = acceptedPiece(flat.id, "Crate", "cart.glb");
-  addRevision(flat.id, piece.id, untextured(), "blender", "Flat", { blend: Buffer.from("B") });
+  addRevision(flat.id, piece.id, untextured(), "flesh", "Flat");
   updateModel(flat.id, piece.id, { status: "ready" });
   const revision = selectedRevision(getPack(flat.id).models[0]!)!;
   const file = path.join(dataDirectory, "packs", flat.id, revision.path);
@@ -892,7 +891,7 @@ test("a release compares the fitted collider and overrides, even on the same rev
   assert.equal(disabled.summary.collision.changes?.[0]?.after, "None");
 
   updateModel(pack.id, cart.modelId, { collision: null });
-  addRevision(pack.id, cart.modelId, glb("rock-large.glb"), "blender", "Solid body");
+  addRevision(pack.id, cart.modelId, glb("rock-large.glb"), "flesh", "Solid body");
   const { check, summary } = await reviewRelease(pack.id);
   const change = check.changes!.collisionChanges[0]!;
   assert.deepEqual(summary.collision.changes, [change]);
@@ -939,9 +938,7 @@ test("a built release is recorded in History with its piece versions and hashes"
 
   // A new version of the cart and a new piece show as changes in the next check.
   const cart = getPack(pack.id).models.find((model) => model.name === "Market Cart")!;
-  addRevision(pack.id, cart.id, glb("cart.glb"), "blender", "Wider wheels", {
-    blend: Buffer.from("BLENDER cart 2"),
-  });
+  addRevision(pack.id, cart.id, glb("cart.glb"), "flesh", "Wider wheels");
   acceptedPiece(pack.id, "Water Well", "lantern.glb");
   const check = releaseCheck(pack.id);
   assert.equal(check.version, "1.1");

@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { strFromU8, unzipSync } from "fflate";
 import { encodePng } from "./lib/image-limits.ts";
-import { testEngine } from "../../tests/fake-worker.ts";
+import { testEngine } from "../../tests/test-engine.ts";
 import { fbxRecord } from "../main/fbx-copies.ts";
 import { addModel, addRevision, createPack, getPack, packFile, updatePack } from "../main/store.ts";
 import { fbxCopyPath, fbxRecordPath } from "../shared/store-pack.ts";
@@ -17,7 +17,7 @@ test("a failed or cancelled release names the preview and says why it stopped", 
   updatePack(packId, { license: "CC0" });
   const model = addModel(packId, "Lantern");
   const glb = fs.readFileSync(new URL("../../fixtures/lantern.glb", import.meta.url));
-  const pack = addRevision(packId, model.id, glb, "blender", "First");
+  const pack = addRevision(packId, model.id, glb, "flesh", "First");
   const file = packFile(packId, pack.models[0]!.revisions[0]!.path);
   const fbx = Buffer.from("FBX");
   fs.writeFileSync(fbxCopyPath(file), fbx);
@@ -53,7 +53,7 @@ test("a release without FBX honours the pack setting and one-off overrides", asy
   const { id: packId } = createPack("Market");
   const model = addModel(packId, "Critter");
   const glb = fs.readFileSync(new URL("../../fixtures/jointed-critter.glb", import.meta.url));
-  const pack = addRevision(packId, model.id, glb, "blender", "First");
+  const pack = addRevision(packId, model.id, glb, "flesh", "First");
   const file = packFile(packId, pack.models[0]!.revisions[0]!.path);
   const input = {
     packId,
@@ -90,16 +90,10 @@ test("a release without FBX honours the pack setting and one-off overrides", asy
   assert.equal(strFromU8(unzipSync(fs.readFileSync(input.to))["FBX/critter.fbx"]!), "FBX");
 });
 
-test("model export and a release write the same FBX without Blender", async (t) => {
+test("model export and a release write the same FBX", async (t) => {
   const renderer = createRenderer();
   renderer.turnaround = async () => encodePng(new Uint8Array(16), { width: 2, height: 2 });
   const { ok, userData } = testEngine(t, { renderer });
-  const before = process.env.CATKIT_BLENDER;
-  process.env.CATKIT_BLENDER = path.join(userData, "missing-blender");
-  t.after(() => {
-    if (before === undefined) delete process.env.CATKIT_BLENDER;
-    else process.env.CATKIT_BLENDER = before;
-  });
   const { id: packId } = createPack("Market");
   const { id } = addModel(packId, "Critter");
   const glb = fs.readFileSync(new URL("../../fixtures/jointed-critter.glb", import.meta.url));

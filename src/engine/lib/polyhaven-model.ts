@@ -6,11 +6,7 @@ import { convertModelFile } from "../../main/model-convert.ts";
 import { selectedRevision, type PackModel } from "../../shared/pack.ts";
 import type { PolyHavenUse } from "../../shared/polyhaven.ts";
 import type { TriangleBudget } from "../../shared/triangle-budget.ts";
-import {
-  exportedGlbSummary,
-  modelTriangleBudget,
-  renderBlenderPreview,
-} from "./blender-preview.ts";
+import { exportedGlbSummary, modelTriangleBudget, renderPreview } from "./model-preview.ts";
 import { inspectGlbValidation } from "./glb-validation.ts";
 import {
   checksNext,
@@ -31,7 +27,7 @@ export interface PolyHavenImport {
   resolution: string;
   preview: boolean;
   signal?: AbortSignal | undefined;
-  /** Replaced by tests, which have no Blender. */
+  /** Replaced by tests. */
   convert?: typeof convertModelFile;
 }
 
@@ -51,7 +47,7 @@ export function polyHavenModelUse(model: DownloadedModel): PolyHavenUse {
 /**
  * The saved GLB's size, validation and, with a preview, its automatic checks (scale, pivot,
  * triangle budget, acceptance) and a picture. Without one the checks wait for
- * blender_inspect_model or the review.
+ * inspect_model or the review.
  */
 export async function inspectImport(options: {
   model: Buffer;
@@ -59,23 +55,22 @@ export async function inspectImport(options: {
   triangleBudget?: TriangleBudget | undefined;
   preview: boolean;
   abortSignal?: AbortSignal | undefined;
-  render?: typeof renderBlenderPreview;
+  render?: typeof renderPreview;
 }): Promise<{
   exported: ReturnType<typeof exportedGlbSummary>;
   validation: Awaited<ReturnType<typeof inspectGlbValidation>>;
   checks: ModelChecks & { next?: string };
   previewBase64?: string;
-  previewSource?: "blender";
 }> {
   const validation = await inspectGlbValidation(options.model);
   const exported = exportedGlbSummary(options.model);
   const unchecked = (why: string) => ({ exported, validation, checks: unavailableChecks(why) });
   if (!options.preview)
     return unchecked(
-      "Not run: the inspection was skipped. Run blender_inspect_model with view review, or set ready, to run them.",
+      "Not run: the inspection was skipped. Run inspect_model with view review, or set ready, to run them.",
     );
   try {
-    const rendered = await (options.render ?? renderBlenderPreview)({
+    const rendered = await (options.render ?? renderPreview)({
       model: options.model,
       checks: true,
       abortSignal: options.abortSignal,
@@ -98,7 +93,6 @@ export async function inspectImport(options: {
       validation,
       checks: { ...checks, ...(next && { next }) },
       previewBase64: rendered.previewBase64,
-      previewSource: "blender",
     };
   } catch (cause) {
     options.abortSignal?.throwIfAborted();
@@ -167,7 +161,7 @@ export async function importPolyHavenModel(input: PolyHavenImport) {
     ...inspection,
     verification: input.preview
       ? "Saved GLB read and drawn by Flesh (places given Z-up); target engine not checked. A Poly Haven scan is realistic and high detail: check its triangle count, scale and pivot against the brief."
-      : "Saved from Poly Haven's glTF. Not inspected; run blender_inspect_model to check it.",
+      : "Saved from Poly Haven's glTF. Not inspected; run inspect_model to check it.",
     source: `Poly Haven (${downloaded.url}), CC0. Name Poly Haven as the source when showing it.`,
   };
 }

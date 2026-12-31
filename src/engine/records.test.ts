@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { testEngine } from "../../tests/fake-worker.ts";
+import { testEngine } from "../../tests/test-engine.ts";
 import { readDiscovery } from "./library.ts";
 
 // What CatKit keeps beside the packs: settings and jobs.
@@ -14,7 +14,7 @@ test("damaged settings are named and kept, and a setting a newer CatKit added su
     fs.writeFileSync(file, text);
     for (const error of [
       await fails("settings"),
-      await fails("change_setting", { name: "blender.workers", value: 2 }),
+      await fails("change_setting", { name: "review.by", value: "person" }),
     ]) {
       assert.equal(error.code, "damaged");
       assert.match(error.message, /settings\.json can't be read/);
@@ -22,12 +22,12 @@ test("damaged settings are named and kept, and a setting a newer CatKit added su
     }
     assert.equal(fs.readFileSync(file, "utf8"), text);
   }
-  const newer = { sounds: { on: true }, blender: { workers: 1, cooling: "quiet" } };
+  const newer = { sounds: { on: true }, review: { by: "off", from: "stills" } };
   fs.writeFileSync(file, JSON.stringify(newer));
-  await ok("change_setting", { name: "blender.workers", value: 2 });
+  await ok("change_setting", { name: "review.by", value: "person" });
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), {
     ...newer,
-    blender: { workers: 2, cooling: "quiet" },
+    review: { by: "person", from: "stills" },
   });
 });
 

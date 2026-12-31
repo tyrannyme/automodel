@@ -1,6 +1,6 @@
 # Pushing a vX.Y.Z tag releases CatKit: the tag is the version, and package.json's is not used.
 # It builds, installs and starts the packages and the command, and nothing is public until all of
-# that is done. It runs no tests: tag a commit that CI and Blender passed on main.
+# that is done. It runs no tests: tag a commit that CI passed on main.
 name: Release
 
 on:

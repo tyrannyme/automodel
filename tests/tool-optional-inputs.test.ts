@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { z } from "zod";
 import complexity from "../src/engine/tools/model_complexity.ts";
 import release from "../src/engine/tools/prepare_release.ts";
-import create from "../src/engine/tools/blender_create_model.ts";
-import refine from "../src/engine/tools/blender_refine_model.ts";
+import create from "../src/engine/tools/create_model.ts";
+import refine from "../src/engine/tools/refine_model.ts";
 
 function schema(tool: { inputSchema: unknown }) {
   assert.ok(tool.inputSchema instanceof z.ZodType);
@@ -40,7 +40,7 @@ test("strict providers can explicitly mark unused lookup and palette fields as n
     schema(refine).safeParse({
       ...job,
       code: null,
-      edits: [{ oldText: "pass", newText: "print()" }],
+      edits: [{ oldText: "pass", newText: "box()" }],
       rebuild: null,
     }).success,
   );

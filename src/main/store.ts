@@ -120,7 +120,7 @@ import {
   type PackCheckReport,
 } from "../shared/pack-check.ts";
 import { keptReviews, type Acceptance, type ModelReviewRecord } from "../shared/model-review.ts";
-import { fileEngine, languageOf, scriptEnding, scriptEngine } from "../shared/script-language.ts";
+import { isPython, isPythonFile, pythonRefused, scriptEnding } from "../shared/script-language.ts";
 import {
   checkModuleName,
   comparePackSummaries,
@@ -774,6 +774,7 @@ export function addReference(
   base64: string,
   mime: string,
   note = "",
+  polyhaven?: PolyHavenUse,
 ): Pack {
   if (!/^image\/(png|jpeg|webp)$/.test(mime)) throw new Error("Use a PNG, JPEG, or WebP image.");
   const bytes = Buffer.from(base64, "base64");
@@ -789,6 +790,7 @@ export function addReference(
       note,
       path: relative,
       createdAt: now(),
+      ...(polyhaven && { polyhaven }),
     });
     return writePack(pack);
   });
@@ -897,29 +899,33 @@ export function readDocumentPages(packId: string, documentId: string): string[] 
 const megabytes = (bytes: number) => `${Math.ceil(bytes / (1024 * 1024))} MB`;
 
 /**
- * The Poly Haven record beside a downloaded HDRI: `polyhaven_download` writes
- * asset.json next to `hdris/<id>/<res>/<id>_<res>.hdr` in its cache. Only a record
- * for this very file counts.
+ * The Poly Haven record beside a downloaded HDRI or a map of a texture: `polyhaven_download`
+ * writes asset.json next to them in its cache. Only a record for this very file counts.
  */
-function polyHavenHdriRecord(source: string): PolyHavenUse | undefined {
-  let record: Partial<PolyHavenUse> & { path?: unknown };
+export function polyHavenRecord(source: string): PolyHavenUse | undefined {
+  let record: Partial<PolyHavenUse> & { path?: unknown; maps?: unknown };
   try {
     record = JSON.parse(fs.readFileSync(path.join(path.dirname(source), "asset.json"), "utf8"));
   } catch {
     return undefined;
   }
+  const its =
+    record?.type === "hdris"
+      ? [record.path]
+      : record?.type === "textures"
+        ? Object.values(record.maps ?? {})
+        : [];
+  const name = path.basename(source);
   // It is a file on disk, so check every field the pack, the README and the manifest use.
   if (
-    record?.type !== "hdris" ||
+    !its.some((file) => typeof file === "string" && path.basename(file) === name) ||
     typeof record.id !== "string" ||
     typeof record.name !== "string" ||
     typeof record.resolution !== "string" ||
     !Array.isArray(record.authors) ||
     !record.authors.every((author) => typeof author === "string") ||
     typeof record.url !== "string" ||
-    !/^https:\/\/polyhaven\.com\/[\w\-./?=&%]*$/.test(record.url) ||
-    typeof record.path !== "string" ||
-    path.basename(record.path) !== path.basename(source)
+    !/^https:\/\/polyhaven\.com\/[\w\-./?=&%]*$/.test(record.url)
   )
     return undefined;
   return cleanPolyHavenUse(record as PolyHavenUse);
@@ -936,7 +942,7 @@ export function importHdri(
   source: string,
   options: { name?: string; provenance?: ModelProvenance } = {},
 ): { pack: Pack; hdri: PackHdri } {
-  const polyhaven = polyHavenHdriRecord(source);
+  const polyhaven = polyHavenRecord(source);
   let stat: fs.Stats;
   try {
     stat = fs.statSync(source);
@@ -1052,6 +1058,7 @@ export function addModelReference(
   base64: string,
   mime: string,
   note = "",
+  polyhaven?: PolyHavenUse,
 ): Pack {
   if (!/^image\/(png|jpeg|webp)$/.test(mime)) throw new Error("Use a PNG, JPEG, or WebP image.");
   const bytes = Buffer.from(base64, "base64");
@@ -1069,6 +1076,7 @@ export function addModelReference(
       note,
       path: relative,
       createdAt: now(),
+      ...(polyhaven && { polyhaven }),
     });
     return writePack(pack);
   });
@@ -1130,9 +1138,7 @@ export interface RevisionArtifacts {
   script?: string;
   /** What the script ran on; "empty" marks a complete script that rebuilds the model. */
   scriptBase?: ScriptBase;
-  /** A self-contained Blender database containing only this model's authored assets. */
-  blend?: Buffer;
-  /** The model's voxels as a MagicaVoxel file: built with catkit_voxels, or imported. */
+  /** The MagicaVoxel file the model was imported from. */
   vox?: Buffer;
   /** The pack module versions the script imported, by name. */
   modules?: Record<string, string>;
@@ -1225,8 +1231,6 @@ function cleanTripoProvenance(value: TripoProvenance): TripoProvenance {
 function checkRevisionFiles(bytes: Buffer, artifacts: RevisionArtifacts): void {
   if (artifacts.script !== undefined && Buffer.byteLength(artifacts.script, "utf8") > 1024 * 1024)
     throw new Error("Model scripts must be under 1 MB.");
-  if (artifacts.blend !== undefined && artifacts.blend.length > 256 * 1024 * 1024)
-    throw new Error("Blender source files must be under 256 MB.");
   if (artifacts.vox !== undefined && artifacts.vox.length > 64 * 1024 * 1024)
     throw new Error("MagicaVoxel files must be under 64 MB.");
   if (artifacts.vox !== undefined && artifacts.vox.toString("ascii", 0, 4) !== "VOX ")
@@ -1256,17 +1260,12 @@ export function addRevision(
   const jobId = currentInvocation()?.jobId;
   const modelFolder = `models/${safeId(modelId)}`;
   const relative = `${modelFolder}/${revisionId}.glb`;
-  const ending = scriptEnding(source === "flesh" ? "flesh" : "blender");
   const scriptPath =
-    artifacts.script === undefined ? undefined : `${modelFolder}/${revisionId}${ending}`;
-  const blendPath =
-    artifacts.blend === undefined ? undefined : `${modelFolder}/${revisionId}.blend`;
+    artifacts.script === undefined ? undefined : `${modelFolder}/${revisionId}${scriptEnding}`;
   const voxPath = artifacts.vox === undefined ? undefined : `${modelFolder}/${revisionId}.vox`;
   const files: Array<[string, Buffer]> = [[relative, bytes]];
   if (scriptPath !== undefined && artifacts.script !== undefined)
     files.push([scriptPath, Buffer.from(artifacts.script, "utf8")]);
-  if (blendPath !== undefined && artifacts.blend !== undefined)
-    files.push([blendPath, artifacts.blend]);
   if (voxPath !== undefined && artifacts.vox !== undefined) files.push([voxPath, artifacts.vox]);
   return saveWithFiles(packId, files, () => {
     const pack = getPack(packId);
@@ -1300,7 +1299,6 @@ export function addRevision(
       ...(scriptPath !== undefined && artifacts.scriptBase
         ? { scriptBase: artifacts.scriptBase }
         : {}),
-      ...(blendPath === undefined ? {} : { blendPath }),
       ...(voxPath === undefined ? {} : { voxPath }),
       ...(artifacts.modules && Object.keys(artifacts.modules).length
         ? { modules: artifacts.modules }
@@ -1667,17 +1665,16 @@ export function readRevisionScripts(
   return chain;
 }
 
-/** What a script for Flesh imports besides the pack's modules. */
-const fleshImports = ["flesh", "pack", "model"];
+/** What a script imports besides the pack's modules. */
+const ownImports = ["flesh", "pack", "model"];
 
-// A job carries only the modules its code names (modulesNamedBy), so this keeps the
-// pack's module list browsable rather than jobs inside the Blender server's 8 MB limit.
+// Keeps the pack's module list browsable, and what every script's job carries small.
 export const maxPackModules = 256;
 export const maxPackModuleLength = 40_000;
 
-/** The path of a module version, named for its code. Its ending says which engine it is for. */
-const moduleFile = (name: string, code: string | Buffer) =>
-  `modules/${name}/${crypto.createHash("sha256").update(code).digest("hex").slice(0, 12)}${scriptEnding(scriptEngine(String(code)))}`;
+/** The path of a module version, named for its code. */
+const moduleFile = (name: string, code: string | Buffer, ending: string = scriptEnding) =>
+  `modules/${name}/${crypto.createHash("sha256").update(code).digest("hex").slice(0, 12)}${ending}`;
 
 /** The pack's current modules by name, with their sources. No prototype, so any name looks up safely. */
 export function readPackModules(packId: string): Record<string, { path: string; code: string }> {
@@ -1710,13 +1707,12 @@ export function savePackModule(
   expectedVersion?: string | null,
 ): PackModule {
   return mutatePack(packId, () => {
-    // A name Python or Blender already uses is reported by the job that imports it.
     checkModuleName(name);
     if (!code.trim()) throw new Error("A module needs code.");
-    const engine = scriptEngine(code);
-    if (engine === "flesh" && fleshImports.includes(name))
+    if (isPython(code)) throw pythonRefused("This module");
+    if (ownImports.includes(name))
       throw new Error(
-        `A TypeScript module can't be called ${name}: that import is ${name === "flesh" ? "Flesh itself" : "CatKit's own"}. Choose another name, such as ${name}_parts.`,
+        `A module can't be called ${name}: that import is ${name === "flesh" ? "Flesh itself" : "CatKit's own"}. Choose another name, such as ${name}_parts.`,
       );
     if (code.length > maxPackModuleLength)
       throw new Error(
@@ -1730,9 +1726,9 @@ export function savePackModule(
     const whole = holds(fileInPack(packId, relative), bytes);
     const index = modules.findIndex((item) => item.name === name);
     const version = modules[index] ? moduleVersion(modules[index].path) : null;
-    if (modules[index] && fileEngine(modules[index].path) !== engine)
+    if (modules[index] && isPythonFile(modules[index].path))
       throw new Error(
-        `Module ${name} is ${languageOf(fileEngine(modules[index].path))}, and this code is ${languageOf(engine)}, which the scripts that import it can't use. Save it under another name.`,
+        `Module ${name} is Python, which models made with it keep. Save the TypeScript one under another name.`,
       );
     if (expectedVersion !== undefined && version !== expectedVersion)
       throw new CatkitError(
@@ -1785,7 +1781,7 @@ export interface PackCopyResult {
  * Copies modules, palettes and models from another pack, which stays unchanged.
  * A module keeps its code and version file, so this pack's scripts import it by
  * the same name. A model brings its selected revision (GLB, script and Blender
- * source), brief, tags and references, plus the palette and the modules that
+ * file), brief, tags and references, plus the palette and the modules that
  * revision used, unless this pack has its own of that name. Every copy records
  * where it came from, such as "Chess Set / White Pawn v8".
  */
@@ -1826,7 +1822,7 @@ function copyIntoPack(
     };
     /** Copies a module's version, whose name says what it must hold. */
     const copyVersion = (name: string, version: string) => {
-      if (moduleFile(name, readAssetBytes(sourceId, version)) !== version)
+      if (moduleFile(name, readAssetBytes(sourceId, version), path.extname(version)) !== version)
         throw damagedFile(
           fileInPack(sourceId, version),
           "it holds other code than it was saved with",
@@ -2780,7 +2776,7 @@ export async function makeFbxCopies(
         group.map(({ glb }) => glb),
       );
     } catch (cause) {
-      // Isolate a bad model or a Blender crash so the dialog can list all failures.
+      // Isolate a bad model so the dialog can list all failures.
       for (const { name, glb } of group) {
         try {
           if (group.length === 1) throw cause;

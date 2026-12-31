@@ -7,7 +7,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { testEngine } from "../../tests/fake-worker.ts";
+import { box, endless } from "../../tests/scripts.ts";
+import { testEngine } from "../../tests/test-engine.ts";
 import type { Place } from "../engine/client.ts";
 import type { Engine } from "../engine/engine.ts";
 import { serveEngine } from "../engine/http.ts";
@@ -100,8 +101,8 @@ test("the listed tools stay under 10,000 tokens and are enough to make a pack", 
     "guide",
     "create_pack",
     "plan_models",
-    "blender_create_model",
-    "blender_refine_model",
+    "create_model",
+    "refine_model",
     "build_models",
     "review",
     "submit_review",
@@ -178,23 +179,23 @@ test("find_tools finds by words and describes by name; call_tool runs what it fo
 test("the guide explains CatKit, lists its skills and reads them, and nothing else", async (t) => {
   const { use } = await connect(t);
   const guide = textOf(await use("guide"));
-  assert.match(guide, /- stylized-low-poly: /);
-  assert.match(guide, /- blender: /);
-  assert.match(textOf(await use("guide", { topic: "asset-review" })), /# Asset review/);
-  const escape = await use("guide", { topic: "asset-review", file: "../../instructions.md" });
+  assert.match(guide, /- foliage: /);
+  assert.match(guide, /- planning: /);
+  assert.match(textOf(await use("guide", { topic: "foliage" })), /# Foliage/);
+  const escape = await use("guide", { topic: "foliage", file: "../../start.md" });
   assert.equal(escape.isError, true);
-  assert.match(textOf(await use("guide", { topic: "blendr" })), /Nearest: blender/);
+  assert.match(textOf(await use("guide", { topic: "planing" })), /Nearest: planning/);
 });
 
 test("a result carries its picture, and the files' paths for other tools", async (t) => {
   const { use } = await connect(t);
   await use("create_pack", { name: "Market" });
   await use("plan_models", { packId: "Market", models: [{ name: "Barrel", brief: "" }] });
-  const built = await use("blender_create_model", {
+  const built = await use("create_model", {
     packId: "Market",
     modelId: "Barrel",
     note: "First",
-    code: "box()",
+    code: box(),
   });
   assert.equal(built.isError, undefined);
   assert.deepEqual(
@@ -202,11 +203,11 @@ test("a result carries its picture, and the files' paths for other tools", async
     ["text", "image"],
   );
   assert.match(dataOf(built).images[0], /\.png$/);
-  const failed = await use("blender_refine_model", {
+  const failed = await use("refine_model", {
     packId: "Market",
     modelId: "Barrel",
     note: "Wider",
-    edits: [{ oldText: "crate()", newText: "crate(wide=True)" }],
+    edits: [{ oldText: "crate()", newText: "crate(2)" }],
   });
   assert.equal(failed.isError, true);
   assert.match(textOf(failed), /oldText was not found/);
@@ -253,11 +254,11 @@ test("a client that connects again gets the first answer to what it already aske
       packId: "Market",
       modelId: "Gate",
       note: "First",
-      code: "box()",
+      code: box(),
       requestId: "build",
     };
-    const built = await first.use("blender_create_model", build);
-    const repeated = await (await again()).use("blender_create_model", build);
+    const built = await first.use("create_model", build);
+    const repeated = await (await again()).use("create_model", build);
     assert.deepEqual(dataOf(repeated), { ...dataOf(built), repeat: true });
     assert.deepEqual(repeated.content[1], built.content[1]);
     const arrange = {
@@ -272,9 +273,16 @@ test("a client that connects again gets the first answer to what it already aske
       repeat: true,
     });
     // A job that goes on, and one that was stopped, say so as well.
-    const slow = { ...build, modelId: "Gate", code: "hang", requestId: "slow", waitSeconds: 0 };
-    await first.use("call_tool", { name: "blender_refine_model", input: slow });
-    const asked = () => again().then(({ use }) => use("blender_refine_model", slow));
+    const slow = {
+      ...build,
+      modelId: "Gate",
+      code: endless,
+      rebuild: true,
+      requestId: "slow",
+      waitSeconds: 0,
+    };
+    await first.use("call_tool", { name: "refine_model", input: slow });
+    const asked = () => again().then(({ use }) => use("refine_model", slow));
     const { jobId, repeat } = dataOf(await asked());
     assert.equal(repeat, true);
     await first.use("call_tool", { name: "cancel_job", input: { jobId } });

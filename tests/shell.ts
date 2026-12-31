@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,10 +12,6 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { processRuns, readDiscovery } from "../src/engine/library.ts";
 
 const program = fileURLToPath(new URL("../src/cli/main.ts", import.meta.url));
-const blender = process.env.CATKIT_BLENDER || "blender";
-/** For tests that build: Blender is one of the things a checkout may lack. */
-export const noBlender =
-  spawnSync(blender, ["--version"]).status === 0 ? false : "Blender is not installed";
 
 interface Ended {
   code: number | null;

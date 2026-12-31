@@ -20,8 +20,6 @@
     "fixtures",
     "guide",
     "scripts/*.gd",
-    "scripts/blender_*.py",
-    "scripts/install_blender_extra_mesh.py",
     "src/renderer/assets/fonts/LICENSE.md",
     "src/renderer/assets/oidn/LICENSE.txt",
     "src/renderer/assets/spectrum-icons/LICENSE"
@@ -42,7 +40,6 @@
     "fmt": "oxfmt --write .",
     "fmt:check": "oxfmt --check .",
     "check:versions": "node scripts/check-exact-versions.mjs",
-    "guide:helpers": "blender --background --factory-startup --python-exit-code 1 --python scripts/helper_guide.py -- guide/helpers.md",
     "check": "pnpm check:versions && pnpm fmt:check && pnpm lint && pnpm typecheck",
     "assets": "python3 scripts/reference_library.py install"
   },
@@ -86,7 +83,7 @@
     "app-builder-lib": "26.18.0",
     "electron": "43.10.1",
     "electron-updater": "6.8.11",
-    "flesh": "https://github.com/tyrannyme/flesh/releases/download/v0.9.0/flesh.tar.gz",
+    "flesh": "https://github.com/tyrannyme/flesh/releases/download/v0.9.1/flesh.tar.gz",
     "gifenc": "1.0.3",
     "jsdom": "30.0.1",
     "oxfmt": "0.67.0",

@@ -15,12 +15,11 @@ import type { GlbDocument } from "../../shared/glb-complexity.ts";
 import { parseGlb } from "../../shared/glb.ts";
 import { humanoidIssues } from "../../shared/humanoid.ts";
 import type { CutoutMaterial } from "./glb-cutouts.ts";
-import { adviceForFlesh, madeByFlesh } from "./flesh-words.ts";
 import type { GlbValidation } from "./glb-validation.ts";
 
 type Point = [number, number, number];
 
-/** What scripts/blender_inspect.py measures for the checks, in Blender meters (Z up). */
+/** What Flesh measures for the checks, in metres with Z up. */
 export type CheckFacts = {
   objects: Array<{
     name: string;
@@ -108,7 +107,7 @@ export type CheckFacts = {
     /** The first triangle that doesn't face along an axis. */
     sloped?: { part: string; at: Point };
   };
-  /** MASK and BLEND materials, read from the GLB itself rather than measured in Blender. */
+  /** MASK and BLEND materials, read from the GLB itself. */
   cutouts?: CutoutMaterial[];
   ms?: number;
   /** Set instead of the measurements when they failed; the render still ran. */
@@ -160,7 +159,7 @@ const share = (part: number, whole: number) => {
   return `${percent < 1 ? percent.toFixed(1) : Math.round(percent)}%`;
 };
 
-/** Blender renames duplicates "Name.001"; a trailing * matches a name prefix. */
+/** Duplicates are often named "Name.001"; a trailing * matches a name prefix. */
 export function partMatches(pattern: string, name: string): boolean {
   const wanted = pattern.trim().toLowerCase();
   const base = name.toLowerCase().replace(/\.\d{3}$/, "");
@@ -171,8 +170,8 @@ export function partMatches(pattern: string, name: string): boolean {
 
 const point = (at: Point) =>
   `X=${at[0].toFixed(3)}, Y=${at[1].toFixed(3)}, Z=${at[2].toFixed(3)} m`;
-/** Where, in the metres and on the axes a build script writes in; the GLB itself has Y up. */
-const where = (at?: Point) => (at ? ` at ${point(at)} (Blender, Z up)` : "");
+/** Where, in metres on the axes a report measures in; the GLB itself has Y up. */
+const where = (at?: Point) => (at ? ` at ${point(at)} (Z up)` : "");
 
 /** What floats of the parts a group names, when it isn't all of them. */
 const loosePieces = ({ loose, nearest, parts }: NonNullable<CheckFacts["floating"]>[number]) =>
@@ -189,7 +188,7 @@ function limited(list: string[], into: string[], more: (n: number) => string) {
   if (list.length > most) into.push(more(list.length - most));
 }
 
-function evaluate(
+export function evaluateChecks(
   facts: CheckFacts,
   validation?: GlbValidation,
   acceptance: Acceptance = {},
@@ -351,7 +350,7 @@ function evaluate(
         (material.shown ?? 1) > 0
       )
         cutoutErrors.push(
-          `Cutout: ${named} cuts its texture out but exports as alpha BLEND, which engines sort per object, so overlapping cards draw through each other and flicker. Export it as MASK, as catkit_cutout_material does.`,
+          `Cutout: ${named} cuts its texture out but exports as alpha BLEND, which engines sort per object, so overlapping cards draw through each other and flicker. Export it as MASK, as \`.card()\` does.`,
         );
       continue;
     }
@@ -360,7 +359,7 @@ function evaluate(
     if (!card) continue;
     if (!material.doubleSided)
       cutoutErrors.push(
-        `Cutout: ${named} is single-sided, so its cards vanish when seen from behind. Make it double-sided, as catkit_cutout_material does.`,
+        `Cutout: ${named} is single-sided, so its cards vanish when seen from behind. Make it double-sided, as \`.card()\` does.`,
       );
     if (material.shown === 0)
       cutoutErrors.push(
@@ -368,7 +367,7 @@ function evaluate(
       );
     else if (material.hidden === 0)
       cutoutErrors.push(
-        `Cutout: ${named} is alpha MASK but ${material.untextured ? "has no texture" : "its texture is opaque everywhere"}, so nothing is cut out and its cards show as rectangles. Paint the texture with catkit_paint_image(..., background=None).`,
+        `Cutout: ${named} is alpha MASK but ${material.untextured ? "has no texture" : "its texture is opaque everywhere"}, so nothing is cut out and its cards show as rectangles. Make it from a shape with \`.card()\`, which is clear around it.`,
       );
   }
   limited(cutoutErrors, errors, (n) => `Cutout: ${n} more.`);
@@ -380,7 +379,7 @@ function evaluate(
     const { faces, aligned, offsets, sloped } = facts.grid;
     if (aligned < faces)
       errors.push(
-        `${place("voxel grid", sloped ? [sloped.part] : [], sloped ?? {}, `Voxel grid: ${count(faces - aligned)} of ${count(faces)} triangles (${share(faces - aligned, faces)}) do not face along an axis${sloped ? `, such as one of "${sloped.part}"${where(sloped.at)}` : ""}`)}, but a voxel model is cubes on one grid. Rebuild the sloped or round parts with catkit_voxels at ${meters(voxel)} (voxelize meshes into the grid).`,
+        `${place("voxel grid", sloped ? [sloped.part] : [], sloped ?? {}, `Voxel grid: ${count(faces - aligned)} of ${count(faces)} triangles (${share(faces - aligned, faces)}) do not face along an axis${sloped ? `, such as one of "${sloped.part}"${where(sloped.at)}` : ""}`)}, but a voxel model is cubes on one grid. Rebuild the sloped or round parts from boxes of ${meters(voxel)}.`,
       );
     else passed.push("axis-aligned faces");
     if (offsets) {
@@ -399,7 +398,7 @@ function evaluate(
           : undefined;
       if (off || crowded >= 0)
         errors.push(
-          `Voxel grid: ${off ? `a vertex${facts.bounds ? ` at ${"XYZ"[off.axis]}=${(facts.bounds.min[off.axis]! + off.value!).toFixed(4)} m` : ""} sits ${length(off.value!)} along ${"XYZ"[off.axis]} from the model's minimum, ${(off.value! / voxel).toFixed(2)} voxels` : `vertices take over 600 positions along ${"XYZ"[crowded]}`}, off the declared ${meters(voxel)} grid.${divisor ? ` The offsets fit ${meters(voxel / divisor)} voxels (1/${divisor} of it): a part built at another voxel size or moved by part of a voxel.` : ""} Build every part with catkit_voxels at ${meters(voxel)} and move parts by whole voxels.`,
+          `Voxel grid: ${off ? `a vertex${facts.bounds ? ` at ${"XYZ"[off.axis]}=${(facts.bounds.min[off.axis]! + off.value!).toFixed(4)} m` : ""} sits ${length(off.value!)} along ${"XYZ"[off.axis]} from the model's minimum, ${(off.value! / voxel).toFixed(2)} voxels` : `vertices take over 600 positions along ${"XYZ"[crowded]}`}, off the declared ${meters(voxel)} grid.${divisor ? ` The offsets fit ${meters(voxel / divisor)} voxels (1/${divisor} of it): a part built at another voxel size or moved by part of a voxel.` : ""} Build every part from boxes of ${meters(voxel)} and move parts by whole voxels.`,
         );
       else {
         passed.push(`voxel size ${meters(voxel)}`);
@@ -503,11 +502,11 @@ function evaluate(
     // Undeclared, these stay notes: a brief may still want another pivot.
     if (!grounded)
       notes.push(
-        `Base at Z=${minZ.toFixed(3)} m (Blender, Z up): the pack check and releases hold it to Z=0. Move it there, or declare acceptance.pivot if it hangs, flies or turns elsewhere.`,
+        `Base at Z=${minZ.toFixed(3)} m (Z up): the pack check and releases hold it to Z=0. Move it there, or declare acceptance.pivot if it hangs, flies or turns elsewhere.`,
       );
     if (!centred)
       notes.push(
-        `Footprint centred at X=${centre[0]!.toFixed(3)}, Y=${centre[1]!.toFixed(3)} m (Blender, Z up), not over the origin. The pack check and releases fail it past ${length(ORIGIN_TOLERANCE)}: centre it, or declare acceptance.pivot if it is meant.`,
+        `Footprint centred at X=${centre[0]!.toFixed(3)}, Y=${centre[1]!.toFixed(3)} m (Z up), not over the origin. The pack check and releases fail it past ${length(ORIGIN_TOLERANCE)}: centre it, or declare acceptance.pivot if it is meant.`,
       );
     if (grounded && centred) passed.push("ground and origin");
   }
@@ -688,19 +687,10 @@ function evaluate(
     : { status: "pass", errors, notes, passed };
 }
 
-/** The checks of a model, each with what to do about it in the language of its script. */
-export function evaluateChecks(...given: Parameters<typeof evaluate>): ModelChecks {
-  const checks = evaluate(...given);
-  const [, , , , , glb] = given;
-  if (!glb || !madeByFlesh(glb)) return checks;
-  const { errors, notes } = checks;
-  return { ...checks, errors: errors.map(adviceForFlesh), notes: notes.map(adviceForFlesh) };
-}
-
 /** What to do with a result, when there is something to do or to look at. */
 export function checksNext(checks: ModelChecks, places: Finding[]): string | undefined {
   const look = places.length
-    ? `blender_inspect_model { view: "contacts" } shows ${places.length === 1 ? "the place" : "the places"} up close.`
+    ? `inspect_model { view: "contacts" } shows ${places.length === 1 ? "the place" : "the places"} up close.`
     : "";
   if (checks.status === "fail")
     return `Fix these errors in the next revision; setting ready returns them as defects until they pass. ${look}`.trim();

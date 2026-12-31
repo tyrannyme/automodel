@@ -16,8 +16,7 @@ others: files in this repository, then the npm packages built into the app.
   with is modified by them.
 - **`src/renderer/components/ui/`** follows [shadcn/ui](https://ui.shadcn.com)'s components.
   MIT, Copyright (c) 2023 shadcn.
-- **The `blender-modeling`, `blender-uv-texturing` and `asset-review` skills** condense
-  guidance from [vgpu's Blender skill](https://github.com/vercel-labs/vgpu). MIT, Copyright (c)
+- **Parts of `guide/`** condense guidance from [vgpu's Blender skill](https://github.com/vercel-labs/vgpu). MIT, Copyright (c)
   2025 Vercel, Inc. Other sources the skills were written from, without copying, are in
   [docs/skill-sources.md](docs/skill-sources.md).
 
@@ -36,8 +35,6 @@ others: files in this repository, then the npm packages built into the app.
 - **`src/renderer/assets/oidn/rt_hdr_alb_nrm.tza`**: Open Image Denoise weights from
   [RenderKit/oidn-weights](https://github.com/RenderKit/oidn-weights), Copyright Intel
   Corporation. Apache-2.0; the licence is beside them.
-- **`src/renderer/assets/blender-glyph.svg`**: from [Simple Icons](https://simpleicons.org)
-  (CC0-1.0). It is a trademark of its owner, used only to name Blender.
 
 ### Models and data
 
@@ -53,9 +50,7 @@ others: files in this repository, then the npm packages built into the app.
   CatKit and are under its licence.
 
 Not bundled, but downloaded on request: the CC0 reference library
-([docs/reference-library.txt](docs/reference-library.txt)), Poly Haven assets (CC0), and
-Blender's [Extra Mesh Objects](https://extensions.blender.org/add-ons/extra-mesh-objects/)
-add-on (GPL-3.0-or-later), which keeps its own licence in CatKit's data folder.
+([docs/reference-library.txt](docs/reference-library.txt)) and Poly Haven assets (CC0).
 
 ## npm packages
 

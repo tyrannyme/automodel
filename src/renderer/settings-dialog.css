@@ -101,25 +101,6 @@
   color: var(--muted-foreground);
 }
 
-.settings-page h3 .status-light {
-  margin-left: 6px;
-  color: var(--muted-foreground);
-  font-size: var(--text-xs);
-  font-weight: 400;
-  letter-spacing: 0;
-}
-.settings-blender-logo {
-  display: inline;
-  width: 20px;
-  height: 20px;
-  margin-right: 4px;
-  vertical-align: -3px;
-}
-.settings-actions {
-  display: flex;
-  gap: 8px;
-}
-
 .settings-page label {
   display: block;
   margin-bottom: 6px;

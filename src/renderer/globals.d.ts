@@ -8,7 +8,6 @@ import type {
   UnreadablePack,
   PlaygroundScene,
 } from "@shared/pack.ts";
-import type { Engine } from "@shared/script-language.ts";
 import type { ColorSlot } from "@shared/instance-colors.ts";
 import type { ProjectPalette } from "@shared/project-palette.ts";
 import type { PackNote } from "@shared/pack-notes.ts";
@@ -44,9 +43,6 @@ declare global {
       /** Restarts CatKit. */
       installUpdate(): Promise<void>;
       onUpdateChanged(callback: (state: UpdateState) => void): () => void;
-      /** Whether Blender was found, and what new models are made with. */
-      blenderStatus(): Promise<{ found: boolean; engine: Engine }>;
-      openBlender(): Promise<void>;
       getProfile(): Promise<UserProfile>;
       saveProfile(profile: UserProfile): Promise<UserProfile>;
       listPacks(): Promise<PackSummary[]>;

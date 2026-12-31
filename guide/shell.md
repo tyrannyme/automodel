@@ -4,18 +4,18 @@
 catkit pack create "Market" --style @style.md
 export CATKIT_PACK=Market CATKIT_AGENT=builder
 catkit model plan --models @plan.json
-catkit module save market_parts --code @market_parts.py
-catkit model build Crate --code @crate.py --note "First build"
+catkit module save market_parts --code @market_parts.ts
+catkit model build Crate --code @crate.ts --note "First build"
 catkit model refine Crate --note "Wider bands" --edits @edits.json
 catkit review start Crate
 catkit review submit REVIEW --verdicts '[{"model":"Crate","verdict":"ready"}]'
 ```
 
-- Use files for code and JSON: `--code @crate.py` reads the file, and `--input FILE` gives the whole
+- Use files for code and JSON: `--code @crate.ts` reads the file, and `--input FILE` gives the whole
   input as JSON (`-` reads it from stdin), with words and flags for what it leaves out. Quotes inside a shell argument go wrong, most of all in
-  PowerShell, where `"@crate.py"` also needs its quotes.
+  PowerShell, where `"@crate.ts"` also needs its quotes.
 - `catkit model build --help` shows one command, with the shape of every JSON value and an example.
-  `catkit tools WORDS` searches commands, Blender helpers, skills and these pages.
+  `catkit tools WORDS` searches commands, skills and these pages.
 - A flag that takes a list takes its words: `--models Crate Shelf`, `--position 3.6 2.9 6.6`.
 - `CATKIT_PACK` saves `--pack` each time. `CATKIT_AGENT` is who you are: set it to one name for all
   your calls, so that your claims are yours.

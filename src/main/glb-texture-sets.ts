@@ -76,7 +76,7 @@ function renumbered(attributes: Attributes, places: Map<number, number>): Attrib
  * for baked light, unless it is empty: with every corner at one point it holds nothing, so its
  * data leaves the file.
  *
- * A palette's UV map is a mesh's second in Blender, because Blender writes a material out twice
+ * A palette's UV map is a mesh's second in models from Blender, because Blender writes a material out twice
  * when its map has another place on another mesh, and an empty first one stands before it.
  * A GLB that is in order comes back as it is, and so does one with extensions that could hide
  * another use of the data.

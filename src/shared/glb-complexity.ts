@@ -71,10 +71,10 @@ export type ComplexityPart = {
   vertices: number;
 };
 
-/** catkit_paint_surface names its materials so; a painted texture is not a palette atlas. */
+/** Materials of models painted by place are named so; a painted texture is not a palette atlas. */
 export const paintedMaterialPrefix = "CatKit paint";
 /**
- * catkit_cutout_material names its materials "CatKit cards: <name>". Cards are known by
+ * Materials of cutout cards are named "CatKit cards: <name>". Cards are known by
  * that name, not by cutting out: a PS1 atlas with a hole and a face patch are alpha MASK
  * too, on solid pieces that collide and are checked as any other.
  */
@@ -99,9 +99,9 @@ export type GlbComplexity = {
   uniqueMaterials: number;
   /** Used materials without a base colour texture: flat colours rather than the palette atlas. */
   untexturedMaterials: number;
-  /** Used materials catkit_paint_surface made: one painted texture instead of the palette atlas. */
+  /** Used materials painted by place: one painted texture instead of the palette atlas. */
   paintedMaterials: number;
-  /** Used card materials, from catkit_cutout_material: the cutout cards of foliage or hair. */
+  /** Used card materials: the cutout cards of foliage or hair. */
   cutoutMaterials: number;
   /** Used materials whose base colour texture repeats over a surface, such as wood grain. */
   tilingMaterials: number;

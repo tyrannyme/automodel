@@ -32,21 +32,23 @@ test("a package holds what CatKit reads", async (context) => {
     "src/renderer/assets/fonts/LICENSE.md",
     "src/renderer/assets/oidn/LICENSE.txt",
     "src/renderer/assets/spectrum-icons/LICENSE",
-    "scripts/install_blender_extra_mesh.py",
   ])
     assert.deepEqual(fs.readFileSync(path.join(resources, file)), fs.readFileSync(file));
 
   for (const { file } of sampleFixtures)
     assert.ok(fs.existsSync(path.join(resources, "fixtures", file)), file);
   const scripts = fs.readdirSync(path.join(resources, "scripts"));
-  assert.deepEqual(scripts.filter((name) => !/\.(py|gd)$/.test(name)).sort(), []);
+  assert.deepEqual(
+    scripts.filter((name) => !/\.(py|gd)$/.test(name)),
+    [],
+  );
   // Scripts named in the app's source, which read them from the package.
   for (const folder of ["src/main", "src/engine/lib", "src/engine/tools"])
     for (const name of fs.readdirSync(folder))
       if (/(?<!\.test)\.ts$/.test(name))
         for (const [script] of fs
           .readFileSync(path.join(folder, name), "utf8")
-          .matchAll(/\b(?:(?:blender|godot)_\w+\.(?:py|gd)|flesh_\w+\.ts)\b/g))
+          .matchAll(/\bgodot_\w+\.gd\b/g))
           assert.ok(scripts.includes(script), `${script}, named in ${folder}/${name}`);
   assert.deepEqual(
     fs.readdirSync(resources, { recursive: true }).filter((name) => /__pycache__/.test(`${name}`)),

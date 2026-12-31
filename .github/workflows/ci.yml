@@ -1,5 +1,4 @@
-# Formatting, lint, types and the tests that need neither Blender nor Godot. Blender
-# (blender.yml) has those.
+# Formatting, lint, types and the tests on Linux, and every test on Windows, with Godot too.
 name: CI
 
 on:
@@ -40,3 +39,42 @@ jobs:
 
       - name: Update the command, with what `catkit setup` saved
         run: node .github/scripts/test-setup.mjs
+
+  windows:
+    name: Windows
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - name: Keep the Godot download
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/catkit-tools/*.zip
+          key: windows-tools-${{ hashFiles('.github/scripts/install-windows-tools.ps1') }}
+
+      - name: Install Godot
+        run: |
+          ./.github/scripts/install-windows-tools.ps1 `
+            -ToolsDirectory "$env:RUNNER_TEMP/catkit-tools" `
+            -EnvironmentFile $env:GITHUB_ENV
+
+      - name: Test with Godot
+        timeout-minutes: 25
+        run: |
+          pnpm test 2>&1 | Tee-Object -FilePath windows-tests.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Godot is installed here, so only another system's tests may be skipped.
+          $skipped = Get-Content windows-tests.log | Where-Object { $_ -match 'ms\) # (?!Linux only|Not on Windows)' }
+          if ($skipped) { throw "Skipped on Windows:`n$($skipped -join "`n")" }
+
+      - name: Build and use the command
+        shell: bash
+        run: .github/scripts/test-command.sh

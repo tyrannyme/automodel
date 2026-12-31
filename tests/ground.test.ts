@@ -8,7 +8,7 @@ import { evaluateChecks } from "../src/engine/lib/model-checks.ts";
 import { parseGlb } from "../src/shared/glb.ts";
 import { bank, ramp } from "./ground-fixture.ts";
 
-test("read height fields in Blender row order and validate all border vertices", () => {
+test("read height fields row by row and validate all border vertices", () => {
   const tile = glbEdges(ramp(), bank);
   assert.deepEqual(tile.errors, []);
   assert.deepEqual(tile.grid, {

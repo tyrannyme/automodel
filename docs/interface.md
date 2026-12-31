@@ -3,11 +3,11 @@
 ## Managing and iterating
 
 The app bar holds CatKit's menus (**Pack**, **Edit**, **View**, **Window**, **Help**,
-each listing its shortcuts), the pack switcher, the pack's readiness and a light for Blender. The pack switcher shows the open pack's cover, its latest capture
+each listing its shortcuts), the pack switcher, and the pack's readiness. The pack switcher shows the open pack's cover, its latest capture
 unless a capture was chosen with **Use as pack cover**, and opens a menu of recent
 packs with their covers and readiness, **All packs…** (Ctrl O), **New pack…**
 (Ctrl N), **Back up…** and **Restore from backup…**. The readiness meter (`32 of 101
-ready`) shows the ready models in the tray when clicked. The Blender light says whether CatKit found it, and opens its page in Settings. **View** switches between the dark and light themes. The status bar
+ready`) shows the ready models in the tray when clicked. **View** switches between the dark and light themes. The status bar
 along the bottom names the open scene or model, its object or version count, the
 selection, and when the pack was last saved.
 
@@ -184,8 +184,8 @@ Agents work through the `catkit` command; **Remarks**, on the right, is where yo
 tell them what you see and read what they say.
 
 **Settings** (the gear in the app bar, or Ctrl ,) has **Appearance** (dark or light
-theme), **Blender**, **Shortcuts** (every keyboard shortcut; Help ▸ Keyboard
-shortcuts opens it), **Profile** and **About**. **Blender** says whether CatKit found it and opens it, for looking at models yourself. **Profile** records your name, website, default license and
+theme), **Shortcuts** (every keyboard shortcut; Help ▸ Keyboard
+shortcuts opens it), **Profile** and **About**. **Profile** records your name, website, default license and
 attribution notes. Agents read them to fill in the provenance of models it
 makes for you, and leaves provenance that credits another source alone. The
 profile is saved as `profile.json` in CatKit's data folder and is not part of
@@ -242,16 +242,14 @@ colours multiply the new colour; and an unnamed material can't be addressed.
 Models support embedded image textures, including color, normal, roughness,
 metallic, occlusion, and emission maps. The model inspector’s Textures section
 shows the selected GLB’s embedded PNG/JPEG/WebP maps and opens them at full size.
-Compressed or external images are counted but not previewed there. Procedural
-Blender shaders must be baked or converted to image textures for GLB export;
-plain material colors are not image textures. The UV/texturing skill covers this
-workflow and exported-model verification.
+Compressed or external images are counted but not previewed there.
+Plain material colors are not image textures. The `surface-painting` skill covers painting a model
+and checking the result.
 
 To paint artwork onto an existing model, open **Model**, choose **Draw**, circle the area, and send a remark such as "Paint a smiley face here. Preserve
-the existing artwork outside the marked area." An agent can edit image pixels
-through Blender, keep the existing UVs and geometry, and save a new version with
-the texture embedded in its GLB. The previous version remains available. A mark identifies the visible area and model parts; it is not a texture
-brush or an exact UV selection. It needs Blender installed.
+the existing artwork outside the marked area." An agent can paint a
+part in its place, keep the rest of the file, and save a new version. The previous version remains available. A mark identifies the visible area and model parts; it is not a texture
+brush or an exact UV selection.
 
 
 
@@ -262,4 +260,4 @@ report; use **Wireframe** in Model view to inspect triangle density. UV seams an
 hard edges can increase exported vertices without adding triangles. Mesh parts
 are not measured GPU draw calls, and compressed image bytes are not GPU memory.
 The `model_complexity` tool uses the same calculation, including version
-comparisons, without opening Blender.
+comparisons.

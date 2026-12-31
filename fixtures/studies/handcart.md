@@ -13,35 +13,45 @@ real spaces, so they stay visible in the 48 px view; painting stripes on a solid
 box would not. Wheels have thickness and a rim proud of the disc, so they read
 from the side and from above. Color is flat per part, from the palette.
 
-The whole creation job is short:
+A script for a cart like it is short:
 
-```python
-atlas = catkit_make_palette()
-def box(name, loc, dims, color):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
-    o = bpy.context.object; o.name = name; o.dimensions = dims
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    catkit_assign_palette(o, atlas, color, gradient=False)
-    return o
-for i in range(5):                          # floor planks with gaps
-    box("Bed plank", (-.46 + i * .23, .05, .58), (.205, 1.18, .12), "Oak")
-for x in (-.59, .59):                       # side boards
-    for j in range(3):
-        box("Side board", (x, .05, .72 + j * .15), (.10, 1.23, .12), "Oak")
-# ... end boards the same way, then per side: a 12-sided Oak wheel disc
-# (primitive_cylinder_add rotated to the X axis), an Iron torus rim just
-# outside it, an Iron hub; one Iron axle across; two Oak shaft boxes; four
-# thin Iron corner plates.
+```ts
+import { box, drum, join, ring } from "flesh";
+import { palette } from "pack";
+
+const [oak, iron] = [palette.Oak, palette.Iron];
+const board = (wide: number, tall: number, deep: number) => box(wide, tall, deep).color(oak);
+const three = [0, 0.15, 0.3];
+
+// The gaps are real: boards of 0.205 every 0.23, held by three beams below.
+const floor = join(
+  ...[-2, -1, 0, 1, 2].map((k) => board(0.205, 0.12, 1.18).at(k * 0.23, 0.64, 0)),
+  ...[-0.4, 0, 0.4].map((z) => board(1.14, 0.08, 0.1).at(0, 0.55, z)),
+);
+const sides = join(...three.map((up) => board(0.1, 0.12, 1.23).at(0.6, 0.75 + up, 0))).mirror("x");
+const ends = join(...three.map((up) => board(1.12, 0.12, 0.1).at(0, 0.75 + up, 0.57))).mirror("z");
+// Thin plates over the ends of the boards hold the corners together.
+const corners = box(0.14, 0.44, 0.03).color(iron).at(0.59, 0.9, 0.622).mirror("x").mirror("z");
+const shafts = board(0.09, 0.09, 1.1).at(0.44, 0.56, 0.95).mirror("x");
+
+const wheel = join(
+  drum(0.38, 0.1, 12).color(oak),
+  ring(0.38, 0.12, 12).color(iron),
+  drum(0.09, 0.2, 8).color(iron),
+).turn("z", 90);
+const wheels = wheel.at(0.8, 0.425, 0);
+const axle = drum(0.05, 1.6, 8).color(iron).turn("z", 90).at(0, 0.48, 0);
+
+export default {
+  Bed: join(floor, sides, ends, corners, shafts, axle),
+  WheelLeft: wheels,
+  WheelRight: wheels.flip("x"),
+};
 ```
 
 The only refinement was a source edit: the wheels sank 6 cm below the ground,
-so it moved every part up by that amount and changed nothing else:
-
-```python
-for o in catkit_scene.objects:
-    if o.type == "MESH":
-        o.location.z += .06
-```
+so it moved every part up by that amount and changed nothing else. In a script that
+is one edit at the end, such as `.up(0.06)` on each part.
 
 That is the model for editing an existing prop: make the requested or observed
 change in one focused refinement, then compare the new preview with the old one

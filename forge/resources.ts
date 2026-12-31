@@ -19,7 +19,6 @@ const shipped = [
   "fixtures/tree.glb",
   "scripts/godot_pack_check.gd",
   "scripts/godot_effects.gd",
-  "scripts/install_blender_extra_mesh.py",
   "scripts/reference_library.py",
   // THIRD_PARTY_NOTICES.md points at these.
   "src/renderer/assets/fonts/LICENSE.md",
@@ -27,12 +26,9 @@ const shipped = [
   "src/renderer/assets/spectrum-icons/LICENSE",
 ];
 
-/** Copies what CatKit reads from disk, beside app.asar: Blender and Godot can't read inside it. */
+/** Copies what CatKit reads from disk, beside app.asar: Godot can't read inside it. */
 export async function copyResources(root: string, resources: string): Promise<void> {
-  const blenderScripts = (await readdir(path.join(root, "scripts")))
-    .filter((name) => /^blender_\w+\.py$/.test(name))
-    .map((name) => `scripts/${name}`);
-  for (const file of [...shipped, ...blenderScripts])
+  for (const file of shipped)
     await cp(path.join(root, file), path.join(resources, file), { recursive: true });
 }
 

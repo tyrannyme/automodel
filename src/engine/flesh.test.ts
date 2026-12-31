@@ -4,85 +4,37 @@ import path from "node:path";
 import { test, type TestContext } from "node:test";
 import jpeg from "jpeg-js";
 import { glb, png } from "../../tests/glb-builder.ts";
-import { measureBlenderChecks } from "./lib/blender-preview.ts";
-import { testEngine } from "../../tests/fake-worker.ts";
-import { addModel, createPack, getPack } from "../main/store.ts";
+import { madeWithPython } from "../../tests/python-model.ts";
+import { box, broken, crossing, endless, moved } from "../../tests/scripts.ts";
+import { changedFlesh, testEngine } from "../../tests/test-engine.ts";
+import { addModel, createPack, getPack, readRevisionScript } from "../main/store.ts";
+import { convertModelFile } from "../main/model-convert.ts";
+import { planStorePack } from "../shared/store-pack.ts";
+import { measureChecks } from "./lib/model-preview.ts";
 
-// The engine with Flesh itself, or beside a stand-in for it: a folder with the modules that
-// `flesh/looks.ts` and `flesh/job.ts` load, whose `job` does what a script's text says.
-
-const box = { low: [-0.5, 0, -0.5], high: [0.5, 1, 0.5] };
-const modules = {
-  prepare: `export const prepareGlb = (file) => file;`,
-  read: `const part = { name: "Body", parts: [], shape: { bounds: ${JSON.stringify(box)}, mesh: { co: [], corners: [], layers: [] } } };
-export const read = () => [part];
-export const open = () => ({ parts: [part], skeletons: [] });
-export const morphs = () => [];`,
-  facts: `export const facts = () => ({ objects: [{ name: "Body", triangles: 12, degenerate: 0, min: [0, 0, 0], max: [1, 1, 1] }], materials: [], parts: 1, pairs: [{ parts: ["Body", "Lid"], distance: 0, crossing: true, at: [0, 0, 1], size: 0.1 }], bounds: { min: [0, 0, 0], max: [1, 1, 1] }, ms: 1 });`,
-  picture: `export const picture = (_, { size, cameras }) => ({ width: size * cameras.length, height: size, rgb: new Uint8Array(size * size * cameras.length * 3) });`,
-  png: `export const png = ({ width, height }) => new TextEncoder().encode(width + " x " + height);
-export const unpng = () => { throw new Error("no picture"); };`,
-  job: `import fs from "node:fs";
-const tries = (work) => { try { work(); return "open"; } catch (error) { return error.code; } };
-export async function job({ script, modules, palette, model, change }) {
-  if (script.includes("hang")) while (true);
-  if (script.includes("wrong")) throw Object.assign(new Error("Line 3: There is no cylinder. Write drum(radius, height)."), { printed: "so far" });
-  const printed = script.includes("reach")
-    ? JSON.stringify([tries(() => fs.readFileSync(process.execPath)), tries(() => fs.writeFileSync(new URL("./job.ts", import.meta.url), "")), Object.keys(process.env)])
-    : JSON.stringify({ palette, asked: Boolean(model), change: change?.length });
-  const used = Object.keys(modules).filter((name) => script.includes(name));
-  if (model) return { printed, modules: used };
-  return { glb: new Uint8Array(fs.readFileSync(new URL("./made.glb", import.meta.url))), report: { notes: ["Lid hangs in the air."], ideas: [] }, printed, modules: used };
-}`,
-};
-
-/** A GLB that says Flesh made it. */
-function madeGlb(): Buffer {
-  const glb = fs.readFileSync(new URL("../../fixtures/lantern.glb", import.meta.url));
-  const end = 20 + glb.readUInt32LE(12);
-  const document = JSON.parse(glb.toString("utf8", 20, end));
-  document.asset.generator = "flesh";
-  let text = JSON.stringify(document);
-  while (text.length % 4) text += " ";
-  const head = Buffer.from(glb.subarray(0, 20));
-  head.writeUInt32LE(text.length, 12);
-  head.writeUInt32LE(20 + text.length + glb.length - end, 8);
-  return Buffer.concat([head, Buffer.from(text), glb.subarray(end)]);
-}
-
-function standIn(t: TestContext, folder: string, change: Partial<typeof modules> = {}) {
-  const at = path.join(folder, "flesh");
-  fs.mkdirSync(path.join(at, "src", "ts"), { recursive: true });
-  for (const [name, text] of Object.entries({ ...modules, ...change }))
-    fs.writeFileSync(path.join(at, "src", "ts", `${name}.ts`), text);
-  fs.writeFileSync(path.join(at, "src", "ts", "made.glb"), madeGlb());
-  fs.writeFileSync(path.join(at, "flesh.wasm"), "");
-  fs.mkdirSync(path.join(at, "docs"), { recursive: true });
-  fs.writeFileSync(path.join(at, "docs", "guide.md"), "# Making models");
-  process.env.CATKIT_FLESH = at;
-  t.after(() => delete process.env.CATKIT_FLESH);
-}
+const python = `import bpy\nbpy.ops.mesh.primitive_cube_add(size=1)\n`;
 
 function lantern(t: TestContext) {
   const made = testEngine(t);
   const packId = createPack("Market").id;
   const modelId = addModel(packId, "Lantern").id;
-  const build = () =>
-    made.ok("blender_create_model", { packId, modelId, code: "box()", note: "First" });
-  const inspect = (view: string) => made.ok("blender_inspect_model", { packId, modelId, view });
-  return { ...made, packId, modelId, build, inspect };
+  const model = { packId, modelId };
+  const build = (code = box()) => made.ok("create_model", { ...model, code, note: "First" });
+  const refine = (input: object) => made.ok("refine_model", { ...model, note: "Next", ...input });
+  const inspect = (view: string) => made.ok("inspect_model", { ...model, view });
+  const revisions = () => getPack(packId).models[0]!.revisions;
+  return { ...made, ...model, model, build, refine, inspect, revisions };
 }
 
 test("a build is checked and drawn by Flesh, every view of it", async (t) => {
-  const { build, inspect, blenders } = lantern(t);
-  const built = await build();
+  const { build, inspect } = lantern(t);
+  const built = await build(crossing);
   assert.equal(built.checks.status, "pass");
-  const { length } = blenders.jobs;
-  const review = await inspect("review");
-  assert.equal(review.reviewLayout.panels.length, 5);
+  assert.equal(built.geometry.materialCount, 1);
+  assert.equal("objects" in built.geometry, false);
+  assert.equal((await inspect("review")).reviewLayout.panels.length, 5);
   for (const view of ["wireframe", "contacts", "portrait", "front"])
     assert.match((await inspect(view)).verification, /drawn by Flesh/);
-  assert.equal(blenders.jobs.length, length);
 });
 
 test("a model's cutouts are measured in pictures that are JPEGs or stand beside the binary", async () => {
@@ -94,7 +46,7 @@ test("a model's cutouts are measured in pictures that are JPEGs or stand beside 
     pbrMetallicRoughness: { baseColorTexture: { index: 0 } },
   };
   const measured = (image: Buffer, type: string) =>
-    measureBlenderChecks(
+    measureChecks(
       Buffer.from(
         glb({
           asset: { version: "2.0" },
@@ -111,62 +63,42 @@ test("a model's cutouts are measured in pictures that are JPEGs or stand beside 
   assert.equal((await measured(data, "jpeg")).cutouts![0]!.shown, 1);
 });
 
-test("what goes wrong in Flesh is said, and the build is kept", async (t) => {
-  const { build, inspect, library, packId, modelId, fails } = lantern(t);
-  standIn(t, library, {
+test("a picture that fails leaves the version it was for, and says why", async (t) => {
+  const { build, refine, inspect, model, fails, revisions } = lantern(t);
+  await build();
+  changedFlesh(t, {
     picture: `export const picture = () => { throw new Error("a page is torn"); };`,
   });
-  await build();
-  const { message } = await fails("blender_inspect_model", {
-    packId,
-    modelId,
-    view: "front",
-  });
+  const refined = await refine({ edits: [{ oldText: "box(0.5", newText: "box(0.6" }] });
+  assert.match(refined.previewError, /can't be drawn: a page is torn/);
+  assert.equal(revisions().length, 2);
+  const { message } = await fails("inspect_model", { ...model, view: "front" });
   assert.match(message, /can't be drawn: a page is torn/);
   delete process.env.CATKIT_FLESH;
   await inspect("front");
 });
 
-const typescript = 'import { box } from "flesh";\nexport default box(1, 1, 1);';
-
 test("close-ups show places that can be seen before those shut inside", async (t) => {
-  // A closed box, with one place in its middle and one at its side.
-  const corners = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => [k & 1, (k >> 1) & 1, (k >> 2) & 1]);
-  const sides = [
-    [0, 1, 3, 2],
-    [4, 5, 7, 6],
-    [0, 1, 5, 4],
-    [2, 3, 7, 6],
-    [0, 2, 6, 4],
-    [1, 3, 7, 5],
-  ].flatMap(([a, b, c, d]) => [a, b, c, a, c, d]);
-  const { ok, library, packId, modelId, inspect } = lantern(t);
-  standIn(t, library, {
-    read: `const part = { name: "Body", parts: [], shape: { bounds: { low: [0, 0, 0], high: [1, 1, 1] }, mesh: { co: ${JSON.stringify(corners)}, corners: ${JSON.stringify(sides)}, layers: [] } } };
-export const read = () => [part];
-export const open = () => ({ parts: [part], skeletons: [] });
-export const morphs = () => [];`,
-    facts: modules.facts.replace(
-      /pairs: \[.+?\}\]/,
-      `pairs: [{ parts: ["Body", "Core"], crossing: true, at: [0.5, -0.5, 0.5], size: 0.2 }, { parts: ["Body", "Lid"], crossing: true, at: [1, -0.5, 0.5], size: 0.1 }]`,
-    ),
-  });
-  await ok("change_setting", { name: "models.engine", value: "flesh" });
-  await ok("blender_create_model", { packId, modelId, code: typescript, note: "First" });
+  const { build, inspect } = lantern(t);
+  await build(`import { box } from "flesh";
+export default {
+  Chest: box(1, 1, 1).stand(),
+  Gem: box(0.3, 0.3, 0.3).up(0.5),
+  Ring: box(0.1, 0.5, 0.1).up(0.5),
+  Lid: box(0.2, 0.2, 0.2).at(0.5, 0.5, 0),
+};
+`);
   const { panels } = (await inspect("contacts")).contactLayout;
-  assert.deepEqual(
-    panels.map(({ parts }: { parts: string[] }) => parts[1]),
-    ["Lid", "Core"],
-  );
-  assert.ok(panels[0].camera[0] > 1, "the camera stands outside");
+  assert.ok(panels.length >= 2, JSON.stringify(panels));
+  assert.ok(panels[0].parts.includes("Lid"), JSON.stringify(panels));
+  assert.ok(panels.at(-1).parts.includes("Ring"), JSON.stringify(panels));
+  assert.ok(panels[0].camera[0] > 0.5, "the camera stands outside");
 });
 
-/** A pack with a palette and a TypeScript module, and new models set to Flesh. */
+/** A pack with a palette and a module. */
 async function workshop(t: TestContext) {
   const made = lantern(t);
-  const { ok, library, packId } = made;
-  standIn(t, library);
-  await ok("change_setting", { name: "models.engine", value: "flesh" });
+  const { ok, packId } = made;
   await ok("project_palette", {
     packId,
     palette: {
@@ -177,131 +109,264 @@ async function workshop(t: TestContext) {
       ],
     },
   });
-  await ok("pack_module", { packId, name: "parts", code: "// Shared parts.\nexport const a = 1;" });
-  const revision = () => getPack(packId).models[0]!.revisions.at(-1)!;
-  return { ...made, revision };
+  const code = "// Shared parts.\nexport const wide = 0.5;";
+  await ok("pack_module", { packId, name: "parts", code });
+  return made;
 }
 
-test("a TypeScript script builds, changes and answers with Flesh, and no Blender starts", async (t) => {
-  const { ok, fails, blenders, packId, modelId, inspect, revision } = await workshop(t);
-  const code = `import { a } from "parts";\n${typescript}`;
-  const built = await ok("blender_create_model", { packId, modelId, code, note: "First" });
-  const [closeUp] = (await inspect("contacts")).contactLayout.panels;
-  assert.deepEqual([closeUp.kind, closeUp.parts], ["crossing", ["Body", "Lid"]]);
-  assert.deepEqual(built.geometry.notes, ["Lid hangs in the air."]);
-  assert.deepEqual(JSON.parse(built.geometry.printed).palette, {
+const palette = 'import { palette } from "pack";\nconsole.log(JSON.stringify(palette));\n';
+const parts = 'import { wide } from "parts";\n';
+
+test("a script builds, changes and answers with the pack's colours and modules", async (t) => {
+  const { ok, build, refine, model, packId, revisions } = await workshop(t);
+  const code = palette + parts + box().replace("0.5", "wide");
+  const built = await build(code);
+  assert.deepEqual(JSON.parse(built.geometry.printed), {
     Oak: "#9a6b42",
     "Oak shadow": "#6b4628",
     Iron: "#4a4e57",
   });
-  assert.equal(revision().source, "flesh");
-  assert.match(revision().scriptPath!, /\.ts$/);
-  assert.match(revision().modules!.parts!, /^modules\/parts\/[0-9a-f]{12}\.ts$/);
-  const edits = [{ oldText: "box(1, 1, 1)", newText: "box(2, 1, 1)" }];
-  await ok("blender_refine_model", { packId, modelId, edits, note: "Wider" });
-  assert.equal(getPack(packId).models[0]!.revisions.length, 2);
+  const [first] = revisions();
+  assert.equal(first!.source, "flesh");
+  assert.match(first!.scriptPath!, /\.ts$/);
+  assert.match(first!.modules!.parts!, /^modules\/parts\/[0-9a-f]{12}\.ts$/);
+  const edited = await refine({ edits: [{ oldText: "wide, 0.5", newText: "wide, 0.6" }] });
+  assert.equal(edited.scriptBase, "empty");
+  assert.equal(edited.editedRevisionId, first!.id);
+  assert.match(readRevisionScript(packId, model.modelId, edited.revisionId), /wide, 0\.6/);
   // A changed module makes it outdated, and one call builds it again.
-  await ok("pack_module", { packId, name: "parts", code: "// Shared parts.\nexport const a = 2;" });
+  await ok("pack_module", { packId, name: "parts", code: "export const wide = 0.8;" });
   assert.equal((await ok("build_models", { packId, module: "parts", preview: false })).built, 1);
-  const asked = await ok("blender_query_model", { packId, modelId, code: typescript });
-  assert.equal(JSON.parse(asked.printed).asked, true);
-  await inspect("review");
-  assert.equal(blenders.jobs.length, 0);
+  const asked = await ok("query_model", {
+    ...model,
+    code: `import { model } from "flesh";\nimport saved from "model";\n${parts}console.log(wide, Object.keys(saved));`,
+  });
+  assert.match(asked.printed, /0\.8 .*Body/);
+  assert.equal(revisions().length, 3);
+});
 
-  // What Flesh can't do is said, and Blender doesn't step in.
-  const refused = async (operation: string, input: object, says: RegExp) => {
-    const { message } = await fails(operation, { packId, modelId, ...input });
-    assert.match(message, says);
-  };
-  assert.match((await inspect("wireframe")).verification, /drawn by Flesh/);
-  await refused("blender_query_model", { code: "print(1)" }, /Ask in TypeScript/);
-  await refused("blender_refine_model", { code: typescript, note: "x" }, /keeps no scene/);
+test("what a refinement can't take is said, and nothing is saved", async (t) => {
+  const { build, model, fails, revisions } = lantern(t);
+  await build();
+  const refused = async (input: object, says: RegExp) =>
+    assert.match((await fails("refine_model", { ...model, note: "x", ...input })).message, says);
+  const edits = [{ oldText: "box(0.5", newText: "box(0.6" }];
+  await refused({ code: box(), edits }, /exactly one of edits or code/);
+  await refused({}, /exactly one of edits or code/);
+  await refused({ edits, rebuild: true }, /rebuild applies to code/);
   await refused(
-    "blender_refine_model",
-    { code: "import bpy", rebuild: true, note: "x" },
-    /made with Flesh and keeps it/,
+    { edits: [{ oldText: "missing", newText: "" }] },
+    /Edit 1 of 1: oldText was not found/,
   );
-  const module = await fails("pack_module", { packId, name: "parts", code: "a = 1" });
-  assert.match(module.message, /parts is TypeScript/);
-  assert.equal(blenders.jobs.length, 0);
-  assert.equal(getPack(packId).models[0]!.revisions.length, 3);
+  await refused({ code: box() }, /the script is the model/);
+  await refused({ edits: [{ oldText: "export", newText: "wood;\nexport" }] }, /no wood on its own/);
+  assert.equal(revisions().length, 1);
 });
 
 test("a finished file is changed by a script that gets it, and edits run on the same file", async (t) => {
-  const { ok, blenders, library, packId } = await workshop(t);
+  const { ok, fails, library, packId } = await workshop(t);
   const file = path.join(library, "cart.glb");
   fs.copyFileSync(new URL("../../fixtures/lantern.glb", import.meta.url), file);
   await ok("import_models", { packId, files: [file] });
   const model = () => getPack(packId).models.find(({ name }) => /cart/i.test(name))!;
-  const inBlender = blenders.jobs.length;
-  const { length } = fs.readFileSync(file);
   const refine = (input: object) =>
-    ok("blender_refine_model", { packId, modelId: model().id, note: "x", ...input });
-  const changed = await refine({ code: typescript });
-  assert.equal(JSON.parse(changed.geometry.printed).change, length);
+    ok("refine_model", { packId, modelId: model().id, note: "x", ...input });
+  const edits = [{ oldText: "{}", newText: "{ parts: {} }" }];
+  const unscripted = { packId, modelId: model().id, note: "x", edits };
+  assert.match((await fails("refine_model", unscripted)).message, /no editable script/);
+  const changed = await refine({ code: moved });
   assert.equal(changed.scriptBase, "parent");
   const [first, second] = model().revisions;
   assert.deepEqual([second!.source, second!.parentRevisionId], ["flesh", first!.id]);
-  const edited = await refine({ edits: [{ oldText: "box(1, 1, 1)", newText: "box(2, 1, 1)" }] });
-  assert.equal(JSON.parse(edited.geometry.printed).change, length);
+  const edited = await refine({ edits });
+  assert.equal(edited.scriptBase, "parent");
   assert.equal(edited.parentRevisionId, first!.id);
-  await ok("edit_model", { packId, modelId: model().id, selectedRevisionId: first!.id });
-  const anew = await refine({ code: typescript, rebuild: true });
-  assert.equal(JSON.parse(anew.geometry.printed).change, undefined);
-  await ok("edit_model", { packId, modelId: model().id, selectedRevisionId: first!.id });
-  assert.equal(blenders.jobs.length, inBlender);
+  const anew = await refine({ code: box(), rebuild: true });
+  assert.equal(anew.scriptBase, "empty");
 });
 
-test("a script for Flesh says what is wrong, ends in time, and reaches no file or key", async (t) => {
-  const { ok, fails, packId, modelId } = await workshop(t);
-  const build = (word: string, more = {}) =>
-    fails("blender_create_model", {
-      packId,
-      modelId,
-      code: `// ${word}\n${typescript}`,
-      note: "x",
-      ...more,
-    });
-  const wrong = await build("wrong");
-  assert.equal(
-    wrong.message,
-    "Line 3: There is no cylinder. Write drum(radius, height).\nBefore that it printed:\nso far",
-  );
-  const slow = await build("hang", { timeoutSeconds: 1 });
-  assert.equal(slow.code, "script_timeout");
+test("a script says what is wrong, ends in time, and reaches no file or key", async (t) => {
+  const { ok, fails, model } = await workshop(t);
+  const create = (code: string, more = {}) =>
+    fails("create_model", { ...model, code, note: "x", ...more });
+  const wrong = await create(`console.log("so far");\n${broken}`);
+  assert.match(wrong.message, /^Line \d: There is no wood[^]*\nBefore that it printed:\nso far/);
+  assert.match(wrong.next!, /no revision was saved/);
+  assert.equal((await create(endless, { timeoutSeconds: 1 })).code, "script_timeout");
+  assert.match((await create(`import fs from "node:fs";\n${box()}`)).message, /node:fs/);
+  // Flesh takes files and keys away from a script. Its process has none to begin with.
   process.env.CATKIT_TEST_KEY = "secret";
   t.after(() => delete process.env.CATKIT_TEST_KEY);
-  const made = await ok("blender_create_model", {
-    packId,
-    modelId,
-    code: `// reach\n${typescript}`,
-    note: "x",
+  changedFlesh(t, {
+    job: `import fs from "node:fs";
+import { job as run } from "./real-job.ts";
+export { given } from "./real-job.ts";
+const tries = (work) => { try { work(); return "open"; } catch (error) { return error.code; } };
+export async function job(asked) {
+  const printed = JSON.stringify([
+    tries(() => fs.readFileSync(process.execPath)),
+    tries(() => fs.writeFileSync(new URL("./job.ts", import.meta.url), "")),
+    Object.keys(process.env),
+  ]);
+  return { ...(await run(asked)), printed };
+}`,
   });
+  const made = await ok("create_model", { ...model, code: box(), note: "x" });
   const [read, write, names] = JSON.parse(made.geometry.printed);
   assert.deepEqual([read, write], ["ERR_ACCESS_DENIED", "ERR_ACCESS_DENIED"]);
   assert.ok(!names.includes("CATKIT_TEST_KEY") && !names.includes("HOME"));
 });
 
-test("Python stays Blender's whatever new models are asked for in, and TypeScript Flesh's", async (t) => {
-  const { ok, fails, blenders, build, packId, modelId, revision } = await workshop(t);
+test("a script finds its pictures by name, by ID and in their order", async (t) => {
+  const { ok, fails, build, model, packId, userData } = lantern(t);
   await build();
-  assert.equal(revision().source, "blender");
-  const inBlender = blenders.jobs.length;
-  await ok("blender_refine_model", {
-    packId,
-    modelId,
-    edits: [{ oldText: "box()", newText: "box(2)" }],
-    note: "Bigger",
+  const files = [
+    ["side", 1],
+    ["front", 2],
+  ].map(([name, width]) => {
+    const file = path.join(userData, `${name}.png`);
+    fs.writeFileSync(
+      file,
+      png(width as number, 1, new Uint8Array((width as number) * 4).fill(255)),
+    );
+    return file;
   });
-  assert.equal(revision().source, "blender");
-  assert.match(revision().scriptPath!, /\.py$/);
-  assert.ok(blenders.jobs.slice(inBlender).some(({ code }) => code.includes("box(2)")));
-  const crossed = await fails("blender_refine_model", {
-    packId,
-    modelId,
-    code: typescript,
-    rebuild: true,
+  const { references } = await ok("add_references", { packId, files });
+  const referenceIds = references.map((added: { referenceId: string }) => added.referenceId);
+  const ask = (asked: string) => ({
+    ...model,
+    referenceIds,
     note: "x",
+    rebuild: true,
+    code: box(0.5, `import { references } from "pack";\nconsole.log(${asked});\n`),
   });
-  assert.match(crossed.message, /made with Blender and keeps it/);
+  const widths = `JSON.stringify([references.front.width, references["${referenceIds[0]}"].width, Object.values(references).map((one) => one.width)])`;
+  const made = await ok("refine_model", ask(widths));
+  assert.deepEqual(JSON.parse(made.geometry.printed), [2, 1, [1, 2]]);
+  const { message } = await fails("refine_model", ask("references.back.width"));
+  assert.match(message, /no picture "back" in references\. There is "Side" \(.*"Front" \(/);
+});
+
+test("a model names the Poly Haven textures its script was given", async (t) => {
+  const { ok, build, refine, packId, userData, revisions } = lantern(t);
+  const folder = path.join(userData, "polyhaven", "textures", "wood_planks", "1k");
+  fs.mkdirSync(folder, { recursive: true });
+  const planks = {
+    id: "wood_planks",
+    name: "Wood Planks",
+    type: "textures",
+    url: "https://polyhaven.com/a/wood_planks",
+    authors: ["Amal Kumar"],
+    license: "CC0-1.0",
+    resolution: "1k",
+  };
+  const maps = { diffuse: "diffuse.png", arm: "arm.png" };
+  fs.writeFileSync(path.join(folder, "asset.json"), JSON.stringify({ ...planks, maps }));
+  const files = ["diffuse.png", "arm.png", "mine.png"].map((name) => path.join(folder, name));
+  for (const file of files) fs.writeFileSync(file, png(1, 1, new Uint8Array(4).fill(255)));
+  const { references } = await ok("add_references", { packId, files });
+  const [diffuse, arm, mine] = references.map((one: { referenceId: string }) => one.referenceId);
+  await build();
+  await refine({ code: box(), rebuild: true, referenceIds: [mine] });
+  await refine({ code: box(), rebuild: true, referenceIds: [diffuse, arm] });
+  await refine({ edits: [{ oldText: "box(0.5", newText: "box(0.6" }] });
+  assert.deepEqual(
+    revisions().map(({ polyhaven }) => polyhaven),
+    [undefined, undefined, [planks], [planks]],
+  );
+  const { pieces } = planStorePack(getPack(packId), { wip: true });
+  assert.deepEqual(pieces[0]!.polyhaven, [planks]);
+});
+
+test("an export for Unreal has a file per clip, and one for a model that stands still", async (t) => {
+  const { ok, fails, build, packId, modelId, userData } = lantern(t);
+  await build(`import { box, moving } from "flesh";
+const turn = (to: number) => ({ leaf: { 0: {}, 1: { turn: [0, to, 0] } } });
+export default moving(
+  { post: box(0.1, 1, 0.1).stand(), leaf: box(0.5, 1, 0.05).stand().at(0.3, 0, 0).pivot(0, 0, 0) },
+  { clips: { swing_open: turn(90), shut: turn(-90) } },
+);
+`);
+  const to = path.join(userData, "out");
+  const wanted = { packId, models: [modelId], to, for: "unreal" };
+  assert.match((await fails("export_models", wanted)).message, /Unreal's files are FBX/);
+  const { files } = await ok("export_models", { ...wanted, format: "fbx" });
+  assert.deepEqual(
+    files.map((one: Record<string, string>) => [one.clip, path.basename(one.file!)]),
+    [
+      ["swing_open", "lantern-swing-open.fbx"],
+      ["shut", "lantern-shut.fbx"],
+    ],
+  );
+  const back = path.join(userData, "back.glb");
+  for (const { clip, file } of files)
+    assert.deepEqual((await convertModelFile(file, back, true)).clips, [clip]);
+  const still = addModel(packId, "Stool").id;
+  await ok("create_model", { packId, modelId: still, code: box(), note: "First" });
+  await ok("export_models", { ...wanted, models: [still], format: "fbx" });
+  assert.ok(fs.existsSync(path.join(to, "stool.fbx")));
+});
+
+test("a Python script is refused wherever one is sent, with how to go on", async (t) => {
+  const { build, fails, model, packId, revisions } = lantern(t);
+  const refused = async (name: string, input: object) => {
+    const error = await fails(name, { ...model, note: "x", code: python, ...input });
+    assert.equal(error.code, "bad_input", name);
+    assert.match(error.message, /is Python, which CatKit doesn't run/, name);
+    assert.match(error.next!, /import model from "model".*moving\(model.*rebuild: true/, name);
+  };
+  await refused("create_model", {});
+  await build();
+  await refused("refine_model", {});
+  await refused("refine_model", { rebuild: true });
+  const module = await fails("pack_module", { packId, name: "parts", code: python });
+  assert.match(module.message, /This module is Python/);
+  const { message } = await fails("query_model", { ...model, code: "print(1)" });
+  assert.match(message, /Python/);
+  assert.equal(revisions().length, 1);
+});
+
+test("a model made with Python keeps what it has, and changes with a script for Flesh", async (t) => {
+  const { ok, fails, build, refine, inspect, model, packId, library, userData, revisions } =
+    lantern(t);
+  await build();
+  const script = `from parts import body\n${python}`;
+  const modules = { parts: "def body(): pass\n" };
+  madeWithPython(library, packId, model.modelId, { script, blend: "BLENDER scene", modules });
+
+  assert.equal((await ok("pack_context", model)).model.sourceScripts[0].script, script);
+  assert.equal((await ok("pack_context", { packId, module: "parts" })).module.code, modules.parts);
+  await inspect("review");
+  const to = path.join(userData, "out");
+  for (const format of ["glb", "blend", "fbx"])
+    await ok("export_models", { packId, models: [model.modelId], to, format });
+  assert.equal(fs.readFileSync(path.join(to, "lantern.blend"), "utf8"), "BLENDER scene");
+
+  const input = { ...model, note: "x", edits: [{ oldText: "size=1", newText: "size=2" }] };
+  assert.match((await fails("refine_model", input)).message, /The script of Lantern is Python/);
+  const taken = await fails("pack_module", { packId, name: "parts", code: "export const a = 1;" });
+  assert.match(taken.message, /Module parts is Python, which models made with it keep/);
+  const wanted = await fails("refine_model", {
+    ...model,
+    note: "x",
+    code: `import { body } from "parts";\n${moved}`,
+  });
+  assert.match(wanted.message, /The pack's module parts is Python\. Write what you need of it/);
+
+  const changed = await refine({ code: moved });
+  assert.equal(changed.scriptBase, "parent");
+  // Other code replaces that script, and starts from the same file.
+  const lower = `${moved.replace("{})", "{ parts: { Body: model.Body.scale(1, 0.5, 1) } })")}`;
+  for (const _again of [1, 2]) {
+    const next = await refine({ code: lower });
+    assert.equal(next.parentRevisionId, revisions()[0]!.id);
+    assert.equal(next.geometry.bounds.size[2], 0.25);
+  }
+  const [first, second] = revisions();
+  assert.deepEqual([first!.source, second!.source], ["blender", "flesh"]);
+  assert.match(first!.scriptPath!, /\.py$/);
+  assert.match(second!.scriptPath!, /\.ts$/);
+  assert.equal(second!.blendPath, undefined);
+  await ok("edit_model", { ...model, selectedRevisionId: first!.id });
+  assert.equal((await refine({ code: box(), rebuild: true })).scriptBase, "empty");
 });

@@ -24,8 +24,8 @@ test("two processes writing one pack at once keep each other's edits", async () 
     const golem = addModel(created.id, "Golem").id;
     const wand = addModel(created.id, "Wand").id;
     const glb = fs.readFileSync(fixture);
-    addRevision(created.id, golem, glb, "blender", "first");
-    addRevision(created.id, wand, glb, "blender", "first");
+    addRevision(created.id, golem, glb, "flesh", "first");
+    addRevision(created.id, wand, glb, "flesh", "first");
     const sceneId = getPack(created.id).scenes[0]!.id;
     const rounds = 12;
     const writer = (modelId: string) => `
@@ -35,7 +35,7 @@ test("two processes writing one pack at once keep each other's edits", async () 
       const glb = fs.readFileSync(new URL(${JSON.stringify(fixture.href)}));
       for (let round = 0; round < ${rounds}; round += 1) {
         addRemark(${JSON.stringify(created.id)}, { text: ${JSON.stringify(modelId)} });
-        addRevision(${JSON.stringify(created.id)}, ${JSON.stringify(modelId)}, glb, 'blender', 'round ' + round);
+        addRevision(${JSON.stringify(created.id)}, ${JSON.stringify(modelId)}, glb, 'flesh', 'round ' + round);
         updateScene(${JSON.stringify(created.id)}, ${JSON.stringify(sceneId)}, (scene) => {
           scene.objects.push({
             id: crypto.randomUUID(), modelId: ${JSON.stringify(modelId)},

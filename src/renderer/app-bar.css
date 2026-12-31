@@ -228,21 +228,6 @@
   background: var(--status-failed);
 }
 
-.app-bar-blender {
-  height: 28px;
-  margin-right: 8px;
-  padding: 0 8px;
-  color: var(--muted-foreground);
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-md);
-  font-size: var(--text-xs);
-}
-.app-bar-blender:hover {
-  color: var(--foreground);
-  background: var(--gray-100);
-}
-
 .app-bar-action {
   display: inline-flex;
   align-items: center;

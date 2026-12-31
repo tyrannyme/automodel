@@ -20,7 +20,7 @@ export function mapCells(rows: string[], legend: Record<string, string>) {
   });
 }
 
-// Clockwise from north, measured in Blender's axes. Positive scene yaw turns west.
+// Clockwise from north, measured with Z up. Positive scene yaw turns west.
 const perimeter = ["yMax", "xMax", "yMin", "xMin"] as const;
 type Cell = { tile: Tile; object: SceneObject; turn: number; col: number; row: number };
 function border(cell: Cell, direction: number, opposite: boolean) {

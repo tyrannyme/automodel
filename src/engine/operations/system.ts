@@ -80,7 +80,7 @@ export const systemOperations = [
   }),
   operation({
     name: "settings",
-    summary: "Read the person's settings: reviews, Blender workers, Flesh",
+    summary: "Read the person's settings, such as who reviews",
     description: "Read the person's settings. Only they change them, with `catkit settings set`.",
     kind: "read",
     cli: { path: "settings" },
@@ -89,14 +89,14 @@ export const systemOperations = [
   }),
   operation({
     name: "change_setting",
-    summary: "Change a setting, such as review.by or blender.workers",
+    summary: "Change a setting, such as review.by",
     description: "Change one of the person's settings.",
     kind: "write",
     person: true,
     cli: { path: "settings set", positional: ["name", "value"] },
     input: z.object({
       name: z.string().describe("Such as review.by."),
-      value: z.union([z.number(), z.string(), z.null()]).describe("The new value; null for none."),
+      value: z.string().describe("The new value."),
     }),
     run: ({ name, value }, { services }) => ({
       data: changeSetting(services.userData, name, value),

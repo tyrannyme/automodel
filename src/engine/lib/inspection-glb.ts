@@ -8,9 +8,7 @@ type InspectionDocument = GlbDocument & {
   }>;
 };
 
-/** Keep transforms, joints and their animation even when only one mesh is drawn.
- * Select before import so Blender's renaming of nodes cannot change the match.
- */
+/** Keep transforms, joints and their animation even when only one mesh is drawn. */
 export function inspectionGlb(bytes: Buffer, node?: string, clip?: string, seconds = 0) {
   const { document: raw, binary } = parseGlb(bytes);
   const document = raw as InspectionDocument;
@@ -38,7 +36,7 @@ export function inspectionGlb(bytes: Buffer, node?: string, clip?: string, secon
     if (index < 0) throw new Error(`No clip named "${clip}".`);
     const duration = clips[index]!.seconds;
     if (seconds > duration) throw new Error(`Clip "${clip}" ends at ${duration} seconds.`);
-    // Blender activates the first clip. Weight channels need a target mesh.
+    // The one clip is what gets drawn. Weight channels need a target mesh.
     const animation = document.animations![index]!;
     animation.channels = animation.channels.filter(
       ({ target }) => target.path !== "weights" || nodes[target.node!]?.mesh !== undefined,

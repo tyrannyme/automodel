@@ -17,14 +17,14 @@ export default defineTool({
     name: z
       .string()
       .regex(packModuleName)
-      .describe("Module name as imported, e.g. chess_pieces for `import chess_pieces`."),
+      .describe('As imported: chess_pieces for `import { knight } from "chess_pieces"`.'),
     code: z
       .string()
       .min(1)
       .max(maxPackModuleLength)
       .nullish()
       .describe(
-        "The module's whole source; start it with a one-line docstring saying what it builds. Null when sending edits or remove.",
+        "The module's whole source; start it with a one-line comment saying what it is for. Null when sending edits or remove.",
       ),
     edits: z
       .array(scriptEditSchema)
@@ -93,7 +93,7 @@ export default defineTool({
             next: [
               "No model was rebuilt.",
               outdated &&
-                "Rerun each outdated model with blender_refine_model edits: [] (or edits to its own script) and review its preview.",
+                "Rerun each outdated model with refine_model edits: [] (or edits to its own script) and review its preview.",
               appended &&
                 "Models marked appended were built with a version this one only adds new top-level code after: their scripts call the same code unless the added code changes state on import (a registry or setting their functions read). Check whether each needs rerunning.",
             ]

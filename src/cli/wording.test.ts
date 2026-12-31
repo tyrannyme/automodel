@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { testEngine } from "../../tests/fake-worker.ts";
+import { broken } from "../../tests/scripts.ts";
+import { testEngine } from "../../tests/test-engine.ts";
 import { operations as definitions } from "../engine/operations.ts";
 import type { JsonSchema } from "../engine/protocol.ts";
 import { flagFor, parseArguments, typesOf } from "./arguments.ts";
@@ -61,15 +62,15 @@ function wrongCommands(text: string): string[] {
 test("a call becomes its command, with its fields as flags and words", () => {
   for (const [text, shell] of [
     ['get_job { jobId: "job-1a2b" }', "catkit job wait job-1a2b"],
-    ['`guide { topic: "blender" }`', "`catkit guide blender`"],
+    ['`guide { topic: "flesh" }`', "`catkit guide flesh`"],
     ['`build_models { module: "parts" }`', "`catkit model build-many --module parts`"],
     [
       'review_view { reviewId: "review-1", model: "Barrel", view: "contacts" }',
       "catkit review view review-1 Barrel contacts",
     ],
-    ["Change it with blender_refine_model.", "Change it with `catkit model refine`."],
-    ["`blender_refine_model { preview: false }`", "`catkit model refine --no-preview`"],
-    ["`blender_refine_model` with `rebuild: true`", "`catkit model refine` with `--rebuild`"],
+    ["Change it with refine_model.", "Change it with `catkit model refine`."],
+    ["`refine_model { preview: false }`", "`catkit model refine --no-preview`"],
+    ["`refine_model` with `rebuild: true`", "`catkit model refine` with `--rebuild`"],
     [
       "`edit_model { modelId, selectedRevisionId }`",
       "`catkit model edit MODEL --selected-revision ID`",
@@ -84,7 +85,7 @@ test("a call becomes its command, with its fields as flags and words", () => {
       "Ask for a review of it, and set `review.by`.",
       "Ask for a review of it, and set `review.by`.",
     ],
-    ["```python\nplan_models\n```", "```python\nplan_models\n```"],
+    ["```ts\nplan_models\n```", "```ts\nplan_models\n```"],
   ] as const)
     assert.equal(say(text), shell);
 });
@@ -208,7 +209,9 @@ test("a whole session's results translate what CatKit says and nothing else", as
   const note = "Use get_job { jobId }, then build_models with triangleBudget";
   const to = path.join(library, "my export_models folder");
   const file = `${to}/nothing from get_job.glb`;
-  const code = "import parts\nbox()  # blender_refine_model { code }";
+  const code = `import { body } from "parts";\nexport default { body }; // refine_model { code }\n`;
+  const parts = (says: string) =>
+    `// ${says}\nimport { box } from "flesh";\nexport const body = box(0.5, 0.5, 0.5).stand();\n`;
   const data = [pack, chair, table, folder, note, to, code];
   const packId = pack;
   const results = new Map<string, number>();
@@ -259,15 +262,15 @@ test("a whole session's results translate what CatKit says and nothing else", as
   });
   await ask("save_pack_note", { packId, title: chair, text: note });
   await ask("pack_notes", { packId });
-  await ask("pack_module", { packId, name: "parts", code: `"""${note}"""\n` });
+  await ask("pack_module", { packId, name: "parts", code: parts(note) });
   await ask("build_models", {
     packId,
     models: [
       { model: chair, code, note },
-      { model: table, code: "raise" },
+      { model: table, code: broken },
     ],
   });
-  await ask("pack_module", { packId, name: "parts", code: `"""${chair}"""\n` });
+  await ask("pack_module", { packId, name: "parts", code: parts(chair) });
   for (const more of [{}, { modelId: chair }, { module: "parts" }])
     await ask("pack_context", { packId, ...more });
   await ask("list_models", { packId });

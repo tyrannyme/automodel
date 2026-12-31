@@ -70,12 +70,12 @@ test("model details include the scripts that built the selected revision", (t) =
   const glb = fs.readFileSync(new URL("../fixtures/lantern.glb", import.meta.url));
   const pack = createPack("Market");
   const model = addModel(pack.id, "Crate");
-  const first = addRevision(pack.id, model.id, glb, "blender", "Create", {
+  const first = addRevision(pack.id, model.id, glb, "flesh", "Create", {
     script: "box('Crate side')\n",
   }).models[0]!.selectedRevisionId!;
-  addRevision(pack.id, model.id, glb, "blender", "Abandoned branch", { script: "raise\n" });
+  addRevision(pack.id, model.id, glb, "flesh", "Abandoned branch", { script: "broken\n" });
   // A refinement of the first revision, not of the abandoned branch.
-  addRevision(pack.id, model.id, glb, "blender", "Round apples", {
+  addRevision(pack.id, model.id, glb, "flesh", "Round apples", {
     script: "apples()\n",
     parentRevisionId: first,
   });
@@ -105,7 +105,7 @@ test("scripts stop at the latest complete script, however long", (t) => {
   const pack = createPack("Market");
   const model = addModel(pack.id, "Crate");
   const add = (note: string, artifacts: Parameters<typeof addRevision>[5]) =>
-    addRevision(pack.id, model.id, glb, "blender", note, artifacts).models[0]!.selectedRevisionId!;
+    addRevision(pack.id, model.id, glb, "flesh", note, artifacts).models[0]!.selectedRevisionId!;
   const first = add("Create", { script: "box()\n", scriptBase: "empty" });
   const rebuilt = add("Rebuild", {
     script: "crate()\n",
@@ -167,7 +167,7 @@ test("a cut index says how much it left out and keeps the newest work", async (t
   const pack = createPack("Big");
   for (let index = 0; index < 85; index++) addModel(pack.id, `Prop ${index}`);
   const newest = addModel(pack.id, "Newest prop");
-  addRevision(pack.id, newest.id, glb, "blender", "Create", { script: "box()\n" });
+  addRevision(pack.id, newest.id, glb, "flesh", "Create", { script: "box()\n" });
 
   const read = async (query: string | null) => {
     const result = await packContext.execute(

@@ -1,6 +1,6 @@
 /**
  * Measures and draws one finished GLB with Flesh, in a worker that ends with the job.
- * Places in and out are in metres with Z up, as Blender's are; Flesh has Y up.
+ * Places in and out are in metres with Z up, as the engine reports them; Flesh has Y up.
  */
 import { createHash } from "node:crypto";
 import { parentPort, workerData } from "node:worker_threads";
@@ -27,7 +27,6 @@ const {
   view,
   checks,
   seconds,
-  paintViews,
   findings,
   decoded,
 } = workerData as {
@@ -40,7 +39,6 @@ const {
   checks?: boolean;
   /** The moment to draw of the GLB's one clip. */
   seconds?: number;
-  paintViews?: Array<Spot & { label: string }>;
   /** Places the checks named, on the model: contacts shows these first. */
   findings?: Place[];
 };
@@ -106,7 +104,7 @@ const cross = (a: Point, b: Point): Point => [
 ];
 const unit = (a: Point) => add([0, 0, 0], a, 1 / (Math.hypot(...a) || 1));
 
-/** Towards the camera, as `directions` in `blender_inspect.py`. */
+/** Towards the camera, with Z up. */
 const directions: Record<string, Point> = {
   perspective: [1.2, -1.6, 1],
   low: [0.8, -1.3, -1.1],
@@ -146,7 +144,7 @@ async function look(name: string) {
     throw new Error("The selected GLB has invalid or zero-size bounds.");
 
   const draw = (cameras: Camera[], size: number, of = parts, wireframe?: "triangles") =>
-    // The backdrop and the missing backs are those of `render_inspection`.
+    // Backs are missing, so that a face turned the wrong way shows.
     picture(of, { size, cameras, ground: "#666666", bare: true, sides: true, wireframe });
   /** Without perspective: from so far away that it doesn't show. */
   const flat = (from: Point, to: Point, scale: number): Camera => {
@@ -274,16 +272,13 @@ async function look(name: string) {
       reach: Math.round(reach * 1e4) / 1e4,
     })),
   };
-  const paint = paintViews?.length
-    ? { paint: png(tiled(split(draw(paintViews.map(near), 384), paintViews.length), 3)) }
-    : {};
   if (name === "review") {
     const [perspective, ...others] = split(
       draw(["perspective", "front", "side", "back", "low"].map(angle), 512),
       5,
     );
     const sheet = tiled([perspective!, ...others, thumbnail(perspective!)], 3);
-    return { ...shown, preview: png(sheet), ...paint };
+    return { ...shown, preview: png(sheet) };
   }
   if (name === "portrait") {
     const { spots, scale, atlas } = portrait(stance, { low, high });
@@ -344,7 +339,6 @@ async function look(name: string) {
     return {
       ...shown,
       preview: png(draw([angle("perspective")], 768, parts, "triangles")),
-      ...paint,
     };
   if (name === "contacts") {
     const places = await worthALook(findings ?? []);
@@ -365,7 +359,7 @@ async function look(name: string) {
     return { ...shown, preview: png(tiled(drawn, 3)), layout: laidOut(spots, 512, 3) };
   }
   if (!directions[name]) throw new Error(`it doesn't draw the ${name} view`);
-  return { ...shown, preview: png(draw([angle(name)], 768)), ...paint };
+  return { ...shown, preview: png(draw([angle(name)], 768)) };
 }
 
 /** What the checks named, then where parts leave a slit and where they cross, the largest first. */
@@ -453,7 +447,7 @@ function laidOut(spots: object[], size: number, most: number) {
   };
 }
 
-/** As `portrait_frame` in `blender_inspect.py` finds and frames the head. */
+/** Finds the head by its name or its bones, and frames it. */
 function portrait(stance: Stance, whole: { low: Point; high: Point }) {
   const head = /(?:^|[ ._:/-]|mixamorig)head(?:\.\d+)?$/i;
   const { parts, skeletons } = open(model, stance);

@@ -26,7 +26,7 @@ function gate(t: TestContext) {
   const pack = createPack("Gate");
   const built = (name: string) => {
     const model = addModel(pack.id, name, "A lantern.");
-    addRevision(pack.id, model.id, glb, "blender", "Create");
+    addRevision(pack.id, model.id, glb, "flesh", "Create");
     return model;
   };
   const statusOf = (id: string) => getPack(pack.id).models.find((item) => item.id === id)!.status;
@@ -36,7 +36,7 @@ function gate(t: TestContext) {
 test("checks that could not run keep a model in progress, even with reviews off", async (t) => {
   const { bench, pack, built, statusOf } = gate(t);
   readyReviewer.measure = async () => {
-    throw new Error("Blender is not running");
+    throw new Error("Flesh is not there");
   };
   for (const off of [false, true]) {
     const model = built("Lantern");
@@ -44,7 +44,7 @@ test("checks that could not run keep a model in progress, even with reviews off"
     assert.equal(statusOf(model.id), "in-progress");
     assert.equal(result.verdict, "unavailable");
     assert.equal(result.unchecked, true);
-    assert.match(String("reason" in result && result.reason), /could not run.*not running/);
+    assert.match(String("reason" in result && result.reason), /could not run.*not there/);
     assert.match(result.next!, /checks could not run/);
   }
   assert.equal(bench.asked.length, 0, "nobody judges an unchecked model");
@@ -54,7 +54,7 @@ test("a revision saved during the review is not marked ready by that review", as
   const { bench, pack, built, statusOf, ready } = gate(t);
   const model = built("Lantern");
   bench.answer = () => {
-    addRevision(pack.id, model.id, glb, "blender", "Newer work");
+    addRevision(pack.id, model.id, glb, "flesh", "Newer work");
     return approve;
   };
   const result = await ready(model.id);
@@ -69,7 +69,7 @@ test("approving a model doesn't cancel the open review of another that shares it
   const modules = { parts: savePackModule(pack.id, "parts", "RADIUS = 1\n").path };
   const [cup, bowl] = ["Cup", "Bowl"].map((name) => {
     const model = built(name);
-    addRevision(pack.id, model.id, glb, "blender", "Use the module", { modules });
+    addRevision(pack.id, model.id, glb, "flesh", "Use the module", { modules });
     return model;
   });
   bench.answer = () => {
@@ -93,7 +93,7 @@ test("rebuilding and approving a model the brief mentions doesn't cancel an open
   const lantern = built("Lantern");
   updateModel(pack.id, lantern.id, { brief: "A brass lantern to stand beside the Shade." });
   bench.answer = () => {
-    addRevision(pack.id, shade.id, glb, "blender", "Newer shade");
+    addRevision(pack.id, shade.id, glb, "flesh", "Newer shade");
     updateModel(pack.id, shade.id, { status: "ready" });
     return approve;
   };
@@ -107,7 +107,7 @@ test("a ready model stays ready only on a revision a review approved", async (t)
   const first = getPack(pack.id).models[0]!.selectedRevisionId!;
   bench.answer = () => ({ verdict: "revise", defects: ["The handle floats."] });
   await ready(model.id);
-  addRevision(pack.id, model.id, glb, "blender", "Fixed");
+  addRevision(pack.id, model.id, glb, "flesh", "Fixed");
   bench.answer = () => approve;
   const second = getPack(pack.id).models[0]!.selectedRevisionId!;
   await ready(model.id);
@@ -147,7 +147,7 @@ for (const stage of ["measure", "render", "play"] as const)
     const { bench, pack, built, statusOf } = gate(t);
     const model = built("Lamp");
     if (stage === "play")
-      addRevision(pack.id, model.id, fixture("jointed-critter.glb"), "blender", "Animated");
+      addRevision(pack.id, model.id, fixture("jointed-critter.glb"), "flesh", "Animated");
     const status = statusOf(model.id);
     const controller = new AbortController();
     readyReviewer[stage] = async () => {
@@ -275,7 +275,7 @@ test("a twin's playback is never reused as close-ups", async (t) => {
   const { bench, pack, built } = gate(t);
   const models = [built("First"), built("Second")];
   for (const model of models)
-    addRevision(pack.id, model.id, fixture("jointed-critter.glb"), "blender", "Animated");
+    addRevision(pack.id, model.id, fixture("jointed-critter.glb"), "flesh", "Animated");
   readyReviewer.play = async (packId, modelId, revisionId) => ({
     packId,
     modelId,

@@ -186,7 +186,7 @@ test("skinned clips bend the mesh and are measured by their bones", async () => 
   };
   const rest = top().clone();
   player.pose("sway", 0.5);
-  // The worm tips sideways: glTF's X is Blender's.
+  // The worm tips sideways: glTF's X is the checks' X.
   assert.ok(top().x > rest.x + 0.3, "the mesh bends");
   player.play(null);
   const [die, sway] = playClipsThrough(root, player, 2, () => {});

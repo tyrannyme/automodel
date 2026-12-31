@@ -8,7 +8,7 @@ import { inspectGlbComplexity } from "../../shared/glb-complexity.ts";
 
 export default defineTool({
   description:
-    "Read the same GLB complexity report shown in the model inspector: scene triangles, unique exported vertices, material and texture counts, image/file bytes, dimensions in meters, and heaviest parts. Compares with the edit's parent revision by default. Use before and after low-poly edits to measure changes; counts do not prove visual quality. Read-only, no Blender required. Use blender_inspect_model and the playground for visual review.",
+    "Read the same GLB complexity report shown in the model inspector: scene triangles, unique exported vertices, material and texture counts, image/file bytes, dimensions in meters, and heaviest parts. Compares with the edit's parent revision by default. Use before and after low-poly edits to measure changes; counts do not prove visual quality. Read-only. Use inspect_model and the playground for visual review.",
   inputSchema: z.object({
     packId: z.string().uuid(),
     modelId: z.string().uuid(),

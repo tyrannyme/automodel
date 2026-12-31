@@ -6,12 +6,6 @@ import { CatkitError } from "../shared/errors.ts";
 
 const settingsSchema = z.object({
   review: z.object({ by: z.enum(["agent", "person", "off"]).default("agent") }).prefault({}),
-  blender: z
-    // Without a number the engine goes by the machine: see blender-room.ts.
-    .object({ workers: z.number().int().min(1).max(8).nullable().default(null) })
-    .prefault({}),
-  /** What a new model is asked for in: Python for Blender, or TypeScript for Flesh. */
-  models: z.object({ engine: z.enum(["blender", "flesh"]).default("blender") }).prefault({}),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -41,12 +35,10 @@ export const readSettings = (userData: string): Settings =>
  * Sets one setting by its dotted name, such as `review.by`. Engines of other libraries share the
  * file, so it is read, checked and replaced under one lock: no change undoes another.
  */
-export const changeSetting = (userData: string, name: string, given: unknown): Settings =>
-  withFileLock(`${fileIn(userData)}.lock`, () => change(userData, name, given));
+export const changeSetting = (userData: string, name: string, value: string): Settings =>
+  withFileLock(`${fileIn(userData)}.lock`, () => change(userData, name, value));
 
-function change(userData: string, name: string, given: unknown): Settings {
-  // How a shell writes it.
-  const value = given === "null" ? null : given;
+function change(userData: string, name: string, value: string): Settings {
   const settings = readSettings(userData) as unknown as Record<string, Record<string, unknown>>;
   const [group = "", key = ""] = name.split(".");
   if (!settings[group] || !Object.hasOwn(settings[group], key))

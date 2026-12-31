@@ -39,7 +39,7 @@ afterEach(() => {
   fs.rmSync(directory, { recursive: true, force: true });
 });
 
-const code = "def plank():\n    return 1\n";
+const code = "export const plank = 1;\n";
 /** What a full disk or a killed process leaves of a file written in its place. */
 const cut = (pack: Pack, relative: string) => fs.truncateSync(packFile(pack.id, relative), 5);
 const filesOf = (pack: Pack) =>

@@ -1,7 +1,7 @@
 # Running CatKit
 
 For development and tests, use Node.js 24.x from 24.15.0 onward or Node.js 26 or newer,
-with the pnpm version in `package.json`. Blender 4.5 and Godot 4.7.2 are optional.
+with the pnpm version in `package.json`. Godot 4.7.2 is optional.
 
 ```sh
 pnpm install
@@ -18,52 +18,22 @@ open app, or without one in a browser, which needs `pnpm build:page` first
 
 Use PowerShell. CatKit runs natively, without WSL.
 
-The Windows Blender installer does not add Blender to PATH. CatKit finds it
-under Program Files, or uses `CATKIT_BLENDER`. Pack checks require
+Pack checks require
 [Godot 4.7.2](https://github.com/godotengine/godot-builds/releases/tag/4.7.2-stable).
 Point to the console executable for Godot. Paths containing spaces are supported:
 
 ```powershell
-$env:CATKIT_BLENDER = 'C:\Tools\blender-4.5.13-windows-x64\blender.exe'
 $env:CATKIT_GODOT = 'C:\Tools\Godot_v4.7.2-stable_win64_console.exe'
 ```
 
 Pack checks use temporary Windows application data; quitting CatKit stops
-the engine unless it has work. [CI on Windows](../.github/workflows/blender.yml) runs the test suite with pinned
-Blender, Godot and geometry generators, and rejects skipped tests.
+the engine unless it has work. [CI on Windows](../.github/workflows/ci.yml) runs the test suite with a pinned
+Godot, and rejects skipped tests.
 
-## Blender
+## Models, drawing and Godot
 
-Install Blender 4.5 or newer. CatKit's [engine](cli.md#the-engine) starts its own when there is
-something to build, with factory settings and no window, add-on or fixed port, so each checkout has
-one to itself. To use one that already runs, start CatKit with its port:
-
-```sh
-node bin/catkit.mjs blender serve --port 9877
-CATKIT_BLENDER_PORT=9877 pnpm dev
-```
-
-Blender, the browser that draws scenes and Godot run at low priority, so whatever else you do on
-the computer goes first. Pictures still use the graphics card.
-
-[How CatKit drives Blender](blender.md) has the details. `python3
-scripts/install_blender_extra_mesh.py` installs the optional
-[geometry generators](modeling.md#optional-blender-generators).
-
-On a machine without a GPU, set `CATKIT_CPU_PREVIEW=fast` for whatever starts the engine: the app,
-or the first command (`catkit stop` ends one that runs already):
-
-```sh
-CATKIT_CPU_PREVIEW=fast pnpm dev
-```
-
-Fast CPU previews let Cycles use all available threads and a smaller sampling map
-for the studio sky. Ordinary denoised views, including review panels, use eight
-samples and fast prefiltering. Output dimensions stay the same. Thin edges and
-glossy highlights can look rougher. Portraits keep 32 samples and wireframes keep 96.
-Builds without Open Image Denoise keep the full sample count and may look
-grainier. Unset, CPU renders use full quality and at most four threads. GPU renders are
-unchanged.
+[Flesh](flesh.md) builds, checks and draws models. It comes with `pnpm install` and needs no graphics card. Its scripts, the browser
+that draws scenes and Godot run at low priority, so whatever else you do on the computer goes first.
 
 ## Data and several checkouts
 
@@ -96,9 +66,7 @@ prints `[catkit] Window ready (hidden).` at Electron's `ready-to-show` event.
 
 ## Tests
 
-`pnpm test` and `pnpm typecheck` run locally. The Blender integration tests use a
-headless process of their own; set `CATKIT_TEST_BLENDER` if `blender` is not on PATH. They skip
-when Blender is unavailable. `pnpm check` runs the formatting, lint, version and type checks.
+`pnpm test` and `pnpm typecheck` run locally. They build small models with Flesh itself. Those that need Godot skip without it. `pnpm check` runs the formatting, lint, version and type checks.
 
 ## Packaging
 

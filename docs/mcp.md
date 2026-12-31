@@ -1,8 +1,8 @@
 # CatKit over MCP
 
 `catkit mcp` gives any MCP client CatKit's tools over stdio. Only connect clients you trust.
-They can run Blender Python with your permissions. Check scripts and shared modules before
-rebuilding someone else’s pack.
+A model's script [reaches no files, network or programs](flesh.md#what-a-script-can-reach), but a client can import, export and delete with your
+permissions.
 
 ```sh
 catkit setup claude          # prints the command and the entry for Claude Code
@@ -35,7 +35,7 @@ the client in claims, and `--all-tools` for a client that should see every tool 
 The list holds the two dozen tools that most work needs, about 7,000 tokens. `find_tools` searches
 the others by what they do, or describes them by name, several at once, and `call_tool` runs them. A
 field too big to show has a name of its own, such as `arrange_playground.environment`. It also finds
-Blender helpers, skills and guide pages. `guide` explains how to
+skills and guide pages. `guide` explains how to
 work and holds the skills; the server's instructions send the agent there first.
 
 - Wherever a tool asks for an ID, a name does.
@@ -62,7 +62,7 @@ work and holds the skills; the server's instructions send the agent there first.
 
 - If the client can't start CatKit, run the entry's command in a shell. When that works, the client has
   another PATH, without Node: start it from a shell, or make the entry with the installed app.
-- `catkit doctor` checks Node, Blender, the browser that draws scenes and clips, the library and the
+- `catkit doctor` checks Node, the browser that draws scenes and clips, the library and the
   engine, and Godot, which only the optional pack check needs.
 - The engine starts with the first call, not with the client, and outlives both. After an update,
   restart the client: until then it runs the CatKit it started, which the update may have removed.

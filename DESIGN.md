@@ -16,7 +16,7 @@ rounded 10px on the app frame with 4px gutters (the gutters are the resize handl
 and a 22px status bar.
 
 - **App bar and menus.** CatKit, its menu bar (Pack, Edit, View, Window, Help), the
-  pack switcher with the pack's cover and the readiness meter on the left; the Blender light, Check pack, Releases and Settings on the right. Rarely used actions (back up,
+  pack switcher with the pack's cover and the readiness meter on the left; Check pack, Releases and Settings on the right. Rarely used actions (back up,
   restore, all packs, theme, shortcuts) live in the menus, which list their shortcuts,
   so no toolbar needs a second row.
 - **Inspector on a rail.** Scene, Model and Pack live behind a 44px tool rail on the
@@ -41,8 +41,8 @@ and a 22px status bar.
 - **Remarks can widen.** The panel defaults to a quarter of the window (about 390px at
   1560) and can be dragged to 55%. Pictures and review sheets use the extra width.
 - **Pack status sits in the app bar.** The ready count (a segmented bar and `32 of
-101 ready`, which filters the Assets panel to ready models) and the Blender light are facts the user checks constantly,
-  so they are visible, not buried in a panel footer.
+101 ready`, which filters the Assets panel to ready models) is a fact the user checks constantly,
+  so it is visible, not buried in a panel footer.
 - **Panels have tabs, sections are accordions.** The inspector splits into tabs per
   view (Scene, Lighting, World; Model, Brief, Details; Style, Palettes, References)
   instead of one long scroll. Sections are 32px accordion headers with the chevron
@@ -77,7 +77,7 @@ and a 22px status bar.
 
 - **Dialogs are Spectrum dialogs.** Gray-75 on a dim backdrop, 16px corners, 20px
   heavy titles, a close button at the top right, pill actions at the bottom right.
-  Settings (Appearance, Blender, Shortcuts, Profile, About) and Releases share the
+  Settings (Appearance, Shortcuts, Profile, About) and Releases share the
   left-navigation layout. Destructive actions use the alert: the title is the
   question, the model is shown, what else changes is counted from the scenes ("Used
   3 times in Market Square"), focus starts on Cancel, and the red button repeats the verb.
@@ -208,7 +208,7 @@ Motion only where state changes, and only when it explains the change.
   "drag from Assets" appears when Assets has a model, as a hint in the viewport's
   glass where the selection's task bar sits.
 - A problem is shown next to the thing it is about, with the fix: a failing pack rule
-  under its model, a review finding beside the reviewer's images, a missing Blender in Settings, with where to get it.
+  under its model, a review finding beside the reviewer's images.
 - A problem that repeats is shown once. An identical warning on twelve models is one
   warning with twelve thumbnails, not twelve copies.
 - Errors name a way out. "Import a new version" beats "Failed".

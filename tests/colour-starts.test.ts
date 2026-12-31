@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { testEngine } from "./fake-worker.ts";
+import { testEngine } from "./test-engine.ts";
 import { colourStarts } from "../src/main/colour-starts.ts";
 
 test("a pack's colour starts stay the same, differ from each other and from other packs'", () => {

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { strFromU8, unzipSync, zipSync, strToU8 } from "fflate";
 import packContext from "../src/engine/tools/pack_context.ts";
 import packModule from "../src/engine/tools/pack_module.ts";
-import refine from "../src/engine/tools/blender_refine_model.ts";
+import refine from "../src/engine/tools/refine_model.ts";
 import { moduleSummary, onlyAppends } from "../src/engine/lib/pack-modules.ts";
 import {
   addModel,
@@ -40,18 +40,19 @@ afterEach(() => {
 const run = async <T>(tool: { execute: (...args: any[]) => unknown }, input: object) =>
   (await tool.execute(input, {} as never)) as T;
 
-const chess = `"""Chess pieces in any palette color."""
+const chess = `// Chess pieces in any palette color.
 
-def build_piece(kind, color):
-    return kind
+export function buildPiece(kind, color) {
+  return kind;
+}
 `;
 
 test("module versions are immutable content-named files, and old ones stay", () => {
   const pack = createPack("Chess");
   const first = savePackModule(pack.id, "chess_pieces", chess);
-  assert.match(first.path, /^modules\/chess_pieces\/[a-f0-9]{12}\.py$/);
+  assert.match(first.path, /^modules\/chess_pieces\/[a-f0-9]{12}\.ts$/);
   assert.throws(() => savePackModule(pack.id, "chess_pieces", chess), /unchanged/);
-  const second = savePackModule(pack.id, "chess_pieces", `${chess}\nSCALE = 1\n`);
+  const second = savePackModule(pack.id, "chess_pieces", `${chess}\nexport const SCALE = 1;\n`);
   assert.notEqual(second.path, first.path);
   assert.equal(readPackModules(pack.id).chess_pieces!.path, second.path);
   for (const name of ["Chess", "chess-pieces", "1kit", "chess.pieces"])
@@ -63,8 +64,9 @@ test("module versions are immutable content-named files, and old ones stay", () 
     assert.ok(fs.existsSync(path.join(directory, "packs", pack.id, saved.path)));
 });
 
-test("module summaries come from the docstring or a leading comment", () => {
+test("module summaries come from a leading comment, or a Python module's docstring", () => {
   assert.equal(moduleSummary(chess), "Chess pieces in any palette color.");
+  assert.equal(moduleSummary("// Modular wall kit\nconst WALL = 2;\n"), "Modular wall kit");
   assert.equal(
     moduleSummary('# kit\n"""\n  Market stall parts.\n  More.\n"""\n'),
     "Market stall parts.",
@@ -82,20 +84,20 @@ test("pack_module writes, edits and removes modules and names the models importi
   );
   assert.equal(created.created, true);
   assert.deepEqual(created.importedBy, []);
-  addRevision(pack.id, knight.id, glb, "blender", "Create", {
-    script: "from chess_pieces import build_piece\nbuild_piece('knight', 'Ivory')\n",
+  addRevision(pack.id, knight.id, glb, "flesh", "Create", {
+    script: 'import { buildPiece } from "chess_pieces";\nbuildPiece("knight", "Ivory");\n',
     scriptBase: "empty",
     modules: { chess_pieces: readPackModules(pack.id).chess_pieces!.path },
   });
   const edited = await run<{ version: string; importedBy: unknown[]; next?: string }>(packModule, {
     packId: pack.id,
     name: "chess_pieces",
-    edits: [{ oldText: "    return kind", newText: "    return kind.upper()" }],
+    edits: [{ oldText: "  return kind", newText: "  return kind.toUpperCase()" }],
   });
   assert.notEqual(edited.version, created.version);
   assert.deepEqual(edited.importedBy, [{ modelId: knight.id, name: "Knight", outdated: true }]);
   assert.match(edited.next!, /edits: \[\]/);
-  assert.match(readPackModules(pack.id).chess_pieces!.code, /kind\.upper\(\)/);
+  assert.match(readPackModules(pack.id).chess_pieces!.code, /kind\.toUpperCase\(\)/);
   await assert.rejects(
     run(packModule, {
       packId: pack.id,
@@ -109,7 +111,12 @@ test("pack_module writes, edits and removes modules and names the models importi
     /does not exist yet/,
   );
   await assert.rejects(
-    run(packModule, { packId: pack.id, name: "walls", code: "X = 1\n", remove: true }),
+    run(packModule, {
+      packId: pack.id,
+      name: "walls",
+      code: "export const X = 1;\n",
+      remove: true,
+    }),
     /exactly one of code, edits or remove/,
   );
 
@@ -133,7 +140,7 @@ test("pack_module writes, edits and removes modules and names the models importi
     { packId: pack.id, module: "chess_pieces" },
   );
   assert.equal(source.module.version, edited.version);
-  assert.match(source.module.code, /kind\.upper\(\)/);
+  assert.match(source.module.code, /kind\.toUpperCase\(\)/);
   await assert.rejects(
     async () => run(packContext, { packId: pack.id, module: "walls" }),
     /Pack module walls not found. Modules: chess_pieces/,
@@ -157,8 +164,8 @@ test("a module that only gained code at its end marks its importers appended, no
   const built = savePackModule(pack.id, "relics", chess);
   const models = Array.from({ length: 25 }, (_, index) => {
     const model = addModel(pack.id, `Relic ${index + 1}`);
-    addRevision(pack.id, model.id, glb, "blender", "Create", {
-      script: "from relics import build_piece\nbuild_piece('warden', 'Bone')\n",
+    addRevision(pack.id, model.id, glb, "flesh", "Create", {
+      script: 'import { buildPiece } from "relics";\nbuildPiece("warden", "Bone");\n',
       scriptBase: "empty",
       modules: { relics: built.path },
     });
@@ -174,11 +181,11 @@ test("a module that only gained code at its end marks its importers appended, no
     run<Saved>(packModule, {
       packId: pack.id,
       name: "relics",
-      edits: [{ oldText: "    return kind\n", newText: `    return kind\n${newText}` }],
+      edits: [{ oldText: "  return kind;\n}\n", newText: `  return kind;\n}\n${newText}` }],
     });
   // Two appends in a row still extend the version the models were built with.
-  await append("\ndef paint_moss():\n    pass\n");
-  const appended = await append("\ndef paint_rust():\n    pass\n");
+  await append("\nexport function paintMoss() {}\n");
+  const appended = await append("\nexport function paintRust() {}\n");
   assert.equal(appended.importedBy.length, 20);
   assert.ok(appended.importedBy.every((item) => item.appended && !item.outdated));
   assert.deepEqual(appended.importers, { total: 25, outdated: 0, appended: 25, shown: 20 });
@@ -187,15 +194,15 @@ test("a module that only gained code at its end marks its importers appended, no
   assert.match(appended.next, /Check whether each needs rerunning/);
 
   // One model rebuilt on the current version; then a change inside the old code.
-  addRevision(pack.id, models[0]!.id, glb, "blender", "Rerun", {
-    script: "from relics import build_piece\nbuild_piece('warden', 'Bone')\n",
+  addRevision(pack.id, models[0]!.id, glb, "flesh", "Rerun", {
+    script: 'import { buildPiece } from "relics";\nbuildPiece("warden", "Bone");\n',
     scriptBase: "empty",
     modules: { relics: readPackModules(pack.id).relics!.path },
   });
   const changed = await run<Saved>(packModule, {
     packId: pack.id,
     name: "relics",
-    edits: [{ oldText: "    return kind\n", newText: "    return kind.upper()\n" }],
+    edits: [{ oldText: "  return kind;", newText: "  return kind.toUpperCase();" }],
   });
   assert.deepEqual(changed.importers, { total: 25, outdated: 25, appended: 0, shown: 20 });
   assert.match(changed.next, /Rerun each outdated/);
@@ -215,51 +222,41 @@ test("a module that only gained code at its end marks its importers appended, no
 });
 
 test("only new top-level code after the whole old version counts as appended", () => {
-  const before = "SIZE = 1\n\ndef build(kind):\n    return kind\n";
+  const before = "export const SIZE = 1;\n\nexport function build(kind) {\n  return kind;\n}\n";
   // New top-level statements, after blank lines and comments.
   assert.equal(
-    onlyAppends(before, `${before}\n# rust\ndef rust(kind):\n    return build(kind)\n`),
+    onlyAppends(
+      before,
+      `${before}\n// rust\nexport function rust(kind) {\n  return build(kind);\n}\n`,
+    ),
     true,
   );
-  assert.equal(onlyAppends(before, `${before}\nCOLORS = ["Bone"]\n`), true);
+  assert.equal(onlyAppends(before, `${before}\nexport const COLORS = ["Bone"];\n`), true);
   assert.equal(onlyAppends(before, `${before}\n`), true);
-  // An indented line extends the last function.
-  assert.equal(onlyAppends(before, `${before}    print(kind)\n`), false);
-  assert.equal(onlyAppends(before, `${before}\n    # still build\n    kind = 2\n`), false);
   // Without a final newline the last line itself can grow: SIZE = 1 -> SIZE = 10.
-  assert.equal(onlyAppends("SIZE = 1", "SIZE = 10"), false);
-  assert.equal(onlyAppends("SIZE = 1", "SIZE = 1\nOTHER = 2\n"), false);
-  // Redefining or reassigning a name the old version defines replaces it.
-  assert.equal(onlyAppends(before, `${before}\ndef build(kind):\n    return kind * 2\n`), false);
-  assert.equal(onlyAppends(before, `${before}SIZE = 2\n`), false);
-  assert.equal(onlyAppends(before, `${before}class build:\n    pass\n`), false);
-  // Augmented assignments and imports that shadow an existing name replace it too.
-  assert.equal(onlyAppends(before, `${before}SIZE += 1\n`), false);
-  const helpers = "from shared import trim, fit as fitted\nimport numpy as np\n";
-  assert.equal(onlyAppends(helpers, `${helpers}def trim(x):\n    return x\n`), false);
-  assert.equal(onlyAppends(helpers, `${helpers}fitted = None\n`), false);
-  assert.equal(onlyAppends(helpers, `${helpers}from other import np\n`), false);
-  assert.equal(onlyAppends(helpers, `${helpers}import json\n`), true);
-  // A clause continuing the old version's last statement.
-  const guarded = "if True:\n    SIZE = 1\n";
-  assert.equal(onlyAppends(guarded, `${guarded}else:\n    SIZE = 2\n`), false);
+  assert.equal(onlyAppends("const SIZE = 1", "const SIZE = 10"), false);
+  // A line that goes on with the old version's last statement.
+  const open = "const SIZE = 1\n";
+  assert.equal(onlyAppends(open, `${open}  + 2;\n`), false);
+  const guarded = "if (true) {\n  go();\n}\n";
+  assert.equal(onlyAppends(guarded, `${guarded}else {\n  stay();\n}\n`), false);
   // Changed old text is never appended.
-  assert.equal(onlyAppends(before, before.replace("kind\n", "kind.upper()\n")), false);
+  assert.equal(onlyAppends(before, before.replace("return kind", "return kind + 1")), false);
 });
 
 test("an edit inside the last function marks its importers outdated, with a cautious hint", async () => {
   const pack = createPack("Relics");
   const built = savePackModule(pack.id, "relics", chess);
   const model = addModel(pack.id, "Warden");
-  addRevision(pack.id, model.id, glb, "blender", "Create", {
-    script: "from relics import build_piece\nbuild_piece('warden', 'Bone')\n",
+  addRevision(pack.id, model.id, glb, "flesh", "Create", {
+    script: 'import { buildPiece } from "relics";\nbuildPiece("warden", "Bone");\n',
     scriptBase: "empty",
     modules: { relics: built.path },
   });
   const indented = await run<{ importedBy: unknown[]; next: string }>(packModule, {
     packId: pack.id,
     name: "relics",
-    code: `${chess}    print(kind)\n`,
+    code: chess.replace("return kind", "console.log(kind);\n  return kind"),
   });
   assert.deepEqual(indented.importedBy, [{ modelId: model.id, name: "Warden", outdated: true }]);
   assert.match(indented.next, /Rerun each outdated/);
@@ -270,16 +267,16 @@ test("a revision records only module versions that exist in the pack", () => {
   const model = addModel(pack.id, "Rook");
   assert.throws(
     () =>
-      addRevision(pack.id, model.id, glb, "blender", "Create", {
-        script: "import chess_pieces\n",
-        modules: { chess_pieces: "modules/chess_pieces/000000000000.py" },
+      addRevision(pack.id, model.id, glb, "flesh", "Create", {
+        script: 'import "chess_pieces";\n',
+        modules: { chess_pieces: "modules/chess_pieces/000000000000.ts" },
       }),
     /Pack module version not found: chess_pieces/,
   );
   assert.throws(
     () =>
-      addRevision(pack.id, model.id, glb, "blender", "Create", {
-        script: "import chess_pieces\n",
+      addRevision(pack.id, model.id, glb, "flesh", "Create", {
+        script: 'import "chess_pieces";\n',
         modules: { chess_pieces: "pack.json" },
       }),
     /Pack module version not found/,
@@ -297,14 +294,14 @@ test("an empty edit list reruns only when an imported module changed", async () 
     preview: false,
     edits: [],
   };
-  addRevision(pack.id, model.id, glb, "blender", "Create", {
-    script: "box()\n",
+  addRevision(pack.id, model.id, glb, "flesh", "Create", {
+    script: "export default box(1, 1, 1);\n",
     scriptBase: "empty",
   });
   await assert.rejects(run(refine, job), /it imports no pack modules, so nothing would change/);
   savePackModule(pack.id, "chess_pieces", chess);
-  addRevision(pack.id, model.id, glb, "blender", "Use module", {
-    script: "import chess_pieces\n",
+  addRevision(pack.id, model.id, glb, "flesh", "Use module", {
+    script: 'import "chess_pieces";\n',
     scriptBase: "empty",
     modules: { chess_pieces: readPackModules(pack.id).chess_pieces!.path },
   });
@@ -320,8 +317,8 @@ test("backups carry module versions and refuse revisions whose module files are 
   const pack = createPack("Chess");
   const model = addModel(pack.id, "Rook");
   const saved = savePackModule(pack.id, "chess_pieces", chess);
-  addRevision(pack.id, model.id, glb, "blender", "Create", {
-    script: "import chess_pieces\n",
+  addRevision(pack.id, model.id, glb, "flesh", "Create", {
+    script: 'import "chess_pieces";\n',
     scriptBase: "empty",
     modules: { chess_pieces: saved.path },
   });
@@ -351,8 +348,8 @@ test("a revision keeps the palette and references its script ran with", () => {
   const model = addModel(pack.id, "Rook");
   const paletteId = "6b0f3a52-5f1e-4b8e-9a43-3d7c2b9f1a10";
   const referenceId = "0c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f";
-  const saved = addRevision(pack.id, model.id, glb, "blender", "Create", {
-    script: "box()\n",
+  const saved = addRevision(pack.id, model.id, glb, "flesh", "Create", {
+    script: "export default box(1, 1, 1);\n",
     scriptBase: "empty",
     paletteId,
     referenceIds: [referenceId],
@@ -360,7 +357,7 @@ test("a revision keeps the palette and references its script ran with", () => {
   const revision = saved.models.find((item) => item.id === model.id)!.revisions.at(-1)!;
   assert.equal(revision.paletteId, paletteId);
   assert.deepEqual(revision.referenceIds, [referenceId]);
-  const bare = addRevision(pack.id, model.id, glb, "blender", "Import", { referenceIds: [] });
+  const bare = addRevision(pack.id, model.id, glb, "import", "Import", { referenceIds: [] });
   const plain = bare.models.find((item) => item.id === model.id)!.revisions.at(-1)!;
   assert.equal("paletteId" in plain || "referenceIds" in plain, false);
 });
