@@ -1,0 +1,440 @@
+[
+  {
+    "name": "pictures and documents",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "write": {
+          "panel.png": {
+            "copy": "fixtures/texture-paint-panel-annotated.png"
+          },
+          "brief.md": "# Market\n\nStalls are 2 m wide.\n\n# Colours\n\nPlum and lime.\n"
+        }
+      },
+      {
+        "run": ["reference", "add", "panel.png", "--name", "Panel", "--note", "Its layout."],
+        "out": {
+          "items": [
+            {
+              "file": "<text>",
+              "id": "<id>",
+              "name": "Panel",
+              "type": "png"
+            }
+          ]
+        },
+        "save": {
+          "ref": "items.0.id"
+        }
+      },
+      {
+        "run": ["reference", "add", "brief.md"],
+        "out": {
+          "items": [
+            {
+              "id": "<id>",
+              "name": "brief.md",
+              "type": "md"
+            }
+          ]
+        },
+        "save": {
+          "document": "items.0.id"
+        }
+      },
+      {
+        "run": ["reference", "add", "none.png", "panel.png"],
+        "exit": 8,
+        "out": {
+          "items": [
+            {
+              "error": {
+                "code": "not_found"
+              }
+            },
+            {
+              "type": "png"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["reference", "add", "none.png"],
+        "error": "not_found"
+      },
+      {
+        "run": ["reference", "show", "Panel"],
+        "out": {
+          "id": "${ref}",
+          "note": "Its layout.",
+          "file": "<path>"
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["reference", "edit", "${ref}", "--note", "Only its colours."],
+        "out": {
+          "id": "${ref}",
+          "name": "Panel",
+          "note": "Only its colours."
+        }
+      },
+      {
+        "run": ["reference", "edit", "brief.md", "--name", "The brief"],
+        "out": {
+          "id": "${document}",
+          "name": "The brief"
+        }
+      },
+      {
+        "run": ["reference", "read", "The brief"],
+        "out": {
+          "id": "${document}",
+          "type": "md",
+          "pages": 1,
+          "items": [
+            {
+              "page": 1,
+              "text": "# Market\n\nStalls are 2 m wide.\n\n# Colours\n\nPlum and lime.\n"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["reference", "read", "The brief", "--query", "plum"],
+        "out": {
+          "items": [
+            {
+              "page": 1
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "show"],
+        "out": {
+          "references": {
+            "total": 2
+          },
+          "documents": {
+            "total": 1
+          }
+        }
+      },
+      {
+        "run": ["pack", "remove", "--references", "Panel", "--documents", "The brief"],
+        "out": {
+          "items": {
+            "$count": 2
+          }
+        }
+      },
+      {
+        "run": ["reference", "show", "Panel"],
+        "error": "not_found"
+      }
+    ]
+  },
+  {
+    "name": "for one model, and from a capture",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "write": {
+          "panel.png": {
+            "copy": "fixtures/texture-paint-panel-annotated.png"
+          }
+        }
+      },
+      {
+        "run": ["reference", "add", "panel.png", "--model", "Gardener"]
+      },
+      {
+        "run": ["model", "show", "Gardener"],
+        "out": {
+          "items": [
+            {
+              "references": {
+                "$count": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["reference", "add", "--captures", "Front of the gate", "--name", "Gate"],
+        "out": {
+          "items": [
+            {
+              "id": "<id>",
+              "name": "Gate",
+              "type": "png"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["capture", "edit", "Front of the gate", "--name", "The gate", "--cover"],
+        "out": {
+          "id": "00000001-0012-4000-8000-000000000001",
+          "name": "The gate",
+          "cover": true
+        }
+      },
+      {
+        "run": ["reference", "add"],
+        "error": "bad_input"
+      }
+    ]
+  },
+  {
+    "name": "palettes",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": [
+          "palette",
+          "save",
+          "Fruit",
+          "--colors",
+          "[{\"name\":\"Plum\",\"color\":\"#5B2A86\"},{\"name\":\"Lime\",\"color\":\"#9bd13c\"}]"
+        ],
+        "out": {
+          "id": "<id>",
+          "name": "Fruit",
+          "colors": [
+            {
+              "name": "Plum",
+              "color": "#5b2a86"
+            },
+            {
+              "name": "Lime"
+            }
+          ]
+        },
+        "save": {
+          "fruit": "id"
+        }
+      },
+      {
+        "run": [
+          "palette",
+          "save",
+          "Berries",
+          "--palette",
+          "Fruit",
+          "--colors",
+          "[{\"name\":\"Plum\",\"color\":\"#5b2a86\"},{\"name\":\"Rose\",\"color\":\"#d13c6b\"}]"
+        ],
+        "out": {
+          "id": "${fruit}",
+          "name": "Berries"
+        }
+      },
+      {
+        "run": ["palette", "list"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "id": "${fruit}",
+              "name": "Berries"
+            }
+          ]
+        }
+      },
+      {
+        "run": [
+          "palette",
+          "save",
+          "One",
+          "--colors",
+          "[{\"name\":\"Plum\",\"color\":\"purple\"},{\"name\":\"Lime\",\"color\":\"#9bd13c\"}]"
+        ],
+        "error": "bad_input"
+      }
+    ]
+  },
+  {
+    "name": "copies between packs",
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["pack", "create", "Harbour"]
+      },
+      {
+        "run": ["pack", "copy", "Every field", "--pack", "Harbour", "--models", "Door"],
+        "out": {
+          "from": {
+            "id": "00000001-0000-4000-8000-000000000001",
+            "name": "Every field"
+          },
+          "items": {
+            "$has": [
+              {
+                "kind": "model",
+                "id": "<id>",
+                "name": "Door",
+                "already": "<none>"
+              },
+              {
+                "kind": "module",
+                "name": "planks",
+                "version": "3d5f94539a3029b3"
+              },
+              {
+                "kind": "palette",
+                "name": "Garden"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["model", "list", "--pack", "Harbour"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "name": "Door"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "copy", "Every field", "--pack", "Harbour", "--modules", "planks"],
+        "out": {
+          "items": [
+            {
+              "kind": "module",
+              "name": "planks",
+              "already": true
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "copy", "Every field", "--pack", "Harbour", "--effect-sets", "sparks"],
+        "out": {
+          "items": [
+            {
+              "kind": "effectSet",
+              "name": "sparks"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "copy", "Every field", "--pack", "Harbour", "--models", "Anchor"],
+        "error": "not_found"
+      },
+      {
+        "run": ["pack", "copy", "Every field", "--pack", "Harbour"],
+        "error": "bad_input"
+      }
+    ]
+  },
+  {
+    "name": "effects saved",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["effects", "save", "sparks", "--starter"],
+        "out": {
+          "name": "sparks",
+          "version": "<text>",
+          "effects": "<any>",
+          "kinds": "<any>"
+        },
+        "save": {
+          "first": "version"
+        }
+      },
+      {
+        "run": [
+          "effects",
+          "save",
+          "sparks",
+          "--input",
+          "{\"kinds\":{\"dot\":{\"shape\":\"glow\",\"colors\":[\"FFFFFF\",\"888888\"],\"radius\":[60,0],\"life\":[12,24]}},\"effects\":{\"flash\":{\"emit\":[{\"kind\":\"dot\",\"count\":6}]}}}"
+        ],
+        "out": {
+          "previous": "${first}",
+          "effects": {
+            "$has": ["flash"]
+          },
+          "kinds": {
+            "$has": ["dot"]
+          }
+        }
+      },
+      {
+        "run": ["effects", "show", "sparks", "--effect", "flash"],
+        "out": {
+          "items": "<any>"
+        }
+      },
+      {
+        "run": ["effects", "save", "sparks", "--restore", "${first}"],
+        "out": {
+          "version": "${first}"
+        }
+      },
+      {
+        "run": ["effects", "save", "sparks", "--remove", "{\"effects\":[\"none\"]}"],
+        "error": "not_found"
+      }
+    ]
+  }
+]

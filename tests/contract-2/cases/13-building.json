@@ -1,0 +1,715 @@
+[
+  {
+    "name": "built, refined and asked",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n",
+          "tall.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.6, 0.8, 0.5).stand() };\n"
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "plan", "Crate", "--brief", "A crate.", "--folder", "Props"]
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@crate.ts", "--note", "First build"],
+        "out": {
+          "built": 1,
+          "failed": 0,
+          "checksFailed": 0,
+          "items": [
+            {
+              "id": "<id>",
+              "name": "Crate",
+              "version": {
+                "id": "<id>",
+                "number": 1
+              },
+              "status": "in-progress",
+              "triangles": 12,
+              "size": [
+                {
+                  "$about": 0.5,
+                  "$within": 0.001
+                },
+                {
+                  "$about": 0.5,
+                  "$within": 0.001
+                },
+                {
+                  "$about": 0.5,
+                  "$within": 0.001
+                }
+              ],
+              "materials": "<number>",
+              "checks": {
+                "status": "pass",
+                "errors": []
+              },
+              "geometry": "<any>"
+            }
+          ]
+        },
+        "save": {
+          "crate": "items.0.id",
+          "first": "items.0.version.id"
+        }
+      },
+      {
+        "run": [
+          "model",
+          "refine",
+          "Crate",
+          "--edits",
+          "[{\"old\":\"0.5, 0.5, 0.5\",\"new\":\"0.5, 0.7, 0.5\"}]",
+          "--note",
+          "Taller"
+        ],
+        "out": {
+          "built": 1,
+          "items": [
+            {
+              "version": {
+                "number": 2
+              },
+              "size": [
+                {
+                  "$about": 0.5,
+                  "$within": 0.001
+                },
+                {
+                  "$about": 0.7,
+                  "$within": 0.001
+                },
+                {
+                  "$about": 0.5,
+                  "$within": 0.001
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "run": [
+          "model",
+          "refine",
+          "Crate",
+          "--code",
+          "@tall.ts",
+          "--note",
+          "Late",
+          "--expected",
+          "${first}"
+        ],
+        "error": "conflict"
+      },
+      {
+        "run": [
+          "model",
+          "refine",
+          "Crate",
+          "--code",
+          "@tall.ts",
+          "--note",
+          "Late",
+          "--expected",
+          "1"
+        ],
+        "error": "conflict"
+      },
+      {
+        "run": [
+          "model",
+          "refine",
+          "Crate",
+          "--edits",
+          "[{\"old\":\"box(9\",\"new\":\"box(8\"}]",
+          "--note",
+          "Nothing like it"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@tall.ts", "--note", "A new script"],
+        "out": {
+          "items": [
+            {
+              "version": {
+                "number": 3
+              },
+              "size": [
+                {
+                  "$about": 0.6,
+                  "$within": 0.001
+                },
+                {
+                  "$about": 0.8,
+                  "$within": 0.001
+                },
+                {
+                  "$about": 0.5,
+                  "$within": 0.001
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "show", "Crate", "--history"],
+        "out": {
+          "items": [
+            {
+              "versions": 3,
+              "current": {
+                "number": 3
+              },
+              "script": {
+                "type": "ts",
+                "code": "re:0.6, 0.8, 0.5"
+              },
+              "history": {
+                "total": 3,
+                "items": {
+                  "$has": [
+                    {
+                      "id": "${first}",
+                      "number": 1,
+                      "note": "First build",
+                      "source": "flesh"
+                    },
+                    {
+                      "number": 2,
+                      "note": "Taller"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": [
+          "model",
+          "query",
+          "Crate",
+          "--code",
+          "import model from \"model\";\nconsole.log(model.triangles);\n"
+        ],
+        "out": {
+          "id": "${crate}",
+          "version": {
+            "number": 3
+          },
+          "printed": "<text>"
+        }
+      },
+      {
+        "run": ["model", "complexity", "Crate", "--version", "2", "--compare-to", "1"],
+        "out": {
+          "triangles": 12,
+          "comparison": "<any>"
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--current", "1"],
+        "out": {
+          "items": [
+            {
+              "current": {
+                "id": "${first}",
+                "number": 1
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a script that is wrong, runs too long or misses its brief",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n",
+          "broken.ts": "import { box } from \"flesh\";\nwood;\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n",
+          "endless.ts": "import { box } from \"flesh\";\nwhile (true);\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n"
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "plan", "Crate", "--acceptance", "{\"requiredParts\":[\"Lid\"]}"]
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@broken.ts", "--note", "x"],
+        "error": "failed",
+        "says": "re:wood"
+      },
+      {
+        "run": [
+          "model",
+          "build",
+          "Crate",
+          "--code",
+          "@endless.ts",
+          "--note",
+          "x",
+          "--timeout-seconds",
+          "1"
+        ],
+        "error": "script_timeout"
+      },
+      {
+        "run": ["model", "show", "Crate"],
+        "out": {
+          "items": [
+            {
+              "versions": 0,
+              "status": "planned"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@crate.ts", "--note", "x"],
+        "exit": 8,
+        "out": {
+          "built": 1,
+          "checksFailed": 1,
+          "items": [
+            {
+              "checks": {
+                "status": "fail"
+              },
+              "version": {
+                "number": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@none.ts", "--note", "x"],
+        "error": "not_found"
+      },
+      {
+        "run": ["model", "build", "Crate", "--note", "x"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "build", "Anchor", "--code", "@crate.ts", "--note", "x"],
+        "error": "not_found",
+        "details": {
+          "candidates": "<any>"
+        }
+      }
+    ]
+  },
+  {
+    "name": "many at once, each by itself",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "write": {
+          "many.json": {
+            "json": [
+              {
+                "model": "Crate",
+                "code": "import { crate } from \"parts\";\nexport default crate();\n"
+              },
+              {
+                "model": "Bin",
+                "code": "import { box } from \"flesh\";\nwood;\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n"
+              },
+              {
+                "model": "Chest",
+                "code": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Crate\"},{\"name\":\"Chest\",\"acceptance\":{\"requiredParts\":[\"Lid\"]}},{\"name\":\"Bin\"}]"
+        ]
+      },
+      {
+        "run": [
+          "module",
+          "save",
+          "parts",
+          "--code",
+          "import { box } from \"flesh\";\nexport const crate = (height = 0.5) => ({ Body: box(0.5, height, 0.5).stand() });\n"
+        ],
+        "out": {
+          "name": "parts",
+          "version": "<text>",
+          "created": true
+        }
+      },
+      {
+        "run": ["model", "build", "--models", "@many.json"],
+        "exit": 8,
+        "out": {
+          "built": 2,
+          "failed": 1,
+          "checksFailed": 1,
+          "items": [
+            {
+              "name": "Crate",
+              "version": {
+                "number": 1
+              }
+            },
+            {
+              "name": "Bin",
+              "version": "<none>",
+              "error": {
+                "code": "failed",
+                "message": "re:wood"
+              }
+            },
+            {
+              "name": "Chest",
+              "checks": {
+                "status": "fail"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "build", "Crate", "--models", "@many.json"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "list", "--status", "planned"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "name": "Bin"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "modules, and the models made with them",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "plan", "Crate"]
+      },
+      {
+        "run": [
+          "module",
+          "save",
+          "parts",
+          "--code",
+          "import { box } from \"flesh\";\nexport const crate = (height = 0.5) => ({ Body: box(0.5, height, 0.5).stand() });\n"
+        ],
+        "out": {
+          "created": true,
+          "importers": {
+            "total": 0
+          }
+        },
+        "save": {
+          "v": "version"
+        }
+      },
+      {
+        "run": [
+          "model",
+          "build",
+          "Crate",
+          "--code",
+          "import { crate } from \"parts\";\nexport default crate();\n",
+          "--note",
+          "x"
+        ]
+      },
+      {
+        "run": [
+          "module",
+          "save",
+          "parts",
+          "--edits",
+          "[{\"old\":\"height = 0.5\",\"new\":\"height = 0.8\"}]",
+          "--expected",
+          "${v}"
+        ],
+        "out": {
+          "name": "parts",
+          "created": "<none>",
+          "importers": {
+            "total": 1,
+            "outdated": 1,
+            "names": ["Crate"]
+          }
+        }
+      },
+      {
+        "run": [
+          "module",
+          "save",
+          "parts",
+          "--edits",
+          "[{\"old\":\"height = 0.8\",\"new\":\"height = 0.9\"}]",
+          "--expected",
+          "${v}"
+        ],
+        "error": "conflict"
+      },
+      {
+        "run": ["module", "show", "parts"],
+        "out": {
+          "code": "re:height = 0.8",
+          "importers": [
+            {
+              "name": "Crate",
+              "outdated": true
+            }
+          ]
+        }
+      },
+      {
+        "run": ["module", "show", "parts", "--version", "${v}"],
+        "out": {
+          "code": "re:height = 0.5"
+        }
+      },
+      {
+        "run": ["pack", "status"],
+        "out": {
+          "outdated": [
+            {
+              "module": "parts",
+              "models": 1,
+              "names": ["Crate"]
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "refine", "--module", "parts", "--only", "Crate"],
+        "out": {
+          "built": 1,
+          "failed": 0,
+          "items": [
+            {
+              "name": "Crate",
+              "version": {
+                "number": 2
+              },
+              "size": [
+                {
+                  "$about": 0.5,
+                  "$within": 0.001
+                },
+                {
+                  "$about": 0.8,
+                  "$within": 0.001
+                },
+                {
+                  "$about": 0.5,
+                  "$within": 0.001
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "status"],
+        "out": {
+          "outdated": []
+        }
+      },
+      {
+        "run": ["pack", "remove", "--modules", "parts"],
+        "out": {
+          "items": [
+            {
+              "kind": "module",
+              "name": "parts"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["module", "show", "parts"],
+        "error": "not_found"
+      }
+    ]
+  },
+  {
+    "name": "modules that are wrong",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": [
+          "module",
+          "save",
+          "parts",
+          "--code",
+          "import { box } from \"flesh\";\nexport const crate = (height = 0.5) => ({ Body: box(0.5, height, 0.5).stand() });\n"
+        ]
+      },
+      {
+        "run": ["module", "save", "parts", "--code", "export const (;"],
+        "error": "bad_input",
+        "says": "re:^Module parts, line 1"
+      },
+      {
+        "run": [
+          "module",
+          "save",
+          "lids",
+          "--code",
+          "import { lid } from \"parts\";\nexport const two = [lid, lid];\n"
+        ],
+        "error": "bad_input",
+        "says": "re:^Module lids, line 1"
+      },
+      {
+        "run": ["module", "show", "lids"],
+        "error": "not_found"
+      },
+      {
+        "run": ["module", "save", "endless", "--code", "while (true);\nexport const a = 1;\n"],
+        "out": {
+          "created": true
+        }
+      },
+      {
+        "run": ["pack", "remove", "--modules", "none"],
+        "error": "not_found"
+      }
+    ]
+  },
+  {
+    "name": "a picture of a model",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n"
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "plan", "Crate"]
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@crate.ts", "--note", "x"],
+        "pictures": 1
+      },
+      {
+        "run": ["model", "inspect", "Crate", "--view", "review", "--to", "crate.png"],
+        "out": {
+          "name": "Crate",
+          "version": {
+            "number": 1
+          },
+          "view": "review",
+          "file": "path:crate.png"
+        },
+        "pictures": 1,
+        "files": {
+          "crate.png": {
+            "type": "png",
+            "width": "<number>"
+          }
+        }
+      },
+      {
+        "run": ["model", "inspect", "Crate", "--view", "front", "--images", "shots"],
+        "pictures": 1,
+        "out": {
+          "images": ["path:shots/crate.png"]
+        }
+      }
+    ]
+  }
+]

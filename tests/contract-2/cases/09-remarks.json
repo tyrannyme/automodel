@@ -1,0 +1,237 @@
+[
+  {
+    "name": "taken by one of two agents",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["remark", "wait", "Every field", "--as", "mia"],
+        "out": {
+          "remark": {
+            "id": "00000001-0015-4000-8000-000000000002",
+            "pack": {
+              "name": "Every field"
+            },
+            "state": "waiting",
+            "text": "Make the frame darker.",
+            "view": {
+              "kind": "model",
+              "name": "Door"
+            },
+            "takenBy": "mia"
+          }
+        }
+      },
+      {
+        "run": ["remark", "wait", "Every field", "--wait", "1", "--as", "tom"],
+        "exit": 7,
+        "out": {
+          "remark": "<none>"
+        }
+      },
+      {
+        "run": ["remark", "list", "Every field"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "id": "00000001-0015-4000-8000-000000000002",
+              "takenBy": "mia"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["remark", "show", "00000001-0015-4000-8000-000000000002", "--as", "tom"],
+        "out": {
+          "remark": {
+            "takenBy": "mia"
+          }
+        }
+      },
+      {
+        "run": [
+          "remark",
+          "answer",
+          "00000001-0015-4000-8000-000000000002",
+          "Darker by a third.",
+          "--as",
+          "tom"
+        ],
+        "out": {
+          "id": "00000001-0015-4000-8000-000000000002",
+          "state": "answered"
+        }
+      },
+      {
+        "run": ["remark", "list", "Every field"],
+        "out": {
+          "total": 0,
+          "items": []
+        },
+        "files": {
+          "${library}/packs/00000001-0000-4000-8000-000000000001/remarks/00000001-0015-4000-8000-000000000002.json": {
+            "json": {
+              "state": "answered",
+              "takenBy": "<none>",
+              "takenAt": "<none>",
+              "answers": [
+                {
+                  "by": "tom",
+                  "at": "<time>",
+                  "text": "Darker by a third."
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "run": ["remark", "show", "00000001-0015-4000-8000-000000000002"],
+        "out": {
+          "remark": {
+            "state": "answered",
+            "takenBy": "<none>",
+            "answers": [
+              {
+                "by": "tom"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "reading one takes it",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["remark", "show", "00000001-0015-4000-8000-000000000002", "--as", "mia"],
+        "out": {
+          "remark": {
+            "takenBy": "mia"
+          }
+        }
+      },
+      {
+        "run": ["remark", "wait", "Every field", "--wait", "1", "--as", "tom"],
+        "exit": 7
+      }
+    ]
+  },
+  {
+    "name": "free again when its agent is long gone",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["remark", "wait", "A new pack", "--as", "tom"],
+        "out": {
+          "remark": {
+            "id": "00000003-0015-4000-8000-000000000001",
+            "takenBy": "tom"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "answered and settled",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["remark", "show", "00000001-0015-4000-8000-000000000001"],
+        "out": {
+          "remark": {
+            "state": "answered",
+            "marks": {
+              "$count": 4
+            },
+            "picks": [
+              {
+                "model": {
+                  "name": "Door"
+                }
+              }
+            ],
+            "answers": {
+              "$count": 3
+            }
+          }
+        },
+        "pictures": 1
+      },
+      {
+        "run": [
+          "remark",
+          "answer",
+          "00000001-0015-4000-8000-000000000002",
+          "Good.",
+          "--as",
+          "Person"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": ["remark", "answer", "00000001-0015-4000-8000-000000000002"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["remark", "answer", "00000001-0015-4000-8000-000000000002", "Settled.", "--done"],
+        "out": {
+          "state": "done"
+        }
+      },
+      {
+        "run": ["remark", "list", "Every field", "--state", "done"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "id": "00000001-0015-4000-8000-000000000002"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["remark", "show", "22222222-2222-4222-8222-222222222222"],
+        "error": "not_found"
+      }
+    ]
+  }
+]

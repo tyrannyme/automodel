@@ -1,0 +1,175 @@
+[
+  {
+    "name": "it says what it is",
+    "steps": [
+      {
+        "run": ["version", "--json"],
+        "out": {
+          "version": "<text>",
+          "root": "<path>"
+        }
+      },
+      {
+        "run": ["version"],
+        "text": "re:^\\S+\\n$"
+      },
+      {
+        "run": ["--version"],
+        "text": "re:^\\S+\\n$"
+      },
+      {
+        "run": ["status"],
+        "out": {
+          "running": false,
+          "library": "path:${library}"
+        }
+      }
+    ]
+  },
+  {
+    "name": "help",
+    "steps": [
+      {
+        "run": ["help"],
+        "text": "re:catkit"
+      },
+      {
+        "run": ["model"],
+        "text": "re:model build"
+      },
+      {
+        "run": ["model", "build", "--help"],
+        "text": "re:--code"
+      },
+      {
+        "run": ["help", "pack", "edit"],
+        "text": "re:--triangle-budget"
+      }
+    ]
+  },
+  {
+    "name": "the guide and a search for commands",
+    "steps": [
+      {
+        "run": ["guide"],
+        "text": "re:catkit"
+      },
+      {
+        "run": ["guide", "kits"],
+        "text": "re:pivot"
+      },
+      {
+        "run": ["guide", "nothing"],
+        "error": "not_found"
+      },
+      {
+        "run": ["tools", "model"],
+        "out": {
+          "commands": {
+            "$has": [
+              {
+                "command": "catkit model build"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "commands that don't exist",
+    "steps": [
+      {
+        "run": ["model", "lisst"],
+        "error": "bad_input",
+        "says": "re:model list"
+      },
+      {
+        "run": ["--as", "mia", "model", "list"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["no", "such", "command"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["pack", "list", "--colour", "red"],
+        "error": "bad_input",
+        "says": "re:--colour"
+      },
+      {
+        "run": ["pack", "list", "Market", "Harbour"],
+        "error": "bad_input"
+      }
+    ]
+  },
+  {
+    "name": "doctor",
+    "steps": [
+      {
+        "run": ["doctor"],
+        "exit": [0, 5],
+        "out": {
+          "ok": "<any>",
+          "checks": {
+            "$has": [
+              {
+                "name": "Library"
+              },
+              {
+                "name": "Settings"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the entry for an MCP client",
+    "steps": [
+      {
+        "run": ["setup", "claude"],
+        "out": {
+          "run": "<text>",
+          "add": "<any>"
+        }
+      },
+      {
+        "run": ["setup", "codex"],
+        "out": {
+          "file": "~/.codex/config.toml",
+          "add": "re:mcp_servers.catkit"
+        }
+      },
+      {
+        "run": ["setup", "cursor", "--write"],
+        "out": {
+          "wrote": "<path>"
+        }
+      }
+    ]
+  },
+  {
+    "name": "text for a person",
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["pack", "list", "--text"],
+        "text": "re:Every field"
+      },
+      {
+        "run": ["pack", "show", "Nowhere", "--text"],
+        "exit": 3,
+        "text": "",
+        "err": "re:Nowhere.*Next:"
+      }
+    ]
+  }
+]

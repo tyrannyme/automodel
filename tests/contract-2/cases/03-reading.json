@@ -1,0 +1,1181 @@
+[
+  {
+    "name": "the packs",
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 3,
+          "library": "path:${library}",
+          "next": "<none>",
+          "damaged": "<none>",
+          "items": [
+            {
+              "id": "00000001-0000-4000-8000-000000000001",
+              "name": "Every field",
+              "favorite": true,
+              "models": 2,
+              "ready": 1,
+              "planned": 0,
+              "updatedAt": "2026-01-02T03:40:00.000Z"
+            },
+            {
+              "id": "00000003-0000-4000-8000-000000000001",
+              "name": "A new pack",
+              "favorite": "<none>",
+              "models": 2,
+              "ready": 1,
+              "planned": 1
+            },
+            {
+              "id": "00000002-0000-4000-8000-000000000001",
+              "name": "An older pack",
+              "models": 1,
+              "ready": 1,
+              "planned": 0
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "list", "old"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "name": "An older pack"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "list", "--from", "2"],
+        "out": {
+          "total": 3,
+          "items": [
+            {
+              "name": "An older pack"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "list", "nothing"],
+        "out": {
+          "total": 0,
+          "items": []
+        }
+      }
+    ]
+  },
+  {
+    "name": "a pack",
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["pack", "show", "Every field"],
+        "out": {
+          "id": "00000001-0000-4000-8000-000000000001",
+          "name": "Every field",
+          "style": "Thick planks, soft edges.",
+          "triangleBudget": {
+            "triangles": 2000,
+            "source": "pack"
+          },
+          "noTextures": true,
+          "release": {
+            "license": "CC-BY-4.0",
+            "notes": "A small garden.",
+            "keepPartNames": true,
+            "fbx": false,
+            "scene": {
+              "id": "00000001-0003-4000-8000-000000000001",
+              "name": "Garden"
+            }
+          },
+          "world": {
+            "scene": {
+              "name": "Garden"
+            },
+            "shot": {
+              "name": "Opening"
+            },
+            "at": [1, 0, 1]
+          },
+          "checkpoint": {
+            "objective": "Finish the garden."
+          },
+          "palettes": [
+            {
+              "name": "Garden"
+            }
+          ],
+          "modules": [
+            {
+              "name": "planks",
+              "importers": 1
+            }
+          ],
+          "effectSets": [
+            {
+              "name": "sparks",
+              "effects": 1
+            }
+          ],
+          "skies": [
+            {
+              "name": "Little sky"
+            }
+          ],
+          "references": {
+            "total": 2,
+            "items": {
+              "$has": [
+                {
+                  "name": "Hinge",
+                  "model": {
+                    "name": "Door"
+                  }
+                }
+              ]
+            }
+          },
+          "documents": {
+            "total": 2,
+            "items": {
+              "$has": [
+                {
+                  "name": "manual.pdf",
+                  "type": "pdf",
+                  "pages": 1
+                }
+              ]
+            }
+          },
+          "models": {
+            "total": 3
+          },
+          "scenes": {
+            "total": 2,
+            "items": [
+              {
+                "name": "Garden",
+                "objects": 2
+              },
+              {
+                "name": "Playground",
+                "objects": 0
+              }
+            ]
+          },
+          "captures": {
+            "total": 2
+          },
+          "notes": 1
+        }
+      },
+      {
+        "run": ["pack", "show", "A new pack"],
+        "out": {
+          "triangleBudget": {
+            "triangles": 25000,
+            "source": "default"
+          },
+          "noTextures": "<none>",
+          "world": "<none>",
+          "palettes": []
+        }
+      },
+      {
+        "run": ["pack", "show", "Every field", "--query", "hinge"],
+        "out": {
+          "references": {
+            "total": 1,
+            "items": [
+              {
+                "name": "Hinge"
+              }
+            ]
+          },
+          "models": {
+            "total": 0,
+            "items": []
+          }
+        }
+      },
+      {
+        "run": ["pack", "notes", "Every field"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "title": "Planks",
+              "text": "Use the planks module.",
+              "updatedAt": "2026-01-02T03:14:00.000Z"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "status", "Every field"],
+        "out": {
+          "id": "00000001-0000-4000-8000-000000000001",
+          "models": {
+            "total": 2,
+            "planned": 0,
+            "inProgress": 1,
+            "ready": 1
+          },
+          "jobs": [],
+          "claims": [],
+          "reviews": [],
+          "outdated": [],
+          "release": {
+            "version": "1.1"
+          }
+        }
+      },
+      {
+        "run": ["settings"],
+        "out": {
+          "reviewBy": "agent",
+          "profile": {
+            "name": "A studio",
+            "website": "https://example.com",
+            "license": "CC-BY-4.0"
+          }
+        },
+        "files": {
+          "${library}/packs/00000001-0000-4000-8000-000000000001": {
+            "like": "fixtures/format-2/packs/00000001-0000-4000-8000-000000000001"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "names and IDs",
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["pack", "show", "a NEW pack"],
+        "out": {
+          "id": "00000003-0000-4000-8000-000000000001"
+        }
+      },
+      {
+        "run": ["pack", "show", "00000003-0000-4000-8000-000000000001"],
+        "out": {
+          "name": "A new pack"
+        }
+      },
+      {
+        "run": ["pack", "show", "00000003"],
+        "out": {
+          "name": "A new pack"
+        }
+      },
+      {
+        "run": ["pack", "show", "0000"],
+        "error": "ambiguous",
+        "details": {
+          "candidates": {
+            "$count": 3
+          }
+        }
+      },
+      {
+        "run": ["pack", "show", "000"],
+        "error": "not_found"
+      },
+      {
+        "run": ["pack", "show", "Every feild"],
+        "error": "not_found",
+        "details": {
+          "candidates": {
+            "$has": [
+              {
+                "id": "00000001-0000-4000-8000-000000000001",
+                "name": "Every field"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["model", "show", "garden/doors/door", "--pack", "Every field"],
+        "out": {
+          "items": [
+            {
+              "name": "Door"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "show", "doors/Door", "--pack", "Every field"],
+        "out": {
+          "items": [
+            {
+              "name": "Door"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "list", "--pack", "Nowhere"],
+        "error": "not_found"
+      },
+      {
+        "run": ["model", "list"],
+        "error": "bad_input",
+        "says": "re:--pack"
+      },
+      {
+        "run": ["pack", "show", "Every field", "--pack", "A new pack"],
+        "error": "bad_input"
+      }
+    ]
+  },
+  {
+    "name": "the models",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["model", "list"],
+        "out": {
+          "total": 3,
+          "items": {
+            "$has": [
+              {
+                "id": "00000001-0001-4000-8000-000000000001",
+                "name": "Door",
+                "status": "ready",
+                "folder": "garden/doors",
+                "role": "<none>"
+              },
+              {
+                "name": "Grass tile",
+                "role": "scene-support"
+              },
+              {
+                "name": "Gardener",
+                "status": "in-progress"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["model", "list", "--status", "ready"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "name": "Door"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "list", "--folder", "garden/doors"],
+        "out": {
+          "total": 1
+        }
+      },
+      {
+        "run": ["model", "list", "--query", "tile"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "name": "Grass tile"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "list", "--from", "1"],
+        "out": {
+          "total": 3,
+          "items": {
+            "$count": 2
+          }
+        }
+      },
+      {
+        "run": ["model", "list", "--status", "planned", "--pack", "A new pack"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "name": "Lid"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "show", "Door"],
+        "out": {
+          "items": [
+            {
+              "id": "00000001-0001-4000-8000-000000000001",
+              "name": "Door",
+              "brief": "A garden door that opens.",
+              "tags": ["wood"],
+              "status": "ready",
+              "folder": "garden/doors",
+              "collision": "box",
+              "provenance": {
+                "author": "An Author",
+                "license": "CC0-1.0"
+              },
+              "triangleBudget": {
+                "triangles": 500,
+                "source": "model"
+              },
+              "acceptance": {
+                "maxMaterials": 2
+              },
+              "references": [
+                {
+                  "name": "Hinge"
+                }
+              ],
+              "current": {
+                "id": "00000001-0002-4000-8000-000000000002",
+                "number": 2
+              },
+              "versions": 2,
+              "reviews": [
+                {
+                  "mode": "blockout",
+                  "version": {
+                    "number": 1
+                  },
+                  "verdict": "revise",
+                  "defects": ["The planks are thin."]
+                },
+                {
+                  "mode": "ready",
+                  "version": {
+                    "number": 2
+                  },
+                  "verdict": "ready"
+                }
+              ],
+              "script": {
+                "version": {
+                  "id": "00000001-0002-4000-8000-000000000002",
+                  "number": 2
+                },
+                "base": "empty",
+                "type": "ts",
+                "code": "re:^import . plank . from \"planks\""
+              },
+              "history": "<none>"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "show", "Door", "--history"],
+        "out": {
+          "items": [
+            {
+              "history": {
+                "total": 2,
+                "items": {
+                  "$has": [
+                    {
+                      "number": 1,
+                      "note": "Imported from door.glb",
+                      "source": "import",
+                      "parent": "<none>"
+                    },
+                    {
+                      "id": "00000001-0002-4000-8000-000000000002",
+                      "number": 2,
+                      "source": "flesh",
+                      "ready": true,
+                      "parent": 1
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "show", "Door", "Gardener"],
+        "out": {
+          "items": [
+            {
+              "name": "Door",
+              "script": "<none>"
+            },
+            {
+              "name": "Gardener"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "show", "Lid"],
+        "env": {
+          "CATKIT_PACK": "A new pack"
+        },
+        "out": {
+          "items": [
+            {
+              "name": "Lid",
+              "status": "planned",
+              "versions": 0,
+              "current": "<none>",
+              "script": "<none>",
+              "reviews": []
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "show", "Box", "--pack", "An older pack"],
+        "out": {
+          "items": [
+            {
+              "versions": 3,
+              "script": {
+                "type": "py",
+                "base": "parent"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "show", "Door", "Gardener", "--history"],
+        "error": "bad_input"
+      }
+    ]
+  },
+  {
+    "name": "what is in a model",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["model", "complexity", "Door"],
+        "out": {
+          "id": "00000001-0001-4000-8000-000000000001",
+          "version": {
+            "number": 2
+          },
+          "triangles": "<number>",
+          "budget": {
+            "triangles": 500,
+            "source": "model",
+            "over": false
+          },
+          "size": [
+            {
+              "$about": 1,
+              "$within": 0.001
+            },
+            {
+              "$about": 2,
+              "$within": 0.001
+            },
+            {
+              "$about": 0.2,
+              "$within": 0.001
+            }
+          ],
+          "heaviest": "<any>"
+        }
+      },
+      {
+        "run": ["model", "complexity", "Door", "--version", "1"],
+        "out": {
+          "version": {
+            "id": "00000001-0002-4000-8000-000000000001",
+            "number": 1
+          }
+        }
+      },
+      {
+        "run": ["model", "complexity", "Door", "--version", "2", "--compare-to", "1"],
+        "out": {
+          "version": {
+            "number": 2
+          },
+          "comparison": "<any>"
+        }
+      },
+      {
+        "run": ["model", "complexity", "Door", "--version", "00000001-0002-4000-8000-000000000001"],
+        "out": {
+          "version": {
+            "number": 1
+          }
+        }
+      },
+      {
+        "run": ["model", "complexity", "Door", "--version", "3"],
+        "error": "not_found"
+      },
+      {
+        "run": ["model", "textures", "Door"],
+        "out": {
+          "items": []
+        }
+      }
+    ]
+  },
+  {
+    "name": "the scenes",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["scene", "show", "Garden"],
+        "out": {
+          "id": "00000001-0003-4000-8000-000000000001",
+          "name": "Garden",
+          "camera": {
+            "position": [3, 2, 4],
+            "target": [0, 1, 0],
+            "projection": "orthographic",
+            "fov": 40,
+            "viewHeight": 6
+          },
+          "bounds": {
+            "min": "<any>",
+            "max": "<any>"
+          },
+          "fit": {
+            "problems": "<number>"
+          },
+          "objects": {
+            "total": 2,
+            "items": [
+              {
+                "id": "00000001-0004-4000-8000-000000000001",
+                "model": {
+                  "id": "00000001-0001-4000-8000-000000000001",
+                  "name": "Door"
+                },
+                "position": [0, 0, 0],
+                "rotation": [
+                  0,
+                  {
+                    "$about": 28.64789,
+                    "$within": 0.00001
+                  },
+                  0
+                ],
+                "scale": 1,
+                "group": {
+                  "name": "Gate"
+                },
+                "colors": {
+                  "Paint": {
+                    "color": "#4a7c59"
+                  }
+                },
+                "pose": {
+                  "clip": "open",
+                  "seconds": 0.5
+                },
+                "hidden": "<none>"
+              },
+              {
+                "model": {
+                  "name": "Grass tile"
+                },
+                "hidden": true,
+                "part": "Tile",
+                "attached": {
+                  "to": "00000001-0004-4000-8000-000000000001",
+                  "spot": "socket_lamp",
+                  "with": "socket_top"
+                }
+              }
+            ]
+          },
+          "groups": [
+            {
+              "id": "00000001-0011-4000-8000-000000000001",
+              "name": "Gate",
+              "objects": 1
+            }
+          ],
+          "shots": [
+            {
+              "name": "Opening",
+              "width": 640,
+              "height": 360,
+              "film": 2
+            },
+            {
+              "name": "Closer",
+              "film": 1
+            }
+          ],
+          "look": "<none>"
+        }
+      },
+      {
+        "run": ["scene", "show"],
+        "out": {
+          "name": "Garden"
+        }
+      },
+      {
+        "run": ["scene", "show", "Playground"],
+        "out": {
+          "objects": {
+            "total": 0,
+            "items": []
+          },
+          "camera": {
+            "projection": "perspective",
+            "viewHeight": "<none>"
+          }
+        }
+      },
+      {
+        "run": ["scene", "show", "Garden", "--include", "look", "colors"],
+        "out": {
+          "look": {
+            "background": "#dce9ec",
+            "gradient": {
+              "clouds": 0.4
+            },
+            "floor": {
+              "show": "none"
+            },
+            "fog": {
+              "density": 0.02
+            },
+            "sun": {
+              "azimuth": 135,
+              "elevation": 30
+            },
+            "ambient": {
+              "intensity": 1
+            },
+            "exposure": 1.1,
+            "post": {
+              "bloomStrength": 0.3
+            }
+          },
+          "terrain": {
+            "shape": "disc",
+            "hills": {
+              "height": 0.4
+            }
+          },
+          "water": {
+            "level": -0.1
+          },
+          "lights": [
+            {
+              "name": "Lantern",
+              "type": "point"
+            },
+            {
+              "name": "Beam",
+              "angle": {
+                "$about": 28.64789,
+                "$within": 0.00001
+              }
+            }
+          ],
+          "particles": [
+            {
+              "preset": "dust"
+            }
+          ],
+          "effects": [
+            {
+              "set": "sparks",
+              "effect": "burst",
+              "size": 0.5,
+              "tint": "#ffcc88"
+            },
+            {
+              "position": [1, 0.5, 1]
+            }
+          ],
+          "colors": {
+            "Door": {
+              "Paint": "<any>"
+            }
+          }
+        }
+      },
+      {
+        "run": ["scene", "show", "Garden", "--query", "tile"],
+        "out": {
+          "objects": {
+            "total": 1,
+            "items": [
+              {
+                "model": {
+                  "name": "Grass tile"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["scene", "show", "Garden", "--objects", "00000001-0004-4000-8000-000000000002"],
+        "out": {
+          "objects": {
+            "items": [
+              {
+                "id": "00000001-0004-4000-8000-000000000002"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["scene", "show", "Nowhere"],
+        "error": "not_found"
+      }
+    ]
+  },
+  {
+    "name": "modules, palettes, effects and skies",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["module", "show", "planks"],
+        "out": {
+          "name": "planks",
+          "version": "3d5f94539a3029b3",
+          "type": "ts",
+          "code": "export const plank = 0.2;\n",
+          "importers": [
+            {
+              "id": "00000001-0001-4000-8000-000000000001",
+              "name": "Door",
+              "outdated": "<none>"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["module", "show", "planks", "--version", "3d5f94539a3029b3"],
+        "out": {
+          "version": "3d5f94539a3029b3"
+        }
+      },
+      {
+        "run": ["module", "show", "hinges"],
+        "error": "not_found"
+      },
+      {
+        "run": ["palette", "list"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "id": "00000001-0005-4000-8000-000000000001",
+              "name": "Garden",
+              "colors": [
+                {
+                  "name": "Leaf",
+                  "color": "#4a7c59",
+                  "shadow": "#2f5140"
+                },
+                {
+                  "name": "Bark"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "run": ["sky", "list"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "name": "Little sky",
+              "type": "hdr",
+              "width": 8,
+              "height": 4,
+              "bytes": 173,
+              "sun": {
+                "azimuth": 112.5
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["effects", "show", "sparks"],
+        "out": {
+          "name": "sparks",
+          "version": "116b780590175b87",
+          "total": "<number>",
+          "items": "<any>"
+        }
+      },
+      {
+        "run": ["effects", "show", "sparks", "--effect", "burst"],
+        "out": {
+          "items": "<any>"
+        }
+      },
+      {
+        "run": ["effects", "show", "sparks", "--effect", "none"],
+        "error": "not_found"
+      },
+      {
+        "run": ["effects", "show", "none"],
+        "error": "not_found"
+      }
+    ]
+  },
+  {
+    "name": "references, documents and captures",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["reference", "show", "Planks"],
+        "out": {
+          "id": "00000001-0006-4000-8000-000000000001",
+          "name": "Planks",
+          "note": "The grain to copy.",
+          "file": "<path>",
+          "model": "<none>"
+        }
+      },
+      {
+        "run": ["reference", "show", "Hinge"],
+        "out": {
+          "model": {
+            "name": "Door"
+          }
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["reference", "read", "style.md"],
+        "out": {
+          "id": "00000001-0007-4000-8000-000000000001",
+          "name": "style.md",
+          "note": "Read it first.",
+          "type": "md",
+          "pages": 1,
+          "items": [
+            {
+              "page": 1,
+              "text": "re:Thick planks"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["reference", "read", "manual.pdf", "--query", "one"],
+        "out": {
+          "type": "pdf",
+          "items": [
+            {
+              "page": 1
+            }
+          ]
+        }
+      },
+      {
+        "run": ["reference", "read", "manual.pdf", "--query", "nothing"],
+        "out": {
+          "items": []
+        }
+      },
+      {
+        "run": ["reference", "read", "manual.pdf", "--page", "1", "--view"],
+        "out": {
+          "pages": 1
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["capture", "show", "Front of the gate"],
+        "out": {
+          "id": "00000001-0012-4000-8000-000000000001",
+          "name": "Front of the gate",
+          "scene": {
+            "name": "Garden"
+          },
+          "file": "<path>"
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["capture", "show", "Opening"],
+        "out": {
+          "id": "00000001-0013-4000-8000-000000000001",
+          "file": "re:gif$"
+        }
+      },
+      {
+        "run": ["reference", "show", "Nothing"],
+        "error": "not_found"
+      },
+      {
+        "run": ["capture", "show", "Nothing"],
+        "error": "not_found"
+      }
+    ]
+  },
+  {
+    "name": "remarks, claims, jobs and reviews",
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["remark", "list"],
+        "out": {
+          "total": 2,
+          "items": [
+            {
+              "pack": {
+                "id": "00000001-0000-4000-8000-000000000001",
+                "name": "Every field"
+              },
+              "state": "waiting",
+              "text": "Make the frame darker.",
+              "about": {
+                "name": "Door"
+              }
+            },
+            {
+              "pack": {
+                "name": "A new pack"
+              },
+              "picks": 1
+            }
+          ]
+        }
+      },
+      {
+        "run": ["remark", "list", "Every field", "--state", "all"],
+        "out": {
+          "total": 2,
+          "items": [
+            {
+              "state": "answered",
+              "marks": 4,
+              "picks": 1,
+              "answers": 3
+            },
+            {
+              "state": "waiting"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "show", "Every field"],
+        "out": {
+          "remarks": "<text>"
+        }
+      },
+      {
+        "run": ["claim", "list"],
+        "out": {
+          "total": 0,
+          "items": []
+        }
+      },
+      {
+        "run": ["job", "list"],
+        "out": {
+          "total": 0,
+          "items": []
+        }
+      },
+      {
+        "run": ["review", "list"],
+        "out": {
+          "total": 0,
+          "items": []
+        }
+      }
+    ]
+  }
+]

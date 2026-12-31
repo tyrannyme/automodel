@@ -1,0 +1,456 @@
+[
+  {
+    "name": "no renderer",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "needs": ["no renderer"],
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["scene", "show", "Garden"],
+        "out": {
+          "name": "Garden"
+        }
+      },
+      {
+        "run": ["scene", "show", "Garden", "--picture"],
+        "error": "renderer_unavailable",
+        "next": "<text>"
+      }
+    ]
+  },
+  {
+    "name": "a scene from its camera",
+    "env": {
+      "CATKIT_PACK": "A new pack"
+    },
+    "needs": ["renderer"],
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["scene", "show", "Table", "--picture"],
+        "out": {
+          "name": "Table",
+          "objects": {
+            "total": 1
+          }
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["scene", "camera", "Table"],
+        "out": {
+          "name": "Table",
+          "camera": {
+            "position": [3, 2, 4]
+          },
+          "width": "<number>",
+          "height": "<number>",
+          "objects": {
+            "drawn": 1
+          }
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["scene", "camera", "Table", "--frame", "all", "--view", "front", "--no-save"],
+        "out": {
+          "camera": {
+            "projection": "orthographic"
+          },
+          "objects": {
+            "drawn": 1
+          }
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["scene", "show", "Table"],
+        "out": {
+          "camera": {
+            "position": [3, 2, 4],
+            "projection": "perspective"
+          }
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "camera",
+          "Table",
+          "--position",
+          "4",
+          "3",
+          "6",
+          "--target",
+          "0",
+          "1",
+          "0",
+          "--fov",
+          "50"
+        ],
+        "out": {
+          "camera": {
+            "position": [4, 3, 6],
+            "target": [0, 1, 0],
+            "fov": 50
+          }
+        }
+      },
+      {
+        "run": ["scene", "show", "Table"],
+        "out": {
+          "camera": {
+            "position": [4, 3, 6],
+            "fov": 50
+          }
+        }
+      },
+      {
+        "run": ["scene", "camera", "Table", "--position", "0", "1", "0", "--target", "0", "1", "0"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["scene", "ground", "Table"],
+        "out": {
+          "name": "Table",
+          "width": "<number>",
+          "objects": {
+            "drawn": 1
+          }
+        },
+        "pictures": 1
+      }
+    ]
+  },
+  {
+    "name": "shots and captures",
+    "env": {
+      "CATKIT_PACK": "A new pack"
+    },
+    "needs": ["renderer"],
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "shot",
+          "Game",
+          "--input",
+          "{\"position\":[4,3,6],\"target\":[0,1,0]}",
+          "--width",
+          "640",
+          "--height",
+          "360"
+        ],
+        "out": {
+          "id": "<id>",
+          "name": "Game",
+          "scene": {
+            "name": "Table"
+          },
+          "width": 640,
+          "height": 360,
+          "camera": {
+            "position": [4, 3, 6]
+          },
+          "film": "<none>"
+        },
+        "pictures": 1,
+        "save": {
+          "shot": "id"
+        }
+      },
+      {
+        "run": ["scene", "shot", "Game", "--width", "320", "--height", "180"],
+        "out": {
+          "id": "${shot}",
+          "width": 320,
+          "height": 180,
+          "camera": {
+            "position": [4, 3, 6]
+          }
+        }
+      },
+      {
+        "run": ["scene", "shot", "Game", "--world"],
+        "out": {
+          "world": {
+            "at": {
+              "$count": 3
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "show"],
+        "out": {
+          "world": {
+            "scene": {
+              "name": "Table"
+            },
+            "shot": {
+              "name": "Game"
+            }
+          }
+        }
+      },
+      {
+        "run": ["scene", "capture", "--shot", "Game", "--to", "game.png"],
+        "out": {
+          "id": "<id>",
+          "type": "png",
+          "scene": {
+            "name": "Table"
+          },
+          "shot": {
+            "name": "Game"
+          },
+          "width": 320,
+          "height": 180,
+          "file": "<path>",
+          "written": "path:game.png"
+        },
+        "files": {
+          "game.png": {
+            "type": "png",
+            "width": 320,
+            "height": 180
+          }
+        },
+        "pictures": 1,
+        "save": {
+          "capture": "id"
+        }
+      },
+      {
+        "run": ["capture", "show", "${capture}", "--to", "again.png"],
+        "out": {
+          "id": "${capture}"
+        },
+        "files": {
+          "again.png": {
+            "type": "png",
+            "width": 320
+          }
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["pack", "remove", "--captures", "${capture}"]
+      },
+      {
+        "run": ["pack", "remove", "--shots", "[{\"scene\":\"Table\",\"shot\":\"Game\"}]"],
+        "out": {
+          "items": [
+            {
+              "kind": "shot",
+              "name": "Game"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "show"],
+        "out": {
+          "world": "<none>"
+        }
+      },
+      {
+        "run": ["scene", "capture", "--shot", "Game"],
+        "error": "not_found"
+      }
+    ]
+  },
+  {
+    "name": "clips and a film",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "needs": ["renderer"],
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "write": {
+          "door.glb": {
+            "copy": "fixtures/hinged-door.glb"
+          }
+        }
+      },
+      {
+        "run": ["model", "import", "door.glb"],
+        "exit": 8
+      },
+      {
+        "run": ["model", "play", "door"],
+        "out": {
+          "name": "Door",
+          "clips": {
+            "$has": [
+              {
+                "name": "open",
+                "seconds": "<number>"
+              }
+            ]
+          },
+          "frames": "<number>"
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["scene", "arrange", "--add", "[{\"model\":\"Door\"}]"]
+      },
+      {
+        "run": [
+          "scene",
+          "shot",
+          "Swing",
+          "--input",
+          "{\"position\":[3,2,4],\"target\":[0,1,0],\"width\":160,\"height\":120,\"film\":{\"seconds\":0.5,\"fps\":10,\"objects\":[{\"model\":\"Door\",\"clip\":\"open\"}]}}"
+        ],
+        "out": {
+          "film": {
+            "seconds": 0.5,
+            "fps": 10,
+            "frames": 5
+          }
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["scene", "capture", "--shot", "Swing", "--format", "webm", "--to", "swing.webm"],
+        "out": {
+          "type": "webm",
+          "fps": 10,
+          "written": "path:swing.webm"
+        },
+        "files": {
+          "swing.webm": {
+            "type": "webm"
+          }
+        },
+        "save": {
+          "film": "id"
+        }
+      },
+      {
+        "run": ["model", "game-camera", "Door", "--fov", "50", "--distances", "4", "9"],
+        "out": {
+          "fov": 50,
+          "distances": [4, 9],
+          "items": [
+            {
+              "name": "Door",
+              "version": {
+                "number": 1
+              }
+            }
+          ]
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["scene", "shot", "Swing", "--width", "4000"],
+        "error": "bad_input"
+      }
+    ]
+  },
+  {
+    "name": "effects, previewed and reviewed",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "needs": ["renderer"],
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": [
+          "effects",
+          "save",
+          "sparks",
+          "--input",
+          "{\"kinds\":{\"dot\":{\"shape\":\"glow\",\"colors\":[\"FFFFFF\",\"888888\"],\"radius\":[60,0],\"life\":[12,24]}},\"effects\":{\"flash\":{\"emit\":[{\"kind\":\"dot\",\"count\":6}]}}}"
+        ]
+      },
+      {
+        "run": ["effects", "preview", "sparks", "--effects", "flash"],
+        "out": {
+          "name": "sparks",
+          "items": [
+            {
+              "effect": "flash",
+              "light": false,
+              "clip": "<path>"
+            },
+            {
+              "effect": "flash",
+              "light": true
+            }
+          ]
+        },
+        "pictures": 2
+      },
+      {
+        "run": ["review", "start", "--set", "sparks", "--effects", "flash"],
+        "out": {
+          "items": [
+            {
+              "number": 1,
+              "name": "flash"
+            }
+          ]
+        },
+        "save": {
+          "review": "id"
+        }
+      },
+      {
+        "run": ["effects", "show", "sparks"],
+        "out": {
+          "review": "<any>"
+        }
+      },
+      {
+        "run": ["effects", "preview", "none", "--effects", "flash"],
+        "error": "not_found"
+      }
+    ]
+  }
+]

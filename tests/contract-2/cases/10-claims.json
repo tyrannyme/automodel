@@ -1,0 +1,215 @@
+[
+  {
+    "name": "two agents",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "plan", "--models", "[{\"name\":\"Crate\"},{\"name\":\"Barrel\"}]"]
+      },
+      {
+        "run": ["claim", "take", "Crate", "--note", "New lid", "--as", "mia"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "kind": "model",
+              "id": "<id>",
+              "name": "Crate",
+              "note": "New lid",
+              "until": "<time>"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["claim", "list", "Market"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "owner": "mia",
+              "pack": {
+                "name": "Market"
+              },
+              "models": ["Crate"],
+              "note": "New lid",
+              "until": "<time>",
+              "wholePack": "<none>"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--brief", "Mine now.", "--as", "tom"],
+        "error": "claimed",
+        "says": "re:New lid",
+        "details": {
+          "owner": "mia"
+        }
+      },
+      {
+        "run": ["claim", "take", "Crate", "--as", "tom"],
+        "error": "claimed"
+      },
+      {
+        "run": ["claim", "take", "--as", "tom"],
+        "error": "claimed"
+      },
+      {
+        "run": ["model", "edit", "Barrel", "--brief", "Free.", "--as", "tom"]
+      },
+      {
+        "run": ["model", "edit", "Crate", "--brief", "With a lid.", "--as", "mia"]
+      },
+      {
+        "run": ["model", "show", "Crate", "--as", "tom"]
+      },
+      {
+        "run": ["pack", "status"],
+        "out": {
+          "claims": [
+            {
+              "owner": "mia"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["claim", "release", "Crate", "--as", "mia"],
+        "out": {
+          "released": 1
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--brief", "Mine now.", "--as", "tom"]
+      }
+    ]
+  },
+  {
+    "name": "the whole pack",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["pack", "create", "Harbour"]
+      },
+      {
+        "run": ["claim", "take", "--as", "mia"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "kind": "pack",
+              "name": "Market"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["claim", "take", "--as", "mia", "--pack", "Harbour"]
+      },
+      {
+        "run": ["claim", "list", "Market"],
+        "out": {
+          "items": [
+            {
+              "owner": "mia",
+              "wholePack": true
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "note", "Scale", "2 m.", "--as", "tom"],
+        "error": "claimed"
+      },
+      {
+        "run": ["claim", "list"],
+        "env": {
+          "CATKIT_PACK": ""
+        },
+        "out": {
+          "total": 2
+        }
+      },
+      {
+        "run": ["claim", "release", "--as", "mia"],
+        "env": {
+          "CATKIT_PACK": ""
+        },
+        "out": {
+          "released": 2
+        }
+      },
+      {
+        "run": ["pack", "note", "Scale", "2 m.", "--as", "tom"]
+      }
+    ]
+  },
+  {
+    "name": "what can't be claimed",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "plan", "Crate"]
+      },
+      {
+        "run": ["claim", "take", "Crate"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["claim", "take", "Anchor", "--as", "mia"],
+        "error": "not_found"
+      },
+      {
+        "run": ["claim", "release", "Crate", "--as", "mia"],
+        "env": {
+          "CATKIT_PACK": ""
+        },
+        "error": "bad_input",
+        "says": "re:pack"
+      },
+      {
+        "run": ["claim", "release", "--as", "mia"],
+        "out": {
+          "released": 0
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,494 @@
+[
+  {
+    "name": "a model with copies in a scene, and a piece on one of them",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["pack", "remove", "--models", "Door"],
+        "out": {
+          "id": "<id>",
+          "items": {
+            "$has": [
+              {
+                "kind": "model",
+                "id": "00000001-0001-4000-8000-000000000001",
+                "name": "Door"
+              }
+            ]
+          },
+          "objects": 1,
+          "next": "re:^catkit pack put-back"
+        },
+        "save": {
+          "back": "next"
+        }
+      },
+      {
+        "run": ["model", "list"],
+        "out": {
+          "total": 2
+        }
+      },
+      {
+        "run": ["model", "show", "Door"],
+        "error": "not_found"
+      },
+      {
+        "run": ["reference", "show", "Hinge"],
+        "error": "not_found"
+      },
+      {
+        "run": ["scene", "show", "Garden", "--include", "look"],
+        "out": {
+          "objects": {
+            "total": 1,
+            "items": [
+              {
+                "id": "00000001-0004-4000-8000-000000000002",
+                "attached": "<none>",
+                "position": [0, 1.975, 0]
+              }
+            ]
+          },
+          "groups": [],
+          "effects": {
+            "$count": 1
+          }
+        }
+      },
+      {
+        "run": "${back}",
+        "out": {
+          "items": {
+            "$has": [
+              {
+                "kind": "model",
+                "name": "Door"
+              }
+            ]
+          },
+          "objects": 1,
+          "left": 1
+        }
+      },
+      {
+        "run": ["scene", "show", "Garden", "--include", "look"],
+        "out": {
+          "objects": {
+            "total": 2,
+            "items": [
+              {
+                "id": "00000001-0004-4000-8000-000000000001",
+                "group": {
+                  "name": "Gate"
+                },
+                "pose": {
+                  "clip": "open"
+                }
+              },
+              {
+                "id": "00000001-0004-4000-8000-000000000002",
+                "attached": {
+                  "to": "00000001-0004-4000-8000-000000000001",
+                  "spot": "socket_lamp",
+                  "with": "socket_top"
+                }
+              }
+            ]
+          },
+          "groups": [
+            {
+              "name": "Gate"
+            }
+          ],
+          "effects": {
+            "$count": 2
+          }
+        }
+      },
+      {
+        "run": ["model", "show", "Door"],
+        "out": {
+          "items": [
+            {
+              "versions": 2,
+              "status": "ready",
+              "references": [
+                {
+                  "name": "Hinge"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "one of every kind",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": [
+          "pack",
+          "remove",
+          "--models",
+          "Gardener",
+          "--scenes",
+          "Playground",
+          "--palettes",
+          "Garden",
+          "--references",
+          "Planks",
+          "--documents",
+          "style.md",
+          "manual.pdf",
+          "--captures",
+          "Front of the gate",
+          "--films",
+          "Opening",
+          "--notes",
+          "Planks",
+          "--modules",
+          "planks",
+          "--shots",
+          "[{\"scene\":\"Garden\",\"shot\":\"Opening\"}]"
+        ],
+        "out": {
+          "items": {
+            "$has": [
+              {
+                "kind": "model",
+                "name": "<text>"
+              },
+              {
+                "kind": "scene",
+                "name": "<text>"
+              },
+              {
+                "kind": "palette",
+                "name": "<text>"
+              },
+              {
+                "kind": "reference",
+                "name": "<text>"
+              },
+              {
+                "kind": "document",
+                "name": "<text>"
+              },
+              {
+                "kind": "capture",
+                "name": "<text>"
+              },
+              {
+                "kind": "film",
+                "name": "<text>"
+              },
+              {
+                "kind": "note",
+                "name": "<text>"
+              },
+              {
+                "kind": "module",
+                "name": "<text>"
+              },
+              {
+                "kind": "shot",
+                "name": "<text>"
+              }
+            ]
+          }
+        },
+        "save": {
+          "removal": "id"
+        }
+      },
+      {
+        "run": ["pack", "show"],
+        "out": {
+          "models": {
+            "total": 2
+          },
+          "scenes": {
+            "total": 1
+          },
+          "palettes": [],
+          "references": {
+            "total": 1
+          },
+          "documents": {
+            "total": 0,
+            "items": []
+          },
+          "captures": {
+            "total": 1
+          },
+          "notes": 0,
+          "modules": [],
+          "world": "<none>"
+        }
+      },
+      {
+        "run": ["pack", "put-back", "${removal}"],
+        "out": {
+          "left": 1
+        },
+        "files": {
+          "${library}/packs/00000001-0000-4000-8000-000000000001/removed/${removal}.json": null
+        }
+      },
+      {
+        "run": ["pack", "show"],
+        "out": {
+          "models": {
+            "total": 3
+          },
+          "scenes": {
+            "total": 2,
+            "items": [
+              {
+                "name": "Garden"
+              },
+              {
+                "name": "Playground"
+              }
+            ]
+          },
+          "palettes": [
+            {
+              "name": "Garden"
+            }
+          ],
+          "references": {
+            "total": 2
+          },
+          "documents": {
+            "total": 2
+          },
+          "captures": {
+            "total": 2
+          },
+          "notes": 1,
+          "modules": [
+            {
+              "name": "planks"
+            }
+          ],
+          "world": {
+            "shot": {
+              "name": "Opening"
+            },
+            "at": [1, 0, 1]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the last removal first",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["pack", "remove", "--scenes", "Garden"],
+        "out": {
+          "items": {
+            "$has": [
+              {
+                "kind": "scene",
+                "name": "Garden"
+              }
+            ]
+          }
+        },
+        "save": {
+          "first": "id"
+        }
+      },
+      {
+        "run": ["pack", "show"],
+        "out": {
+          "world": "<none>",
+          "release": {
+            "scene": "<none>"
+          },
+          "scenes": {
+            "total": 1
+          }
+        }
+      },
+      {
+        "run": ["pack", "remove", "--palettes", "Garden"]
+      },
+      {
+        "run": ["pack", "put-back"],
+        "out": {
+          "items": [
+            {
+              "kind": "palette",
+              "name": "Garden"
+            }
+          ],
+          "left": 2
+        }
+      },
+      {
+        "run": ["pack", "put-back", "${first}"],
+        "out": {
+          "items": {
+            "$has": [
+              {
+                "kind": "scene",
+                "name": "Garden"
+              }
+            ]
+          },
+          "left": 1
+        }
+      },
+      {
+        "run": ["pack", "show"],
+        "out": {
+          "world": {
+            "scene": {
+              "name": "Garden"
+            }
+          },
+          "release": {
+            "scene": {
+              "name": "Garden"
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "put-back"],
+        "out": {
+          "items": {
+            "$has": [
+              {
+                "kind": "model",
+                "name": "Post"
+              },
+              {
+                "kind": "scene",
+                "name": "Dusk"
+              }
+            ]
+          },
+          "left": 0
+        }
+      },
+      {
+        "run": ["pack", "put-back"],
+        "error": "not_found"
+      },
+      {
+        "run": ["model", "list"],
+        "out": {
+          "total": 4
+        }
+      }
+    ]
+  },
+  {
+    "name": "all or nothing",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["pack", "remove", "--models", "Gardener", "Nobody"],
+        "error": "not_found"
+      },
+      {
+        "run": ["pack", "remove"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["pack", "put-back", "00000000-0000-4000-8000-000000000000"],
+        "error": "not_found"
+      },
+      {
+        "run": ["model", "list"],
+        "out": {
+          "total": 3
+        },
+        "files": {
+          "${library}/packs/00000001-0000-4000-8000-000000000001": {
+            "like": "fixtures/format-2/packs/00000001-0000-4000-8000-000000000001"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "by another caller",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["pack", "remove", "--models", "Gardener", "--as", "mia"]
+      },
+      {
+        "run": ["pack", "put-back", "--as", "tom"],
+        "out": {
+          "items": [
+            {
+              "kind": "model",
+              "name": "Gardener"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "list"],
+        "out": {
+          "total": 3
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,439 @@
+[
+  {
+    "name": "a pack from its first note to its end",
+    "steps": [
+      {
+        "run": [
+          "pack",
+          "create",
+          "Market",
+          "--style",
+          "Chunky and warm.",
+          "--triangle-budget",
+          "900",
+          "--license",
+          "CC0-1.0"
+        ],
+        "out": {
+          "id": "<id>",
+          "name": "Market",
+          "style": "Chunky and warm.",
+          "triangleBudget": {
+            "triangles": 900,
+            "source": "pack"
+          },
+          "scenes": {
+            "total": 0
+          }
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["pack", "create", "market"],
+        "error": "conflict"
+      },
+      {
+        "run": ["pack", "create", "Harbour"]
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 2
+        }
+      },
+      {
+        "run": [
+          "pack",
+          "edit",
+          "market",
+          "--release-notes",
+          "First stalls.",
+          "--no-textures",
+          "--favorite"
+        ],
+        "out": {
+          "id": "${pack}",
+          "name": "Market",
+          "favorite": true,
+          "noTextures": true,
+          "triangleBudget": {
+            "triangles": 900
+          },
+          "release": {
+            "license": "re:CC0-1.0",
+            "notes": "First stalls."
+          }
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "items": [
+            {
+              "name": "Market",
+              "favorite": true
+            },
+            {
+              "name": "Harbour"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "edit", "Market", "--no-textures=false", "--no-favorite"],
+        "out": {
+          "noTextures": "<none>",
+          "favorite": "<none>"
+        }
+      },
+      {
+        "run": [
+          "pack",
+          "edit",
+          "Market",
+          "--input",
+          "{\"triangleBudget\":null,\"license\":null,\"releaseNotes\":null}"
+        ],
+        "out": {
+          "triangleBudget": {
+            "triangles": 25000,
+            "source": "default"
+          },
+          "release": {
+            "license": "<none>",
+            "notes": "<none>"
+          }
+        }
+      },
+      {
+        "run": ["pack", "edit", "Market", "--name", "Square"],
+        "out": {
+          "id": "${pack}",
+          "name": "Square"
+        }
+      },
+      {
+        "run": ["pack", "edit", "Square", "--name", "Harbour"],
+        "error": "conflict"
+      },
+      {
+        "run": ["pack", "show", "Market"],
+        "error": "not_found"
+      }
+    ]
+  },
+  {
+    "name": "notes and the checkpoint",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["pack", "note", "Scale", "A stall is 2 m wide."],
+        "out": {
+          "id": "<id>",
+          "title": "Scale",
+          "updatedAt": "<time>"
+        },
+        "save": {
+          "note": "id"
+        }
+      },
+      {
+        "run": ["pack", "note", "Scale", "A stall is 2.4 m wide.", "--note", "${note}"],
+        "out": {
+          "id": "${note}",
+          "text": "A stall is 2.4 m wide."
+        }
+      },
+      {
+        "run": ["pack", "notes"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "id": "${note}",
+              "text": "A stall is 2.4 m wide."
+            }
+          ]
+        }
+      },
+      {
+        "run": [
+          "pack",
+          "checkpoint",
+          "--objective",
+          "Ten stalls",
+          "--completed",
+          "Style",
+          "--next",
+          "Awnings",
+          "Crates",
+          "--input",
+          "{\"issues\":[]}"
+        ],
+        "out": {
+          "objective": "Ten stalls",
+          "completed": ["Style"],
+          "next": ["Awnings", "Crates"],
+          "issues": [],
+          "updatedAt": "<time>"
+        }
+      },
+      {
+        "run": ["pack", "show"],
+        "out": {
+          "notes": 1,
+          "checkpoint": {
+            "objective": "Ten stalls"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "fields that nobody knows stay",
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "write": {
+          "${library}/packs/00000003-0000-4000-8000-000000000001/pack.json": {
+            "set": {
+              "weather": {
+                "rain": true
+              },
+              "models.0.owner": "Mia",
+              "models.0.versions.0.seconds": 4,
+              "scenes.0.wind": [1, 2],
+              "scenes.0.objects.0.locked": "yes"
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "edit", "A new pack", "--style", "Chunky"],
+        "out": {
+          "style": "Chunky"
+        }
+      },
+      {
+        "run": ["model", "edit", "Box", "--brief", "A box.", "--pack", "A new pack"]
+      },
+      {
+        "run": ["scene", "edit", "Table", "--name", "Bench", "--pack", "A new pack"],
+        "files": {
+          "${library}/packs/00000003-0000-4000-8000-000000000001/pack.json": {
+            "text": "re:^\\{\"format\":2,",
+            "json": {
+              "style": "Chunky",
+              "weather": {
+                "rain": true
+              },
+              "models": [
+                {
+                  "brief": "A box.",
+                  "owner": "Mia",
+                  "versions": [
+                    {
+                      "seconds": 4
+                    }
+                  ]
+                },
+                {
+                  "name": "Lid"
+                }
+              ],
+              "scenes": [
+                {
+                  "name": "Bench",
+                  "wind": [1, 2],
+                  "objects": [
+                    {
+                      "locked": "yes"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a favourite isn't a change",
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["pack", "edit", "A new pack", "--favorite"],
+        "files": {
+          "${library}/packs/00000003-0000-4000-8000-000000000001/pack.json": {
+            "json": {
+              "favorite": true,
+              "updatedAt": "2026-01-03T03:09:00.000Z"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "six callers at once",
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"]
+      },
+      {
+        "together": [
+          {
+            "run": ["pack", "note", "Note 0", "Text.", "--pack", "Market", "--as", "agent-0"]
+          },
+          {
+            "run": ["pack", "note", "Note 1", "Text.", "--pack", "Market", "--as", "agent-1"]
+          },
+          {
+            "run": ["pack", "note", "Note 2", "Text.", "--pack", "Market", "--as", "agent-2"]
+          },
+          {
+            "run": ["pack", "note", "Note 3", "Text.", "--pack", "Market", "--as", "agent-3"]
+          },
+          {
+            "run": ["pack", "note", "Note 4", "Text.", "--pack", "Market", "--as", "agent-4"]
+          },
+          {
+            "run": ["pack", "note", "Note 5", "Text.", "--pack", "Market", "--as", "agent-5"]
+          }
+        ]
+      },
+      {
+        "run": ["pack", "notes", "Market"],
+        "out": {
+          "total": 6,
+          "items": {
+            "$count": 6
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a request sent again",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["pack", "note", "Scale", "2 m.", "--input", "{\"requestId\":\"note-1\"}"],
+        "save": {
+          "note": "id"
+        }
+      },
+      {
+        "run": ["pack", "note", "Scale", "2 m.", "--input", "{\"requestId\":\"note-1\"}"],
+        "out": {
+          "id": "${note}",
+          "repeat": true
+        }
+      },
+      {
+        "run": ["pack", "note", "Scale", "3 m.", "--input", "{\"requestId\":\"note-1\"}"],
+        "error": "conflict"
+      },
+      {
+        "run": ["pack", "notes"],
+        "out": {
+          "total": 1
+        }
+      }
+    ]
+  },
+  {
+    "name": "settings",
+    "steps": [
+      {
+        "run": ["settings", "set", "review-by", "person"],
+        "out": {
+          "reviewBy": "person"
+        }
+      },
+      {
+        "run": ["settings", "set", "name", "A studio"],
+        "out": {
+          "reviewBy": "person",
+          "profile": {
+            "name": "A studio"
+          }
+        },
+        "files": {
+          "${library}/settings.json": {
+            "json": {
+              "review": {
+                "by": "person"
+              },
+              "profile": {
+                "name": "A studio"
+              }
+            }
+          }
+        }
+      },
+      {
+        "run": ["settings"],
+        "out": {
+          "reviewBy": "person"
+        }
+      },
+      {
+        "run": ["settings", "set", "review-by", "nobody"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["settings", "set", "colour", "red"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["settings", "--library", "other"],
+        "out": {
+          "reviewBy": "agent",
+          "profile": {
+            "name": "<none>"
+          }
+        }
+      }
+    ]
+  }
+]

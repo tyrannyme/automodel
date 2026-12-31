@@ -1,0 +1,211 @@
+[
+  {
+    "name": "checked before there is anything to release",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "write": {
+          "lantern.glb": {
+            "copy": "fixtures/lantern.glb"
+          }
+        }
+      },
+      {
+        "run": ["model", "import", "lantern.glb"]
+      },
+      {
+        "run": ["pack", "check"],
+        "exit": 8,
+        "out": {
+          "ready": false,
+          "models": 1,
+          "readyModels": 0,
+          "blockers": {
+            "$has": [
+              {
+                "problem": "<text>"
+              }
+            ]
+          },
+          "last": "<none>"
+        }
+      },
+      {
+        "run": ["pack", "release", "--to", "market.zip"],
+        "error": "checks_failed",
+        "files": {
+          "market.zip": null
+        }
+      },
+      {
+        "run": ["pack", "status"],
+        "out": {
+          "release": {
+            "version": "<text>",
+            "blockers": {
+              "$has": [
+                {
+                  "problem": "<text>"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "Godot is missing",
+    "env": {
+      "CATKIT_PACK": "Market",
+      "CATKIT_GODOT": "/nowhere/godot"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "write": {
+          "lantern.glb": {
+            "copy": "fixtures/lantern.glb"
+          }
+        }
+      },
+      {
+        "run": ["model", "import", "lantern.glb"]
+      },
+      {
+        "run": ["pack", "check", "--godot"],
+        "error": "missing",
+        "next": "<any>"
+      }
+    ]
+  },
+  {
+    "name": "released and changed",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "needs": ["renderer"],
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "write": {
+          "lantern.glb": {
+            "copy": "fixtures/lantern.glb"
+          }
+        }
+      },
+      {
+        "run": ["model", "import", "lantern.glb"]
+      },
+      {
+        "run": ["pack", "edit", "--license", "CC0-1.0"]
+      },
+      {
+        "run": ["scene", "arrange", "--add", "[{\"model\":\"Lantern\"}]"]
+      },
+      {
+        "run": ["pack", "release", "--wip", "--to", "draft.zip"],
+        "out": {
+          "wip": true,
+          "file": "path:draft.zip",
+          "models": 1
+        },
+        "files": {
+          "draft.zip": {
+            "type": "zip"
+          }
+        }
+      },
+      {
+        "run": ["review", "start", "Lantern"],
+        "save": {
+          "review": "id"
+        }
+      },
+      {
+        "run": ["review", "submit", "${review}", "--item", "1", "--verdict", "ready"],
+        "out": {
+          "items": [
+            {
+              "name": "Lantern",
+              "status": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "check"],
+        "out": {
+          "ready": true,
+          "readyModels": 1,
+          "blockers": [],
+          "scene": {
+            "name": "Scene"
+          }
+        }
+      },
+      {
+        "run": ["pack", "release", "--version", "1.0", "--to", "market.zip"],
+        "out": {
+          "version": "1.0",
+          "wip": false,
+          "models": 1,
+          "file": "path:market.zip",
+          "fbx": {
+            "made": "<number>",
+            "reused": "<number>"
+          }
+        },
+        "files": {
+          "market.zip": {
+            "type": "zip"
+          }
+        }
+      },
+      {
+        "run": ["pack", "release", "--version", "1.0", "--to", "market.zip"],
+        "error": "conflict"
+      },
+      {
+        "run": ["pack", "check"],
+        "out": {
+          "last": {
+            "version": "1.0",
+            "createdAt": "<time>"
+          },
+          "version": "1.1"
+        }
+      }
+    ]
+  }
+]

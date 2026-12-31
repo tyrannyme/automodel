@@ -1,0 +1,507 @@
+[
+  {
+    "name": "a new one",
+    "steps": [
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 0,
+          "items": [],
+          "library": "path:${library}"
+        }
+      },
+      {
+        "run": ["pack", "list", "--library", "a new/one"],
+        "out": {
+          "total": 0,
+          "items": [],
+          "library": "path:a new/one"
+        }
+      },
+      {
+        "run": ["settings"],
+        "out": {
+          "reviewBy": "agent",
+          "profile": {}
+        }
+      }
+    ]
+  },
+  {
+    "name": "the first pack in it",
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "id": "${pack}",
+              "name": "Market",
+              "models": 0,
+              "ready": 0,
+              "planned": 0,
+              "updatedAt": "<time>"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "show", "Market"],
+        "out": {
+          "scenes": {
+            "total": 0,
+            "items": []
+          },
+          "models": {
+            "total": 0,
+            "items": []
+          },
+          "triangleBudget": {
+            "triangles": 25000,
+            "source": "default"
+          }
+        },
+        "files": {
+          "${library}/library.json": {
+            "text": "re:^\\{\"format\":2[,}]",
+            "json": {
+              "exampleMade": "<none>"
+            }
+          },
+          "${library}/packs/${pack}/pack.json": {
+            "text": "re:^\\{\"format\":2,",
+            "json": {
+              "name": "Market",
+              "models": [],
+              "scenes": [],
+              "captures": [],
+              "removed": "<none>"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "named by a variable or a flag",
+    "steps": [
+      {
+        "write": {
+          "one": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "env": {
+          "CATKIT_LIBRARY": "one"
+        },
+        "out": {
+          "total": 3,
+          "library": "path:one"
+        }
+      },
+      {
+        "run": ["pack", "list", "--library", "two"],
+        "env": {
+          "CATKIT_LIBRARY": "one"
+        },
+        "out": {
+          "total": 0,
+          "library": "path:two"
+        }
+      }
+    ]
+  },
+  {
+    "name": "format 1 is refused and left alone",
+    "steps": [
+      {
+        "write": {
+          "other": {
+            "copy": "fixtures/format/packs-data"
+          }
+        }
+      },
+      {
+        "run": ["pack", "list", "--library", "other"],
+        "error": "bad_input",
+        "next": "re:library convert",
+        "files": {
+          "other": {
+            "like": "fixtures/format/packs-data"
+          }
+        }
+      },
+      {
+        "run": ["pack", "create", "Market", "--library", "other"],
+        "error": "bad_input",
+        "files": {
+          "other": {
+            "like": "fixtures/format/packs-data"
+          }
+        }
+      },
+      {
+        "run": ["pack", "list", "--library", "other", "--standalone"],
+        "error": "bad_input",
+        "files": {
+          "other": {
+            "like": "fixtures/format/packs-data"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "format 1 without a library.json",
+    "steps": [
+      {
+        "write": {
+          "other": {
+            "copy": "fixtures/format/packs-data"
+          },
+          "other/library.json": null
+        }
+      },
+      {
+        "run": ["pack", "list", "--library", "other"],
+        "error": "bad_input",
+        "next": "re:library convert",
+        "files": {
+          "other": {
+            "names": ["packs"]
+          }
+        }
+      },
+      {
+        "run": ["pack", "create", "Market", "--library", "other"],
+        "error": "bad_input",
+        "files": {
+          "other": {
+            "names": ["packs"]
+          }
+        }
+      },
+      {
+        "run": ["pack", "list", "--library", "other", "--standalone"],
+        "error": "bad_input",
+        "files": {
+          "other": {
+            "names": ["packs"]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a newer format is refused and left alone",
+    "steps": [
+      {
+        "write": {
+          "other/library.json": {
+            "json": {
+              "format": 3
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "list", "--library", "other"],
+        "error": "damaged",
+        "files": {
+          "other": {
+            "names": ["library.json"]
+          }
+        }
+      },
+      {
+        "run": ["pack", "create", "Market", "--library", "other"],
+        "error": "damaged",
+        "files": {
+          "other": {
+            "names": ["library.json"]
+          }
+        }
+      },
+      {
+        "run": ["pack", "list", "--library", "other", "--standalone"],
+        "error": "damaged",
+        "files": {
+          "other": {
+            "names": ["library.json"]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a damaged library.json is left alone",
+    "steps": [
+      {
+        "write": {
+          "other/library.json": "{ not json"
+        }
+      },
+      {
+        "run": ["pack", "list", "--library", "other"],
+        "error": "damaged",
+        "files": {
+          "other": {
+            "names": ["library.json"]
+          }
+        }
+      },
+      {
+        "run": ["pack", "create", "Market", "--library", "other"],
+        "error": "damaged",
+        "files": {
+          "other": {
+            "names": ["library.json"]
+          }
+        }
+      },
+      {
+        "run": ["pack", "list", "--library", "other", "--standalone"],
+        "error": "damaged",
+        "files": {
+          "other": {
+            "names": ["library.json"]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a folder with something else in it",
+    "steps": [
+      {
+        "write": {
+          "other/holiday.txt": "Not a library."
+        }
+      },
+      {
+        "run": ["pack", "list", "--library", "other"],
+        "error": "damaged",
+        "files": {
+          "other": {
+            "names": ["holiday.txt"]
+          }
+        }
+      },
+      {
+        "run": ["pack", "create", "Market", "--library", "other"],
+        "error": "damaged",
+        "files": {
+          "other": {
+            "names": ["holiday.txt"]
+          }
+        }
+      },
+      {
+        "run": ["pack", "list", "--library", "other", "--standalone"],
+        "error": "damaged",
+        "files": {
+          "other": {
+            "names": ["holiday.txt"]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a library that can't be made",
+    "steps": [
+      {
+        "write": {
+          "file": "Not a folder."
+        }
+      },
+      {
+        "run": ["pack", "list", "--library", "file"],
+        "error": "bad_input",
+        "says": "re:file"
+      },
+      {
+        "run": ["pack", "list", "--library", "file/library"],
+        "error": "bad_input",
+        "says": "re:file"
+      },
+      {
+        "run": ["pack", "list", "--library", "file", "--standalone"],
+        "error": "bad_input",
+        "says": "re:file"
+      }
+    ]
+  },
+  {
+    "name": "damaged settings are reported and not replaced",
+    "steps": [
+      {
+        "write": {
+          "${library}/library.json": {
+            "json": {
+              "format": 2
+            }
+          },
+          "${library}/settings.json": "{ not json"
+        }
+      },
+      {
+        "run": ["settings"],
+        "error": "damaged"
+      },
+      {
+        "run": ["settings", "set", "review-by", "person"],
+        "error": "damaged",
+        "files": {
+          "${library}/settings.json": {
+            "text": "{ not json"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a damaged pack and one of a newer format",
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "write": {
+          "${library}/packs/00000002-0000-4000-8000-000000000001/pack.json": "{ not json",
+          "${library}/packs/00000003-0000-4000-8000-000000000001/pack.json": {
+            "set": {
+              "format": 3
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "name": "Every field"
+            }
+          ],
+          "damaged": {
+            "$has": [
+              {
+                "id": "00000002-0000-4000-8000-000000000001",
+                "problem": "<text>"
+              },
+              {
+                "id": "00000003-0000-4000-8000-000000000001",
+                "problem": "<text>"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["pack", "show", "00000002-0000-4000-8000-000000000001"],
+        "error": "damaged"
+      },
+      {
+        "run": ["pack", "edit", "00000003-0000-4000-8000-000000000001", "--style", "Mine"],
+        "error": "damaged"
+      },
+      {
+        "run": ["pack", "show", "An older pack"],
+        "error": "not_found",
+        "files": {
+          "${library}/packs/00000002-0000-4000-8000-000000000001/pack.json": {
+            "text": "{ not json"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "what a crash left behind",
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "write": {
+          "${library}/packs/.new-00000001-0000-4000-8000-000000000001/pack.json": "{",
+          "${library}/packs/.gone-00000001-0000-4000-8000-000000000001/pack.json": "{"
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 3,
+          "damaged": "<none>"
+        }
+      },
+      {
+        "run": ["pack", "note", "Left", "Nothing.", "--pack", "A new pack"],
+        "files": {
+          "${library}/packs/.new-00000001-0000-4000-8000-000000000001": null,
+          "${library}/packs/.gone-00000001-0000-4000-8000-000000000001": null
+        }
+      }
+    ]
+  },
+  {
+    "name": "two commands at once on a new one",
+    "steps": [
+      {
+        "together": [
+          {
+            "run": ["pack", "create", "Market"]
+          },
+          {
+            "run": ["pack", "create", "Harbour"]
+          },
+          {
+            "run": ["settings"],
+            "out": {
+              "reviewBy": "agent"
+            }
+          }
+        ]
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 2,
+          "items": {
+            "$has": [
+              {
+                "name": "Market"
+              },
+              {
+                "name": "Harbour"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,423 @@
+[
+  {
+    "name": "waited for, looked at and cancelled",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n",
+          "endless.ts": "import { box } from \"flesh\";\nwhile (true);\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n"
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "plan", "--models", "[{\"name\":\"Crate\"},{\"name\":\"Chest\"}]"]
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@crate.ts", "--note", "x", "--no-wait"],
+        "out": {
+          "job": "<job>",
+          "state": "<text>",
+          "elapsed": "<number>",
+          "next": "re:^catkit job wait job-"
+        },
+        "save": {
+          "job": "job"
+        }
+      },
+      {
+        "run": ["job", "wait", "${job}"],
+        "out": {
+          "built": 1,
+          "items": [
+            {
+              "name": "Crate"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["job", "show", "${job}"],
+        "out": {
+          "built": 1
+        }
+      },
+      {
+        "run": ["model", "build", "Chest", "--code", "@endless.ts", "--note", "x", "--wait", "1"],
+        "exit": 7,
+        "out": {
+          "job": "<job>",
+          "state": "running"
+        },
+        "save": {
+          "slow": "job"
+        }
+      },
+      {
+        "run": ["job", "show", "${slow}"],
+        "out": {
+          "job": "${slow}",
+          "state": "running"
+        }
+      },
+      {
+        "run": ["job", "wait", "${slow}", "--wait", "1"],
+        "exit": 7,
+        "out": {
+          "state": "running"
+        }
+      },
+      {
+        "run": ["job", "cancel", "${slow}"],
+        "out": {
+          "id": "${slow}",
+          "operation": "model build"
+        }
+      },
+      {
+        "run": ["job", "wait", "${slow}"],
+        "error": "cancelled"
+      },
+      {
+        "run": ["job", "list", "Market"],
+        "out": {
+          "total": "<number>",
+          "items": {
+            "$has": [
+              {
+                "id": "${slow}",
+                "state": "cancelled",
+                "label": "<text>",
+                "owner": "shell"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["job", "list", "--state", "done", "--owner", "shell"],
+        "out": {
+          "items": {
+            "$has": [
+              {
+                "id": "${job}",
+                "state": "done",
+                "operation": "model build",
+                "saved": [
+                  {
+                    "name": "Crate",
+                    "version": {
+                      "number": 1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["job", "wait", "job-000000000000"],
+        "error": "not_found"
+      }
+    ]
+  },
+  {
+    "name": "a job goes on without its caller, and the engine ends after it",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "needs": ["linux"],
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n"
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "plan", "Crate"]
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@crate.ts", "--note", "x", "--no-wait"],
+        "save": {
+          "job": "job"
+        }
+      },
+      {
+        "gone": 60
+      },
+      {
+        "run": ["status"],
+        "out": {
+          "running": false
+        }
+      },
+      {
+        "run": ["job", "show", "${job}"],
+        "out": {
+          "built": 1,
+          "items": [
+            {
+              "name": "Crate"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "the engine ends with its last caller",
+    "needs": ["linux"],
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"]
+      },
+      {
+        "gone": 5
+      },
+      {
+        "run": ["status"],
+        "out": {
+          "running": false
+        }
+      },
+      {
+        "run": ["stop"],
+        "out": {
+          "stopped": false
+        }
+      }
+    ]
+  },
+  {
+    "name": "the engine is stopped in the middle",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "write": {
+          "endless.ts": "import { box } from \"flesh\";\nwhile (true);\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n"
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "plan", "Crate"]
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@endless.ts", "--note", "x", "--no-wait"],
+        "save": {
+          "job": "job"
+        }
+      },
+      {
+        "run": ["status"],
+        "out": {
+          "running": true,
+          "library": "path:${library}",
+          "version": "<text>",
+          "pid": "<number>",
+          "jobs": {
+            "running": 1,
+            "latest": [
+              {
+                "id": "${job}"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["stop"],
+        "error": "busy"
+      },
+      {
+        "run": ["stop", "--force"],
+        "out": {
+          "stopped": true
+        }
+      },
+      {
+        "run": ["status"],
+        "out": {
+          "running": false
+        }
+      },
+      {
+        "run": ["stop"],
+        "out": {
+          "stopped": false
+        }
+      },
+      {
+        "run": ["job", "wait", "${job}"],
+        "error": "interrupted"
+      },
+      {
+        "run": ["model", "show", "Crate"],
+        "out": {
+          "items": [
+            {
+              "versions": 0
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "the engine is killed",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "needs": ["linux"],
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n",
+          "endless.ts": "import { box } from \"flesh\";\nwhile (true);\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n"
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "plan", "Crate"]
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@endless.ts", "--note", "x", "--no-wait"],
+        "save": {
+          "job": "job"
+        }
+      },
+      {
+        "run": ["status"],
+        "out": {
+          "running": true
+        },
+        "save": {
+          "pid": "pid"
+        }
+      },
+      {
+        "kill": "${pid}"
+      },
+      {
+        "run": ["model", "list"],
+        "out": {
+          "total": 1
+        }
+      },
+      {
+        "run": ["job", "wait", "${job}"],
+        "error": "interrupted"
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@crate.ts", "--note", "x"],
+        "out": {
+          "built": 1
+        }
+      }
+    ]
+  },
+  {
+    "name": "without an engine of its own",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n"
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "plan", "Crate"]
+      },
+      {
+        "run": ["stop"]
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@crate.ts", "--note", "x", "--standalone"],
+        "out": {
+          "built": 1
+        }
+      },
+      {
+        "run": ["status"],
+        "out": {
+          "running": false
+        }
+      },
+      {
+        "run": [
+          "model",
+          "build",
+          "Crate",
+          "--code",
+          "@crate.ts",
+          "--note",
+          "x",
+          "--standalone",
+          "--no-wait"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "mcp": "agent",
+        "call": "pack_list"
+      },
+      {
+        "run": ["pack", "list", "--standalone"],
+        "error": "busy"
+      }
+    ]
+  }
+]

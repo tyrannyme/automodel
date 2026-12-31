@@ -1,0 +1,271 @@
+[
+  {
+    "name": "an agent's verdicts",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n",
+          "cross.ts": "import { box } from \"flesh\";\nexport default { Slab: box(1, 0.1, 1), Post: box(0.2, 1, 0.2).stand() };\n"
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Crate\",\"brief\":\"A crate.\"},{\"name\":\"Post\",\"brief\":\"A post in a slab.\"}]"
+        ]
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@crate.ts", "--note", "x"]
+      },
+      {
+        "run": ["model", "build", "Post", "--code", "@cross.ts", "--note", "x"]
+      },
+      {
+        "run": ["review", "start", "Crate", "Post", "--scope", "The first two"],
+        "out": {
+          "id": "<text>",
+          "by": "agent",
+          "rubric": "<text>",
+          "items": [
+            {
+              "number": 1,
+              "name": "Crate"
+            },
+            {
+              "number": 2,
+              "name": "Post",
+              "brief": "A post in a slab."
+            }
+          ]
+        },
+        "pictures": "<any>",
+        "save": {
+          "review": "id"
+        }
+      },
+      {
+        "run": ["review", "list"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "id": "${review}",
+              "by": "agent",
+              "pack": {
+                "name": "Market"
+              },
+              "items": ["Crate", "Post"]
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "status"],
+        "out": {
+          "reviews": [
+            {
+              "id": "${review}",
+              "models": 2
+            }
+          ]
+        }
+      },
+      {
+        "run": ["review", "view", "${review}", "2", "contacts"],
+        "out": {
+          "id": "${review}",
+          "view": "contacts",
+          "shown": {
+            "$count": 1
+          }
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["review", "view", "${review}", "1", "expressions"],
+        "error": "not_found"
+      },
+      {
+        "run": ["review", "submit", "${review}", "--item", "1", "--verdict", "ready"],
+        "out": {
+          "items": [
+            {
+              "name": "Crate",
+              "verdict": "ready",
+              "status": "ready"
+            }
+          ],
+          "summary": {
+            "$count": 1
+          },
+          "waiting": 1
+        }
+      },
+      {
+        "run": [
+          "review",
+          "submit",
+          "${review}",
+          "--item",
+          "2",
+          "--verdicts",
+          "[{\"item\":2,\"verdict\":\"ready\"}]"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "review",
+          "submit",
+          "${review}",
+          "--verdicts",
+          "[{\"item\":2,\"verdict\":\"revise\",\"defects\":[\"The post is too thin.\"]}]"
+        ],
+        "exit": 8,
+        "out": {
+          "items": [
+            {
+              "name": "Post",
+              "verdict": "revise",
+              "defects": ["The post is too thin."]
+            }
+          ],
+          "waiting": "<none>"
+        }
+      },
+      {
+        "run": ["model", "list", "--status", "ready"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "name": "Crate"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "show", "Post"],
+        "out": {
+          "items": [
+            {
+              "status": "in-progress",
+              "reviews": [
+                {
+                  "mode": "ready",
+                  "version": {
+                    "number": 1
+                  },
+                  "verdict": "revise"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "run": ["review", "submit", "${review}", "--item", "2", "--verdict", "ready"],
+        "error": "not_found"
+      },
+      {
+        "run": ["review", "list"],
+        "out": {
+          "total": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "a person's verdicts",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n"
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "plan", "Crate", "--brief", "A crate."]
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@crate.ts", "--note", "x"]
+      },
+      {
+        "run": ["settings", "set", "review-by", "person"],
+        "out": {
+          "reviewBy": "person"
+        }
+      },
+      {
+        "run": ["review", "start", "Crate"],
+        "out": {
+          "by": "person",
+          "next": "re:catkit review approve"
+        },
+        "save": {
+          "review": "id"
+        }
+      },
+      {
+        "run": ["review", "submit", "${review}", "--item", "1", "--verdict", "ready"],
+        "error": "needs_person",
+        "next": "re:catkit review approve"
+      },
+      {
+        "mcp": "agent",
+        "call": "review_approve",
+        "input": {
+          "review": "${review}"
+        },
+        "found": true,
+        "error": "bad_input"
+      },
+      {
+        "run": ["review", "approve", "${review}"],
+        "out": {
+          "items": [
+            {
+              "name": "Crate",
+              "verdict": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["review", "start", "Crate", "--by", "off"],
+        "out": {
+          "settled": {
+            "$count": 1
+          }
+        }
+      }
+    ]
+  }
+]

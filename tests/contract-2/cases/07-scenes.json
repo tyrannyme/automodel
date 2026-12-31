@@ -1,0 +1,1148 @@
+[
+  {
+    "name": "a pack without a scene gets its first",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "write": {
+          "lantern.glb": {
+            "copy": "fixtures/lantern.glb"
+          }
+        }
+      },
+      {
+        "run": ["model", "import", "lantern.glb"]
+      },
+      {
+        "run": ["scene", "show"],
+        "error": "not_found"
+      },
+      {
+        "run": ["scene", "arrange", "--add", "[{\"model\":\"Lantern\"}]"],
+        "out": {
+          "id": "<id>",
+          "name": "Scene",
+          "objects": 1,
+          "created": {
+            "total": 1,
+            "items": [
+              {
+                "id": "<id>",
+                "position": [0, 0, 0],
+                "rotation": [0, 0, 0],
+                "scale": 1
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["scene", "show", "--include", "look"],
+        "out": {
+          "name": "Scene",
+          "objects": {
+            "total": 1,
+            "items": [
+              {
+                "model": {
+                  "name": "Lantern"
+                }
+              }
+            ]
+          },
+          "camera": {
+            "position": [5.5, 4.5, 7],
+            "target": [0, 0.7, 0],
+            "projection": "perspective",
+            "fov": 36
+          },
+          "look": {
+            "background": "#eef0f2",
+            "floor": {
+              "show": "plain",
+              "color": "#dfe2e6"
+            },
+            "sun": {
+              "azimuth": -35,
+              "elevation": 50,
+              "color": "#ffffff",
+              "intensity": 2,
+              "softness": 1
+            },
+            "ambient": {
+              "ground": "#c3c4c7",
+              "intensity": 1.3
+            },
+            "exposure": 1,
+            "gradient": "<none>",
+            "post": "<none>"
+          }
+        }
+      },
+      {
+        "run": ["pack", "show"],
+        "out": {
+          "scenes": {
+            "total": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "made, copied and renamed",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["scene", "create", "Dock"],
+        "out": {
+          "id": "<id>",
+          "name": "Dock",
+          "objects": 0
+        },
+        "save": {
+          "dock": "id"
+        }
+      },
+      {
+        "run": ["scene", "create", "Garden by night", "--from", "Garden"],
+        "out": {
+          "name": "Garden by night",
+          "objects": 2
+        },
+        "save": {
+          "night": "id"
+        }
+      },
+      {
+        "run": ["scene", "edit", "Dock", "--name", "Quay"],
+        "out": {
+          "id": "${dock}",
+          "name": "Quay",
+          "objects": 0
+        }
+      },
+      {
+        "run": ["scene", "create", "quay"],
+        "error": "conflict"
+      },
+      {
+        "run": ["scene", "create", "Copy", "--from", "Nowhere"],
+        "error": "not_found"
+      },
+      {
+        "run": ["scene", "show", "${night}", "--include", "look"],
+        "out": {
+          "objects": {
+            "total": 2,
+            "items": [
+              {
+                "model": {
+                  "name": "Door"
+                }
+              },
+              {
+                "attached": {
+                  "spot": "socket_lamp"
+                }
+              }
+            ]
+          },
+          "shots": [
+            {
+              "name": "Opening"
+            },
+            {
+              "name": "Closer"
+            }
+          ],
+          "look": {
+            "sun": {
+              "azimuth": 135
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "show"],
+        "out": {
+          "scenes": {
+            "total": 4
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "objects, in degrees",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["scene", "create", "Yard"]
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--add",
+          "[{\"model\":\"Door\",\"position\":[1,0,0],\"rotation\":[0,30,0]},{\"model\":\"Gardener\",\"position\":[0,0,3],\"scale\":2}]"
+        ],
+        "out": {
+          "objects": 2,
+          "created": {
+            "total": 2,
+            "items": [
+              {
+                "position": [1, 0, 0],
+                "rotation": [
+                  {
+                    "$about": 0,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": 30,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": 0,
+                    "$within": 0.001
+                  }
+                ]
+              },
+              {
+                "scale": 2
+              }
+            ]
+          }
+        },
+        "save": {
+          "door": "created.items.0.id",
+          "gardener": "created.items.1.id"
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--change",
+          "[{\"object\":\"${door}\",\"rotation\":[0,45,0],\"colors\":{\"Paint\":\"#336699\"},\"pose\":{\"clip\":\"open\",\"seconds\":0.25}}]"
+        ],
+        "out": {
+          "objects": 2
+        }
+      },
+      {
+        "run": ["scene", "show", "Yard", "--objects", "${door}"],
+        "out": {
+          "objects": {
+            "items": [
+              {
+                "position": [1, 0, 0],
+                "rotation": [
+                  {
+                    "$about": 0,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": 45,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": 0,
+                    "$within": 0.001
+                  }
+                ],
+                "colors": {
+                  "Paint": "<any>"
+                },
+                "pose": {
+                  "clip": "open",
+                  "seconds": 0.25
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--change",
+          "[{\"object\":\"${door}\",\"colors\":null,\"pose\":null,\"hidden\":true}]"
+        ]
+      },
+      {
+        "run": ["scene", "show", "Yard", "--objects", "${door}"],
+        "out": {
+          "objects": {
+            "items": [
+              {
+                "colors": "<none>",
+                "pose": "<none>",
+                "hidden": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--duplicate",
+          "[{\"object\":\"${gardener}\",\"position\":[4,0,3]}]",
+          "--remove",
+          "${door}"
+        ],
+        "out": {
+          "objects": 2,
+          "created": {
+            "total": 1,
+            "items": [
+              {
+                "position": [4, 0, 3],
+                "scale": 2
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\":\"row\",\"model\":\"Gardener\",\"count\":4,\"spacing\":2,\"position\":[0,0,-4],\"rotation\":[0,60,0]}]"
+        ],
+        "out": {
+          "objects": 6,
+          "created": {
+            "total": 4,
+            "items": {
+              "$has": [
+                {
+                  "rotation": [
+                    {
+                      "$about": 0,
+                      "$within": 0.001
+                    },
+                    {
+                      "$about": 60,
+                      "$within": 0.001
+                    },
+                    {
+                      "$about": 0,
+                      "$within": 0.001
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "run": ["scene", "arrange", "Yard", "--clear", "--add", "[{\"model\":\"Gardener\"}]"],
+        "out": {
+          "objects": 1
+        }
+      }
+    ]
+  },
+  {
+    "name": "all or nothing",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["scene", "create", "Yard"]
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--add",
+          "[{\"model\":\"Door\"}]",
+          "--change",
+          "[{\"object\":\"00000000-0000-4000-8000-000000000000\",\"position\":[0,0,0]}]"
+        ],
+        "error": "not_found"
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--add",
+          "[{\"model\":\"Door\"},{\"model\":\"Anchor\"}]"
+        ],
+        "error": "not_found"
+      },
+      {
+        "run": ["scene", "arrange", "Yard", "--add", "[{\"model\":\"Door\",\"scale\":0}]"],
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--effects",
+          "[{\"set\":\"none\",\"effect\":\"flash\",\"position\":[0,0,0]}]"
+        ],
+        "error": "not_found"
+      },
+      {
+        "run": ["scene", "arrange", "Yard", "--sun-elevation", "30"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["scene", "show", "Yard"],
+        "out": {
+          "objects": {
+            "total": 0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a piece attached to another",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["scene", "create", "Yard"]
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--add",
+          "[{\"model\":\"Door\",\"position\":[1,0,0],\"rotation\":[0,30,0]}]"
+        ],
+        "save": {
+          "door": "created.items.0.id"
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--add",
+          "[{\"model\":\"Grass tile\",\"attach\":{\"to\":\"${door}\",\"spot\":\"socket_lamp\"}}]"
+        ],
+        "out": {
+          "created": {
+            "total": 1,
+            "items": [
+              {
+                "position": [
+                  {
+                    "$about": 1,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": 2,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": 0,
+                    "$within": 0.001
+                  }
+                ],
+                "rotation": [
+                  {
+                    "$about": 0,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": 30,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": 0,
+                    "$within": 0.001
+                  }
+                ],
+                "attached": {
+                  "to": "${door}",
+                  "spot": "socket_lamp"
+                }
+              }
+            ]
+          }
+        },
+        "save": {
+          "tile": "created.items.0.id"
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--change",
+          "[{\"object\":\"${door}\",\"position\":[2,0,1]}]"
+        ]
+      },
+      {
+        "run": ["scene", "show", "Yard", "--objects", "${tile}"],
+        "out": {
+          "objects": {
+            "items": [
+              {
+                "position": [
+                  {
+                    "$about": 2,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": 2,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": 1,
+                    "$within": 0.001
+                  }
+                ],
+                "attached": {
+                  "to": "${door}"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--change",
+          "[{\"object\":\"${tile}\",\"attach\":{\"to\":\"${door}\",\"spot\":\"socket_lamp\",\"with\":\"socket_top\"}}]"
+        ]
+      },
+      {
+        "run": ["scene", "show", "Yard", "--objects", "${tile}"],
+        "out": {
+          "objects": {
+            "items": [
+              {
+                "position": [
+                  {
+                    "$about": 2,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": 1.9,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": 1,
+                    "$within": 0.001
+                  }
+                ],
+                "attached": {
+                  "with": "socket_top"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--change",
+          "[{\"object\":\"${tile}\",\"position\":[0,0,0]}]"
+        ]
+      },
+      {
+        "run": ["scene", "show", "Yard", "--objects", "${tile}"],
+        "out": {
+          "objects": {
+            "items": [
+              {
+                "position": [
+                  {
+                    "$about": 0,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": 0,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": 0,
+                    "$within": 0.001
+                  }
+                ],
+                "attached": "<none>"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--add",
+          "[{\"model\":\"Grass tile\",\"attach\":{\"to\":\"${door}\",\"spot\":\"socket_nothing\"}}]"
+        ],
+        "error": "not_found"
+      }
+    ]
+  },
+  {
+    "name": "groups",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["scene", "create", "Yard"]
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--add",
+          "[{\"model\":\"Door\",\"rotation\":[0,30,0]},{\"model\":\"Gardener\",\"position\":[3,0,0]}]"
+        ],
+        "save": {
+          "door": "created.items.0.id",
+          "gardener": "created.items.1.id"
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--groups",
+          "[{\"name\":\"Gate\",\"objects\":[\"${door}\"]}]"
+        ],
+        "out": {
+          "groups": {
+            "$has": [
+              {
+                "id": "<id>",
+                "name": "Gate",
+                "objects": 1
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--groups",
+          "[{\"group\":\"Gate\",\"move\":[0,0,-1],\"rotate\":[0,30,0]}]"
+        ]
+      },
+      {
+        "run": ["scene", "show", "Yard", "--objects", "${door}"],
+        "out": {
+          "objects": {
+            "items": [
+              {
+                "position": [
+                  {
+                    "$about": 0,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": 0,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": -1,
+                    "$within": 0.001
+                  }
+                ],
+                "rotation": [
+                  {
+                    "$about": 0,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": 60,
+                    "$within": 0.001
+                  },
+                  {
+                    "$about": 0,
+                    "$within": 0.001
+                  }
+                ],
+                "group": {
+                  "name": "Gate"
+                }
+              }
+            ]
+          },
+          "groups": [
+            {
+              "name": "Gate",
+              "objects": 1
+            }
+          ]
+        }
+      },
+      {
+        "run": ["scene", "arrange", "Yard", "--groups", "[{\"group\":\"Gate\",\"ungroup\":true}]"],
+        "out": {
+          "objects": 2
+        }
+      },
+      {
+        "run": ["scene", "show", "Yard"],
+        "out": {
+          "groups": []
+        }
+      }
+    ]
+  },
+  {
+    "name": "the look: a preset and what is merged into it",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["scene", "create", "Yard"]
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--look",
+          "{\"preset\":\"dusk\",\"fog\":{\"density\":0.03}}"
+        ]
+      },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "background": "#5d6b88",
+            "gradient": {
+              "top": "#2e4a6b",
+              "horizon": "#f2a27c",
+              "clouds": 0.3,
+              "stars": 0.1
+            },
+            "floor": {
+              "show": "plain",
+              "color": "#6b6f80"
+            },
+            "fog": {
+              "density": 0.03
+            },
+            "sun": {
+              "azimuth": -75,
+              "elevation": 9,
+              "color": "#ffb37a",
+              "intensity": 1.8,
+              "softness": 1
+            },
+            "ambient": {
+              "sky": "#9fb4dc",
+              "ground": "#6e6480",
+              "intensity": 0.9
+            },
+            "exposure": 1
+          }
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--look",
+          "{\"sun\":{\"elevation\":20},\"gradient\":null,\"post\":{\"bloomStrength\":0.5}}"
+        ]
+      },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "background": "#5d6b88",
+            "gradient": "<none>",
+            "fog": {
+              "density": 0.03
+            },
+            "sun": {
+              "azimuth": -75,
+              "elevation": 20,
+              "color": "#ffb37a"
+            },
+            "post": {
+              "bloomStrength": 0.5,
+              "bloomThreshold": 1,
+              "vignette": 0.18,
+              "contrast": 1
+            }
+          }
+        }
+      },
+      {
+        "run": ["scene", "arrange", "Yard", "--look", "{\"preset\":\"studio\"}"]
+      },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "background": "#eef0f2",
+            "fog": {
+              "density": 0
+            },
+            "sun": {
+              "azimuth": -35,
+              "elevation": 50
+            },
+            "post": "<none>"
+          }
+        }
+      },
+      {
+        "run": ["scene", "arrange", "Yard", "--look", "{\"preset\":\"noon\"}"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["scene", "arrange", "Yard", "--look", "{\"sun\":{\"elevation\":120}}"],
+        "error": "bad_input"
+      }
+    ]
+  },
+  {
+    "name": "lights, water and effects",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["scene", "create", "Yard"]
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--terrain",
+          "{\"shape\":\"disc\",\"width\":12,\"depth\":12,\"thickness\":0.5,\"center\":[0,0],\"topColor\":\"#8fae7a\",\"sideColor\":\"#7a5c42\"}",
+          "--lights",
+          "[{\"type\":\"point\",\"name\":\"Lamp\",\"position\":[0,2,0],\"color\":\"#ffffff\",\"intensity\":12,\"distance\":6,\"decay\":2,\"castShadow\":false}]",
+          "--effects",
+          "[{\"set\":\"sparks\",\"effect\":\"burst\",\"position\":[0,1,0]}]"
+        ]
+      },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "terrain": {
+            "shape": "disc",
+            "hills": "<none>"
+          },
+          "water": "<none>",
+          "lights": [
+            {
+              "id": "<id>",
+              "name": "Lamp",
+              "enabled": true
+            }
+          ],
+          "effects": [
+            {
+              "id": "<id>",
+              "set": "sparks",
+              "effect": "burst",
+              "size": 1,
+              "amount": 1
+            }
+          ]
+        }
+      },
+      {
+        "run": ["scene", "arrange", "Yard", "--terrain", "null", "--lights", "[]"]
+      },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "terrain": "<none>",
+          "effects": {
+            "$count": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "skies",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "write": {
+          "clear.hdr": {
+            "copy": "tests/contract/files/sky.hdr"
+          },
+          "panel.png": {
+            "copy": "fixtures/texture-paint-panel-annotated.png"
+          }
+        }
+      },
+      {
+        "run": ["sky", "add", "clear.hdr", "--name", "Clear sky"],
+        "out": {
+          "id": "<id>",
+          "name": "Clear sky",
+          "type": "hdr",
+          "width": "<number>",
+          "height": "<number>",
+          "bytes": "<number>"
+        },
+        "save": {
+          "sky": "id"
+        }
+      },
+      {
+        "run": ["sky", "add", "clear.hdr"],
+        "out": {
+          "id": "${sky}"
+        }
+      },
+      {
+        "run": ["sky", "list"],
+        "out": {
+          "total": 2,
+          "items": {
+            "$has": [
+              {
+                "id": "${sky}",
+                "name": "Clear sky"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["sky", "add", "panel.png"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["sky", "add", "none.hdr"],
+        "error": "not_found"
+      },
+      {
+        "run": ["scene", "create", "Yard"]
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--look",
+          "{\"sky\":{\"sky\":\"Clear sky\",\"rotation\":90,\"visible\":true}}"
+        ]
+      },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "sky": {
+              "rotation": 90,
+              "visible": true
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "remove", "--skies", "Clear sky"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["scene", "arrange", "Yard", "--look", "{\"sky\":null}"]
+      },
+      {
+        "run": ["pack", "remove", "--skies", "Clear sky"],
+        "out": {
+          "items": [
+            {
+              "kind": "sky",
+              "id": "${sky}",
+              "name": "Clear sky"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["scene", "arrange", "Yard", "--look", "{\"sky\":{\"sky\":\"Clear sky\"}}"],
+        "error": "not_found"
+      }
+    ]
+  },
+  {
+    "name": "a scene of a hundred objects",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["scene", "create", "Field"]
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Field",
+          "--arrays",
+          "[{\"shape\":\"grid\",\"model\":\"Gardener\",\"count\":100,\"spacing\":2}]",
+          "--add",
+          "[{\"model\":\"Door\"}]"
+        ],
+        "out": {
+          "objects": 101,
+          "created": {
+            "total": 101
+          }
+        }
+      },
+      {
+        "run": ["scene", "show", "Field"],
+        "out": {
+          "byModel": {
+            "total": 2,
+            "items": {
+              "$has": [
+                {
+                  "name": "Gardener",
+                  "count": 100
+                },
+                {
+                  "name": "Door",
+                  "count": 1
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "run": ["scene", "show", "Field", "--query", "door"],
+        "out": {
+          "objects": {
+            "total": 1,
+            "items": [
+              {
+                "model": {
+                  "name": "Door"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+]

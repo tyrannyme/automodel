@@ -1,0 +1,716 @@
+[
+  {
+    "name": "planned and edited",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Crate\",\"brief\":\"A crate.\",\"folder\":\"Props\"},{\"name\":\"Crate\",\"folder\":\"Dock\"},{\"name\":\"Barrel\",\"acceptance\":{\"requiredParts\":[\"Hoop\"]}}]"
+        ],
+        "out": {
+          "items": {
+            "$count": 3
+          }
+        },
+        "save": {
+          "first": "items.0.id",
+          "barrel": "items.2.id"
+        }
+      },
+      {
+        "run": ["model", "list"],
+        "out": {
+          "total": 3,
+          "items": {
+            "$has": [
+              {
+                "name": "Barrel",
+                "status": "planned"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--tags", "x"],
+        "error": "ambiguous",
+        "details": {
+          "candidates": {
+            "$count": 2
+          }
+        }
+      },
+      {
+        "run": ["model", "edit", "props/crate", "--tags", "x"],
+        "out": {
+          "items": [
+            {
+              "id": "${first}",
+              "tags": ["x"]
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "edit", "${barrel}", "BARREL", "--tags", "y"],
+        "out": {
+          "items": [
+            {
+              "name": "Barrel"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "edit", "Barel", "--tags", "x"],
+        "error": "not_found",
+        "details": {
+          "candidates": {
+            "$has": [
+              {
+                "id": "${barrel}",
+                "name": "Barrel"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": [
+          "model",
+          "edit",
+          "Barrel",
+          "--name",
+          "Big barrel",
+          "--folder",
+          "Props/Wood",
+          "--collision",
+          "box",
+          "--triangle-budget",
+          "400",
+          "--role",
+          "scene-support"
+        ],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "id": "${barrel}",
+              "name": "Big barrel",
+              "folder": "Props/Wood",
+              "collision": "box",
+              "role": "scene-support"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "list", "--folder", "Props/Wood"],
+        "out": {
+          "total": 1
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "items": [
+            {
+              "models": 2,
+              "planned": 2
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "show", "Big barrel"],
+        "out": {
+          "items": [
+            {
+              "triangleBudget": {
+                "triangles": 400,
+                "source": "model"
+              },
+              "acceptance": {
+                "requiredParts": ["Hoop"]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": [
+          "model",
+          "edit",
+          "--edits",
+          "[{\"models\":[\"Big barrel\"],\"folder\":null,\"triangleBudget\":null,\"acceptance\":null,\"role\":\"deliverable\"}]"
+        ],
+        "out": {
+          "items": [
+            {
+              "name": "Big barrel"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "show", "Big barrel"],
+        "out": {
+          "items": [
+            {
+              "folder": "<none>",
+              "role": "<none>",
+              "acceptance": "<none>",
+              "triangleBudget": {
+                "source": "default"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "many edits, all or nothing",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Crate\"},{\"name\":\"Barrel\"},{\"name\":\"Chest\"}]"
+        ]
+      },
+      {
+        "run": ["model", "edit", "Crate", "Barrel", "--folder", "Yard", "--add-tags", "market"],
+        "out": {
+          "total": 2,
+          "items": [
+            {
+              "name": "Crate",
+              "folder": "Yard"
+            },
+            {
+              "name": "Barrel",
+              "folder": "Yard"
+            }
+          ]
+        }
+      },
+      {
+        "run": [
+          "model",
+          "edit",
+          "--edits",
+          "[{\"models\":[\"Crate\",\"Barrel\"],\"tags\":[\"old\"]},{\"models\":[\"Chest\"],\"brief\":\"A chest.\"}]"
+        ],
+        "out": {
+          "total": 3
+        }
+      },
+      {
+        "run": [
+          "model",
+          "edit",
+          "--edits",
+          "[{\"models\":[\"Chest\"],\"folder\":\"Yard\"},{\"models\":[\"Anchor\"],\"folder\":\"Yard\"}]"
+        ],
+        "error": "not_found"
+      },
+      {
+        "run": ["model", "list", "--folder", "Yard"],
+        "out": {
+          "total": 2
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "Barrel", "--brief", "Both."],
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Lamp\"},{\"name\":\"Post\",\"folder\":\"../up\"}]"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "list"],
+        "out": {
+          "total": 3
+        }
+      }
+    ]
+  },
+  {
+    "name": "a long list, page by page",
+    "env": {
+      "CATKIT_PACK": "Long market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Long market"]
+      },
+      {
+        "write": {
+          "many.json": {
+            "times": 100,
+            "json": {
+              "name": "Stall $n",
+              "folder": "Stalls"
+            }
+          },
+          "names.json": {
+            "times": 100,
+            "json": "Stall $n"
+          }
+        }
+      },
+      {
+        "run": ["model", "plan", "--models", "@many.json"],
+        "out": {
+          "items": {
+            "$count": 100
+          }
+        }
+      },
+      {
+        "run": ["model", "edit", "--models", "@names.json", "--tags", "stall"],
+        "out": {
+          "total": 100,
+          "items": {
+            "$count": 50
+          }
+        }
+      },
+      {
+        "write": {
+          "many.json": {
+            "times": 100,
+            "json": {
+              "name": "Lamp $n"
+            }
+          },
+          "more.json": {
+            "times": 100,
+            "json": {
+              "name": "Post $n"
+            }
+          }
+        }
+      },
+      {
+        "run": ["model", "plan", "--models", "@many.json"]
+      },
+      {
+        "run": ["model", "plan", "--models", "@more.json"]
+      },
+      {
+        "run": ["model", "list"],
+        "out": {
+          "total": 300,
+          "next": "re:^catkit model list .*--from \\d+"
+        },
+        "save": {
+          "next": "next"
+        }
+      },
+      {
+        "run": "${next}",
+        "out": {
+          "total": 300,
+          "items": "<any>"
+        }
+      },
+      {
+        "run": ["model", "list", "--query", "Stall", "--from", "90"],
+        "out": {
+          "total": 100,
+          "items": {
+            "$count": 10
+          },
+          "next": "<none>"
+        }
+      },
+      {
+        "run": ["model", "list", "--from", "300"],
+        "out": {
+          "total": 300,
+          "items": [],
+          "next": "<none>"
+        }
+      },
+      {
+        "run": ["pack", "show"],
+        "out": {
+          "models": {
+            "total": 300,
+            "next": "<text>"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "files in and out",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "write": {
+          "lantern.glb": {
+            "copy": "fixtures/lantern.glb"
+          },
+          "rock.glb": {
+            "copy": "fixtures/rock-large.glb"
+          }
+        }
+      },
+      {
+        "write": {
+          "mushroom.vox": {
+            "copy": "fixtures/voxel-mushroom.vox"
+          }
+        }
+      },
+      {
+        "run": ["model", "import", "lantern.glb"],
+        "out": {
+          "items": [
+            {
+              "file": "<text>",
+              "id": "<id>",
+              "name": "Lantern",
+              "version": {
+                "id": "<id>",
+                "number": 1
+              },
+              "triangles": 158,
+              "checks": {
+                "status": "pass"
+              }
+            }
+          ]
+        },
+        "save": {
+          "lantern": "items.0.id"
+        }
+      },
+      {
+        "run": ["model", "import", "rock.glb", "mushroom.vox", "--folder", "Garden"],
+        "out": {
+          "items": [
+            {
+              "name": "Rock"
+            },
+            {
+              "name": "Mushroom"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "list", "--folder", "Garden"],
+        "out": {
+          "total": 2
+        }
+      },
+      {
+        "run": ["model", "import", "rock.glb", "--model", "Lantern"],
+        "out": {
+          "items": [
+            {
+              "id": "${lantern}",
+              "version": {
+                "number": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "export", "lantern", "rock", "--to", "out/"],
+        "out": {
+          "items": [
+            {
+              "name": "Lantern",
+              "file": "path:out/lantern.glb"
+            },
+            {
+              "name": "Rock"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "export", "mushroom", "--to", "m.vox", "--format", "vox"],
+        "files": {
+          "out/lantern.glb": {
+            "type": "glb"
+          },
+          "out/rock.glb": {
+            "type": "glb"
+          },
+          "m.vox": {
+            "text": "re:^VOX "
+          }
+        }
+      },
+      {
+        "run": ["model", "export", "lantern", "--to", "lantern.fbx", "--format", "fbx"],
+        "files": {
+          "lantern.fbx": {
+            "type": "fbx"
+          }
+        }
+      },
+      {
+        "run": ["model", "export", "lantern", "--to", "lantern.fbx", "--format", "fbx"],
+        "error": "conflict"
+      },
+      {
+        "run": [
+          "model",
+          "export",
+          "lantern",
+          "--to",
+          "lantern.fbx",
+          "--format",
+          "fbx",
+          "--overwrite"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "one file of several is wrong",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "write": {
+          "lantern.glb": {
+            "copy": "fixtures/lantern.glb"
+          }
+        }
+      },
+      {
+        "write": {
+          "mushroom.vox": {
+            "copy": "fixtures/voxel-mushroom.vox"
+          }
+        }
+      },
+      {
+        "run": ["model", "import", "none.glb", "lantern.glb", "mushroom.vox"],
+        "exit": 8,
+        "out": {
+          "items": [
+            {
+              "file": "<text>",
+              "id": "<none>",
+              "error": {
+                "code": "not_found",
+                "message": "<text>"
+              }
+            },
+            {
+              "name": "Lantern",
+              "error": "<none>"
+            },
+            {
+              "name": "Mushroom"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "import", "none.glb"],
+        "error": "not_found"
+      },
+      {
+        "run": ["model", "export", "lantern", "mushroom", "--to", "out/", "--format", "vox"],
+        "exit": 8,
+        "out": {
+          "items": [
+            {
+              "name": "Lantern",
+              "file": "<none>",
+              "error": {
+                "code": "<text>",
+                "message": "<text>"
+              }
+            },
+            {
+              "name": "Mushroom",
+              "file": "path:out/mushroom.vox"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "list"],
+        "out": {
+          "total": 2
+        }
+      }
+    ]
+  },
+  {
+    "name": "the current version, and ready",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["model", "edit", "Gardener", "--ready"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "edit", "Door", "--current", "1"],
+        "out": {
+          "items": [
+            {
+              "name": "Door",
+              "status": "in-progress",
+              "current": {
+                "id": "00000001-0002-4000-8000-000000000001",
+                "number": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "edit", "Door", "--current", "00000001-0002-4000-8000-000000000002"],
+        "out": {
+          "items": [
+            {
+              "status": "ready",
+              "current": {
+                "number": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "edit", "Door", "--current", "7"],
+        "error": "not_found",
+        "files": {
+          "${library}/packs/00000001-0000-4000-8000-000000000001/pack.json": {
+            "json": {
+              "models": [
+                {
+                  "current": "00000001-0002-4000-8000-000000000002",
+                  "status": "<none>"
+                },
+                "<any>",
+                {
+                  "versions": [
+                    {
+                      "ready": "<none>"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "run": ["model", "edit", "Door", "--no-ready"],
+        "out": {
+          "items": [
+            {
+              "name": "Door",
+              "status": "in-progress"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "list", "--status", "ready"],
+        "out": {
+          "total": 0
+        },
+        "files": {
+          "${library}/packs/00000001-0000-4000-8000-000000000001/pack.json": {
+            "json": {
+              "models": [
+                {
+                  "versions": [
+                    {},
+                    {
+                      "ready": "<none>"
+                    }
+                  ]
+                },
+                "<any>",
+                "<any>"
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+]

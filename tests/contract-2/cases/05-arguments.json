@@ -1,0 +1,325 @@
+[
+  {
+    "name": "ways to give the same input",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["pack", "edit", "Market", "--input", "{\"style\":\"From the object.\"}"],
+        "out": {
+          "style": "From the object."
+        }
+      },
+      {
+        "run": ["pack", "edit", "Market", "--input", "-"],
+        "stdin": "{\"style\":\"Piped.\"}",
+        "out": {
+          "style": "Piped."
+        }
+      },
+      {
+        "write": {
+          "in.json": "{\"style\":\"From the file.\",\"triangleBudget\":700}",
+          "style.txt": "From a text.\n"
+        }
+      },
+      {
+        "run": ["pack", "edit", "Market", "--input", "in.json"],
+        "out": {
+          "style": "From the file.",
+          "triangleBudget": {
+            "triangles": 700
+          }
+        }
+      },
+      {
+        "run": ["pack", "edit", "Market", "--input", "in.json", "--style", "From the flag."],
+        "out": {
+          "style": "From the flag."
+        }
+      },
+      {
+        "run": ["pack", "edit", "Market", "--style", "@style.txt"],
+        "out": {
+          "style": "From a text.\n"
+        }
+      },
+      {
+        "run": ["pack", "edit", "Market", "--style", "@-"],
+        "stdin": "Piped too.",
+        "out": {
+          "style": "Piped too."
+        }
+      },
+      {
+        "run": ["pack", "edit", "Market", "--style", "@@home"],
+        "out": {
+          "style": "@home"
+        }
+      },
+      {
+        "run": ["pack", "edit", "Market", "--style=--as"],
+        "out": {
+          "style": "--as"
+        }
+      },
+      {
+        "run": ["pack", "edit", "Market", "--triangle-budget", "800", "--triangle-budget", "900"],
+        "out": {
+          "triangleBudget": {
+            "triangles": 900
+          }
+        }
+      },
+      {
+        "run": ["pack", "edit", "--style", "The pack is a variable."],
+        "out": {
+          "name": "Market"
+        }
+      },
+      {
+        "run": ["pack", "note", "--", "--Scale", "2 m."],
+        "out": {
+          "title": "--Scale"
+        }
+      }
+    ]
+  },
+  {
+    "name": "lists",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "plan", "Crate"]
+      },
+      {
+        "run": ["model", "edit", "Crate", "--tags", "a", "b"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "name": "Crate",
+              "tags": ["a", "b"]
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--tags", "a", "--tags", "c"],
+        "out": {
+          "items": [
+            {
+              "tags": ["a", "c"]
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--tags=[\"d\",\"e\"]"],
+        "out": {
+          "items": [
+            {
+              "tags": ["d", "e"]
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--add-tags", "f", "--remove-tags", "d"],
+        "out": {
+          "items": [
+            {
+              "tags": ["e", "f"]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "mistakes",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "plan", "Crate"]
+      },
+      {
+        "run": ["model", "edit", "Crate", "--colour", "red"],
+        "error": "bad_input",
+        "says": "re:--colour"
+      },
+      {
+        "run": ["model", "edit", "Crate", "--triangle-budget", "many"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "edit", "Crate", "--collision", "round"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "edit", "Crate", "--brief", "--tags", "a"],
+        "error": "bad_input",
+        "next": "re:--brief="
+      },
+      {
+        "run": ["pack", "edit", "--input", "{\"stile\":\"x\"}"],
+        "error": "bad_input",
+        "says": "re:stile"
+      },
+      {
+        "run": ["pack", "edit", "--input", "[1]"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["pack", "edit", "--input", "nothing.json"],
+        "error": "not_found"
+      },
+      {
+        "run": ["pack", "edit", "--style", "@nothing.txt"],
+        "error": "not_found",
+        "says": "re:nothing.txt"
+      },
+      {
+        "run": ["model", "edit"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "plan", "--models", "[{"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "show"],
+        "error": "bad_input"
+      }
+    ]
+  },
+  {
+    "name": "one or many",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "plan", "Crate", "--brief", "A crate.", "--folder", "Props"],
+        "out": {
+          "items": [
+            {
+              "id": "<id>",
+              "name": "Crate",
+              "folder": "Props"
+            }
+          ]
+        }
+      },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Barrel\",\"brief\":\"A barrel.\"},{\"name\":\"Chest\"}]"
+        ],
+        "out": {
+          "items": [
+            {
+              "name": "Barrel"
+            },
+            {
+              "name": "Chest"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "plan", "--input", "{\"models\":[{\"name\":\"Sack\"}]}"],
+        "out": {
+          "items": [
+            {
+              "name": "Sack"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "plan", "Post", "--models", "[{\"name\":\"Lamp\"}]"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "plan", "--brief", "Tall.", "--models", "[{\"name\":\"Lamp\"}]"],
+        "error": "bad_input",
+        "says": "re:brief"
+      },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--folder",
+          "Yard",
+          "--input",
+          "{\"models\":[{\"name\":\"Lamp\"}]}"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "model",
+          "edit",
+          "Crate",
+          "--edits",
+          "[{\"models\":[\"Chest\"],\"folder\":\"Yard\"}]"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "list"],
+        "out": {
+          "total": 4
+        }
+      }
+    ]
+  }
+]

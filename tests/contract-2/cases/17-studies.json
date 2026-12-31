@@ -1,0 +1,182 @@
+[
+  {
+    "name": "studies",
+    "steps": [
+      {
+        "run": ["study", "show", "cart"],
+        "out": {
+          "topic": "cart",
+          "text": "<text>"
+        }
+      },
+      {
+        "run": ["study", "show", "boat"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["study", "search", "barrel"],
+        "error": "missing",
+        "next": "<text>"
+      },
+      {
+        "write": {
+          "../data/catkit/reference-library/8ccc5cd845de2ee299708ca00ff3eb89dd761ea215fe1ac4e40eaa49ccc4b809/catalog.json": {
+            "json": {
+              "packs": [
+                {
+                  "id": "harbour",
+                  "title": "Harbour",
+                  "creator": "Mia",
+                  "description": "",
+                  "catalog": "harbour/catalog.json",
+                  "source_url": "https://example.com"
+                }
+              ]
+            }
+          },
+          "../data/catkit/reference-library/8ccc5cd845de2ee299708ca00ff3eb89dd761ea215fe1ac4e40eaa49ccc4b809/harbour/catalog.json": {
+            "json": {
+              "assets": [
+                {
+                  "id": "barrel",
+                  "title": "Barrel",
+                  "description": "",
+                  "tags": [],
+                  "models": ["barrel.glb"],
+                  "metadata": {}
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "run": ["study", "search", "barrel"],
+        "out": {
+          "total": 1,
+          "items": {
+            "$count": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "Poly Haven",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "out": {
+          "id": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["polyhaven", "search", "planks", "--type", "textures"],
+        "out": {
+          "total": 1,
+          "results": [
+            {
+              "id": "painted_planks"
+            }
+          ]
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["polyhaven", "search", "--type", "models"],
+        "out": {
+          "total": 1
+        }
+      },
+      {
+        "run": [
+          "polyhaven",
+          "download",
+          "painted_planks",
+          "--type",
+          "textures",
+          "--resolution",
+          "1k"
+        ],
+        "out": {
+          "license": "CC0-1.0",
+          "cached": false,
+          "sizeMeters": [1.5, 1.5]
+        }
+      },
+      {
+        "run": [
+          "polyhaven",
+          "download",
+          "painted_planks",
+          "--type",
+          "textures",
+          "--resolution",
+          "1k"
+        ],
+        "out": {
+          "cached": true
+        }
+      },
+      {
+        "run": [
+          "polyhaven",
+          "download",
+          "painted_planks",
+          "--type",
+          "textures",
+          "--resolution",
+          "4k"
+        ],
+        "error": "not_found"
+      },
+      {
+        "run": ["polyhaven", "download", "clear_sky", "--type", "hdris", "--resolution", "1k"],
+        "out": {
+          "format": "hdr"
+        },
+        "save": {
+          "sky": "path"
+        }
+      },
+      {
+        "run": ["sky", "add", "${sky}", "--name", "Clear sky"],
+        "out": {
+          "name": "Clear sky",
+          "type": "hdr"
+        }
+      },
+      {
+        "run": ["sky", "list"],
+        "out": {
+          "total": 1
+        }
+      },
+      {
+        "run": ["polyhaven", "download", "street_sign", "--type", "models", "--resolution", "1k"],
+        "out": {
+          "polycount": 12
+        }
+      },
+      {
+        "run": ["polyhaven", "import", "street_sign", "--resolution", "1k"],
+        "out": {
+          "id": "<id>",
+          "name": "Street Sign",
+          "version": {
+            "number": 1
+          },
+          "cached": true,
+          "polyhaven": "<any>"
+        }
+      }
+    ]
+  }
+]

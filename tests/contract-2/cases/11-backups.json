@@ -1,0 +1,379 @@
+[
+  {
+    "name": "saved, deleted and back",
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["pack", "backup", "every.zip", "--pack", "Every field"],
+        "out": {
+          "file": "path:every.zip",
+          "bytes": "<number>",
+          "leftOut": "<none>"
+        },
+        "files": {
+          "every.zip": {
+            "type": "zip",
+            "holds": [
+              "backup.json",
+              "pack.json",
+              "models/00000001-0001-4000-8000-000000000001/00000001-0002-4000-8000-000000000001.glb",
+              "remarks/00000001-0015-4000-8000-000000000002.json"
+            ]
+          }
+        }
+      },
+      {
+        "run": ["pack", "backup", "every.zip", "--pack", "Every field"],
+        "error": "conflict"
+      },
+      {
+        "run": ["pack", "backup", "every.zip", "--pack", "Every field", "--overwrite"]
+      },
+      {
+        "run": ["pack", "delete", "Every field"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["pack", "delete", "Every field", "--confirm", "A new pack"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["pack", "delete", "Every field", "--confirm", "Every field"],
+        "out": {
+          "id": "00000001-0000-4000-8000-000000000001",
+          "name": "Every field",
+          "file": "<path>"
+        },
+        "save": {
+          "deleted": "file"
+        },
+        "files": {
+          "${library}/packs/00000001-0000-4000-8000-000000000001": null
+        }
+      },
+      {
+        "run": ["pack", "show", "Every field"],
+        "error": "not_found"
+      },
+      {
+        "run": ["pack", "restore", "${deleted}"],
+        "out": {
+          "id": "<id>",
+          "name": "Every field"
+        },
+        "save": {
+          "back": "id"
+        }
+      },
+      {
+        "run": ["model", "list", "--pack", "Every field"],
+        "out": {
+          "total": 3
+        },
+        "files": {
+          "${library}/packs/${back}/pack.json": {
+            "json": {
+              "releases": [
+                {
+                  "version": "1.0",
+                  "path": "<none>"
+                }
+              ],
+              "models": [
+                {
+                  "id": "00000001-0001-4000-8000-000000000001",
+                  "versions": {
+                    "$count": 2
+                  }
+                },
+                "<any>",
+                "<any>"
+              ],
+              "scenes": {
+                "$count": 2
+              }
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "restore", "every.zip"]
+      },
+      {
+        "run": ["pack", "list", "Every field"],
+        "out": {
+          "total": 2
+        }
+      },
+      {
+        "run": ["pack", "show", "Every field"],
+        "error": "ambiguous"
+      }
+    ]
+  },
+  {
+    "name": "a backup of format 2",
+    "steps": [
+      {
+        "write": {
+          "new.zip": {
+            "copy": "fixtures/format-2/deleted/a-new-pack-00000003-0017-4000-8000-000000000001.zip"
+          }
+        }
+      },
+      {
+        "run": ["pack", "restore", "new.zip"],
+        "out": {
+          "id": "<id>",
+          "name": "A new pack",
+          "leftOut": "<none>"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "list", "--pack", "A new pack"],
+        "out": {
+          "total": 2,
+          "items": {
+            "$has": [
+              {
+                "id": "00000003-0001-4000-8000-000000000001",
+                "name": "Box",
+                "status": "ready"
+              },
+              {
+                "name": "Lid",
+                "status": "planned"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["scene", "show", "Table", "--pack", "A new pack"],
+        "out": {
+          "objects": {
+            "total": 1
+          },
+          "shots": [
+            {
+              "name": "Front"
+            }
+          ]
+        },
+        "files": {
+          "${library}/packs/${pack}/pack.json": {
+            "json": {
+              "format": 2,
+              "updatedAt": "<time>",
+              "cover": "00000003-0012-4000-8000-000000000001"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a backup of format 1",
+    "steps": [
+      {
+        "write": {
+          "every.zip": {
+            "copy": "tests/contract-2/files/every-field-1.zip"
+          }
+        }
+      },
+      {
+        "run": ["pack", "restore", "every.zip"],
+        "out": {
+          "id": "<id>",
+          "name": "Every field"
+        },
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "show", "Door", "--pack", "Every field"],
+        "out": {
+          "items": [
+            {
+              "id": "00000001-0001-4000-8000-000000000001",
+              "status": "ready",
+              "versions": 2,
+              "current": {
+                "number": 2
+              },
+              "folder": "garden/doors",
+              "reviews": {
+                "$count": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["scene", "show", "Garden", "--pack", "Every field", "--include", "look"],
+        "out": {
+          "objects": {
+            "total": 2,
+            "items": [
+              {
+                "rotation": [
+                  0,
+                  {
+                    "$about": 28.64789,
+                    "$within": 0.00001
+                  },
+                  0
+                ]
+              },
+              "<any>"
+            ]
+          },
+          "look": {
+            "sun": {
+              "azimuth": 135
+            },
+            "ambient": {
+              "sky": "#ffffff"
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "show", "Every field"],
+        "out": {
+          "release": {
+            "license": "CC-BY-4.0",
+            "scene": {
+              "name": "Garden"
+            }
+          },
+          "documents": {
+            "total": 2
+          },
+          "skies": [
+            {
+              "name": "Little sky"
+            }
+          ]
+        },
+        "files": {
+          "${library}/packs/${pack}/catkit-backup.json": null,
+          "${library}/packs/${pack}/pack.json": {
+            "text": "re:^\\{\"format\":2,",
+            "json": {
+              "schemaVersion": "<none>"
+            }
+          },
+          "${library}/packs/${pack}/reviews/00000001-0002-4000-8000-000000000002/ready-review.webp": {
+            "type": "webp"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "what is no backup",
+    "steps": [
+      {
+        "write": {
+          "text.zip": "Not a zip.",
+          "sky.zip": {
+            "copy": "tests/contract/files/sky.hdr"
+          }
+        }
+      },
+      {
+        "run": ["pack", "restore", "text.zip"],
+        "error": "failed"
+      },
+      {
+        "run": ["pack", "restore", "sky.zip"],
+        "error": "failed"
+      },
+      {
+        "run": ["pack", "restore", "none.zip"],
+        "error": "not_found"
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "a capture without its file is left out",
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "write": {
+          "${library}/packs/00000001-0000-4000-8000-000000000001/captures/00000001-0012-4000-8000-000000000002.png": null
+        }
+      },
+      {
+        "run": ["pack", "backup", "every.zip", "--pack", "Every field"],
+        "out": {
+          "leftOut": {
+            "$count": 1
+          }
+        }
+      },
+      {
+        "run": ["pack", "restore", "every.zip"],
+        "save": {
+          "back": "id"
+        }
+      },
+      {
+        "run": ["pack", "show", "${back}"],
+        "out": {
+          "captures": {
+            "total": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a model without its file can't be backed up",
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "write": {
+          "${library}/packs/00000001-0000-4000-8000-000000000001/models/00000001-0001-4000-8000-000000000001/00000001-0002-4000-8000-000000000001.glb": null
+        }
+      },
+      {
+        "run": ["pack", "backup", "every.zip", "--pack", "Every field"],
+        "error": "missing",
+        "files": {
+          "every.zip": null
+        }
+      }
+    ]
+  }
+]

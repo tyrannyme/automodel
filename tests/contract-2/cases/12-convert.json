@@ -1,0 +1,196 @@
+[
+  {
+    "name": "a library of format 1",
+    "steps": [
+      {
+        "write": {
+          "old": {
+            "copy": "fixtures/format"
+          }
+        }
+      },
+      {
+        "run": ["library", "convert", "old/packs-data", "--to", "new"],
+        "out": {
+          "library": "path:new",
+          "packs": 2,
+          "leftOut": [],
+          "failed": [],
+          "bytes": "<number>"
+        },
+        "files": {
+          "old": {
+            "like": "fixtures/format"
+          },
+          "new.partial": null,
+          "new/library.json": {
+            "json": {
+              "format": 2,
+              "exampleMade": true
+            }
+          },
+          "new/settings.json": {
+            "json": {
+              "review": {
+                "by": "agent"
+              },
+              "profile": {
+                "name": "A studio",
+                "license": "CC-BY-4.0"
+              }
+            }
+          },
+          "new/converted.json": {
+            "json": {
+              "from": 1,
+              "at": "<time>",
+              "packs": [],
+              "failed": []
+            }
+          },
+          "new/packs": {
+            "names": [
+              "00000001-0000-4000-8000-000000000001",
+              "00000002-0000-4000-8000-000000000001"
+            ]
+          },
+          "new/packs/00000001-0000-4000-8000-000000000001": {
+            "like": "fixtures/format-2/packs/00000001-0000-4000-8000-000000000001"
+          },
+          "new/packs/00000002-0000-4000-8000-000000000001": {
+            "like": "fixtures/format-2/packs/00000002-0000-4000-8000-000000000001"
+          }
+        }
+      },
+      {
+        "run": ["pack", "list", "--library", "new"],
+        "out": {
+          "total": 2,
+          "items": [
+            {
+              "name": "Every field",
+              "favorite": true
+            },
+            {
+              "name": "An older pack"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["library", "convert", "old/packs-data", "--to", "new"],
+        "error": "conflict"
+      }
+    ]
+  },
+  {
+    "name": "into the library itself",
+    "steps": [
+      {
+        "write": {
+          "old": {
+            "copy": "fixtures/format"
+          }
+        }
+      },
+      {
+        "run": ["library", "convert", "old/packs-data"],
+        "out": {
+          "library": "path:${library}",
+          "packs": 2
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 2
+        }
+      }
+    ]
+  },
+  {
+    "name": "what it does without",
+    "steps": [
+      {
+        "write": {
+          "old": {
+            "copy": "fixtures/format/packs-data"
+          },
+          "old/packs/00000001-0000-4000-8000-000000000001/captures/00000001-0012-4000-8000-000000000002.png": null,
+          "old/packs/00000002-0000-4000-8000-000000000001/pack.json": "{ not json"
+        }
+      },
+      {
+        "run": ["library", "convert", "old", "--to", "new"],
+        "exit": [0, 8],
+        "out": {
+          "packs": 1,
+          "leftOut": {
+            "$count": 1
+          },
+          "failed": {
+            "$count": 1
+          }
+        },
+        "files": {
+          "new/converted.json": {
+            "json": {
+              "packs": [
+                {
+                  "id": "00000001-0000-4000-8000-000000000001",
+                  "name": "Every field",
+                  "leftOut": {
+                    "$count": 1
+                  }
+                }
+              ],
+              "failed": [
+                {
+                  "id": "00000002-0000-4000-8000-000000000001",
+                  "problem": "<text>"
+                }
+              ]
+            }
+          },
+          "new/packs": {
+            "names": ["00000001-0000-4000-8000-000000000001"]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "what can't be converted",
+    "steps": [
+      {
+        "write": {
+          "empty/notes.txt": "Nothing.",
+          "old": {
+            "copy": "fixtures/format/packs-data"
+          },
+          "full/notes.txt": "Mine."
+        }
+      },
+      {
+        "run": ["library", "convert", "none", "--to", "new"],
+        "error": "not_found"
+      },
+      {
+        "run": ["library", "convert", "empty", "--to", "new"],
+        "error": "bad_input",
+        "files": {
+          "new": null
+        }
+      },
+      {
+        "run": ["library", "convert", "old", "--to", "full"],
+        "error": "conflict",
+        "files": {
+          "full": {
+            "names": ["notes.txt"]
+          }
+        }
+      }
+    ]
+  }
+]
