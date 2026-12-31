@@ -442,9 +442,45 @@
         }
       },
       {
+        "run": ["effects", "show", "sparks", "--effect", "flash"],
+        "out": {
+          "name": "sparks",
+          "total": 1,
+          "review": "<none>"
+        }
+      },
+      {
+        "run": [
+          "review",
+          "submit",
+          "${review}",
+          "--verdicts",
+          "[{\"item\":\"flash\",\"verdict\":\"revise\",\"defects\":[\"It is too dim.\"]}]"
+        ],
+        "exit": 8,
+        "out": {
+          "items": [
+            {
+              "name": "flash",
+              "verdict": "revise",
+              "defects": ["It is too dim."]
+            }
+          ]
+        }
+      },
+      {
+        "run": ["effects", "show", "sparks", "--effect", "flash"],
+        "out": {
+          "review": {
+            "verdict": "revise",
+            "defects": ["It is too dim."]
+          }
+        }
+      },
+      {
         "run": ["effects", "show", "sparks"],
         "out": {
-          "review": "<any>"
+          "review": "<none>"
         }
       },
       {

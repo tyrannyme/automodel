@@ -149,6 +149,7 @@ palette list                                                                  re
 
 effects save ¹set kinds? effects? remove?: { kinds?, effects? } restore?: version starter?: bool        write → { name, version, previous?, effects: [text], kinds: [text] }
 effects show ¹set effect? version? from?                                        read  → Page<a row of the file> and { name, version, review? }
+  Without `effect` the rows are the set's effects, then its kinds. With it they are its emitters, and `review` is the last verdict on it, if one was given on this version of the set.
 effects preview ¹set effects mount?: still|moving speed? wind? seed? amount? = 1 size? = 1 tint? distance? skyFade? plain?      job
   → { name, version, items: [{ effect, light: bool, bytes, peak, coverage, warnings, ticks, distance, clip: file }] }
   What a set's file holds has the file's own numbers. How an effect is played has metres, factors and `#`.

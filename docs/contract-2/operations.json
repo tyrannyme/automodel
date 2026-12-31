@@ -2617,7 +2617,8 @@
               "verdict": {"type": "string", "enum": ["ready", "revise"]},
               "defects": {"type": "array", "items": {"type": "string"}}
             },
-            "required": ["verdict", "defects"]
+            "required": ["verdict", "defects"],
+            "description": "With effect: the last verdict on it, if one was given on this version of the set."
           }
         },
         "required": ["total", "items", "name", "version"]

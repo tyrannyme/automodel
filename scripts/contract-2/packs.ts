@@ -619,7 +619,10 @@ export const parts: Operation[] = [
       const more = object({
         name: text(),
         version: hash,
-        "review?": object({ verdict: oneOf("ready|revise"), defects: list(text()) }),
+        "review?": object(
+          { verdict: oneOf("ready|revise"), defects: list(text()) },
+          "With effect: the last verdict on it, if one was given on this version of the set.",
+        ),
       });
       return {
         ...rows,
