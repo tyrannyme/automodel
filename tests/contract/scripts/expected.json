@@ -123,8 +123,8 @@
       ]
     },
     "09-gardener": {
-      "sha256": "4ffe01532da2cfa3449d883c921995f528d6050da1555b88e8a9822043066507",
-      "bytes": 1726396,
+      "sha256": "ba8c9c5c8a97de3ffc4c4d9029a31c92d66fa31e38be6173a8cf769831a3937e",
+      "bytes": 1716916,
       "parts": {
         "robe": 2196,
         "belt": 252,
@@ -132,7 +132,7 @@
         "sleeveR": 1036,
         "hands": 1408,
         "skull": 1758,
-        "eyes": 1736,
+        "eyes": 1832,
         "brow": 424,
         "beard": 1420,
         "pot": 574,
@@ -152,9 +152,7 @@
       },
       "printed": "",
       "modules": [],
-      "notes": [
-        "In the clip water, two pieces of eyes (0.0051 × 0.0058 × 0.0032 m and 0.074 × 0.076 × 0.076 m) press into one plane in two colours or materials, around -0.013, 1.025, 0.075, which flickers in a game. Lay them further apart, or let both follow one bone."
-      ]
+      "notes": []
     },
     "10-person": {
       "sha256": "732bab5560104fe5e3780997349a756bd56d35bed1d92628183d5953b8a7810a",

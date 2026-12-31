@@ -3,7 +3,7 @@
 Every model CatKit builds comes from a script: one TypeScript module that runs once and exports the model. This page says
 what a script may use, what it is given, what comes back and what stops it, for a program that wants to run the
 same scripts. The words themselves (`box`, `finish`, `moving` and the others) are Flesh's, in
-[Flesh's guide](https://github.com/tyrannyme/flesh/blob/v0.10.0/docs/guide.md). `package.json` pins the version of Flesh.
+[Flesh's guide](https://github.com/tyrannyme/flesh/blob/v0.10.1/docs/guide.md). `package.json` pins the version of Flesh.
 
 [The examples](#the-examples) below are ten builds and a question, from a crate to a dressed person, and fourteen scripts that fail, each
 with what it should give.
@@ -44,6 +44,9 @@ Flesh writes them in that order already, so this changes nothing in a new model.
 | `"pack"` | `palette` and `references` |
 | `"model"` | With `change` or `model`: the shapes by name as the default export, and `parts`, `clips`, `bones` and `sockets` |
 | `"parts"`, `"./parts"`, `"./parts.ts"`, `"./parts.js"` | The module `parts` of the pack |
+
+A part inside a jointed or moving group answers to its own name and to its path: `model.wheelL` and `model["gun.wheelL"]` are one shape. The keys
+that `Object.keys(model)` lists are the paths with `model`, and the short names with `change`.
 
 Modules import the same things and each other. Nothing else can be imported, with `import()` either.
 
