@@ -11,7 +11,6 @@ import type { ProjectPalette } from "./project-palette.ts";
 import type { PackNote } from "./pack-notes.ts";
 import type { ModelProvenance, ModelRole } from "./project-exports.ts";
 import type { StoreRelease } from "./store-pack.ts";
-import type { ChatThread } from "./chat-threads.ts";
 import type { Acceptance, ModelReviewRecord } from "./model-review.ts";
 import type { InstanceColors } from "./instance-colors.ts";
 import type { TripoProvenance } from "./tripo.ts";
@@ -88,13 +87,6 @@ export interface ModelRevision {
   source: ModelSource;
   note: string;
   createdAt: string;
-  /**
-   * The conversation whose turn saved it. Absent for imports, Claude Code and
-   * revisions saved before conversations ran side by side.
-   */
-  threadId?: string;
-  /** The turn of that conversation that saved it, for revisions saved since turns were recorded. */
-  turnId?: string;
   /** The engine's job that saved it, so a job cut short still knows its work was saved. */
   jobId?: string;
 }
@@ -218,16 +210,19 @@ export interface PlaygroundScene {
   cameraViewHeight?: number;
 }
 
-export interface ChatEntry {
-  id: string;
-  role: "user" | "assistant";
-  text: string;
-  createdAt: string;
-  /** The turn a user message started or steered, so the chat can show what that turn changed. */
-  turnId?: string;
+/**
+ * What an older CatKit's chat kept in a pack. Nothing shows or changes it any more: a save
+ * writes it back as it was read, and a backup carries it, with its files in `annotations/`,
+ * `chat-images/` and `chat-memory/`.
+ */
+interface OldChat {
+  annotations?: string[];
+  chatImages?: string[];
+  threads?: { id: string; [field: string]: unknown }[];
+  activeThreadId?: string;
 }
 
-export interface Pack {
+export interface Pack extends OldChat {
   noTextures?: boolean;
   world?: PackWorld;
   films?: PackFilm[];
@@ -265,17 +260,7 @@ export interface Pack {
   captureNames?: Record<string, string>;
   /** Capture paths mapped to their source scene; older captures have no association. */
   captureScenes?: Record<string, string>;
-  /** Annotated views sent to the agent. They are kept out of the capture shelf. */
-  annotations?: string[];
-  /** Images pasted in chat, kept out of the references until the agent saves one as a reference. */
-  chatImages?: string[];
-  /** Independent conversations. The first has the pack's own ID. */
-  threads?: ChatThread[];
-  activeThreadId?: string;
-  /**
-   * Durable working notes saved before checkpoints were kept per conversation, and by
-   * Claude Code, which has no conversation. Threads keep their own.
-   */
+  /** Working notes an agent left for the next one. */
   workCheckpoint?: WorkCheckpoint;
   /** Research and guidance the agent and people keep for the whole pack. */
   notes?: PackNote[];

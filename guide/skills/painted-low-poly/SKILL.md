@@ -13,8 +13,9 @@ the mesh and cut into one atlas. Everything depends on the sheet.
 ## 1. The model sheet
 
 You need orthographic views of the subject at one scale: front, a side profile
-and back. A single illustration or three-quarter render is not enough. Generate
-the sheet with `generate_reference_image`, attaching the user's reference:
+and back. A single illustration or three-quarter render is not enough. If you
+have an image model, have it draw the sheet from the user's reference, and add it with
+`add_references`; otherwise ask the user for one. This prompt works:
 
 > A clean character model sheet of the character in the attached image, for
 > texturing a low-poly 3D model. Three full-body views side by side at exactly
@@ -29,7 +30,7 @@ the sheet with `generate_reference_image`, attaching the user's reference:
 
 Check the image before building: three separate figures on a flat background,
 aligned heads and feet, the same outfit in every view, hands apart from the
-body. Regenerate rather than build on a sheet whose views disagree.
+body. Draw it again rather than build on a sheet whose views disagree.
 
 ## 2. Measure
 

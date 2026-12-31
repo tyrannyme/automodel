@@ -142,8 +142,8 @@ stay as they are. A new field that names a tool goes in that list.
 | 1         | It failed                                                      |
 | 2         | Wrong usage                                                    |
 | 3         | Not found, or the name fits more than one                      |
-| 4         | It needs the person: a paid request or a review to decide      |
-| 5         | Blender, a browser, Godot or a provider is missing, the engine can't be reached, or a file is damaged or from a newer CatKit |
+| 4         | It needs the person: a review to decide                        |
+| 5         | Blender, a browser or Godot is missing, the engine can't be reached, or a file is damaged or from a newer CatKit |
 | 6         | Claimed by someone else, changed since you read it, or busy    |
 | 7         | Still running when `--wait SECONDS` ran out                    |
 | 8         | It ran and the answer is no: checks, a review, a release check. A build is saved all the same; of several, one failed is enough |
@@ -160,7 +160,7 @@ and the guide.
 ## The engine
 
 The first command starts an engine in the background, and every command, MCP client and agent on
-the same library shares it, the app's chat included. It queues the work fairly between them, runs its own headless
+the same library shares it, the app included. It queues the work fairly between them, runs its own headless
 Blender and browser, and ends after 30 minutes without use (Blender after 10, the browser after 5).
 
 It draws scenes and plays clips in the studio's window while the app is open on the same library,
@@ -191,39 +191,16 @@ framing are right, the light is plain.
 `catkit blender serve --port 9877` runs a standing Blender for other scripts, or for an engine
 started with `--blender-port 9877`.
 
-## Settings, reviews and money
+## Settings and reviews
 
 `catkit settings` shows the settings and `catkit settings set NAME VALUE` changes one; `null` clears
-it. The app's chat has choices of its own, beside its composer, and shares the model servers.
+it.
 
 | Setting               | Values                                                                                                                              |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `review.by`           | `agent`: the calling agent judges (the default). `model`: the one in `review.model`. `person`: you. `off`: automatic checks alone |
-| `paid.mode`           | `ask`: you approve each request (the default). `allow`: what fits in `paid.dailyLimitUsd` runs without asking. `off` |
-| `review.model`        | [Any model](providers.md#choosing-models) with vision and tool calling, as `provider/name`                                         |
-| `endpoints.NAME`      | The address of [your own model server](providers.md#your-own-model-server), such as `http://localhost:11434/v1`                    |
-| `images.model`        | The model for reference images                                                                                                      |
+| `review.by`           | `agent`: the calling agent judges (the default). `person`: you. `off`: automatic checks alone |
 | `flesh.folder`        | The folder of [Flesh](https://github.com/tyrannyme/flesh#install), to check and draw finished GLBs with it and not with Blender. Off without one ([what it does](blender.md#flesh)) |
-| `models.engine`       | What new models are made with: `blender`, Python (the default), or `flesh`, TypeScript, which needs `flesh.folder`. A saved model keeps its own. The chat follows it at once; restart MCP clients after a change ([what it does](blender.md#new-models)) |
+| `models.engine`       | What new models are made with: `blender`, Python (the default), or `flesh`, TypeScript, which needs `flesh.folder`. A saved model keeps its own. Restart MCP clients after a change ([what it does](blender.md#new-models)) |
 | `blender.workers`     | How many Blenders build at once. Without a number: 2 on a computer with room, else 1                                                                              |
 
-`catkit approvals` lists the paid requests waiting for you, and `catkit approve ID` allows one, once.
-
-The chat, the command and MCP clients follow one rule for paid work you allowed ahead of time, with
-`paid.mode` `allow` or with **Pre-approve paid generations** in a chat:
-
-- It covers work whose price is known beforehand, as Tripo's is, and fits in what is left of
-  `paid.dailyLimitUsd` today (UTC). Work that is running counts. At the limit nothing more runs by
-  itself, and a limit of 0 allows nothing.
-- An image has no price beforehand, so with a limit set CatKit asks for each one. Without a limit,
-  which only a chat can go without, pre-approved images run too.
-- Your yes to one request runs it, whatever the limit says. `off` refuses that too.
-
-Each request is written down in `paid.json` before it starts, and its cost when it is known. If that
-cost never came, as when the engine was killed, the disk was full or the provider didn't say, the
-request stays under `unsettled` in `catkit approvals`. While there is one from today, CatKit asks
-each time and says why. Look up its cost at the provider and run `catkit approvals settle ID USD`, with
-0 if it wasn't charged. A Tripo request that may still finish there counts at its listed price.
-
-A shell agent has your permissions. It can approve charges and change `paid.mode` itself.
-To prevent paid generation, keep provider keys out of CatKit and the agent’s environment.
+A shell agent has your permissions, so it can change settings and decide reviews as you.

@@ -2,7 +2,6 @@ import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { updateScene } from "../../main/store.ts";
 import { createEmptyScene, duplicateScene } from "../../shared/scene-management.ts";
-import { writablePack } from "../lib/pack-access.ts";
 
 const name = z.string().trim().min(1).max(80);
 export const manageSceneSchema = z.discriminatedUnion("action", [
@@ -22,13 +21,10 @@ export const manageSceneSchema = z.discriminatedUnion("action", [
 ]);
 
 export default defineTool({
-  description:
-    "Create an empty playground scene, duplicate an existing scene with all its objects and settings, or rename a scene. Use this to make separate previews in one pack. sceneId is required for duplicate and rename. Returns the saved scene ID and scene list; pass the ID to subsequent playground tools.",
   inputSchema: manageSceneSchema,
   execute(input) {
-    writablePack(input.packId);
     // Names are checked and the scene saved inside the pack's lock, so two
-    // conversations can't both create a scene of the same name.
+    // agents can't both create a scene of the same name.
     const { pack: saved, result: scene } = updateScene(
       input.packId,
       input.action === "create" ? undefined : input.sceneId,

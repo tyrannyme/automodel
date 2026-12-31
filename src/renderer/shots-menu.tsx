@@ -12,7 +12,7 @@ import {
   MenuSubmenuTrigger,
 } from "@/components/ui/menu.tsx";
 import { Modal } from "./modal.tsx";
-import "./generate-dialog.css";
+import "./form-dialog.css";
 import "./array-dialog.css";
 
 /** The scene's saved shots, at the end of the viewport's camera menu. */
@@ -104,7 +104,7 @@ export function ShotDialog({
     (shot) => shot.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase(),
   );
   const pixels = (id: string, text: string, value: string, set: (value: string) => void) => (
-    <div className="generate-field">
+    <div className="form-dialog-field">
       <label htmlFor={id}>{text}</label>
       <span className="array-number">
         <input
@@ -121,29 +121,29 @@ export function ShotDialog({
     </div>
   );
   return (
-    <Modal label="Save view as shot" className="generate-modal array-modal" onClose={onClose}>
+    <Modal label="Save view as shot" className="form-dialog array-modal" onClose={onClose}>
       <form
-        className="generate-form"
+        className="form-dialog-form"
         onSubmit={(event) => {
           event.preventDefault();
           if (problem) return;
           onSave({ name: name.trim(), width: Number(width), height: Number(height), world });
         }}
       >
-        <header className="generate-head">
-          <span className="generate-icon">
+        <header className="form-dialog-head">
+          <span className="form-dialog-icon">
             <Camera size={20} aria-hidden="true" />
           </span>
           <div>
             <h2>Save view as shot</h2>
             <span>This camera, at the size its picture is seen</span>
           </div>
-          <button type="button" className="generate-close" aria-label="Close" onClick={onClose}>
+          <button type="button" className="form-dialog-close" aria-label="Close" onClick={onClose}>
             <X size={16} />
           </button>
         </header>
-        <div className="generate-body">
-          <div className="generate-field">
+        <div className="form-dialog-body">
+          <div className="form-dialog-field">
             <label htmlFor="shot-name">Name</label>
             <input
               id="shot-name"
@@ -153,7 +153,7 @@ export function ShotDialog({
               onChange={(event) => setName(event.target.value)}
             />
           </div>
-          <div className="generate-row">
+          <div className="form-dialog-row">
             {pixels("shot-width", "Width", width, setWidth)}
             {pixels("shot-height", "Height", height, setHeight)}
           </div>
@@ -165,18 +165,18 @@ export function ShotDialog({
             />
             Use as the pack’s world
           </label>
-          <small className="generate-hint">
+          <small className="form-dialog-hint">
             Every new build is then also shown in this scene, at this size.
           </small>
         </div>
         {problem && (
-          <p className="generate-error" role="alert">
+          <p className="form-dialog-error" role="alert">
             {problem}
           </p>
         )}
-        <footer className="generate-foot">
+        <footer className="form-dialog-foot">
           <span />
-          <div className="generate-actions">
+          <div className="form-dialog-actions">
             <button type="button" className="secondary-button" onClick={onClose}>
               Cancel
             </button>

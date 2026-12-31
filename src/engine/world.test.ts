@@ -102,7 +102,7 @@ test("a saved shot can be the pack's world, which every build is then shown in",
   });
   // The preview first, then the world at the size the game shows.
   assert.deepEqual(sizes, [
-    [64, 64],
+    [768, 768],
     [640, 360],
   ]);
   assert.deepEqual(data.world, {

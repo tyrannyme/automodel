@@ -30,7 +30,6 @@ test("strict providers can explicitly mark unused lookup and palette fields as n
     modelId,
     paletteId: null,
     note: "Fixture",
-    userPrompt: "Make a barrel",
     code: "pass",
     referenceIds: [],
     preview: true,

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { copyResources } from "../forge/resources.ts";
 import { sampleFixtures } from "../src/shared/pack.ts";
 
-test("a package holds what CatKit reads and no trace of the checkout", async (context) => {
+test("a package holds what CatKit reads", async (context) => {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "catkit-resources-"));
   context.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
   const root = path.join(temporary, "check out");
@@ -16,24 +16,8 @@ test("a package holds what CatKit reads and no trace of the checkout", async (co
       recursive: true,
       filter: (file) => !file.includes("reference-library/"),
     });
-  for (const file of [
-    "LICENSE",
-    "THIRD_PARTY_NOTICES.md",
-    "guide/skills",
-    "agent/instructions.md",
-    "bin",
-    "guide",
-    "src/renderer/assets",
-  ])
+  for (const file of ["LICENSE", "THIRD_PARTY_NOTICES.md", "bin", "guide", "src/renderer/assets"])
     fs.cpSync(file, path.join(root, file), { recursive: true });
-  const agent = path.join(root, "agent", "agent.ts");
-  const server = path.join(".output", "server", "index.mjs");
-  fs.mkdirSync(path.join(root, path.dirname(server)), { recursive: true });
-  const manifest = JSON.stringify({ path: agent, name: "Café" });
-  fs.writeFileSync(
-    path.join(root, server),
-    [agent, manifest, JSON.stringify(manifest), agent.replaceAll("\\", "/")].join("\n"),
-  );
 
   fs.mkdirSync(path.join(root, "cli"));
   fs.writeFileSync(path.join(root, "cli", "any-file.mjs"), "");
@@ -41,13 +25,7 @@ test("a package holds what CatKit reads and no trace of the checkout", async (co
   await copyResources(root, resources);
 
   // The command, with whatever its build made, and what it reads.
-  for (const file of [
-    "bin/catkit.mjs",
-    "cli/any-file.mjs",
-    "guide/start.md",
-    "guide/skills",
-    "agent/instructions.md",
-  ])
+  for (const file of ["bin/catkit.mjs", "cli/any-file.mjs", "guide/start.md", "guide/skills"])
     assert.ok(fs.existsSync(path.join(resources, file)), file);
 
   for (const file of [
@@ -74,8 +52,4 @@ test("a package holds what CatKit reads and no trace of the checkout", async (co
     fs.readdirSync(resources, { recursive: true }).filter((name) => /__pycache__/.test(`${name}`)),
     [],
   );
-
-  const built = fs.readFileSync(path.join(resources, server), "utf8");
-  assert.ok(!built.includes("check out"), built);
-  assert.ok(built.includes("Café"));
 });

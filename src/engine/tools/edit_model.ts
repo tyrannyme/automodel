@@ -2,20 +2,11 @@ import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { getPack, updateModel, updateModelReviews } from "../../main/store.ts";
 import { acceptanceSchema, cleanAcceptance } from "../../shared/model-review.ts";
-import type { PackModel } from "../../shared/pack.ts";
+import { CatkitError } from "../../shared/errors.ts";
 import { TRIANGLE_BUDGET_RANGE } from "../../shared/triangle-budget.ts";
-import { reviewModel } from "../lib/ready-review.ts";
-import { reviewRequestFor } from "../lib/review-request.ts";
 import { modelDetails } from "../lib/model-details.ts";
-import { writablePack } from "../lib/pack-access.ts";
-
-function shown(packId: string, model: PackModel | undefined) {
-  return model && modelDetails(getPack(packId), model);
-}
 
 export default defineTool({
-  description:
-    "Edit a model's name, visual brief, tags, triangle budget, acceptance criteria, review status, chosen GLB revision, release folder, deliverable/scene-support role, or provenance. Setting status ready reviews this one model the way the review tool does, so nothing becomes ready unreviewed: it is instant when the last review approved the selected revision with the same brief, acceptance and latest request (readyReview.carriedOver), or, once the automatic checks pass, when the selected revision is the last approved one moved as a whole, such as a pivot fix, with the same brief and acceptance (readyReview.moved gives the offset in meters, Z up); otherwise CatKit's automatic checks run first, and any error returns verdict revise from \"CatKit checks\" with no renders or reviewer; when they pass, an independent reviewer judges the renders against the brief and latest user request. If it finds defects, or cannot run and the user keeps unreviewed models in progress, the model stays in progress and readyReview says why. When the user skips review in the agent setup, passing checks mark it ready with readyReview.skipped and blockouts aren't reviewed. To review several models, such as every variant a pack module change rebuilt, use the review tool instead. blockoutReview asks the same reviewer whether a rough blockout and the brief's construction plan match the references before you detail it; status is unchanged.",
   inputSchema: z.object({
     packId: z.string().uuid(),
     modelId: z.string().uuid(),
@@ -70,17 +61,9 @@ export default defineTool({
       .nullable()
       .optional()
       .describe("Revision to select. Null or omitted keeps the current selection."),
-    blockoutReview: z
-      .boolean()
-      .optional()
-      .describe(
-        "Review the selected revision as a blockout against the references and the brief's construction plan, before detailing.",
-      ),
   }),
-  async execute({ packId, modelId, blockoutReview, acceptance, collision, ...patch }, ctx) {
-    ctx?.abortSignal?.throwIfAborted();
-    writablePack(packId);
-    // Strict tool schemas make models send null for unused fields; null must not deselect.
+  execute({ packId, modelId, acceptance, collision, ...patch }) {
+    // Callers may send null for unused fields; null must not deselect.
     const defined = Object.fromEntries(
       Object.entries(patch).filter(
         ([key, value]) =>
@@ -89,31 +72,20 @@ export default defineTool({
       ),
     ) as Parameters<typeof updateModel>[2];
     if (collision) defined.collision = collision === "auto" ? null : collision;
-    const reviewReady = defined.status === "ready";
-    if (blockoutReview && reviewReady)
-      throw new Error("Request a blockout review and ready status in separate edits.");
+    if (defined.status === "ready")
+      throw new CatkitError(
+        "bad_input",
+        "A model becomes ready through a review.",
+        "Call review { models }, with mode: blockout for a blockout.",
+      );
     const criteria = acceptance && cleanAcceptance(acceptance);
-    // Apply the other edits first, so the review sees a new brief or selected revision.
-    const { status: _ready, ...rest } = defined;
-    updateModel(packId, modelId, blockoutReview || reviewReady ? rest : defined);
-    // Saved once the edit has succeeded (an unknown revision fails it), and before a
-    // review, which checks the new criteria.
+    updateModel(packId, modelId, defined);
+    // Saved once the edit has succeeded: an unknown revision fails it.
     if (criteria) updateModelReviews(packId, modelId, { acceptance: criteria });
-    const edited = shown(
-      packId,
-      getPack(packId).models.find((model) => model.id === modelId),
+    const pack = getPack(packId);
+    return modelDetails(
+      pack,
+      pack.models.find((model) => model.id === modelId)!,
     );
-    if (!blockoutReview && !reviewReady) return edited;
-    const mode = blockoutReview ? "blockout" : "ready";
-    const { timingMs, ...review } = await reviewModel(
-      packId,
-      modelId,
-      mode,
-      ctx?.abortSignal,
-      reviewRequestFor(packId, modelId),
-    );
-    if (blockoutReview) return { ...edited, blockoutReview: review, timingMs };
-    const model = getPack(packId).models.find((item) => item.id === modelId);
-    return { ...shown(packId, model), readyReview: review, timingMs };
   },
 });

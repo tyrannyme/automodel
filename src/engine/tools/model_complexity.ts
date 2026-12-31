@@ -5,12 +5,8 @@ import { budgetSourceLabel, effectiveTriangleBudget } from "../../shared/triangl
 import { selectedRevision, type ModelRevision } from "../../shared/pack.ts";
 import { comparisonRevision } from "../../shared/model-comparison.ts";
 import { inspectGlbComplexity } from "../../shared/glb-complexity.ts";
-import { readablePack } from "../lib/pack-access.ts";
 
 export default defineTool({
-  // Rarely used (at most 0.2% of calls in the build of a 362-model pack), so it stays out of
-  // every call's tool list; the agent finds it with eve__search. See AGENTS.md.
-  deferred: true,
   description:
     "Read the same GLB complexity report shown in the model inspector: scene triangles, unique exported vertices, material and texture counts, image/file bytes, dimensions in meters, and heaviest parts. Compares with the edit's parent revision by default. Use before and after low-poly edits to measure changes; counts do not prove visual quality. Read-only, no Blender required. Use blender_inspect_model and the playground for visual review.",
   inputSchema: z.object({
@@ -33,7 +29,6 @@ export default defineTool({
     partLimit: z.number().int().min(1).max(40).default(10),
   }),
   execute({ packId, modelId, revisionId, compareToRevisionId, partLimit }) {
-    readablePack(packId);
     const model = getPack(packId).models.find((item) => item.id === modelId);
     if (!model) throw new Error("Model not found in this pack.");
     const revision = revisionId

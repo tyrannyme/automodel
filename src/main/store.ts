@@ -119,43 +119,8 @@ import {
   type GodotMeasurement,
   type PackCheckReport,
 } from "../shared/pack-check.ts";
-import {
-  autoTitleAllowed,
-  defaultThreadTitle,
-  ensureChatThreads,
-  isUnusedThread,
-  stepUsageFromEvent,
-  type ChatScope,
-  type ChatThread,
-  backgroundCallSources,
-  type BackgroundCall,
-  type CallUsage,
-  type ModelSpend,
-  type StepUsage,
-  type StreamMark,
-  type ThreadSpend,
-  type ThreadTurnUsage,
-} from "../shared/chat-threads.ts";
-import { apiCostUsd, stepCostUsd } from "../shared/model-pricing.ts";
 import { keptReviews, type Acceptance, type ModelReviewRecord } from "../shared/model-review.ts";
-import { stepTimingFrom } from "../shared/run-timing.ts";
 import { fileEngine, languageOf, scriptEnding, scriptEngine } from "../shared/script-language.ts";
-import {
-  closeTurn,
-  keptTurnBytes,
-  keptTurnBytesMax,
-  keptTurnRecords,
-  keptTurnRecordsMax,
-  restoreNote,
-  restoreTurn,
-  touchTurn,
-  turnSummary,
-  writtenKeys,
-  type TurnOutcome,
-  type TurnRecord,
-  type TurnSkip,
-  type TurnSummary,
-} from "../shared/turn-changes.ts";
 import {
   checkModuleName,
   comparePackSummaries,
@@ -165,7 +130,6 @@ import {
   packSummary,
   sampleFixtures,
   selectedRevision,
-  type ChatEntry,
   type ModelPatch,
   type ModelSource,
   type PackDocument,
@@ -173,7 +137,6 @@ import {
   type Pack,
   type PackHdri,
   type PackModel,
-  type ModelRevision,
   type PackModule,
   type PackPatch,
   type PackSummary,
@@ -190,12 +153,6 @@ const id = () => crypto.randomUUID();
 const packsPath = () => path.join(root(), "packs");
 const packDir = (packId: string) => path.join(packsPath(), safeId(packId));
 const manifestPath = (packId: string) => path.join(packDir(packId), "pack.json");
-
-/** Per-thread memory is a pack artifact, included in project backups. */
-export function chatMemoryDirectory(packId: string, threadId: string): string {
-  findThread(getPack(packId), threadId);
-  return path.join(packDir(packId), "chat-memory", safeId(threadId));
-}
 
 function safeId(value: string): string {
   if (!/^[a-f0-9-]{36}$/.test(value)) throw new Error("Invalid pack or item ID.");
@@ -218,48 +175,17 @@ const withPackLock = <T>(packId: string, change: () => T): T =>
 const packLockPath = (packId: string) => packLock(root(), safeId(packId));
 
 /**
- * Changes files in a folder of a pack that other code keeps there, such as a conversation's
- * memory, by the rules of every other change to the pack. A folder elsewhere has none.
+ * Changes files in a folder of a pack that other code keeps there, such as its remarks, by the rules of every other change to the pack. A folder elsewhere has none.
  */
 export function changeFilesIn<T>(folder: string, change: () => T): T {
   const [packId = ""] = path.relative(packsPath(), folder).split(path.sep);
   return /^[a-f0-9-]{36}$/.test(packId) ? withPackLock(packId, change) : change();
 }
 
-/** The conversation turn whose tool is writing, in the agent's process; null elsewhere. */
-export type TurnOrigin = { packId: string; threadId: string; turnId: string };
-let turnOrigin: () => TurnOrigin | null = () => null;
-/** The agent's process names the turn its tools run in, so their writes are the turn's. */
-export function setTurnOrigin(origin: () => TurnOrigin | null): void {
-  turnOrigin = origin;
-}
 /** The packs this process has cleared of what killed processes left half written. */
 const swept = new Set<string>();
-// The pack the latest writePack saved, so a turn's write can see what it changed.
-let lastWritten: Pack | null = null;
 
-const mutatePack = <T>(packId: string, mutate: () => T): T =>
-  withPackLock(packId, () => {
-    const origin = turnOrigin();
-    if (origin?.packId !== packId || !turnExists(packId, origin.threadId, origin.turnId))
-      return mutate();
-    // Only a write that changes items reads the record, and only those items count.
-    const prior = getPack(packId);
-    lastWritten = null;
-    const result = mutate();
-    const written = lastWritten as Pack | null;
-    if (written?.id !== packId) return result;
-    const keys = writtenKeys(prior, written);
-    // The pack is saved: a record that can't be written mustn't fail the write, or the
-    // tool would try again and save it twice.
-    if (keys.length)
-      try {
-        recordTouch(packId, origin, keys, prior, written);
-      } catch (cause) {
-        console.warn("[catkit] Could not record the turn's write:", cause);
-      }
-    return result;
-  });
+const mutatePack = withPackLock;
 
 function writePack(pack: Pack, touch = true): Pack {
   assertFileLockHeld(packLockPath(pack.id));
@@ -269,8 +195,6 @@ function writePack(pack: Pack, touch = true): Pack {
     if (!pack.scenes.find((s) => s.id === sceneId)?.shots?.some((s) => s.id === shotId))
       throw new Error("Choose a saved shot for the pack world.");
   }
-  lastWritten = pack;
-  ensureChatThreads(pack);
   if (touch) pack.updatedAt = now();
   // Compact: pretty-printing a large manifest costs three times as long on the thread
   // that carries window input.
@@ -300,7 +224,6 @@ export function getPack(packId: string): Pack {
     throw new CatkitError("not_found", `There is no pack ${packId}.`);
   }
   checkPackFile(pack, file);
-  ensureChatThreads(pack);
   return pack;
 }
 
@@ -485,783 +408,17 @@ export function setPackCover(packId: string, capture: string | null): Pack {
   });
 }
 
-/** Whether a revision can name this conversation: one of the pack's own. */
-function knownThread(pack: Pack, threadId: string | null | undefined): boolean {
-  return !!threadId && !!pack.threads?.some((item) => item.id === threadId);
-}
-
-/** The conversation that saved a revision, and the turn it ran in when that is known. */
-function revisionAuthor(
-  pack: Pack,
-  threadId: string | null | undefined,
-): Pick<ModelRevision, "threadId" | "turnId"> {
-  if (!knownThread(pack, threadId)) return {};
-  const origin = turnOrigin();
-  return {
-    threadId: threadId!,
-    ...(origin?.packId === pack.id && origin.threadId === threadId && { turnId: origin.turnId }),
-  };
-}
-
-function findThread(pack: Pack, threadId: string): ChatThread {
-  const thread = ensureChatThreads(pack).find((item) => item.id === safeId(threadId));
-  if (!thread) throw new Error("Chat thread not found.");
-  return thread;
-}
-
-/**
- * Start a conversation. With `reuseEmpty`, which the renderer sets only while the open
- * conversation is idle, an open one that was never used is kept instead.
- */
-export function createThread(
-  packId: string,
-  scope: ChatScope,
-  title = "",
-  reuseEmpty = false,
-): Pack {
-  return mutatePack(packId, () => {
-    const pack = getPack(packId);
-    const item =
-      scope.kind === "model"
-        ? pack.models.find((model) => model.id === safeId(scope.itemId))
-        : scope.kind === "scene"
-          ? pack.scenes.find((scene) => scene.id === safeId(scope.itemId))
-          : pack;
-    if (!item) throw new Error("Chat scope item not found.");
-    const timestamp = now();
-    const chosen = title.trim().slice(0, 120);
-    const startingTitle = scope.kind === "pack" ? defaultThreadTitle : item.name;
-    // New again, with the open conversation still empty and idle, stays on it.
-    const open = ensureChatThreads(pack).find((thread) => thread.id === pack.activeThreadId);
-    if (reuseEmpty && !chosen && open && isUnusedThread(open, scope, startingTitle)) return pack;
-    const thread: ChatThread = {
-      id: id(),
-      title: chosen || startingTitle,
-      ...(chosen && { titleSource: "user" as const }),
-      scope,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-      sessionId: null,
-      chat: [],
-    };
-    ensureChatThreads(pack).push(thread);
-    pack.activeThreadId = thread.id;
-    return writePack(pack);
-  });
-}
-
-export function updateThread(
-  packId: string,
-  threadId: string,
-  patch: { title?: string; archived?: boolean },
-): Pack {
-  return mutatePack(packId, () => {
-    const pack = getPack(packId);
-    const thread = findThread(pack, threadId);
-    if (patch.title !== undefined) {
-      const title = patch.title.trim().slice(0, 120);
-      if (!title) throw new Error("Thread title cannot be empty.");
-      thread.title = title;
-      thread.titleSource = "user";
-    }
-    if (patch.archived === true && !thread.archivedAt) {
-      const replacement = pack.threads!.find((item) => item.id !== thread.id && !item.archivedAt);
-      if (!replacement) throw new Error("Keep at least one active thread.");
-      thread.archivedAt = now();
-      if (pack.activeThreadId === thread.id) pack.activeThreadId = replacement.id;
-    } else if (patch.archived === false) delete thread.archivedAt;
-    thread.updatedAt = now();
-    return writePack(pack);
-  });
-}
-
-/**
- * Save a generated title. Unless the user asked for it (`regenerate`), it only replaces
- * the default title, checked inside the lock so a rename made meanwhile wins. Returns
- * whether it was saved.
- */
-export function saveGeneratedThreadTitle(
-  packId: string,
-  threadId: string,
-  title: string,
-  regenerate = false,
-): boolean {
-  return mutatePack(packId, () => {
-    const pack = getPack(packId);
-    const thread = findThread(pack, threadId);
-    const text = title.trim().slice(0, 120);
-    if (!text || (!regenerate && !autoTitleAllowed(thread))) return false;
-    thread.title = text;
-    thread.titleSource = "auto";
-    writePack(pack, false);
-    return true;
-  });
-}
-
-export function setActiveThread(packId: string, threadId: string): Pack {
-  return mutatePack(packId, () => {
-    const pack = getPack(packId);
-    const thread = findThread(pack, threadId);
-    if (thread.archivedAt) throw new Error("Restore this thread before opening it.");
-    pack.activeThreadId = thread.id;
-    return writePack(pack);
-  });
-}
-
-// The per-step records below return the one thread they changed, or nothing: the window
-// has the rest of the pack, and a large one costs tens of ms to send across.
-
-export function setThreadSession(packId: string, threadId: string, sessionId: string | null): void {
-  mutatePack(packId, () => {
-    const pack = getPack(packId);
-    const thread = findThread(pack, threadId);
-    thread.sessionId = sessionId;
-    thread.updatedAt = now();
-    writePack(pack);
-  });
-}
-
-// A replayed message carries its stream event's ID and time, so it matches what was
-// saved field for field; a message sent again has an ID of its own.
-const sameChatEntry = (saved: ChatEntry | undefined, entry: ChatEntry) =>
-  !!saved &&
-  saved.id === entry.id &&
-  saved.role === entry.role &&
-  saved.text === entry.text &&
-  saved.createdAt === entry.createdAt &&
-  saved.turnId === entry.turnId;
-
-export function appendThreadChat(packId: string, threadId: string, entry: ChatEntry): void {
-  // Opening a conversation replays its messages, which are saved already: answering
-  // them takes neither the lock nor a read.
-  const saved = savedThread(packId, threadId)?.chat.find((item) => item.id === entry.id);
-  if (sameChatEntry(saved, entry)) return;
-  mutatePack(packId, () => {
-    const pack = getPack(packId);
-    const thread = findThread(pack, threadId);
-    const existing = thread.chat.findIndex((item) => item.id === entry.id);
-    if (sameChatEntry(thread.chat[existing], entry)) return;
-    if (existing >= 0) thread.chat[existing] = entry;
-    else thread.chat.push(entry);
-    thread.updatedAt = now();
-    writePack(pack);
-  });
-}
-
-/**
- * The thread as last saved, for telling a replayed record from a new one without the
- * lock or a read: the view is kept until the manifest changes. Null when the manifest
- * or thread can't be read, which the locked path then reports.
- */
-function savedThread(packId: string, threadId: string): ChatThread | null {
-  try {
-    return packView(packId).pack.threads?.find((thread) => thread.id === threadId) ?? null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The highest step a turn has recorded, which survives the steps themselves being capped.
- * A capped turn saved before lastStepIndex existed is taken as fully recorded: its replay
- * would otherwise count every step past the cap once more.
- */
-function recordedStep(turn: ThreadTurnUsage): number {
-  if (turn.partial && turn.lastStepIndex === undefined) return Infinity;
-  return Math.max(turn.lastStepIndex ?? -1, ...turn.steps.map((step) => step.stepIndex));
-}
-
-const recordedStreamsKept = 8;
-
-function checkStreamMark(mark: StreamMark | undefined): void {
-  if (mark === undefined) return;
-  if (
-    !mark ||
-    typeof mark.sessionId !== "string" ||
-    !/^wrun_[A-Za-z0-9_]{1,80}$/.test(mark.sessionId) ||
-    !Number.isSafeInteger(mark.index) ||
-    mark.index < 0
-  )
-    throw new Error("Invalid stream position.");
-}
-
-/** The event at this place in its session's stream was already recorded, or a later one was. */
-function streamRecorded(thread: ChatThread, mark: StreamMark | undefined): boolean {
-  if (!mark) return false;
-  const stream = thread.recordedStreams?.find((item) => item.sessionId === mark.sessionId);
-  return !!stream && mark.index <= stream.through;
-}
-
-function markStreamRecorded(thread: ChatThread, mark: StreamMark | undefined): void {
-  if (!mark) return;
-  const streams = (thread.recordedStreams ??= []);
-  const at = streams.findIndex((item) => item.sessionId === mark.sessionId);
-  const through = Math.max(mark.index, at >= 0 ? streams[at]!.through : -1);
-  if (at >= 0) streams.splice(at, 1);
-  streams.push({ sessionId: mark.sessionId, through });
-  if (streams.length > recordedStreamsKept) streams.shift();
-}
-
-function findTurn(thread: ChatThread, sessionId: string | null | undefined, turnId: string) {
-  return thread.usageByTurn?.find((item) => item.sessionId === sessionId && item.turnId === turnId);
-}
-
-export function recordThreadUsage(
-  packId: string,
-  threadId: string,
-  usage: StepUsage,
-  sessionId?: string | null,
-  mark?: StreamMark,
-): ChatThread {
-  checkStreamMark(mark);
-  const checked = stepUsageFromEvent({
-    turnId: usage?.turnId,
-    stepIndex: usage?.stepIndex,
-    usage,
-  });
-  if (!checked) throw new Error("Invalid assistant usage event.");
-  const timing = stepTimingFrom(usage.timing);
-  if (timing) checked.timing = timing;
-  if (typeof usage.modelId === "string" && /^[\w.:/@-]{1,120}$/.test(usage.modelId))
-    checked.modelId = usage.modelId;
-  if (sessionId !== undefined && sessionId !== null && !/^wrun_[A-Za-z0-9_]{1,80}$/.test(sessionId))
-    throw new Error("Invalid assistant session ID.");
-  // Opening a conversation replays every step it ran. Those are already recorded, and
-  // answering them takes neither the lock nor a read.
-  const recorded = (thread: ChatThread | null | undefined) => {
-    if (!thread) return false;
-    if (streamRecorded(thread, mark)) return true;
-    const turn = findTurn(
-      thread,
-      sessionId === undefined ? thread.sessionId : sessionId,
-      checked.turnId,
-    );
-    return !!turn && checked.stepIndex <= recordedStep(turn);
-  };
-  const saved = savedThread(packId, threadId);
-  if (saved && recorded(saved)) return saved;
-  return mutatePack(packId, () => {
-    const pack = getPack(packId);
-    const thread = findThread(pack, threadId);
-    if (recorded(thread)) return thread;
-    const recordedSessionId = sessionId === undefined ? thread.sessionId : sessionId;
-    const turns = (thread.usageByTurn ??= []);
-    let turn = findTurn(thread, recordedSessionId, checked.turnId);
-    if (!turn) {
-      turn = { sessionId: recordedSessionId, turnId: checked.turnId, steps: [] };
-      if (typeof usage.catkitTurnId === "string" && /^[a-f0-9-]{36}$/.test(usage.catkitTurnId))
-        turn.catkitTurnId = usage.catkitTurnId;
-      turns.push(turn);
-      if (turns.length > 30) turns.shift();
-    }
-    // Steps stop being kept at 128, but the highest one is, so a replay is still skipped.
-    turn.lastStepIndex = checked.stepIndex;
-    if (turn.steps.length >= 128) turn.partial = true;
-    else turn.steps.push(checked);
-    addStepSpend(threadSpend(thread), checked);
-    markStreamRecorded(thread, mark);
-    thread.updatedAt = now();
-    writePack(pack);
-    return thread;
-  });
-}
-
-function threadSpend(thread: ChatThread): ThreadSpend {
-  return (thread.spend ??= { models: {}, images: { count: 0, usd: 0, callIds: [] } });
-}
-
-function addStepSpend(spend: ThreadSpend, step: StepUsage): void {
-  addModelSpend(
-    (spend.models[step.modelId ?? "unknown"] ??= {
-      steps: 0,
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheReadTokens: 0,
-    }),
-    step,
-  );
-}
-
-function addModelSpend(model: ModelSpend, step: StepUsage): void {
-  model.steps += 1;
-  model.inputTokens += step.inputTokens ?? 0;
-  model.outputTokens += step.outputTokens ?? 0;
-  model.cacheReadTokens += step.cacheReadTokens ?? 0;
-  const cost = step.costUsd ?? stepCostUsd(step.modelId, step);
-  if (cost !== undefined) model.usd = (model.usd ?? 0) + cost;
-  const api = apiCostUsd(step.modelId, step) ?? cost;
-  if (api !== undefined) model.apiUsd = (model.apiUsd ?? 0) + api;
-}
-
-/** Record a review or research call made outside Eve's loop, once per tool call. */
-export function recordThreadCallUsage(
-  packId: string,
-  threadId: string,
-  callId: string,
-  usage: CallUsage,
-  mark?: StreamMark,
-): ChatThread {
-  checkStreamMark(mark);
-  if (typeof callId !== "string" || !/^[\w-]{1,120}$/.test(callId))
-    throw new Error("Invalid tool call ID.");
-  checkCallUsage(usage);
-  const saved = savedThread(packId, threadId);
-  if (saved && (streamRecorded(saved, mark) || saved.spend?.callIds?.includes(callId)))
-    return saved;
-  return mutatePack(packId, () => {
-    const pack = getPack(packId);
-    const thread = findThread(pack, threadId);
-    if (streamRecorded(thread, mark)) return thread;
-    const spend = threadSpend(thread);
-    const calls = (spend.callIds ??= []);
-    if (calls.includes(callId)) return thread;
-    calls.push(callId);
-    if (calls.length > 400) calls.shift();
-    addStepSpend(spend, { turnId: "call", stepIndex: 0, ...usage });
-    markStreamRecorded(thread, mark);
-    thread.updatedAt = now();
-    writePack(pack);
-    return thread;
-  });
-}
-
-function checkCallUsage(usage: CallUsage): void {
-  const counts = [
-    usage?.inputTokens,
-    usage?.outputTokens,
-    usage?.cacheReadTokens,
-    usage?.cacheWriteTokens,
-  ];
-  if (
-    typeof usage?.modelId !== "string" ||
-    !/^[\w.:/@-]{1,120}$/.test(usage.modelId) ||
-    counts.some((value) => !Number.isInteger(value) || value < 0)
-  )
-    throw new Error("Invalid call usage.");
-}
-
-/** The thread's log of background calls, one JSON line each, which run reports read. */
-export function backgroundCallLog(packId: string, threadId: string): string {
-  return path.join(packDir(packId), "chat-memory", safeId(threadId), "background-calls.jsonl");
-}
-
-/**
- * Record a chat memory summary or composer prediction. Each call is new, so unlike
- * tool calls it needs no replay check and stays out of `callIds`.
- */
-export function recordThreadBackgroundCall(
-  packId: string,
-  threadId: string,
-  call: BackgroundCall,
-): Pack {
-  return mutatePack(packId, () => {
-    checkCallUsage(call);
-    if (
-      !backgroundCallSources.includes(call.source) ||
-      !Number.isFinite(Date.parse(call.startedAt)) ||
-      !Number.isFinite(call.ms) ||
-      call.ms < 0
-    )
-      throw new Error("Invalid background call.");
-    const pack = getPack(packId);
-    const thread = findThread(pack, threadId);
-    const log = backgroundCallLog(packId, threadId);
-    fs.mkdirSync(path.dirname(log), { recursive: true });
-    const { source, startedAt, ms, ...usage } = call;
-    fs.appendFileSync(
-      log,
-      `${JSON.stringify({ source, startedAt, ms: Math.round(ms), ...usage })}\n`,
-    );
-    const spend = threadSpend(thread);
-    const step = { turnId: "call", stepIndex: 0, ...usage };
-    addStepSpend(spend, step);
-    const background = (spend.background ??= {});
-    addModelSpend(
-      (background[source] ??= { steps: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 }),
-      step,
-    );
-    thread.updatedAt = now();
-    return writePack(pack);
-  });
-}
-
-/**
- * Record a paid generation's reported cost once per tool call: a concept image, or a
- * Tripo 3D task (whose cost is also kept in credits).
- */
-export function recordThreadImageCost(
-  packId: string,
-  threadId: string,
-  callId: string,
-  costUsd: number,
-  kind: "image" | "model3d" = "image",
-  credits?: number,
-  mark?: StreamMark,
-): ChatThread {
-  checkStreamMark(mark);
-  if (typeof callId !== "string" || !/^[\w-]{1,120}$/.test(callId))
-    throw new Error("Invalid tool call ID.");
-  if (typeof costUsd !== "number" || !Number.isFinite(costUsd) || costUsd < 0 || costUsd > 100)
-    throw new Error("Invalid generation cost.");
-  if (
-    credits !== undefined &&
-    (typeof credits !== "number" || !Number.isFinite(credits) || credits < 0 || credits > 10_000)
-  )
-    throw new Error("Invalid generation cost.");
-  const saved = savedThread(packId, threadId);
-  if (
-    saved &&
-    (streamRecorded(saved, mark) ||
-      (kind === "model3d" ? saved.spend?.models3d : saved.spend?.images)?.callIds.includes(callId))
-  )
-    return saved;
-  return mutatePack(packId, () => {
-    const pack = getPack(packId);
-    const thread = findThread(pack, threadId);
-    if (streamRecorded(thread, mark)) return thread;
-    const spend = threadSpend(thread);
-    const bucket: { count: number; usd: number; credits?: number; callIds: string[] } =
-      kind === "model3d"
-        ? (spend.models3d ??= { count: 0, usd: 0, credits: 0, callIds: [] })
-        : spend.images;
-    if (bucket.callIds.includes(callId)) return thread;
-    bucket.callIds.push(callId);
-    if (bucket.callIds.length > 200) bucket.callIds.shift();
-    bucket.count += 1;
-    bucket.usd += costUsd;
-    if (kind === "model3d")
-      bucket.credits = (bucket.credits ?? 0) + (credits ?? Math.round(costUsd * 100));
-    markStreamRecorded(thread, mark);
-    thread.updatedAt = now();
-    writePack(pack);
-    return thread;
-  });
-}
-
-// A conversation's turns: what each changed, so the chat can show it and take it back.
-// Records live in the thread's chat memory folder, so they travel with backups. A
-// running turn's record is `<turn>.open.json`, so finding it needs no parsing; once
-// closed it is `<turn>.json`.
-
-const turnsDirectory = (packId: string, threadId: string) =>
-  path.join(packDir(packId), "chat-memory", safeId(threadId), "turns");
-const turnFile = (packId: string, threadId: string, turnId: string, open: boolean) =>
-  path.join(turnsDirectory(packId, threadId), `${safeId(turnId)}${open ? ".open" : ""}.json`);
-
-function readRecord(file: string): TurnRecord | null {
-  try {
-    return JSON.parse(fs.readFileSync(file, "utf8")) as TurnRecord;
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw cause;
-  }
-}
-
-/** A turn's record, closed or open. */
-function readTurn(packId: string, threadId: string, turnId: string): TurnRecord | null {
-  return (
-    readRecord(turnFile(packId, threadId, turnId, false)) ??
-    readRecord(turnFile(packId, threadId, turnId, true))
-  );
-}
-
-function turnExists(packId: string, threadId: string, turnId: string): boolean {
-  return (
-    fs.existsSync(turnFile(packId, threadId, turnId, true)) ||
-    fs.existsSync(turnFile(packId, threadId, turnId, false))
-  );
-}
-
-/** Saves a record under its open or closed name and removes the other. */
-function writeTurn(packId: string, threadId: string, record: TurnRecord): void {
-  assertFileLockHeld(packLockPath(packId));
-  const open = !record.after;
-  const target = turnFile(packId, threadId, record.id, open);
-  writeWhole(target, JSON.stringify(record));
-  fs.rmSync(turnFile(packId, threadId, record.id, !open), { force: true });
-}
-
-/** The conversation's record files, without reading them. */
-function turnFiles(packId: string, threadId: string): { id: string; open: boolean }[] {
-  let files: string[];
-  try {
-    files = fs.readdirSync(turnsDirectory(packId, threadId));
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw cause;
-  }
-  return files.flatMap((file) => {
-    const match = /^([a-f0-9-]{36})(\.open)?\.json$/.exec(file);
-    return match ? [{ id: match[1]!, open: Boolean(match[2]) }] : [];
-  });
-}
-
-/** The conversation's open records, which are small: only the items their tools wrote. */
-function openTurns(packId: string, threadId: string): TurnRecord[] {
-  return turnFiles(packId, threadId)
-    .filter((file) => file.open)
-    .flatMap((file) => readRecord(turnFile(packId, threadId, file.id, true)) ?? []);
-}
-
-function recordTouch(
-  packId: string,
-  origin: TurnOrigin,
-  keys: string[],
-  prior: Pack,
-  written?: Pack,
-): void {
-  const record = readTurn(packId, origin.threadId, origin.turnId);
-  const next = record && touchTurn(record, keys, prior, written);
-  if (next) writeTurn(packId, origin.threadId, next);
-}
-
-/**
- * Marks items the running turn is about to write outside this process, such as
- * grounding, which the window saves: each is kept as it is now. Does nothing outside
- * a turn.
- */
-export function recordTurnTouch(packId: string, keys: string[]): void {
-  const origin = turnOrigin();
-  if (origin?.packId !== packId) return;
-  withPackLock(packId, () => {
-    if (turnExists(packId, origin.threadId, origin.turnId))
-      recordTouch(packId, origin, keys, getPack(packId));
-  });
-}
-
-/**
- * After a write made outside this process that `recordTurnTouch` marked: keeps each
- * item as the pack has it now, as the turn's latest write, so an edit made after it,
- * by the user or another conversation, is changed since rather than part of the turn.
- */
-export function recordTurnSaved(packId: string, keys: string[]): void {
-  const origin = turnOrigin();
-  if (origin?.packId !== packId) return;
-  withPackLock(packId, () => {
-    if (!turnExists(packId, origin.threadId, origin.turnId)) return;
-    const pack = getPack(packId);
-    recordTouch(packId, origin, keys, pack, pack);
-  });
-}
-
-/** How long a record a held steer reopened stays open for its own agent turn to close. */
-const reopenedGrace = 10 * 60 * 1000;
-
-/** When a closed record's turn started, from the start of its file; records are written id first. */
-function recordStart(target: string): string {
-  const head = Buffer.alloc(256);
-  const fd = fs.openSync(target, "r");
-  try {
-    const found = /"startedAt":"([^"]+)"/.exec(
-      head.toString("utf8", 0, fs.readSync(fd, head, 0, head.length, 0)),
-    );
-    if (found) return found[1]!;
-  } finally {
-    fs.closeSync(fd);
-  }
-  return readRecord(target)?.startedAt ?? "";
-}
-
-/**
- * Start a turn's record. A turn still open is one that never ended (CatKit closed
- * mid-turn): it closes as interrupted with the pack as it is now. One a held steer
- * reopened and wrote to lately is left open: its agent turn may still be running
- * ahead of this one in Eve, and closes it when it ends. Only the latest records are
- * kept.
- */
-export function startTurn(
-  packId: string,
-  threadId: string,
-  turnId: string,
-  automatic = false,
-): void {
-  mutatePack(packId, () => {
-    const pack = getPack(packId);
-    findThread(pack, threadId);
-    const at = now();
-    for (const record of openTurns(packId, threadId)) {
-      const touched = fs.statSync(turnFile(packId, threadId, record.id, true)).mtimeMs;
-      if (record.reopened && Date.now() - touched < reopenedGrace) continue;
-      writeTurn(packId, threadId, closeTurn(record, pack, "interrupted", at));
-    }
-    writeTurn(packId, threadId, {
-      id: safeId(turnId),
-      startedAt: at,
-      ...(automatic && { automatic }),
-      before: {},
-      touched: [],
-    });
-    // The latest records, within a size budget: a turn that rearranges a scene of
-    // thousands of objects keeps two copies of it. Newest started first, so undoing an
-    // old turn doesn't make it new. An undone turn that removed models is kept past the
-    // budget, up to a hard cap, so its redo can still bring them back.
-    const closed = turnFiles(packId, threadId)
-      .filter((file) => !file.open)
-      .map((file) => {
-        const target = turnFile(packId, threadId, file.id, false);
-        return { target, size: fs.statSync(target).size, at: recordStart(target) };
-      })
-      .sort((a, b) => b.at.localeCompare(a.at));
-    // The new open record counts as one.
-    const budget = { count: 1, bytes: 0 };
-    const total = { count: 1, bytes: 0 };
-    let full = false;
-    for (const file of closed) {
-      const within = (limit: typeof budget, count: number, bytes: number) =>
-        limit.count < count && limit.bytes + file.size <= bytes;
-      const inBudget: boolean = !full && within(budget, keptTurnRecords, keptTurnBytes);
-      full = !inBudget;
-      if (
-        !inBudget &&
-        !(
-          within(total, keptTurnRecordsMax, keptTurnBytesMax) &&
-          readRecord(file.target)?.undo?.removed?.length
-        )
-      ) {
-        fs.rmSync(file.target, { force: true });
-        continue;
-      }
-      for (const limit of inBudget ? [budget, total] : [total]) {
-        limit.count += 1;
-        limit.bytes += file.size;
-      }
-    }
-  });
-}
-
-/** Close a turn with the pack as it is now; null when it was already closed or never recorded. */
-export function endTurn(
-  packId: string,
-  threadId: string,
-  turnId: string,
-  outcome: TurnOutcome,
-): TurnRecord | null {
-  return mutatePack(packId, () => {
-    const record = readRecord(turnFile(packId, threadId, turnId, true));
-    if (!record || record.after) return null;
-    const closed = closeTurn(record, getPack(packId), outcome, now());
-    writeTurn(packId, threadId, closed);
-    return closed;
-  });
-}
-
-/** The conversation's turn still open, if one is: running, or cut off when CatKit closed. */
-export function openTurn(
-  packId: string,
-  threadId: string,
-): Pick<TurnRecord, "id" | "automatic" | "startedAt"> | null {
-  const record = openTurns(packId, threadId)
-    .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
-    .at(-1);
-  return record
-    ? { id: record.id, startedAt: record.startedAt, ...(record.automatic && { automatic: true }) }
-    : null;
-}
-
-// Each card's summary, kept until its record file changes. Versions and thumbnails come
-// from revisions, which are append-only, so the pack changing doesn't change them.
-const turnSummaries = new Map<string, { stamp: string; summary: TurnSummary }>();
-
-/** The conversation's closed turns, oldest first, as their Changes cards show them. */
-export function listTurns(packId: string, threadId: string): TurnSummary[] {
-  let pack: Pack | undefined;
-  const summaries: TurnSummary[] = [];
-  for (const file of turnFiles(packId, threadId)) {
-    if (file.open) continue;
-    const target = turnFile(packId, threadId, file.id, false);
-    let stamp: string;
-    try {
-      stamp = fileStamp(target);
-    } catch {
-      continue;
-    }
-    let cached = turnSummaries.get(target);
-    if (cached?.stamp !== stamp) {
-      const record = readRecord(target);
-      if (!record) continue;
-      pack ??= getPack(packId);
-      cached = { stamp, summary: turnSummary(record, pack) };
-      turnSummaries.set(target, cached);
-    }
-    summaries.push(cached.summary);
-  }
-  return summaries.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
-}
-
-export type TurnRestore = {
-  applied: string[];
-  skipped: TurnSkip[];
-  /** What the agent reads on its next turn. */
-  note: string;
-};
-
-/**
- * Undo a turn, or redo one that was undone, in one pack write. Refused while the
- * conversation works: its running turn could build on what this takes back. A record
- * a held steer reopened, which stays open for a while if its agent turn died, holds
- * back only itself and turns that started after it. When nothing could be put back,
- * the turn stays as it was and the skips say why.
- */
-export function restoreTurnChanges(
-  packId: string,
-  threadId: string,
-  turnId: string,
-  direction: "undo" | "redo",
-): TurnRestore {
-  return mutatePack(packId, () => {
-    const pack = getPack(packId);
-    findThread(pack, threadId);
-    const record = readRecord(turnFile(packId, threadId, turnId, false));
-    const open = openTurns(packId, threadId);
-    if (open.some((item) => !item.reopened || !record || item.startedAt <= record.startedAt))
-      throw new Error("This conversation is working. Wait for its turn to end, or stop it first.");
-    if (!record) throw new Error("That turn's record is no longer kept.");
-    // A revision saved by one of this conversation's turns that is undone doesn't count.
-    const undone = (id: string) => Boolean(readTurn(packId, threadId, id)?.undo);
-    const result = restoreTurn(pack, record, direction, now(), undone);
-    if (!result.applied.length) return { applied: [], skipped: result.skipped, note: "" };
-    writePack(pack);
-    writeTurn(packId, threadId, result.record);
-    return {
-      applied: result.applied,
-      skipped: result.skipped,
-      note: restoreNote(record, direction, result.applied, result.skipped, pack),
-    };
-  });
-}
-
-/** Saves a conversation's checkpoint, or the pack's own when no thread is given. */
+/** Saves the working notes an agent resumes this pack from. */
 export function saveWorkCheckpoint(
   packId: string,
   checkpoint: Omit<WorkCheckpoint, "updatedAt">,
-  threadId?: string | null,
 ): WorkCheckpoint {
   return mutatePack(packId, () => {
-    const validated = workCheckpointSchema.parse(checkpoint);
     const pack = getPack(packId);
-    const saved = { ...validated, updatedAt: now() };
-    if (threadId) findThread(pack, threadId).workCheckpoint = saved;
-    else pack.workCheckpoint = saved;
+    pack.workCheckpoint = { ...workCheckpointSchema.parse(checkpoint), updatedAt: now() };
     writePack(pack);
-    return saved;
+    return pack.workCheckpoint;
   });
-}
-
-/**
- * The checkpoint a conversation resumes from: its own, or until it saves one, the
- * pack's, saved before checkpoints were kept per conversation or by Claude Code.
- * `shared` says it is the pack's, which may be another conversation's work.
- */
-export function workCheckpointFor(
-  pack: Pack,
-  threadId: string | null,
-): { checkpoint: WorkCheckpoint; shared: boolean } | undefined {
-  const own = threadId
-    ? pack.threads?.find((item) => item.id === threadId)?.workCheckpoint
-    : undefined;
-  if (own) return { checkpoint: own, shared: false };
-  if (!pack.workCheckpoint) return undefined;
-  return { checkpoint: pack.workCheckpoint, shared: threadId !== null };
 }
 
 export function savePalette(packId: string, palette: ProjectPalette): Pack {
@@ -1442,13 +599,8 @@ export function editModels(packId: string, edits: readonly BulkModelEdit[]): Pac
   });
 }
 
-function appendReview(pack: Pack, model: PackModel, record: ModelReviewRecord) {
-  const origin = turnOrigin();
-  const review = {
-    ...record,
-    ...(origin?.packId === pack.id && { turnId: origin.turnId }),
-  };
-  model.reviews = [...(model.reviews ?? []), review].slice(-keptReviews);
+function appendReview(model: PackModel, record: ModelReviewRecord) {
+  model.reviews = [...(model.reviews ?? []), record].slice(-keptReviews);
 }
 
 /** What overtook a review: a newer revision, or other inputs to judge it by. */
@@ -1498,7 +650,7 @@ export function commitReviews(
     });
     abortSignal?.throwIfAborted();
     for (const { model, change } of accepted) {
-      if (change.record) appendReview(pack, model, change.record);
+      if (change.record) appendReview(model, change.record);
       if (change.status && !superseded.has(model.id)) model.status = change.status;
     }
     if (accepted.length) writePack(pack);
@@ -1520,13 +672,13 @@ export function updateModelReviews(
       if (Object.keys(patch.acceptance).length) model.acceptance = patch.acceptance;
       else delete model.acceptance;
     }
-    if (patch.review) appendReview(pack, model, patch.review);
+    if (patch.review) appendReview(model, patch.review);
     writePack(pack);
     return model;
   });
 }
 
-/** Removing a model also removes its instances from every scene. Files stay available to old chat links. */
+/** Removing a model also removes its instances from every scene. Its files stay. */
 export function deleteModel(packId: string, modelId: string): Pack {
   return mutatePack(packId, () => {
     const pack = getPack(packId);
@@ -1568,7 +720,7 @@ function removeWritten(packId: string, written: string[], others: string[] = [])
 /**
  * Save an item with its files: write them beside their places first, then take the lock only
  * to move them there and edit the manifest. Writing tens of MB with the lock held freezes
- * the window, and Eve with it, for as long as the disk takes. The files are unreferenced
+ * the window, and the engine with it, for as long as the disk takes. The files are unreferenced
  * until the manifest names them, so a crash leaves stray files and no half-saved item;
  * they are removed again if the manifest edit throws.
  */
@@ -1957,7 +1109,7 @@ export function updateModelReference(
 
 /**
  * Takes a reference off the pack, or off a model when modelId is given. Its image stays
- * on disk, so chat messages and reviews that showed it still can.
+ * on disk, so reviews and remarks that showed it still can.
  */
 export function removeReference(packId: string, referenceId: string, modelId?: string): Pack {
   return mutatePack(packId, () => {
@@ -1990,8 +1142,6 @@ export interface RevisionArtifacts {
   tripo?: TripoProvenance;
   /** The Poly Haven textures the model's materials came from, or the model it was imported from. */
   polyhaven?: PolyHavenUse[];
-  /** The conversation whose turn saved it, so each conversation knows its own work. */
-  threadId?: string | null;
   /**
    * The revision that was selected when the work began, null for a model without one.
    * If another was selected since, nothing is saved: it would hide that work.
@@ -2163,7 +1313,6 @@ export function addRevision(
       ...(artifacts.polyhaven?.length
         ? { polyhaven: artifacts.polyhaven.slice(0, 16).map(cleanPolyHavenUse) }
         : {}),
-      ...revisionAuthor(pack, artifacts.threadId),
       ...(jobId ? { jobId } : {}),
       source,
       note,
@@ -2273,7 +1422,7 @@ export function setScene(packId: string, scene: PlaygroundScene): Pack {
 
 /**
  * Change a scene from the saved one, inside the pack's lock. Use it rather than
- * reading a scene and saving it whole: another conversation may change the scene in
+ * reading a scene and saving it whole: another agent may change the scene in
  * between, and setScene would overwrite that. Omitted sceneId uses the first scene.
  * `edit` returns the scene to save, a changed copy or a new scene, and must not await.
  */
@@ -2622,8 +1771,6 @@ export interface PackCopyRequest {
   modules?: string[];
   paletteIds?: string[];
   modelIds?: string[];
-  /** The conversation copying, recorded on the copied revisions. */
-  threadId?: string | null;
 }
 
 /** What a copy added, each with where it came from, and what the pack already had. */
@@ -2796,7 +1943,6 @@ function copyIntoPack(
             ...(revision.polyhaven && { polyhaven: structuredClone(revision.polyhaven) }),
             source: revision.source,
             note: `Copied from ${copiedFrom}`,
-            ...revisionAuthor(pack, request.threadId),
             createdAt: now(),
           },
         ],
@@ -2885,37 +2031,8 @@ export function filmFile(packId: string, relative: string): string {
   return fileInPack(packId, relative);
 }
 
-export function saveAnnotation(packId: string, base64: string): string {
-  return mutatePack(packId, () => {
-    const bytes = Buffer.from(base64, "base64");
-    if (bytes.length > 30 * 1024 * 1024) throw new Error("Annotated view is too large.");
-    if (!bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])))
-      throw new Error("Annotated view must be a PNG.");
-    const pack = getPack(packId);
-    const relative = `annotations/${id()}.png`;
-    writeAsset(packId, relative, bytes);
-    (pack.annotations ??= []).push(relative);
-    writePack(pack);
-    return relative;
-  });
-}
-
-/** An image the user pasted in chat. It stays out of the references until the agent saves it as one. */
-export function saveChatImage(packId: string, base64: string, mime: string): string {
-  if (!/^image\/(png|jpeg|webp)$/.test(mime)) throw new Error("Paste a PNG, JPEG or WebP image.");
-  const bytes = Buffer.from(base64, "base64");
-  if (bytes.length > 15 * 1024 * 1024) throw new Error("Pasted images must be under 15 MB.");
-  const relative = `chat-images/${id()}.${mime === "image/jpeg" ? "jpg" : mime.slice(6)}`;
-  return saveWithFiles(packId, [[relative, bytes]], () => {
-    const pack = getPack(packId);
-    (pack.chatImages ??= []).push(relative);
-    writePack(pack);
-    return relative;
-  });
-}
-
 /**
- * An image a model reviewer saw, kept so the chat can show it. Each revision and
+ * An image a model reviewer saw, kept so the app can show it. Each revision and
  * review mode has one set, replaced when that revision is reviewed again; it is not
  * listed with the pack's captures or references.
  */
@@ -2987,7 +2104,7 @@ export function captureFile(packId: string, relative: string): string {
   return file;
 }
 
-/** Shelf removal keeps the image file so existing chat links still open. */
+/** Shelf removal keeps the image file, which old packs may still name elsewhere. */
 export function removeCapture(packId: string, relative: string): Pack {
   return mutatePack(packId, () => {
     const pack = getPack(packId);

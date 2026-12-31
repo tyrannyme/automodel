@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import context from "../src/engine/tools/pack_context.ts";
 import checkpoint from "../src/engine/tools/save_work_checkpoint.ts";
-import { appendThreadChat, createPack, getPack, setThreadSession } from "../src/main/store.ts";
+import { createPack, getPack } from "../src/main/store.ts";
 import { workCheckpointSchema } from "../src/shared/work-checkpoint.ts";
 
 let directory: string;
@@ -21,14 +21,8 @@ afterEach(() => {
   fs.rmSync(directory, { recursive: true, force: true });
 });
 
-test("pack checkpoint survives conversation replacement without replaying chat into context", async () => {
+test("the next agent reads the checkpoint the last one saved", async () => {
   const pack = createPack("Recovery fixture");
-  appendThreadChat(pack.id, pack.id, {
-    id: "old-message",
-    role: "assistant",
-    text: "Old transcript ".repeat(1000),
-    createdAt: new Date().toISOString(),
-  });
   const saved = await checkpoint.execute(
     {
       packId: pack.id,
@@ -39,14 +33,11 @@ test("pack checkpoint survives conversation replacement without replaying chat i
     },
     {} as never,
   );
-  setThreadSession(pack.id, pack.id, "replacement-session");
   const recovered = await context.execute({ packId: pack.id }, {} as never);
   if (Symbol.asyncIterator in recovered) throw new Error("Unexpected streamed pack context");
   if (!("scenes" in recovered)) throw new Error("Expected the index");
   assert.deepEqual(recovered.workCheckpoint, saved);
   assert.equal(recovered.scenes[0]!.id, pack.scenes[0]!.id);
-  assert.equal("chat" in recovered, false);
-  assert.equal(getPack(pack.id).threads![0]!.chat.length, 1, "Visible history is retained");
 });
 
 test("checkpoint replaces stale notes and rejects unbounded content before saving", () => {

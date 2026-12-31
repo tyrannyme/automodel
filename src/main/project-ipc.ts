@@ -207,7 +207,7 @@ export function registerProjectIpc(library: string) {
   ipcMain.handle("catkit:export-backup", async (event, packId: string) => {
     const pack = getPack(packId);
     const filePath = await saveAs({
-      title: "Back up all versions, conversations and references",
+      title: "Back up all versions, references and remarks",
       defaultPath: `${releaseSlug(pack.name)}.catkit.zip`,
       filters: [{ name: "CatKit project backup", extensions: ["zip"] }],
     });

@@ -42,7 +42,7 @@ export function captureActions(desk: CaptureDesk) {
       desk.writeText(files.join("\n"));
       return files;
     },
-    /** A capture, or a film that a conversation links to. */
+    /** A capture or a film. */
     show(packId: string, relative: string): void {
       const find = relative.startsWith("films/") ? filmFile : captureFile;
       desk.showItemInFolder(find(packId, relative));

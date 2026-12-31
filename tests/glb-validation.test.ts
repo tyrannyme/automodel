@@ -89,7 +89,6 @@ test("saved revision returns actual export counts and validation even with previ
   const result = await previewSavedBlenderRevision({
     model: fixture,
     enabled: false,
-    userPrompt: "Inspect saved fixture",
     report: {
       coordinateSystem: "Blender Z-up",
       meshCount: 0,

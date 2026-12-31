@@ -98,47 +98,35 @@ the frame from the bounds. Check the crop for unusual proportions and poses.
 Every portrait needs a `face` result with `forehead`, `brow`, `hairline`, `eyes`,
 `nose`, `mouth`, `ears` and `neckSeam`. Each entry says `clean`, `hidden: <reason>`
 for an intentionally concealed or absent feature, or `defect: <visible fault>`.
-A defect forces revision. A missing or malformed checklist gets one retry within
-the JSON retry budget. A still incomplete face review keeps that character in
-progress even when unavailable reviews normally pass. Explicit Skip review and
-blockouts bypass portrait review. A cached verdict retains the feature findings.
+A defect forces revision. A verdict without the whole checklist is refused, and the
+review stays open for a complete one. Blockouts and `review.by` `off` need no portrait.
+A verdict that carries over keeps the feature findings.
 
-## Independent review
+## Reviews
 
-Setting a model ready runs independent visual review against both its saved brief
-and the latest user request, including explicit changes to earlier requirements.
-The request is captured from the incoming chat message and retained across
-compaction; a follow-up, resume or new turn starts a fresh session, so it falls
-back to your latest message in the conversation's stored chat. Model-thread requests apply only to that
-model; a pack-thread request reaches every model in that pack, and the reviewer
-is told it may describe other models and to apply only this model's part.
-A verdict is reused only while nothing it judged has changed: the selected
-revision, brief, acceptance criteria, model references and latest request. Each
-review records a hash of those beside its verdict, so setting ready again on an
-unchanged model returns the earlier verdict at once, marked `carriedOver`, and
-a new request or brief is reviewed again. A small fix such as a pivot off by a centimetre makes a new
-revision but needs no new judgement: when its GLB matches the last approved
-revision in everything except one offset applied to every vertex, and the brief,
-acceptance and references are unchanged, the automatic checks still run and the
-approval carries over with the offset as `moved`, whatever the latest request.
-Animated and skinned models always get a new review.
+`review` takes up to twelve model ids, a `scope` saying what changed and what to look at, and
+`ready` or `blockout` mode. It runs the automatic checks, renders what passes and hands the pictures
+with a rubric to whoever decides, by [`review.by`](cli.md#settings-and-reviews): the calling agent,
+which answers with `submit_review`, or a person. CatKit judges no picture itself. In ready mode approved
+models become ready and the rest stay in progress. Off, a model that passes the checks becomes ready
+without anyone judging it.
 
-The builder reviews related models together with the `review` tool: up to
-twelve model ids, a `scope` saying what changed and what to look at, and
-`ready` or `blockout` mode. A pack module fix that rebuilt six
-colourways gets one review instead of six. Per model, unchanged verdicts carry
-over and the automatic checks run; one reviewer call then judges the rest, each
-against its own brief, request and previous findings. Candidates that import the
+A pack module fix that rebuilt six colourways gets one review instead of six, each
+model against its own brief and previous findings. Candidates that import the
 same pack module versions and export the same parts, triangle counts and size
 share construction close-ups. Each gets its own review sheet and any character
-portrait. The reviewer can open any candidate's close-ups or
-views on demand. Its budget grows by one opened image per extra candidate and a
-step or two (six variants: 11 images and 8 steps, against 36 and 36 for six
-reviews). The scope is context, not the bar. A defect every variant shares is
-reported once in `family` and recorded in each model's defects; a model the
-reply leaves out comes back `unavailable`. In ready mode approved models become
-ready and the rest stay in progress. `edit_model` with `status: "ready"` or
-`blockoutReview` runs the same path for one model.
+portrait. The scope is context, not the bar.
+
+A verdict is reused only while nothing it judged has changed: the selected revision, scope, brief,
+acceptance criteria, triangle budget, pack style and the references and models it was compared
+with. Each review records a hash of those beside its verdict, so asking again on an unchanged model
+returns the earlier verdict at once, marked `carriedOver`. A small fix such as a pivot off by a
+centimetre makes a new revision but needs no new judgement: when its GLB matches the last approved
+revision in everything except one offset applied to every vertex, and the brief,
+acceptance and references are unchanged, the automatic checks still run and the
+approval carries over with the offset as `moved`.
+Animated and skinned models always get a new review. A verdict on a revision that is no longer
+selected, or on a brief that changed since its renders, can't make a model ready.
 
 Every create and refine also runs automatic checks on the exported GLB in the
 same Blender job as its preview (or in a short job without a render when the
@@ -160,13 +148,11 @@ tolerance, required parts, parts that must touch or must not intersect,
 parts meant to float, and a voxel model's `voxelSize`. With it, triangles off
 the axes and vertices off that grid are errors (naming the voxel size they fit,
 for a part built at another), diagonal voxel contacts and whole-voxel gaps are
-not noted, and the reviewer judges the model as voxel art. Setting ready runs the checks first, reusing the build's
-measurements; any error returns `revise` from "CatKit checks" without rendering
-or calling the reviewer. When they pass, the reviewer is told which checks
-passed and judges look and fidelity. Each model keeps its last four reviews in
-the pack; a re-review gets the previous findings as a checklist, says which are
-fixed, and judges the images from scratch without seeing the earlier verdict: a
-reviewer told to keep its verdict drifts to approving models that blind reviews fail.
+not noted, and the rubric has the model judged as voxel art. A review runs the checks first, reusing the build's
+measurements; any error returns `revise` from "CatKit checks" without rendering. Each model keeps its last four
+reviews in the pack; a re-review brings the previous findings as a checklist in `lastFindings`,
+without the earlier verdict: a reviewer told to keep its verdict drifts to approving models that
+blind reviews fail.
 
 Coincident faces are two of different colours that face the same way and lie closer than a game's
 depth buffer can tell, about a 2,000th of the model's radius, and that overlap: faces that only share
@@ -186,7 +172,7 @@ a limb or a block. A backing behind the panels can close the slit. For an intend
 `acceptance.allowedGaps` to pairs of names such as `[["Flag", "Post"]]`. Order does not matter.
 Both parts still need support. A part in `separateParts` may float and gets no gap notes at all.
 
-A review that an outside agent or a person judges comes back as pictures. One model brings all of
+A review comes back as pictures. One model brings all of
 its own. Several bring a numbered sheet of their review sheets, then their clips, portraits,
 expressions and close-ups and the references, each at full size, up to six pictures in all.
 `shown` says what each picture is. `notShown` has the rest by view, each with the `review_view`
@@ -197,54 +183,18 @@ shows both close-ups. Leave out `--models` to get all the close-ups in the revie
 When more remain, `next` gives the call for the next page. Models that share a
 name appear by ID in those calls.
 
-The reviewer is a short agent loop (up to six model calls) that loads the context
-it needs. It starts with the candidate's renders, its brief and latest request,
-the pack style, its previous findings, up to four references and a text index of
-the pack: each model's id, status, family (the name stem, as in
-"Chess Set – Neon"), imported pack modules, tags, triangles and size, and the
-pack and model references by name. Models and references the brief or request
-names, by chat @-tag or full name, are pointed out. Two tools open images, at
-most six per review: `view_model` shows another model's review sheet, or one
-view (front, side, back, top, three-quarter, wireframe) of any model including
-the candidate; `view_reference` shows a reference. The reviewer opens the
-candidate's wireframe when the checks note dense parts or inner faces, or when a
-triangle budget or the style models make density matter, and fails wasted
-triangles only when the model is over its budget or denser than its style models. A model's sheet comes from its
-selected revision's own saved review when there is one; other renders are
-cached per revision under `reviews/<model>/<revision>-view-<view>.png`, so each
-is rendered once. The last call has tools turned off, so the loop always ends
-with a verdict. A reply without a JSON verdict, such as an empty stream, is asked
-for once more in the same conversation; only a second miss makes the review
-unavailable, and both calls' tokens count. Other models inform style, scale and consistency but are not
-the bar: the brief, request and references remain the target, only ready models
-are approved examples, and geometry that family variants share gets the same
-verdict on each.
-
-In ready reviews, the models the pack style, brief or request names, and
-approved siblings of the candidate's family, are its style models. The reviewer
-gets their triangle range, sizes and dominant base colours (hex with HSV
-saturation and value, by surface share, read from each GLB's material colours
-and palette texture) beside the candidate's, with colours off their palette
-marked. When one is named it must open at least one before deciding; a reply
-without having opened one is asked once more. When the brief asks to match the
-pack's style, clear deviations from them (saturation or value beyond their
+When the brief asks to match the pack's style, the rubric tells the reviewer to look at one or two of
+the models it names. Clear deviations from them (saturation or value beyond their
 palette, visibly denser geometry, a different bevel or shading language) are
 defects, phrased as off-style for this pack rather than as poor quality. Parts
 must also be structurally plausible: a roof carried by its supports, beams that
-meet instead of clipping, nothing rotated off its support. Review results carry `consulted`, the models, views and
-references the reviewer opened (their images are added to `images`), the judge's
-token `usage` summed over the loop and `judgeMs`, since it runs outside Eve's
-model loop.
+meet instead of clipping, nothing rotated off its support.
+
 Create/refine also return exported triangle, vertex, material, image and dimension
 measurements, including when preview rendering is disabled. Khronos glTF Validator
 reports format errors and warnings on saved exports. A clean report verifies
 format integrity, not artistic quality, construction plausibility or suitability
 for animation; those still need review against the brief.
-
-OpenRouter reference generation accepts stored `referenceIds`, saved
-`capturePaths`, and `modelImages` (selected GLBs rendered automatically), up to
-four inputs combined. It returns the generated pixels directly and saves source
-provenance with the reference. Paid generation retains its approval step.
 
 ## Triangle budgets
 
@@ -254,7 +204,7 @@ from 1 to 1,000,000 in the pack file; without them a pack reads with the default
 
 - **Why 25,000:** it is the top of the polished-stylized range (4,000–25,000
   triangles), so nothing stylized needs more, and it only catches unprocessed output
-  such as a Tripo mesh of hundreds of thousands of triangles. A pack that wants a
+  such as a generated mesh of hundreds of thousands of triangles. A pack that wants a
   tighter limit sets one, say 16,000 for its characters and 2,600 for a platform.
 - **Pack budget:** the **Pack** view's Style tab has a Triangle budget field. Empty
   uses the default.
@@ -263,8 +213,7 @@ from 1 to 1,000,000 in the pack file; without them a pack reads with the default
   `edit_model` when a brief states a limit (`0` clears it).
 - **Where it applies:** the triangle meter and pack rule, the automatic checks after
   every build (an error over budget, so it gates ready), the Godot pack check
-  (fails a piece over it), the Releases warnings, and Tripo's default `faceLimit`
-  (the budget, held within the Tripo model's range). `pack_context` and
+  (fails a piece over it) and the Releases warnings. `pack_context` and
   `model_complexity` report it to the agent.
 
 ## Pack rules and turnarounds
@@ -293,7 +242,7 @@ when clicked; a failing or warning rule keeps the list open:
   wood grain, one each, beside one textured material such as the atlas or printed eyes.
   Both let placed copies recolour each palette colour on its own. Several atlases or
   painted textures, or more than 8 materials, warn. For a pack that uses only flat
-  colours, set `noTextures: true` with `save_style` or `update_pack`. Models with one
+  colours, set `noTextures: true` with `update_pack`. Models with one
   material per colour then pass even above 8 colours. Explicit material limits still
   apply. Set it to false to bring the atlas suggestion back.
 

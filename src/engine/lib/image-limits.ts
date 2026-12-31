@@ -1,18 +1,5 @@
-import { createHash } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
-import type { LanguageModelMiddleware } from "ai";
 import jpeg from "jpeg-js";
-import { decodePng } from "./glb-palette.ts";
-
-/**
- * Anthropic rejects any image over 3,000 px on a side once a request carries more
- * than 20 images, and a long conversation's history does. Images are limited
- * whatever their count, so the history Claude sees never changes between turns (a
- * change would rewrite the prompt cache) and a request that grows past 20 images
- * keeps working. 2,800 leaves a margin; Claude reads detail well below it.
- * https://platform.claude.com/docs/en/build-with-claude/vision#request-limits
- */
-export const maxImageEdge = 2800;
 
 type Size = { width: number; height: number };
 
@@ -33,7 +20,7 @@ function formatOf(bytes: Uint8Array): Format | undefined {
   return undefined;
 }
 
-/** The pixel size an image declares in its header, for the formats Anthropic accepts. */
+/** The pixel size an image declares in its header, for PNG, JPEG, GIF and WebP. */
 export function imageSize(bytes: Uint8Array): (Size & { format: Format }) | undefined {
   const format = formatOf(bytes);
   if (format === "png" && bytes.length >= 24)
@@ -128,110 +115,3 @@ export function encodePng(rgba: Uint8Array, { width, height }: Size): Uint8Array
 /** The RGBA pixels of a JPEG. */
 export const decodeJpeg = (bytes: Uint8Array) =>
   jpeg.decode(bytes, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 2048 });
-
-type Limited = { bytes: Uint8Array; mediaType: string } | { omitted: string };
-
-/**
- * An image no bigger than `maxImageEdge` on its longer side, with the same aspect
- * ratio, or undefined when it already fits. PNGs stay PNGs and JPEGs stay JPEGs,
- * so a photo does not grow. A format that cannot be decoded here (WebP, GIF, 16-bit
- * PNG) is replaced by a note: a lost image costs the request less than a rejected one.
- */
-export function limitImage(bytes: Uint8Array, size: Size & { format: Format }): Limited {
-  const scale = maxImageEdge / Math.max(size.width, size.height);
-  const to = {
-    width: Math.max(1, Math.floor(size.width * scale)),
-    height: Math.max(1, Math.floor(size.height * scale)),
-  };
-  try {
-    if (size.format === "png") {
-      const { rgba } = decodePng(bytes);
-      return { bytes: encodePng(shrink(rgba, size, to), to), mediaType: "image/png" };
-    }
-    if (size.format === "jpeg") {
-      const { data } = decodeJpeg(bytes);
-      const encoded = jpeg.encode({ data: shrink(data, size, to), ...to }, 90).data;
-      return { bytes: encoded, mediaType: "image/jpeg" };
-    }
-  } catch {
-    // Falls through to the note.
-  }
-  return {
-    omitted: `[An image of ${size.width}×${size.height} px was left out: Claude takes at most ${maxImageEdge} px on a side once a conversation holds many images, and this ${size.format.toUpperCase()} could not be resized. The file is unchanged on disk.]`,
-  };
-}
-
-const cache = new Map<string, Limited>();
-
-function limitData(
-  data: Uint8Array | string,
-): { data: Uint8Array | string; mediaType: string } | { omitted: string } | undefined {
-  // Most images are fine; read their size without decoding the whole of them. A
-  // JPEG's size can sit past the first bytes, a PNG's, GIF's and WebP's cannot.
-  const base64 = typeof data === "string";
-  const head = base64 ? Buffer.from(data.slice(0, 256), "base64") : data;
-  const format = formatOf(head);
-  if (!format) return undefined;
-  const bytes = base64 && format === "jpeg" ? Buffer.from(data, "base64") : head;
-  const size = imageSize(bytes);
-  if (!size || Math.max(size.width, size.height) <= maxImageEdge) return undefined;
-  const whole = base64 ? Buffer.from(data, "base64") : data;
-  const key = createHash("sha256").update(whole).digest("hex");
-  let limited = cache.get(key);
-  if (!limited) {
-    limited = limitImage(whole, size);
-    if (cache.size >= 32) cache.delete(cache.keys().next().value!);
-    cache.set(key, limited);
-  }
-  if ("omitted" in limited) return limited;
-  return {
-    data: base64 ? Buffer.from(limited.bytes).toString("base64") : limited.bytes,
-    mediaType: limited.mediaType,
-  };
-}
-
-type Part = { type: string; data?: unknown; mediaType?: string; [key: string]: unknown };
-
-function limitPart(part: Part): Part | undefined {
-  const data = part.data as { type?: string; data?: Uint8Array | string } | undefined;
-  if (
-    part.type !== "file" ||
-    !part.mediaType?.startsWith("image") ||
-    data?.type !== "data" ||
-    !data.data
-  )
-    return undefined;
-  const limited = limitData(data.data);
-  if (!limited) return undefined;
-  if ("omitted" in limited) return { type: "text", text: limited.omitted };
-  return { ...part, mediaType: limited.mediaType, data: { ...data, data: limited.data } };
-}
-
-const limitParts = (parts: Part[]) => parts.map((part) => limitPart(part) ?? part);
-
-/**
- * Keeps every image in a request within the many-image limit on its way to Claude:
- * tool results, user attachments, and images already in an old history, so a
- * conversation that held an oversized image carries on. Files on disk stay as they are.
- */
-export const limitedImages: LanguageModelMiddleware = {
-  transformParams: async ({ params }) => ({
-    ...params,
-    prompt: params.prompt.map((message) => {
-      if (message.role === "user")
-        return { ...message, content: limitParts(message.content as Part[]) } as typeof message;
-      if (message.role !== "tool") return message;
-      return {
-        ...message,
-        content: message.content.map((part) =>
-          part.type === "tool-result" && part.output.type === "content"
-            ? {
-                ...part,
-                output: { ...part.output, value: limitParts(part.output.value as Part[]) },
-              }
-            : part,
-        ),
-      } as typeof message;
-    }),
-  }),
-};

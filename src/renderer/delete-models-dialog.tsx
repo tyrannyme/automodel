@@ -103,8 +103,7 @@ export function DeleteModelsDialog({
         </div>
       )}
       <p className="delete-models-note">
-        Backups made before now still have {many ? "them" : "it"}; earlier chat links to its files
-        keep working.
+        Backups made before now still have {many ? "them" : "it"}.
       </p>
       {error && <p className="modal-error">{error}</p>}
       <div className="ck-dialog-actions">

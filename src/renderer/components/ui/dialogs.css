@@ -86,30 +86,6 @@
   font-size: var(--text-2xl);
   font-weight: 800;
 }
-.settings-connections {
-  border: 0;
-  border-radius: 0;
-}
-.settings-connections li {
-  padding: 12px 0;
-}
-.settings-connections li + li {
-  border-top: 1px solid var(--border);
-}
-.settings-connections li > .settings-connection-logo {
-  background: var(--gray-200);
-  border: 0;
-}
-.settings-connection-logo img {
-  filter: invert(0.85);
-}
-.theme-light .settings-connection-logo img {
-  filter: none;
-}
-.settings-connection-heading > span {
-  color: var(--muted-foreground);
-  font-size: var(--text-xs);
-}
 
 .settings-themes {
   display: flex;

@@ -512,7 +512,7 @@ test("the studio finds its engine through its own command, and again after it di
   const { pid } = engine();
   process.kill(pid, "SIGKILL");
   await gone(pid);
-  // The step Eve was in the middle of is asked again, and done once.
+  // What was asked is asked again, and done once.
   assert.deepEqual(await packs("step_1"), first);
   assert.notEqual(engine().pid, pid);
   const list = { owner: "chat", cwd: library, input: {} };
@@ -541,7 +541,7 @@ test("`open` asks the app that is open, and says how to get one when there is no
   t.after(() => window.close());
   fs.mkdirSync(userData, { recursive: true });
   savePort(userData, "playground", window.port);
-  fs.writeFileSync(path.join(userData, "eve-token"), "window-token");
+  fs.writeFileSync(path.join(userData, "window-token"), "window-token");
   assert.deepEqual((await run("open", "market")).json(), { opened: "Market" });
   assert.deepEqual(asked, [{ library, pack: "market" }]);
   const wrong = await run("open", "Markt");
@@ -579,7 +579,7 @@ test(
     });
     t.after(() => window.close());
     savePort(userData, "playground", window.port);
-    fs.writeFileSync(path.join(userData, "eve-token"), "window-token");
+    fs.writeFileSync(path.join(userData, "window-token"), "window-token");
     const { code, out } = await opening;
     assert.equal(code, 0, out);
   },

@@ -4,9 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import { saveEndpoint } from "./lib/provider-settings.ts";
 import { readUserProfile, saveUserProfile } from "../main/user-profile.ts";
-import { changeSetting } from "./settings.ts";
+import { changeSetting, readSettings } from "./settings.ts";
 
 // Two CatKits on one profile save at the same moment. Failures here name keys, never a file's text.
 
@@ -35,7 +34,6 @@ async function together(
   const script = `
     import fs from "node:fs";
     import { changeSetting } from ${module("./settings.ts")};
-    import { saveEndpoint, saveProviderSettings } from ${module("./lib/provider-settings.ts")};
     import { saveUserProfile } from ${module("../main/user-profile.ts")};
     const [userData, ready, done] = process.argv.slice(1);
     fs.writeFileSync(ready, "");
@@ -68,36 +66,29 @@ async function together(
   assert.equal(await exited, 0);
 }
 
-test("turning paid work off isn't undone by another setting saved at the same moment", async (t) => {
+test("a setting isn't undone by another saved at the same moment", async (t) => {
   const userData = profile(t);
-  changeSetting(userData, "paid.dailyLimitUsd", 5);
-  changeSetting(userData, "paid.mode", "allow");
+  changeSetting(userData, "review.by", "person");
   await together(
     t,
     userData,
     "settings.json",
     () => changeSetting(userData, "blender.workers", 2),
-    `changeSetting(userData, "paid.mode", "off")`,
+    `changeSetting(userData, "review.by", "off")`,
   );
   const settings = saved(userData, "settings.json");
-  assert.equal(settings.paid.mode, "off");
-  assert.equal(settings.paid.dailyLimitUsd, 5);
+  assert.equal(settings.review.by, "off");
   assert.equal(settings.blender.workers, 2);
 });
 
-test("keys and model servers saved at the same moment are all kept", async (t) => {
+test("settings saved for a model that judged and for paid work still open", (t) => {
   const userData = profile(t);
-  saveEndpoint(userData, "first", "http://localhost:1/v1");
-  await together(
-    t,
-    userData,
-    "providers.json",
-    () => saveEndpoint(userData, "mine", "http://localhost:2/v1"),
-    `saveEndpoint(userData, "theirs", "http://localhost:3/v1"); saveProviderSettings(userData, { tripoKey: "not-a-real-key" })`,
-  );
-  const providers = saved(userData, "providers.json");
-  assert.deepEqual(Object.keys(providers).sort(), ["endpoints", "tripoKey"]);
-  assert.deepEqual(Object.keys(providers.endpoints).sort(), ["first", "mine", "theirs"]);
+  const old = { review: { by: "model" }, paid: { mode: "ask", dailyLimitUsd: 5 } };
+  fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify(old));
+  assert.equal(readSettings(userData).review.by, "agent");
+  assert.throws(() => changeSetting(userData, "review.by", "model"));
+  changeSetting(userData, "blender.workers", 2);
+  assert.equal(readSettings(userData).review.by, "agent");
 });
 
 test("a profile is saved whole, after whoever saves it already", async (t) => {

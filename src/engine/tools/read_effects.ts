@@ -1,11 +1,9 @@
 import { starterMount } from "../../shared/starter-effects.ts";
 import { z } from "zod";
 import { defineTool } from "../lib/define-tool.ts";
-import { readablePack } from "../lib/pack-access.ts";
 import { getPack, readEffects } from "../../main/store.ts";
 import { effectEditSchema, effectName } from "../../shared/effects.ts";
 export default defineTool({
-  deferred: true,
   description:
     "Page through effect sets or their named rows. Specify effect to read its emitters in pages.",
   inputSchema: z.object({
@@ -17,7 +15,6 @@ export default defineTool({
     offset: z.number().int().nonnegative().default(0),
   }),
   execute({ packId, set, effect, offset, version, sceneId }) {
-    readablePack(packId);
     const page = (rows: unknown[]) => ({
       total: rows.length,
       offset,

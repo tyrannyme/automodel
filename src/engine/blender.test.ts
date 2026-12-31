@@ -112,9 +112,8 @@ test(
   },
 );
 
-test("a .blend imports as an editable model, its textures inside", { skip }, async (t) => {
+test("an imported GLB can be edited, and its textures looked at", { skip }, async (t) => {
   const { folder, use } = realEngine(t);
-  // Two scenes, a texture beside the file, and a script that must not run.
   const make = `
 import bpy, os
 folder = ${JSON.stringify(folder)}
@@ -134,12 +133,7 @@ texture = material.node_tree.nodes.new("ShaderNodeTexImage")
 texture.image = image
 material.node_tree.links.new(texture.outputs["Color"], material.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
 crate.data.materials.append(material)
-other = bpy.data.scenes.new("Other")
-other.collection.objects.link(bpy.data.objects.new("Elsewhere", crate.data.copy()))
-text = bpy.data.texts.new("run.py")
-text.use_module = True
-text.write("open(" + repr(os.path.join(folder, "ran")) + ", 'w').close()")
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, "crate.blend"), relative_remap=True)
+bpy.ops.export_scene.gltf(filepath=os.path.join(folder, "crate.glb"), use_active_scene=True)
 `;
   const maker = path.join(folder, "make.py");
   fs.writeFileSync(maker, make);
@@ -147,11 +141,10 @@ bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, "crate.blend"), relati
     stdio: "ignore",
   });
   const { data: pack } = await use("create_pack", { name: "Imports" });
-  const { data } = await use("import_models", { packId: "Imports", files: ["crate.blend"] });
+  const { data } = await use("import_models", { packId: "Imports", files: ["crate.glb"] });
   assert.match(JSON.stringify(data), /crate/i);
   const [model] = getPack(pack.packId).models;
   const revision = model!.revisions[0]!;
-  assert.ok(revision.blendPath && fs.existsSync(packFile(pack.packId, revision.blendPath)));
   const document = parseGlb(fs.readFileSync(packFile(pack.packId, revision.path))).document as {
     images?: unknown[];
     nodes: { name: string }[];
@@ -161,7 +154,6 @@ bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, "crate.blend"), relati
     document.nodes.map(({ name }) => name),
     ["Crate"],
   );
-  assert.ok(!fs.existsSync(path.join(folder, "ran")));
   // Its textures can be looked at by themselves, and written where asked.
   const look = await use("read_textures", { packId: "Imports", modelId: model!.id, to: "maps" });
   const [grain, ...others] = look.data.textures;
@@ -309,7 +301,6 @@ def body(height):
     modelId: names[0],
     note: "Wider",
     code: 'catkit_scene.objects["Body"].scale.x = 1.5',
-    userPrompt: "Make it wider",
     preview: false,
   });
   const drafts = { packId, to: "out", wip: true };

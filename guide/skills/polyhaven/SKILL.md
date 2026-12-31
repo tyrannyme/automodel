@@ -67,7 +67,7 @@ Import a model when:
 - it is a reference or background prop in a realistic scene, not a hero asset that
   must match a bespoke design.
 
-Build it in Blender (or with Tripo) instead when:
+Build it in Blender instead when:
 
 - the pack is palette low-poly, voxel, PS1 or painted: a photo-scan breaks the
   palette and the family's consistency, and cannot be restyled cheaply. Only import

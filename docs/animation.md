@@ -91,12 +91,11 @@ A clip that moves nothing, animates missing parts, jumps when it loops or takes 
 part more than 2 cm below the ground keeps the model in progress. When the viewport
 can't play the clips, such as with CatKit closed, the review is unavailable rather
 than a revise: it records no verdict, says why and is marked `unplayed`. Clips must be
-played before a model can be ready, so it stays in progress even when the agent setup
-lets an unavailable review mark models ready; the same holds when the review stops
-earlier, such as a failed render. Only skipping review for a task marks it ready unplayed. A review
+played before a model can be ready, so it stays in progress; the same holds when the review stops
+earlier, such as a failed render. Only with `review.by` `off` does it become ready unplayed. A review
 with `stills` (`catkit review start Crab --stills`) judges an animated model by its renders and plays
 nothing, for a look before the clips are done or while the graphics card is busy. Defects count as in
-any review; approval records nothing and leaves the status alone. The independent reviewer sees the frames beside the renders and judges
+any review; approval records nothing and leaves the status alone. Whoever reviews sees the frames beside the renders and judges
 whether parts stay joined and each clip reads as its name.
 
 ## Skinned animation
@@ -146,7 +145,7 @@ proportions from its joint positions (the left side; the right mirrors it): Root
 Hips, Spine, Chest, Neck, Head, and Left/Right Shoulder, UpperArm, LowerArm, Hand,
 UpperLeg, LowerLeg, Foot and Toes, 22 bones. These are the names and hierarchy Unity's
 humanoid, VRM 1.0 and Godot's `SkeletonProfileHumanoid` share, checked against all
-three (`agent/SKILL_SOURCES.md`), without their optional UpperChest, eyes, jaw and
+three ([sources](skill-sources.md)), without their optional UpperChest, eyes, jaw and
 fingers; Root is Godot's, on the ground at the origin, deforming nothing. The rest pose
 is a T-pose facing −Y in Blender (+Z in the GLB), and every bone points exactly its
 way (spine up, arms out, legs down, feet forward) whatever the proportions, so every

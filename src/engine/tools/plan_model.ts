@@ -4,7 +4,6 @@ import { addModels, getPack, updateModelReviews } from "../../main/store.ts";
 import { acceptanceSchema, cleanAcceptance } from "../../shared/model-review.ts";
 import { standInFile } from "../../shared/project-exports.ts";
 import { effectiveTriangleBudget, TRIANGLE_BUDGET_RANGE } from "../../shared/triangle-budget.ts";
-import { writablePack } from "../lib/pack-access.ts";
 
 export default defineTool({
   description:
@@ -34,7 +33,6 @@ export default defineTool({
       ),
   }),
   execute({ packId, name, brief, folder, triangleBudget, acceptance }) {
-    writablePack(packId);
     const model = addModels(packId, [
       { name, brief, ...(folder && { folder }), ...(triangleBudget && { triangleBudget }) },
     ])[0]!;

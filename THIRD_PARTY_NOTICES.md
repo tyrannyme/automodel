@@ -12,15 +12,14 @@ others: files in this repository, then the npm packages built into the app.
   `PathTracerMegaKernel`. MIT, Copyright (c) 2021 Garrett Johnson.
 - **`patches/`** holds changes to
   [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) (MIT, Copyright (c)
-  2021 Garrett Johnson) and [eve](https://www.npmjs.com/package/eve) (Apache-2.0, Copyright 2026
-  Vercel, Inc. and contributors). `patches/README.md` says what they change; the packages
-  CatKit builds with are modified by them.
+  2021 Garrett Johnson). `patches/README.md` says what they change; the package CatKit builds
+  with is modified by them.
 - **`src/renderer/components/ui/`** follows [shadcn/ui](https://ui.shadcn.com)'s components.
   MIT, Copyright (c) 2023 shadcn.
 - **The `blender-modeling`, `blender-uv-texturing` and `asset-review` skills** condense
   guidance from [vgpu's Blender skill](https://github.com/vercel-labs/vgpu). MIT, Copyright (c)
   2025 Vercel, Inc. Other sources the skills were written from, without copying, are in
-  [agent/SKILL_SOURCES.md](agent/SKILL_SOURCES.md).
+  [docs/skill-sources.md](docs/skill-sources.md).
 
 - **The small MCP relays in `cli/`** hold parts of [Blood](https://github.com/anomalyco/blood)'s standard
   library (MIT, Copyright (c) 2026 Anomaly), and the one for Linux holds [musl](https://musl.libc.org)
@@ -37,10 +36,8 @@ others: files in this repository, then the npm packages built into the app.
 - **`src/renderer/assets/oidn/rt_hdr_alb_nrm.tza`**: Open Image Denoise weights from
   [RenderKit/oidn-weights](https://github.com/RenderKit/oidn-weights), Copyright Intel
   Corporation. Apache-2.0; the licence is beside them.
-- **Provider glyphs in `src/renderer/assets/`**: the Anthropic, Claude, OpenAI and Blender
-  glyphs come from [Simple Icons](https://simpleicons.org) (CC0-1.0). These and the OpenRouter,
-  OpenCode and Tripo glyphs are trademarks of their owners, used only to name the services
-  CatKit connects to.
+- **`src/renderer/assets/blender-glyph.svg`**: from [Simple Icons](https://simpleicons.org)
+  (CC0-1.0). It is a trademark of its owner, used only to name Blender.
 
 ### Models and data
 
@@ -52,7 +49,7 @@ others: files in this repository, then the npm packages built into the app.
   them, and `fixtures/studies/provenance.json` lists each file.
 - **`fixtures/polyhaven/`**: sample responses of the [Poly Haven](https://polyhaven.com) API,
   which describe CC0-1.0 assets. No Poly Haven asset is bundled.
-- The other fixtures, studies and the images in `references/` and `evals/` were made with
+- The other fixtures, studies and the images in `references/` were made with
   CatKit and are under its licence.
 
 Not bundled, but downloaded on request: the CC0 reference library
@@ -69,28 +66,23 @@ DesLauriers) and styles from Tailwind CSS (MIT, Copyright (c) Tailwind Labs, Inc
 
 [mediabunny](https://github.com/Vanilagy/mediabunny) is used unmodified under the Mozilla
 Public License 2.0, <https://mozilla.org/MPL/2.0/>; its source code is at the linked
-repository. `eve` and `gltf-validator` carry further notices for what they embed in their own
-`NOTICE` and `NOTICES` files. Both packages include these texts under `cli/licenses/`.
+repository. `gltf-validator` carries further notices for what it embeds in its own `NOTICES`
+file. Both packages include this text under `cli/licenses/`.
 
 ### MIT
 
 - @babel/runtime: Copyright (c) 2014-present Sebastian McKenzie and other contributors
 - @base-ui/react: Copyright (c) 2019 Material-UI SAS
 - @base-ui/utils: Copyright (c) 2019 Material-UI SAS
-- @borewit/text-codec: Copyright © 2025 Borewit
 - @floating-ui/core: Copyright (c) 2021-present Floating UI contributors
 - @floating-ui/dom: Copyright (c) 2021-present Floating UI contributors
 - @floating-ui/react-dom: Copyright (c) 2021-present Floating UI contributors
 - @floating-ui/utils: Copyright (c) 2021-present Floating UI contributors
 - @hono/node-server: Copyright (c) 2022 - present, Yusuke Wada and Hono contributors
 - @modelcontextprotocol/sdk: Copyright (c) 2024 Anthropic, PBC
-- @nodable/entities: Amit Gupta
 - @oxc-project/types: Copyright (c) 2024-present VoidZero Inc. & Contributors; Copyright (c) 2023 Boshen
 - @petamoriken/float16: Copyright (c) 2017-2025 Kenta Moriuchi
 - @rolldown/pluginutils: Copyright (c) 2026-present, rolldown/plugins repository contributors
-- @standard-schema/spec: Copyright (c) 2024 Colin McDonnell
-- @tokenizer/inflate: Copyright (c) 2024, Borewit
-- @tokenizer/token: Borewit
 - @types/debug: Copyright (c) Microsoft Corporation.
 - @types/dom-mediacapture-transform: Copyright (c) Microsoft Corporation.
 - @types/dom-webcodecs: Copyright (c) Microsoft Corporation.
@@ -104,7 +96,6 @@ repository. `eve` and `gltf-validator` carry further notices for what they embed
 - accepts: Copyright (c) 2014 Jonathan Ong; Copyright (c) 2015 Douglas Christopher Wilson
 - ajv: Copyright (c) 2015-2021 Evgeny Poberezkin
 - ajv-formats: Copyright (c) 2020 Evgeny Poberezkin
-- anynum: Copyright (c) 2026 Natural Intelligence
 - bail: Copyright (c) 2015 Titus Wormer
 - body-parser: Copyright (c) 2014 Jonathan Ong; Copyright (c) 2014-2015 Douglas Christopher Wilson
 - builder-util-runtime: Copyright (c) 2015 Loopline Systems
@@ -125,7 +116,6 @@ repository. `eve` and `gltf-validator` carry further notices for what they embed
 - cookie-signature: Copyright (c) 2012–2024 LearnBoost and other contributors
 - cors: Copyright (c) 2013 Troy Goode
 - cross-spawn: Copyright (c) 2018 Made With MOXY Lda
-- crossws: Copyright (c) Pooya Parsa; Copyright (c) 2011 Einar Otto Stangvik; Copyright (c) 2013 Arnout Kazemier and contributors
 - csstype: Copyright (c) 2017-2018 Fredrik Nicol
 - debug: Copyright (c) 2014-2017 TJ Holowaychuk; Copyright (c) 2018-2021 Josh Junon
 - decode-named-character-reference: Copyright (c) Titus Wormer
@@ -136,7 +126,6 @@ repository. `eve` and `gltf-validator` carry further notices for what they embed
 - ee-first: Copyright (c) 2014 Jonathan Ong
 - electron-updater: Copyright (c) 2015 Loopline Systems
 - encodeurl: Copyright (c) 2016 Douglas Christopher Wilson
-- env-runner: Copyright (c) Pooya Parsa
 - es-define-property: Copyright (c) 2024 Jordan Harband
 - es-errors: Copyright (c) 2024 Jordan Harband
 - es-object-atoms: Copyright (c) 2024 Jordan Harband
@@ -150,10 +139,7 @@ repository. `eve` and `gltf-validator` carry further notices for what they embed
 - express-rate-limit: Copyright 2023 Nathan Friedly, Vedant K
 - extend: Copyright (c) 2014 Stefan Thomas
 - fast-deep-equal: Copyright (c) 2017 Evgeny Poberezkin
-- fast-xml-builder: Copyright (c) 2026 Natural Intelligence
-- fast-xml-parser: Copyright (c) 2017 Amit Kumar Gupta
 - fflate: Copyright (c) 2026 Arjun Barrett
-- file-type: Copyright (c) Sindre Sorhus
 - finalhandler: Copyright (c) 2014-2022 Douglas Christopher Wilson
 - forwarded: Copyright (c) 2014-2017 Douglas Christopher Wilson
 - fresh: Copyright (c) 2012 TJ Holowaychuk; Copyright (c) 2016-2017 Douglas Christopher Wilson
@@ -162,7 +148,6 @@ repository. `eve` and `gltf-validator` carry further notices for what they embed
 - get-intrinsic: Copyright (c) 2020 Jordan Harband
 - get-proto: Copyright (c) 2025 Jordan Harband
 - gopd: Copyright (c) 2022 Jordan Harband
-- h3: Copyright (c) Pooya Parsa
 - has-symbols: Copyright (c) 2016 Jordan Harband
 - hasown: Copyright (c) Jordan Harband and contributors
 - hast-util-to-jsx-runtime: Copyright (c) Titus Wormer
@@ -180,7 +165,6 @@ repository. `eve` and `gltf-validator` carry further notices for what they embed
 - is-hexadecimal: Copyright (c) 2016 Titus Wormer
 - is-plain-obj: Copyright (c) Sindre Sorhus
 - is-promise: Copyright (c) 2014 Forbes Lindesay
-- is-unsafe: Copyright (c) 2026 Natural Intelligence
 - jose: Copyright (c) 2018 Filip Skokan
 - js-yaml: Copyright (C) 2011-2015 by Vitaly Puzrin
 - json-schema-traverse: Copyright (c) 2017 Evgeny Poberezkin
@@ -239,19 +223,14 @@ repository. `eve` and `gltf-validator` carry further notices for what they embed
 - micromark-util-types: Copyright (c) Titus Wormer
 - mime-db: Copyright (c) 2014 Jonathan Ong; Copyright (c) 2015-2022 Douglas Christopher Wilson
 - mime-types: Copyright (c) 2014 Jonathan Ong; Copyright (c) 2015 Douglas Christopher Wilson
-- modern-tar: Copyright (c) 2025 Ayuhito
 - ms: Copyright (c) 2020 Vercel, Inc.
 - negotiator: Copyright (c) 2012-2014 Federico Romero; Copyright (c) 2012-2014 Isaac Z. Schlueter; Copyright (c) 2014-2015 Douglas Christopher Wilson
-- nitro: Copyright (c) Pooya Parsa and Nitro contributors
 - object-assign: Copyright (c) Sindre Sorhus (sindresorhus.com)
 - object-inspect: Copyright (c) 2013 James Halliday
-- ocache: Copyright (c) Pooya Parsa
 - oidn-web: Copyright (c) 2024 pissang
 - on-finished: Copyright (c) 2013 Jonathan Ong; Copyright (c) 2014 Douglas Christopher Wilson
-- papaparse: Copyright (c) 2015 Matthew Holt
 - parse-entities: Copyright (c) Titus Wormer
 - parseurl: Copyright (c) 2014 Jonathan Ong; Copyright (c) 2014-2017 Douglas Christopher Wilson
-- path-expression-matcher: Copyright (c) 2024
 - path-key: Copyright (c) Sindre Sorhus (sindresorhus.com)
 - path-to-regexp: Copyright (c) 2014 Blake Embrey
 - pkce-challenge: Copyright (c) 2019
@@ -259,7 +238,6 @@ repository. `eve` and `gltf-validator` carry further notices for what they embed
 - proxy-addr: Copyright (c) 2014-2016 Douglas Christopher Wilson
 - range-parser: Copyright (c) 2012-2014 TJ Holowaychuk; Copyright (c) 2015-2016 Douglas Christopher Wilson
 - raw-body: Copyright (c) 2013-2014 Jonathan Ong; Copyright (c) 2014-2022 Douglas Christopher Wilson
-- re2js: Copyright (c) 2023 Alexey Vasiliev
 - react: Copyright (c) Meta Platforms, Inc. and affiliates.
 - react-dom: Copyright (c) Meta Platforms, Inc. and affiliates.
 - react-markdown: Copyright (c) Espen Hovlandsdal
@@ -271,11 +249,9 @@ repository. `eve` and `gltf-validator` carry further notices for what they embed
 - require-from-string: Copyright (c) Vsevolod Strukchinsky (github.com/floatdrop)
 - reselect: Copyright (c) 2015-2018 Reselect Contributors
 - rolldown: Copyright (c) 2024-present VoidZero Inc. & Contributors
-- rou3: Copyright (c) Pooya Parsa
 - router: Copyright (c) 2013 Roman Shtylman; Copyright (c) 2014-2022 Douglas Christopher Wilson
 - safer-buffer: Copyright (c) 2018 Nikita Skovoroda
 - scheduler: Copyright (c) Meta Platforms, Inc. and affiliates.
-- seek-bzip: Copyright &copy; 2013-2015 C. Scott Ananian; Copyright &copy; 2012-2015 Eli Skeggs; Copyright &copy; 2011 Kevin Kwok
 - send: Copyright (c) 2012 TJ Holowaychuk; Copyright (c) 2014-2022 Douglas Christopher Wilson
 - serve-static: Copyright (c) 2010 Sencha Inc.; Copyright (c) 2011 LearnBoost; Copyright (c) 2011 TJ Holowaychuk
 - shebang-command: Copyright (c) Kevin Mårtensson (github.com/kevva)
@@ -285,12 +261,8 @@ repository. `eve` and `gltf-validator` carry further notices for what they embed
 - side-channel-map: Copyright (c) 2024 Jordan Harband
 - side-channel-weakmap: Copyright (c) 2019 Jordan Harband
 - space-separated-tokens: Copyright (c) 2016 Titus Wormer
-- sql.js: Copyright (c) 2017 sql.js authors (see AUTHORS); Copyright 2017 Ryusei Yamaguchi
-- srvx: Copyright (c) Pooya Parsa
 - statuses: Copyright (c) 2014 Jonathan Ong; Copyright (c) 2016 Douglas Christopher Wilson
 - stringify-entities: Copyright (c) 2015 Titus Wormer
-- strnum: Copyright (c) 2021 Natural Intelligence
-- strtok3: Copyright © 2026 Borewit
 - style-to-js: Copyright (c) 2020 Menglin "Mark" Xu
 - style-to-object: Copyright (c) 2017 Menglin "Mark" Xu
 - tailwind-merge: Copyright (c) 2021 Dany Castillo
@@ -299,12 +271,9 @@ repository. `eve` and `gltf-validator` carry further notices for what they embed
 - three-mesh-bvh: Copyright (c) 2018 Garrett Johnson
 - tiny-typed-emitter: Copyright (c) 2020 Zurab Benashvili
 - toidentifier: Copyright (c) 2016 Douglas Christopher Wilson
-- token-types: Copyright © 2026 Borewit
 - trim-lines: Copyright (c) 2015 Titus Wormer
 - trough: Copyright (c) 2016 Titus Wormer
-- turndown: Copyright (c) 2017 Dom Christie
 - type-is: Copyright (c) 2014 Jonathan Ong; Copyright (c) 2014-2015 Douglas Christopher Wilson
-- uint8array-extras: Copyright (c) Sindre Sorhus
 - undici: Copyright (c) Matteo Collina and Undici contributors
 - unified: Copyright (c) 2015 Titus Wormer
 - unist-util-is: Copyright (c) 2015 Titus Wormer
@@ -319,26 +288,13 @@ repository. `eve` and `gltf-validator` carry further notices for what they embed
 - vfile: Copyright (c) 2015 Titus Wormer
 - vfile-message: Copyright (c) Titus Wormer
 - xatlas-web: Copyright (c) 2018-2020 Jonathan Young
-- xml-naming: Copyright (c) 2026 Natural Intelligence
 - zod: Copyright (c) 2025 Colin McDonnell
 - zwitch: Copyright (c) 2016 Titus Wormer
 
 ### Apache-2.0
 
-- @ai-sdk/anthropic: Copyright 2023 Vercel, Inc.
-- @ai-sdk/gateway: Copyright 2023 Vercel, Inc.
-- @ai-sdk/openai-compatible: Copyright 2023 Vercel, Inc.
-- @ai-sdk/provider: Copyright 2023 Vercel, Inc.
-- @ai-sdk/provider-utils: Copyright 2023 Vercel, Inc.
-- @vercel/oidc: Copyright 2017 Vercel, Inc.
-- @workflow/serde: Vercel, Inc.
-- ai: Copyright 2023 Vercel, Inc.
-- eve: Copyright 2026 Vercel, Inc. and contributors
 - gltf-validator: Copyright The Khronos Group Inc.
-- guarded-fetch: Copyright 2017 Vercel, Inc.
-- just-bash: Copyright 2025 Vercel Inc.
 - pdfjs-dist: Copyright Mozilla Foundation
-- run: Copyright 2023 Vercel, Inc.
 - typescript: Copyright (c) Microsoft Corporation
 
 ### ISC
@@ -360,20 +316,16 @@ repository. `eve` and `gltf-validator` carry further notices for what they embed
 
 - diff: Copyright (c) 2009-2015, Kevin Decker
 - fast-uri: Copyright (c) 2011-2021, Gary Court; Copyright (c) 2021-present The Fastify team
-- ieee754: Copyright 2008 Fair Oaks Labs, Inc.
 - jpeg-js: Copyright (c) 2014, Eugene Ware
 - qs: Copyright (c) 2014, Nathan LaFreniere and other contributors
-- smol-toml: Copyright (c) Squirrel Chat et al.
 - sprintf-js: Copyright (c) 2007-present, Alexandru Mărășteanu
 
 ### BSD-2-Clause
 
-- @mixmark-io/domino: Copyright (c) 2011 The Mozilla Foundation.
 - json-schema-typed: Copyright (c) Remy Rylan
 
 ### (AFL-2.1 OR BSD-3-Clause)
 
-- json-schema: Copyright (c) 2005-2015, The Dojo Foundation
 
 ### BlueOak-1.0.0
 

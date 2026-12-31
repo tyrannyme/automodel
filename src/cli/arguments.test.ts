@@ -43,13 +43,13 @@ test("flags and words become the operation's input, by its schema", () => {
     packId: "Market",
     triangleBudget: 800,
   });
-  assert.deepEqual(parse("change_setting", "paid.dailyLimitUsd", "5").input, {
-    name: "paid.dailyLimitUsd",
+  assert.deepEqual(parse("change_setting", "blender.workers", "5").input, {
+    name: "blender.workers",
     value: 5,
   });
-  assert.deepEqual(parse("change_setting", "paid.mode", "ask").input, {
-    name: "paid.mode",
-    value: "ask",
+  assert.deepEqual(parse("change_setting", "review.by", "off").input, {
+    name: "review.by",
+    value: "off",
   });
   assert.equal(
     parse("export_models", "Barrel", "--pack", "Market", "--to", "out").input.packId,

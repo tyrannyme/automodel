@@ -1,7 +1,6 @@
 import type { PackModel } from "@shared/pack.ts";
-import type { ConversationStatus } from "./conversation-registry.ts";
 
-export type CommandGroup = "Actions" | "Conversations" | "Models" | "Scenes" | "Packs" | "Settings";
+export type CommandGroup = "Actions" | "Models" | "Scenes" | "Packs" | "Settings";
 
 export type Command = {
   id: string;
@@ -12,23 +11,12 @@ export type Command = {
   shortcut?: string;
   /** Words that find the command without being in its label. */
   keywords?: string[];
-  /** A conversation's state, shown as the picker shows it. */
-  status?: ConversationStatus;
-  /** A conversation listed before anything is typed; the rest are found by searching. */
-  recent?: boolean;
   /** A model, shown by its thumbnail before the name. */
   thumbnail?: { packId: string; model: PackModel };
   run(): void;
 };
 
-const groupOrder: CommandGroup[] = [
-  "Actions",
-  "Conversations",
-  "Models",
-  "Scenes",
-  "Packs",
-  "Settings",
-];
+const groupOrder: CommandGroup[] = ["Actions", "Models", "Scenes", "Packs", "Settings"];
 
 /**
  * How well `query` matches: 3 when the label starts with it, 2 when a word in the label
@@ -56,10 +44,9 @@ export function commandScore(command: Command, query: string): number {
 }
 
 /**
- * Ctrl K's results: matching commands grouped as Actions, Conversations, Models, Scenes,
- * Packs and Settings, best matches first within a group, at most `perGroup` each unless
- * the group is in `expanded`. `more` counts the matches a group leaves out. With
- * nothing typed, Conversations lists only the recent ones.
+ * Ctrl K's results: matching commands grouped as Actions, Models, Scenes, Packs and
+ * Settings, best matches first within a group, at most `perGroup` each unless the group
+ * is in `expanded`. `more` counts the matches a group leaves out.
  */
 export function searchCommands(
   commands: readonly Command[],
@@ -67,9 +54,7 @@ export function searchCommands(
   perGroup = 6,
   expanded: ReadonlySet<CommandGroup> = new Set(),
 ): Array<{ group: CommandGroup; commands: Command[]; more: number }> {
-  const typing = query.trim() !== "";
   const scored = commands
-    .filter((command) => typing || command.group !== "Conversations" || command.recent)
     .map((command, index) => ({ command, index, score: commandScore(command, query) }))
     .filter((item) => item.score > 0);
   return groupOrder.flatMap((group) => {

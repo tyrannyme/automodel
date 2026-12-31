@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { operation } from "../operation.ts";
-import { isTestedModel, knownConductorModel } from "../../shared/models.ts";
-import { changeSetting, endpointAddresses } from "../settings.ts";
+import { changeSetting } from "../settings.ts";
 import { shortJob } from "./packs.ts";
 
 const perPage = 30;
@@ -70,8 +69,7 @@ export const systemOperations = [
   operation({
     name: "cancel_job",
     summary: "Stop a job",
-    description:
-      "Stop a queued or running job. What it saved before stays. A paid task goes on at its provider and can still be collected.",
+    description: "Stop a queued or running job. What it saved before stays.",
     kind: "write",
     cli: { path: "job cancel", positional: ["jobId"] },
     input: z.object({ jobId: z.string() }),
@@ -82,90 +80,26 @@ export const systemOperations = [
   }),
   operation({
     name: "settings",
-    summary: "Read the person's settings: reviews, paid work, Blender workers",
+    summary: "Read the person's settings: reviews, Blender workers, Flesh",
     description: "Read the person's settings. Only they change them, with `catkit settings set`.",
     kind: "read",
     cli: { path: "settings" },
     input: z.object({}),
-    run: (_input, { services }) => {
-      const unsettled = services.paid.unsettled().length;
-      return {
-        data: {
-          ...services.settings(),
-          endpoints: endpointAddresses(services.userData),
-          spentTodayUsd: services.paid.spentToday(),
-          ...(unsettled && { unsettledPayments: unsettled }),
-        },
-      };
-    },
+    run: (_input, { services }) => ({ data: services.settings() }),
   }),
   operation({
     name: "change_setting",
-    summary: "Change a setting, such as paid.mode or review.by",
+    summary: "Change a setting, such as review.by or blender.workers",
     description: "Change one of the person's settings.",
     kind: "write",
     person: true,
     cli: { path: "settings set", positional: ["name", "value"] },
     input: z.object({
-      name: z.string().describe("Such as paid.mode."),
+      name: z.string().describe("Such as review.by."),
       value: z.union([z.number(), z.string(), z.null()]).describe("The new value; null for none."),
     }),
-    run: ({ name, value }, { services }) => {
-      const settings = changeSetting(services.userData, name, value);
-      const model = name === "review.model" && knownConductorModel(value);
-      return {
-        data: {
-          ...settings,
-          endpoints: endpointAddresses(services.userData),
-          ...(model &&
-            !isTestedModel(model) && {
-              note: `CatKit hasn't tested ${model}. Reviewing needs vision and tool calling.`,
-            }),
-        },
-      };
-    },
-  }),
-  operation({
-    name: "approvals",
-    summary: "List paid requests that wait for your yes, or whose cost isn't on record",
-    description:
-      "List paid requests waiting for the person's yes, with their cost, and the newest of those that ended without their cost on record.",
-    kind: "read",
-    person: true,
-    cli: { path: "approvals" },
-    input: z.object({}),
-    run: (_input, { services }) => ({
-      data: {
-        waiting: services.paid.waiting(),
-        unsettled: services.paid.unsettled().slice(0, 20),
-      },
+    run: ({ name, value }, { services }) => ({
+      data: changeSetting(services.userData, name, value),
     }),
-  }),
-  operation({
-    name: "settle_payment",
-    summary: "Record what a paid request cost, when CatKit couldn't",
-    description:
-      "Record what a paid request cost, as the provider's own records say, when CatKit never learned it: 0 if it wasn't charged.",
-    kind: "write",
-    person: true,
-    cli: { path: "approvals settle", positional: ["id", "usd"] },
-    input: z.object({
-      id: z.string().describe("Such as spend-1a2b3c, from approvals."),
-      usd: z.number().min(0).describe("Its cost in dollars."),
-    }),
-    run: ({ id, usd }, { services }) => {
-      services.paid.settle(id, usd);
-      return { data: { settled: id, spentTodayUsd: services.paid.spentToday() } };
-    },
-  }),
-  operation({
-    name: "approve",
-    summary: "Approve or decline a paid request",
-    description: "Approve a paid request, once and for exactly what it says, or decline it.",
-    kind: "write",
-    person: true,
-    cli: { path: "approve", positional: ["id"] },
-    input: z.object({ id: z.string(), decline: z.boolean().default(false) }),
-    run: ({ id, decline }, { services }) => ({ data: services.paid.answer(id, !decline) }),
   }),
 ];

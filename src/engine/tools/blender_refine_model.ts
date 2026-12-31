@@ -27,7 +27,6 @@ import { FleshTimeoutError, runFleshJob } from "../lib/flesh-job.ts";
 import { languageOf, revisionEngine, scriptEngine } from "../../shared/script-language.ts";
 import { importedModules, missingModule, modulesFor, moduleVersions } from "../lib/pack-modules.ts";
 import { applyScriptEdits, scriptEditSchema, type ScriptEdit } from "../lib/script-edits.ts";
-import { currentThreadId, writablePack } from "../lib/pack-access.ts";
 
 interface RefineJob {
   script: string;
@@ -87,8 +86,6 @@ function engineFor(model: PackModel, previous: ModelRevision, code?: string, reb
 }
 
 export default defineTool({
-  description:
-    "Change a model that already has revisions (never blender_create_model for it) in an isolated Blender scene and save a new in-progress revision with editable Blender source, an exported GLB and a preview; the selected revision stays available for branching. Send exactly one of edits or code. edits (the default) are exact replacements in the selected revision's saved script, the last sourceScripts entry in pack_context model details: send only the lines that change, including added parts; edits: [] reruns it unchanged to pick up changed pack modules. The patched script reruns where the original ran (an empty scene for base \"empty\", the parent's saved scene for base \"parent\") and is saved whole. code runs new Python on the selected revision's saved scene, whose catkit_scene holds its editable objects, modifiers, material nodes and images (GLB-only revisions are imported): use it for a new build stage on top of the saved scene or for a revision without an editable script. A saved scene with voxels (an imported .vox or catkit_voxels) also gets its MagicaVoxel file as the path catkit_source_vox. code with rebuild: true runs from an empty scene as the model's new complete script; use it only when most of the script changes. Scripts import pack modules (see pack_module) at their current versions; the revision records the versions used. paletteId and referenceIds default to the ones the selected revision was built with. Edit catkit_scene only, without manipulating other scenes or existing bpy.data. Returns a geometry summary, anything the code prints (geometry.printed), and a GLB preview by default, and a second picture in the pack's world if it has one. To read object names, dimensions or vertex data first, use pack_context model details or blender_query_model rather than saving a revision or raising an exception to print them.",
   inputSchema: z.object({
     packId: z.string().uuid(),
     modelId: z.string().uuid(),
@@ -100,7 +97,6 @@ export default defineTool({
       .describe(
         "Saved project palette to expose as catkit_palette; the pack's only one if left out. Helpers catkit_make_palette() and catkit_assign_palette() create an embedded atlas and gradient UVs; load stylized-low-poly for usage.",
       ),
-    userPrompt: z.string().min(1).describe("The user's request, verbatim."),
     referenceIds: z
       .array(z.string().uuid())
       .max(4)
@@ -152,7 +148,6 @@ export default defineTool({
       code,
       edits,
       rebuild,
-      userPrompt,
       referenceIds,
       preview,
       world,
@@ -161,7 +156,6 @@ export default defineTool({
     },
     ctx,
   ) {
-    writablePack(packId);
     if (world) requireWorld(packId);
     const pack = getPack(packId);
     const model = pack.models.find((item) => item.id === modelId);
@@ -223,7 +217,6 @@ export default defineTool({
                 ? { sourceBlend: readRevisionBlendBytes(packId, modelId, job.scene.id) }
                 : { input: readModelBytes(packId, modelId, job.scene.id) })),
             ...(sourceVox && { sourceVox }),
-            userPrompt,
             subject: `${model.name} refinement`,
           })
     ).catch((cause: unknown) => {
@@ -255,7 +248,6 @@ export default defineTool({
         job.base === "parent" ? job.parent.polyhaven : undefined,
         result.report.polyhaven,
       ),
-      threadId: currentThreadId(),
       expectedSelectedRevisionId: expected,
     });
     const saved = updated.models.find((item) => item.id === modelId)!;
@@ -264,7 +256,6 @@ export default defineTool({
       modelId,
       model: result.model,
       report: result.report,
-      userPrompt,
       enabled: preview,
       world: world ?? preview,
       paintViews: result.paintViews,
@@ -286,5 +277,5 @@ export default defineTool({
       timingMs: { [engine]: took, ...inspection.timingMs },
     };
   },
-  toModelOutput: blenderRevisionOutput,
+  show: blenderRevisionOutput,
 });

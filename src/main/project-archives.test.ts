@@ -10,9 +10,7 @@ import { tinyHdr } from "../../tests/hdri-fixture.ts";
 import {
   addModel,
   addRevision,
-  appendThreadChat,
   createPack,
-  createThread,
   exportBackup,
   filmFile,
   getPack,
@@ -24,7 +22,6 @@ import {
   saveCapture,
   saveFilm,
   setScene,
-  setThreadSession,
 } from "./store.ts";
 
 const fixture = fs.readFileSync(new URL("../../fixtures/lantern.glb", import.meta.url));
@@ -47,7 +44,7 @@ function archiveFile(name: string): string {
   return path.join(directory, name);
 }
 
-test("full backup restores history, sources, and retained chat images under a new project ID", async () => {
+test("full backup restores history, sources, and removed captures under a new project ID", async () => {
   const pack = createPack("Backup test");
   const model = addModel(pack.id, "Lantern");
   addRevision(pack.id, model.id, fixture, "blender", "First", {
@@ -55,31 +52,16 @@ test("full backup restores history, sources, and retained chat images under a ne
     blend: Buffer.from("BLENDER source"),
     vox: Buffer.from("VOX source"),
   });
-  const capture = saveCapture(pack.id, Buffer.from("old chat image").toString("base64"))
-    .captures[0]!;
+  const capture = saveCapture(pack.id, Buffer.from("old image").toString("base64")).captures[0]!;
   removeCapture(pack.id, capture);
-  appendThreadChat(pack.id, pack.id, {
-    id: crypto.randomUUID(),
-    role: "assistant",
-    text: `See ${capture}`,
-    createdAt: new Date().toISOString(),
-  });
-  setThreadSession(pack.id, pack.id, "old-machine-session");
-  const threaded = createThread(pack.id, { kind: "model", itemId: model.id }, "Model chat");
-  const thread = threaded.threads!.find((item) => item.scope.kind === "model")!;
-  setThreadSession(pack.id, thread.id, "another-machine-session");
   const backup = archiveFile("backup.zip");
   await exportBackup(pack.id, backup);
   const restored = await restoreBackup(backup);
   assert.notEqual(restored.id, pack.id);
-  assert.equal(restored.threads![0]!.sessionId, null);
-  assert.equal(restored.threads![0]!.chat[0]?.text, `See ${capture}`);
-  assert.equal(restored.threads?.find((item) => item.id === thread.id)?.sessionId, null);
-  assert.ok(restored.threads?.some((item) => item.id === restored.id));
   assert.deepEqual(restored.models[0]?.revisions, getPack(pack.id).models[0]?.revisions);
   assert.equal(
     readAsset(restored.id, capture),
-    `data:image/png;base64,${Buffer.from("old chat image").toString("base64")}`,
+    `data:image/png;base64,${Buffer.from("old image").toString("base64")}`,
   );
   const files = unzipSync(fs.readFileSync(backup));
   assert.ok(files["catkit-backup.json"]);

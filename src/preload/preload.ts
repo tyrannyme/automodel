@@ -1,12 +1,10 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type { ProjectPalette } from "@shared/project-palette.ts";
-import type { ChatEntry, ModelPatch, PackPatch, PlaygroundScene } from "@shared/pack.ts";
-import type { CallUsage, ChatScope, StepUsage, StreamMark } from "@shared/chat-threads.ts";
+import type { ModelPatch, PackPatch, PlaygroundScene } from "@shared/pack.ts";
 import type { PlaygroundRequest, PlaygroundReply } from "@shared/playground-agent.ts";
 import type { UserProfile } from "@shared/user-profile.ts";
-import type { KeyProvider } from "@shared/providers.ts";
+import type { NewRemark, RemarkState } from "@shared/remarks.ts";
 import type { ReleaseProgress } from "@shared/store-pack.ts";
-import type { TurnOutcome } from "@shared/turn-changes.ts";
 import type { UpdateState } from "@shared/updates.ts";
 import type { WindowAction } from "@shared/window-action.ts";
 
@@ -64,22 +62,10 @@ const api = {
     ipcRenderer.on("catkit:update-changed", listener);
     return () => ipcRenderer.removeListener("catkit:update-changed", listener);
   },
-  // Chosen before the window opens; each worktree runs its agent on its own port.
-  eveOrigin: ipcRenderer.sendSync("catkit:eve-origin") as string,
-  // Conversations talk to Eve through these, so their open streams never fill one host's six connections.
-  eveRelayOrigins: ipcRenderer.sendSync("catkit:eve-relay-origins") as string[],
-  eveToken: () => ipcRenderer.invoke("catkit:eve-token"),
-  providerStatus: () => ipcRenderer.invoke("catkit:provider-status"),
-  imageModels: () => ipcRenderer.invoke("catkit:image-models"),
-  tripoBalance: () => ipcRenderer.invoke("catkit:tripo-balance"),
+  blenderStatus: () => ipcRenderer.invoke("catkit:blender-status"),
   openBlender: () => ipcRenderer.invoke("catkit:open-blender"),
   getProfile: () => ipcRenderer.invoke("catkit:get-profile"),
   saveProfile: (profile: UserProfile) => ipcRenderer.invoke("catkit:save-profile", profile),
-  setProviderKey: (provider: KeyProvider, key: string) =>
-    ipcRenderer.invoke("catkit:set-provider-key", provider, key),
-  saveEndpoint: (name: string, address: string | null, key?: string) =>
-    ipcRenderer.invoke("catkit:save-endpoint", name, address, key),
-  endpointModels: (name: string) => ipcRenderer.invoke("catkit:endpoint-models", name),
   listPacks: () => ipcRenderer.invoke("catkit:list-packs"),
   scanPacks: () => ipcRenderer.invoke("catkit:scan-packs"),
   getPackText: (packId: string) => ipcRenderer.invoke("catkit:get-pack-text", packId),
@@ -90,59 +76,16 @@ const api = {
     ipcRenderer.invoke("catkit:set-pack-favorite", packId, favorite),
   setPackCover: (packId: string, capture: string | null) =>
     ipcRenderer.invoke("catkit:set-pack-cover", packId, capture),
-  createThread: (packId: string, scope: ChatScope, title = "", reuseEmpty = false) =>
-    ipcRenderer.invoke("catkit:create-thread", packId, scope, title, reuseEmpty),
-  updateThread: (packId: string, threadId: string, patch: { title?: string; archived?: boolean }) =>
-    ipcRenderer.invoke("catkit:update-thread", packId, threadId, patch),
-  setActiveThread: (packId: string, threadId: string) =>
-    ipcRenderer.invoke("catkit:set-active-thread", packId, threadId),
-  setThreadSession: (packId: string, threadId: string, sessionId: string | null) =>
-    ipcRenderer.invoke("catkit:set-thread-session", packId, threadId, sessionId),
-  appendThreadChat: (packId: string, threadId: string, entry: ChatEntry) =>
-    ipcRenderer.invoke("catkit:append-thread-chat", packId, threadId, entry),
-  startTurn: (packId: string, threadId: string, turnId: string, automatic: boolean) =>
-    ipcRenderer.invoke("catkit:start-turn", packId, threadId, turnId, automatic),
-  endTurn: (packId: string, threadId: string, turnId: string, outcome: TurnOutcome) =>
-    ipcRenderer.invoke("catkit:end-turn", packId, threadId, turnId, outcome),
-  openTurn: (packId: string, threadId: string) =>
-    ipcRenderer.invoke("catkit:open-turn", packId, threadId),
-  listTurns: (packId: string, threadId: string) =>
-    ipcRenderer.invoke("catkit:list-turns", packId, threadId),
-  restoreTurn: (packId: string, threadId: string, turnId: string, direction: "undo" | "redo") =>
-    ipcRenderer.invoke("catkit:restore-turn", packId, threadId, turnId, direction),
-  recordThreadUsage: (
-    packId: string,
-    threadId: string,
-    usage: StepUsage,
-    sessionId: string | null,
-    mark?: StreamMark,
-  ) => ipcRenderer.invoke("catkit:record-thread-usage", packId, threadId, usage, sessionId, mark),
-  recordThreadCallUsage: (
-    packId: string,
-    threadId: string,
-    callId: string,
-    usage: CallUsage,
-    mark?: StreamMark,
-  ) => ipcRenderer.invoke("catkit:record-thread-call-usage", packId, threadId, callId, usage, mark),
-  recordThreadImageCost: (
-    packId: string,
-    threadId: string,
-    callId: string,
-    costUsd: number,
-    kind?: "image" | "model3d",
-    credits?: number,
-    mark?: StreamMark,
-  ) =>
-    ipcRenderer.invoke(
-      "catkit:record-thread-image-cost",
-      packId,
-      threadId,
-      callId,
-      costUsd,
-      kind,
-      credits,
-      mark,
-    ),
+  remarks: (packId: string) => ipcRenderer.invoke("catkit:remarks", packId),
+  addRemark: (packId: string, remark: NewRemark, picture?: Uint8Array) =>
+    ipcRenderer.invoke("catkit:add-remark", packId, remark, picture),
+  answerRemark: (packId: string, id: string, text?: string, state?: RemarkState) =>
+    ipcRenderer.invoke("catkit:answer-remark", packId, id, text, state),
+  deleteRemark: (packId: string, id: string) =>
+    ipcRenderer.invoke("catkit:delete-remark", packId, id),
+  personReviews: (packId: string) => ipcRenderer.invoke("catkit:person-reviews", packId),
+  decideReview: (packId: string, reviewId: string, models: string[], defects: string[]) =>
+    ipcRenderer.invoke("catkit:decide-review", packId, reviewId, models, defects),
   savePalette: (packId: string, palette: ProjectPalette) =>
     ipcRenderer.invoke("catkit:save-palette", packId, palette),
   deletePalette: (packId: string, paletteId: string) =>
@@ -231,10 +174,6 @@ const api = {
     ipcRenderer.invoke("catkit:delete-scene", packId, sceneId),
   saveCapture: (packId: string, base64: string, sceneId?: string) =>
     ipcRenderer.invoke("catkit:save-capture", packId, base64, sceneId),
-  saveAnnotation: (packId: string, base64: string) =>
-    ipcRenderer.invoke("catkit:save-annotation", packId, base64),
-  saveChatImage: (packId: string, base64: string, mime: string) =>
-    ipcRenderer.invoke("catkit:save-chat-image", packId, base64, mime),
   renameCapture: (packId: string, relative: string, name: string) =>
     ipcRenderer.invoke("catkit:rename-capture", packId, relative, name),
   removeCapture: (packId: string, relative: string) =>
@@ -289,7 +228,6 @@ contextBridge.exposeInMainWorld(
   "catkit",
   Object.fromEntries(
     Object.entries(api).map(([name, value]) => {
-      if (typeof value !== "function") return [name, value];
       const call = value as (...args: unknown[]) => unknown;
       const plain = (...args: unknown[]) => {
         const answer = call(...args);
@@ -299,5 +237,5 @@ contextBridge.exposeInMainWorld(
     }),
   ),
 );
-// The synchronous origin requests are done. Main can read ahead without holding up preload.
+// Main can read ahead without holding up preload.
 ipcRenderer.send("catkit:prepare-pack");

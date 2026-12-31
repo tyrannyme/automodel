@@ -82,7 +82,7 @@ getting there by themselves. An edge that only shimmers by a pixel doesn't count
 that jumps out of sight.
 
 `capture_playground` with the shot and `format: "webm"` or `"gif"` films it into the pack's `films/`
-folder, always out of sight, and a conversation's link to the file shows it in its folder. A GIF has at
+folder, always out of sight. A GIF has at
 most 20 frames a second and 255 colours, and is several times larger than a WebM: film it at half the
 size. In the camera menu the shot shows its seconds, and **Play its film** plays it in the viewport on
 the timeline that clips have, with the scene's effects as they will be in the film. Only ambient
@@ -101,10 +101,9 @@ or white. Hold Shift for a square or a round circle. After drawing a box, circle
 arrow, a comment box asks what should change there; Enter saves the message as a
 tag beside the mark, and Skip, Escape or a click elsewhere leaves it without one.
 Ctrl Z removes the last mark; the X discards the annotation and returns to the live
-view. The next chat message attaches the marked-up view, and can be sent without
-text.
+view. Sending it saves a remark, with or without text, for your agent to read.
 
-The image is saved in the pack's `annotations/` folder, linked in the message and
+The image is saved with the remark in the pack's `remarks/` folder and
 kept out of the Captures tray; backups include it. The agent also receives each
 mark's position, its message and, for boxes, circles and arrows, the scene instances or model
 parts under it, found by ray casting while the view is unchanged. A scene
@@ -119,9 +118,9 @@ annotation also carries its camera so the agent can return to that viewpoint.
 - Toggle world/local axes in the toolbar. Hold **Ctrl** or enable the magnet to snap moves to 0.25 units, rotations to 15°, and scale to 0.1 steps.
 - Drag a model from the tray to see a translucent placement preview. Its base rests on the ground or the object under the pointer. Release to place and select it; hold **Ctrl** to snap placement. Leaving the viewport or cancelling the drag clears the preview.
 - **F**, **Numpad .**, or double-click frames the selection; **Home** frames everything. **Numpad 1 / 3 / 7** select front/right/top views; hold **Ctrl** for the opposite view. **Numpad 5** toggles perspective/orthographic. The view toolbar provides the same actions without a numpad. CatKit uses Y-up coordinates.
-- **Delete** removes the selected objects. **Ctrl Z / Ctrl Shift Z** undo/redo scene edits in the current session, including placement and inspector changes. The agent's edits are undo steps too, one per turn of the conversation, named after its tools (Edit ▸ _Undo Agent: arrange playground ×3_), so Ctrl Z after the agent changes a scene brings back the scene from before that turn; undoing one of them says so in a toast. Claude Code's tool calls are one step each. Renaming a scene is a step too. Each scene keeps its own history, so an edit to a scene you aren't looking at is still undoable when you open it. A new agent edit clears redo instead of being overwritten by it; one that lands while you drag leaves the dragged objects where you put them and becomes its own step before yours, and your release is made again on top of it if it saved first. Every undo checks the saved scene first, so it never overwrites a change it hasn't seen; a step the store refuses (a model or HDRI it used was removed) clears that side's history, undo or redo, keeps the other, and says why.
+- **Delete** removes the selected objects. **Ctrl Z / Ctrl Shift Z** undo/redo scene edits in the current session, including placement and inspector changes. An agent's edits are undo steps too, one per tool call, and undoing one of them says so in a toast. Renaming a scene is a step too. Each scene keeps its own history, so an edit to a scene you aren't looking at is still undoable when you open it. A new agent edit clears redo instead of being overwritten by it; one that lands while you drag leaves the dragged objects where you put them and becomes its own step before yours, and your release is made again on top of it if it saved first. Every undo checks the saved scene first, so it never overwrites a change it hasn't seen; a step the store refuses (a model or HDRI it used was removed) clears that side's history, undo or redo, keeps the other, and says why.
 
-Viewport shortcuts are scoped to the viewport so typing in chat and inspector fields stays independent. Model view supports navigation; scene gizmos are available in the playground. Captures omit selection boxes, gizmos, and placement previews.
+Viewport shortcuts are scoped to the viewport so typing in remarks and inspector fields stays independent. Model view supports navigation; scene gizmos are available in the playground. Captures omit selection boxes, gizmos, and placement previews.
 
 ## Parts of a kit
 

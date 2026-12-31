@@ -10,23 +10,29 @@ const point = z.tuple([z.number(), z.number()]);
 const xyz = z.tuple([z.number(), z.number(), z.number()]);
 const id = z.string().uuid();
 
+const camera = z.object({
+  position: xyz,
+  target: xyz,
+  projection: z.enum(["perspective", "orthographic"]),
+  fov: z.number(),
+  viewHeight: z.number().optional(),
+});
+
 /** What the person looked at when they said it. */
 const viewSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("scene"),
     sceneId: id,
     scene: name,
-    camera: z
-      .object({
-        position: xyz,
-        target: xyz,
-        projection: z.enum(["perspective", "orthographic"]),
-        fov: z.number(),
-        viewHeight: z.number().optional(),
-      })
-      .optional(),
+    camera: camera.optional(),
   }),
-  z.object({ kind: z.literal("model"), modelId: id, model: name, revisionId: id.optional() }),
+  z.object({
+    kind: z.literal("model"),
+    modelId: id,
+    model: name,
+    revisionId: id.optional(),
+    camera: camera.optional(),
+  }),
 ]);
 
 /** One mark on the picture; positions are percentages of it from the top left. */

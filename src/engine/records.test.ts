@@ -2,18 +2,15 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { saveProviderSettings } from "./lib/provider-settings.ts";
 import { testEngine } from "../../tests/fake-worker.ts";
-import { CatkitError } from "../shared/errors.ts";
 import { readDiscovery } from "./library.ts";
 
-// What CatKit keeps beside the packs: settings, spending and jobs.
-const damage = ["", "{", '{"approvals": [], "spent": {"2030-01-01": "lots"}}'];
+// What CatKit keeps beside the packs: settings and jobs.
 
 test("damaged settings are named and kept, and a setting a newer CatKit added survives", async (t) => {
   const { ok, fails, userData } = testEngine(t);
   const file = path.join(userData, "settings.json");
-  for (const text of ["", "{", '{"paid":{"mode":"sometimes"}}']) {
+  for (const text of ["", "{", '{"review":{"by":"nobody"}}']) {
     fs.writeFileSync(file, text);
     for (const error of [
       await fails("settings"),
@@ -32,50 +29,6 @@ test("damaged settings are named and kept, and a setting a newer CatKit added su
     ...newer,
     blender: { workers: 2, cooling: "quiet" },
   });
-});
-
-test("nothing paid runs while the spending record is damaged, and it isn't started afresh", async (t) => {
-  const { ok, fails, userData } = testEngine(t);
-  await ok("create_pack", { name: "Market" });
-  await ok("change_setting", { name: "paid.dailyLimitUsd", value: 100 });
-  await ok("change_setting", { name: "paid.mode", value: "allow" });
-  const previous = globalThis.fetch;
-  let requests = 0;
-  globalThis.fetch = async () => {
-    requests += 1;
-    throw new Error("no network");
-  };
-  t.after(() => (globalThis.fetch = previous));
-  const file = path.join(userData, "paid.json");
-  for (const text of damage) {
-    fs.writeFileSync(file, text);
-    const image = { packId: "Market", name: "Lantern", prompt: "A lantern" };
-    const error = await fails("generate_reference_image", image);
-    assert.equal(error.code, "damaged");
-    assert.match(error.message, /paid\.json can't be read/);
-    assert.match(error.next!, /No paid work runs until/);
-    assert.equal((await fails("approve", { id: "pay-1" })).code, "damaged");
-    assert.equal(fs.readFileSync(file, "utf8"), text);
-  }
-  assert.equal(requests, 0);
-});
-
-test("saving a key never replaces a file that can't be read, which may hold the others", (t) => {
-  const { userData } = testEngine(t);
-  const file = path.join(userData, "providers.json");
-  const text = '{"openrouterKey":"not-a-real-key",';
-  fs.writeFileSync(file, text);
-  assert.throws(
-    () => saveProviderSettings(userData, { tripoKey: "another" }),
-    (error) => {
-      assert.ok(error instanceof CatkitError);
-      assert.equal(error.code, "damaged");
-      // The error reaches logs and chats, so it must not quote the file.
-      assert.doesNotMatch(String(error), /not-a-real-key/);
-      return true;
-    },
-  );
-  assert.equal(fs.readFileSync(file, "utf8"), text);
 });
 
 test("a damaged record of a finished job doesn't run its request again", async (t) => {

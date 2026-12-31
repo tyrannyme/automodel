@@ -4,7 +4,7 @@ import { writeJson } from "./json-file.ts";
 import { withFileLock } from "./pack-lock.ts";
 import { cleanUserProfile, type UserProfile } from "../shared/user-profile.ts";
 
-/** The profile lives beside providers.json, outside any one pack. */
+/** The profile is outside any one pack. */
 function profilePath(userData: string): string {
   return path.join(userData, "profile.json");
 }

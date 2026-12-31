@@ -1,15 +1,11 @@
-import { toolOutput, toolOutputPart } from "eve/tools";
 import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { getPack, saveCapture, saveFilm } from "../../main/store.ts";
 import { findNamed } from "../names.ts";
 import { callFilm, callPlayground, callShot, filmView, playgroundView } from "../lib/playground.ts";
 import { uuid } from "../../shared/schema-json.ts";
-import { writablePack } from "../lib/pack-access.ts";
 
 export default defineTool({
-  description:
-    "Render the live playground as a clean PNG without editor helpers and save it to this pack's capture gallery/export. Returns the actual image as vision input plus its saved path, camera, and scene bounds. Waits for assets and transforms to settle; fails instead of saving an incomplete scene. Frame and inspect the composition first. format webm or gif saves a video of a shot that has a film and returns the file and eight frames of it, left to right, top to bottom.",
   inputSchema: z.object({
     packId: uuid(),
     sceneId: uuid().optional(),
@@ -26,7 +22,6 @@ export default defineTool({
       .describe("Default png. A GIF is far larger than a WebM: film it smaller."),
   }),
   async execute({ packId, sceneId, shot: wanted, format = "png", ...size }, ctx) {
-    writablePack(packId);
     const pack = getPack(packId);
     const scene = sceneId ? pack.scenes.find((scene) => scene.id === sceneId) : pack.scenes[0];
     if (!scene) throw new Error("Playground scene not found in this pack.");
@@ -70,10 +65,8 @@ export default defineTool({
     const saved = saveCapture(packId, result.base64, scene.id);
     return { ...result, path: saved.captures.at(-1)! };
   },
-  toModelOutput({ base64, ...capture }) {
-    return toolOutput.content([
-      toolOutputPart.text(JSON.stringify("scene" in capture ? playgroundView(capture) : capture)),
-      toolOutputPart.file(base64, { mediaType: "image/png" }),
-    ]);
-  },
+  show: ({ base64, ...capture }) => ({
+    data: "scene" in capture ? playgroundView(capture) : capture,
+    images: [{ base64, mimeType: "image/png" }],
+  }),
 });

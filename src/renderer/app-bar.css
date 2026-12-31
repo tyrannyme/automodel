@@ -228,9 +228,7 @@
   background: var(--status-failed);
 }
 
-.app-bar-connections {
-  display: inline-flex;
-  align-items: center;
+.app-bar-blender {
   height: 28px;
   margin-right: 8px;
   padding: 0 8px;
@@ -240,24 +238,9 @@
   border-radius: var(--radius-md);
   font-size: var(--text-xs);
 }
-.app-bar-connections:hover {
+.app-bar-blender:hover {
   color: var(--foreground);
   background: var(--gray-100);
-}
-.app-bar-connections-full {
-  display: inline-flex;
-  gap: 14px;
-}
-.app-bar-connections-short {
-  display: none;
-}
-@media (width < 1360px) {
-  .app-bar-connections-full {
-    display: none;
-  }
-  .app-bar-connections-short {
-    display: inline-flex;
-  }
 }
 
 .app-bar-action {

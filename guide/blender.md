@@ -88,6 +88,35 @@ Every script has these, and more: `guide { topic: "helpers" }` lists all with th
 - `catkit_paint_image(name, shapes)` paints ellipses, strokes and polygons into a picture.
 - `catkit_references[id]` is the file of each reference the build was given.
 
+## Which skill to load
+
+A skill is a page of its own: `guide { topic: "voxel-art" }`. What the user asked for comes before what
+it says.
+
+| The look                                                                  | Skill                |
+| ------------------------------------------------------------------------- | -------------------- |
+| Smooth, soft and rounded, as in a big studio's platformer                 | `polished-stylized`  |
+| Faceted, with flat or gradient colours                                    | `stylized-low-poly`  |
+| Cubes on one grid                                                         | `voxel-art`          |
+| The first PlayStation: coarse shapes, small textures                      | `ps1-style`          |
+| A few hundred triangles with the detail painted on, also known as #256fes | `painted-low-poly`   |
+| Grass, leaves, bushes, vines, and hair made of cards                      | `foliage`            |
+| A character with a face, hair or an outfit                                | `polished-character` |
+
+Choose how a model moves before you build it, because it must be built for that:
+
+| The motion                                                               | Skill                    |
+| ------------------------------------------------------------------------ | ------------------------ |
+| Solid parts that turn at joints: toys, machines, armour, wheels          | `jointed-animation`      |
+| One mesh that bends on a skeleton: soft creatures, elbows, knees, tails  | `skinned-animation`      |
+| Any two-legged, two-armed character: the standard skeleton, shared clips | `humanoid-characters`    |
+| A model that arrived with its own skeleton                               | `imported-rig-animation` |
+| The hero of a platformer                                                 | `platformer-moveset`     |
+| A face that blinks, talks or shows feelings                              | `facial-expressions`     |
+
+Load `character-animation` with any of them before you key a clip. A painted face changes through
+patches laid over it (`catkit_face_layer`), never by bending the surface under the paint.
+
 ## The pack's world
 
 The render of a build is close up on a grey stage. The game shows the same model small, in its own

@@ -34,7 +34,7 @@ catkit review submit REVIEW --verdicts '[{"model":"Crate","verdict":"ready"}]'
 | 1         | It failed: the message says why                                                           |
 | 2         | Wrong usage                                                                               |
 | 3         | Not found, or the name fits more than one                                                 |
-| 4         | It needs the person, such as a paid approval                                              |
+| 4         | It needs the person                                                                       |
 | 5         | Something is missing: run `catkit doctor`                                                 |
 | 6         | Someone else has it claimed, or changed it since                                          |
 | 7         | Still running when `--wait` ran out                                                       |

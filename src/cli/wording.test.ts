@@ -5,7 +5,6 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { testEngine } from "../../tests/fake-worker.ts";
 import { operations as definitions } from "../engine/operations.ts";
-import { studioOnly } from "../engine/operations/agent-tools.ts";
 import type { JsonSchema } from "../engine/protocol.ts";
 import { flagFor, parseArguments, typesOf } from "./arguments.ts";
 import { operationHelp, ownCommands } from "./help.ts";
@@ -301,16 +300,9 @@ test("the guide, the skills, help and results speak in commands in a shell", () 
   }
 });
 
-test("the guide and the skills name only what everyone who reads them has", () => {
-  // These two are the studio's as well, under the same name.
-  const {
-    review: _review,
-    prepare_release: _release,
-    save_pack_note: _note,
-    ...absent
-  } = studioOnly;
+test("the guide and the skills call only operations there are", () => {
   const offered = new Set([...definitions.map(({ name }) => name), "guide", "doctor"]);
-  const missing = Object.keys(absent).filter((name) => !offered.has(name));
-  const named = new RegExp(`\`(${missing.join("|")})\``);
-  for (const { name, text } of pages) assert.doesNotMatch(text, named, name);
+  for (const { name, text } of pages)
+    for (const [, called] of text.matchAll(/`(?!import )([a-z]+(?:_[a-z]+)*) \{/g))
+      assert.ok(offered.has(called!), `${name}: ${called}`);
 });

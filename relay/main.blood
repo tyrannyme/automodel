@@ -42,12 +42,8 @@ pub struct Found { engine: Option<Engine> = .None, failed_at: u64 = 0, error: st
 /// What the client said and still waits for.
 pub struct Client {
     owner: str = "mcp"
-    can_ask: bool = false
     /// The IDs of calls not answered yet, as JSON. A cancelled one isn't here, so it gets no answer.
     open: Set<str>
-    asked: u64 = 0
-    /// Answers to what was asked of the person: true is a yes.
-    said: Map<u64, bool>
 }
 
 /// One `tools/call`: its ID and parameters as JSON, and when it came.
@@ -193,40 +189,6 @@ fn reply(r: Relay, id: str, result: str) needs { std.sys.Stdio, std.sys.Process 
     send(r, "{\"result\":$result,\"jsonrpc\":\"2.0\",\"id\":$id}")
 }
 
-/// Asks the person in the client's own dialog. A minute without an answer is an error, as with other MCP servers.
-fn person_says(r: Relay, id: str, message: str) -> bool needs { Host } fails { Failed } {
-    let n = r.client.with { mut c => { c.asked += 1; c.asked } }
-    send(r, "{\"method\":\"elicitation/create\",\"params\":{\"mode\":\"form\",\"message\":${quoted(message)},\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}},\"jsonrpc\":\"2.0\",\"id\":$n}")
-    let end = std.sys.Clock.now() + 60000000000
-    while std.sys.Clock.now() < end {
-        let said = r.client.with { mut c => c.said.remove(n) }
-        if said is .Some(yes) { return yes }
-        let waiting = r.client.with { mut c => c.open.contains(id) }
-        if !waiting { break }
-        std.sys.Clock.sleep(std.time.millis(50))
-    }
-    send(r, "{\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":$n,\"reason\":\"No answer\"},\"jsonrpc\":\"2.0\"}")
-    fail Failed { error: error_json("failed", "Nobody answered the question about this paid work within a minute.", "Ask the person, then call it again.") }
-}
-
-/// What the engine says to a call. The person answers for paid work in their client, where it can ask them.
-fn call(r: Relay, id: str, name: str, input: str, asked_at: i64) -> Vec<u8> needs { Host } fails { Failed, std.json.Bad } {
-    let first = call_engine(r, name, input, asked_at)?
-    let c = std.json.Cursor.new(first)
-    if c.bool_or("ok", false)? { return first }
-    let error = c.field("error")?
-    let can_ask = r.client.with { mut c => c.can_ask }
-    if !can_ask || error.str_or("code", "")? != "needs_approval" { return first }
-    let .Some(details) = error.opt_field("details")? else { return first }
-    let .Some(approval) = details.opt_field("approvalId")? else { return first }
-    let cost = if details.opt_f64("usd")? is .Some(usd) { "for about $$${std.text.fmt_f64_fixed(usd, 2)}" } else { "at the provider's price" }
-    let why = details.str_or("why", "")?
-    let yes = person_says(r, id, "CatKit's $name is paid work. Run it $cost?${if why == "" { "" } else { " $why" }}\n\n${details.str_or("request", "")?}")?
-    let decided = call_engine(r, "approve", "{\"id\":${std.text.from_utf8_lossy(approval.raw()?)},\"decline\":${!yes}}", asked_at)?
-    if !std.json.Cursor.new(decided).bool_or("ok", false)? { return decided }
-    call_engine(r, name, input, now_ms())?
-}
-
 fn now_ms() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1000000 }
 
 /// The tool and its input, when the engine runs it. `call_tool` names another, and some clients give its input as text.
@@ -250,7 +212,7 @@ fn call_tool(r: Relay, asked: Call) needs { Host } {
     let Call { id, params, asked_at } = asked
     let wanted = try { for_engine(r, std.json.Cursor.new(params))? } catch { std.json.Bad { .. } => .None }
     let message = if wanted is .Some(w) {
-        let a = try { answer(call(r, id, w.0, w.1, asked_at)?)? } catch {
+        let a = try { answer(call_engine(r, w.0, w.1, asked_at)?)? } catch {
             Failed { error } => failure(error)
             std.json.Bad { .. } => failure(error_json("failed", "CatKit's engine gave an answer that can't be read."))
             std.sys.IoError { path, kind } => failure(error_json("failed", "$path can't be read: ${std.sys.IoKind.message(kind)}."))
@@ -275,9 +237,8 @@ fn moved(r: Relay) -> str needs { std.sys.Fs } {
 
 fn initialize(r: Relay, params: std.json.Cursor) -> str needs { std.sys.Random } fails { std.json.Bad } {
     let name = if params.opt_field("clientInfo")? is .Some(info) { info.str_or("name", "mcp")? } else { "mcp" }
-    let asks = if params.opt_field("capabilities")? is .Some(can) { can.opt_field("elicitation")? is .Some(_) } else { false }
     let owner = r.setup.owner ?? "$name-${random_hex(2)}"
-    r.client.with { mut c => { c.owner = owner.clone(); c.can_ask = asks } }
+    r.client.with { mut c => { c.owner = owner.clone() } }
     let wanted = params.str_or("protocolVersion", "")?
     let version = if r.facts.protocols.contains(wanted) { wanted } else { r.facts.protocols[0].clone() }
     std.text.from_utf8_lossy(with_fields(r.facts.server, [Extra { name: "protocolVersion", value: quoted(version) }])?)
@@ -289,18 +250,13 @@ fn receive(r: Relay, line: [u8]) -> Option<(str, str)> needs { Host } fails { st
     let method = message.str_or("method", "")?
     let params: std.json.Cursor = message.opt_field("params")? ?? std.json.Cursor.new("{}")
     let id = if message.opt_field("id")? is .Some(i) { std.text.from_utf8_lossy(i.raw()?) } else { "" }
-    if method == "" {
-        // The person's answer. Any other than a yes is a no.
-        let .Some(n) = message.opt_u64("id")? else { return .None }
-        let action = if message.opt_field("result")? is .Some(result) { result.str_or("action", "")? } else { "" }
-        r.client.with { mut c => { let _ = c.said.insert(n, action == "accept") } }
-    } else if method == "notifications/cancelled" {
+    if method == "notifications/cancelled" {
         if params.opt_field("requestId")? is .Some(cancelled) {
             let which = std.text.from_utf8_lossy(cancelled.raw()?)
             r.client.with { mut c => { let _ = c.open.remove(which) } }
         }
     } else if id == "" {
-        // Another notification, and none of them needs anything done.
+        // Another notification, or an answer to nothing: neither needs anything done.
     } else if method == "tools/call" {
         let named = if params.opt_field("name")? is .Some(name) { name.kind()? is .Str } else { false }
         if !named {
@@ -388,7 +344,7 @@ pub fn main() -> u8 {
             }
             let setup = std.json.decode<Setup>(args[0])?
             let facts = read_facts(std.sys.Fs.read_text(setup.facts)?, setup.all_tools)?
-            let r = Relay { setup, facts, found: std.sync.Mutex.new(Found {}), client: std.sync.Mutex.new(Client { open: Set.new(), said: Map.new() }), output: std.sync.Mutex.new(0), busy: std.sync.Atomic.new(0) }
+            let r = Relay { setup, facts, found: std.sync.Mutex.new(Found {}), client: std.sync.Mutex.new(Client { open: Set.new() }), output: std.sync.Mutex.new(0), busy: std.sync.Atomic.new(0) }
             serve(r)
             release(move r)
             0

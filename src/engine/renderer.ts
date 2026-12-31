@@ -249,7 +249,7 @@ export function createRenderer({
  */
 export function studioWindow(userData: string): StudioWindow | undefined {
   const port = savedPort(userData, "playground");
-  const token = path.join(userData, "eve-token");
+  const token = path.join(userData, "window-token");
   return port && fs.existsSync(token)
     ? { origin: `http://127.0.0.1:${port}`, token: fs.readFileSync(token, "utf8").trim() }
     : undefined;

@@ -44,13 +44,12 @@ These temporary paths exist only during the call; do not invent paths from IDs
 or expect a vision-tool call to have loaded an image into Blender. The exporter
 embeds textures and the source save packs images before temporary files disappear.
 
-When the user wants authored artwork on a model, a generated image can supply
-that artwork: use `generate_reference_image`, inspect its pixels, and pass the
-returned ID through `referenceIds` into the Blender job. Prompt for a surface
-image, decal, or atlas with the needed orientation and regions, rather than a
-beauty render whose perspective cannot wrap the mesh. Plan UVs around the actual
-image and check the exported GLB from the front and sides. Image generation has
-an external cost and its own approval gate; plain color materials do not need it.
+When the user wants authored artwork on a model, an image can supply it: add it
+with `add_references`, look at its pixels, and pass its ID in `referenceIds` to
+the Blender job. It must be a surface image, a decal or an atlas with the needed
+orientation and regions; the perspective of a beauty render cannot wrap a mesh.
+Plan UVs around the actual image and check the exported GLB from the front and
+sides. Plain colour materials need none of this.
 
 Choose coverage deliberately:
 

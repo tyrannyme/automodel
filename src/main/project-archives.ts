@@ -183,7 +183,7 @@ export async function writeProjectBackup(
         try {
           await add(name, recordName.test(name) ? portableRecord(file) : file);
         } catch (cause) {
-          // Another conversation may be working: its turn's open record goes when the turn ends.
+          // An agent may be working: a file it wrote for a moment can go meanwhile.
           if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause;
           found.delete(name);
           checkPack(portablePack, found, "This pack can't be backed up.");

@@ -136,7 +136,7 @@ test("an open studio draws the packs of its own library, and no other", async (t
   });
   const { port } = server.address() as { port: number };
   fs.writeFileSync(path.join(folder, "ports.json"), JSON.stringify({ playground: port }));
-  fs.writeFileSync(path.join(folder, "eve-token"), "a".repeat(64));
+  fs.writeFileSync(path.join(folder, "window-token"), "a".repeat(64));
 
   const { state, start } = browsers(async () => ({ result: "headless" }));
   const beside = createRenderer({ studio: () => openStudio(own, folder), start });

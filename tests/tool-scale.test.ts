@@ -12,9 +12,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { toolOutput } from "eve/tools";
 import { filmView } from "../src/engine/lib/playground.ts";
-import { defineTool, maxToolResultChars, modelOutputChars } from "../src/engine/lib/define-tool.ts";
+import { defineTool, maxToolResultChars, shownOutput } from "../src/engine/lib/define-tool.ts";
 import arrangePlayground, { arrangementSchema } from "../src/engine/tools/arrange_playground.ts";
 import { inspectionReport } from "../src/engine/tools/blender_inspect_model.ts";
 import editModel from "../src/engine/tools/edit_model.ts";
@@ -38,37 +37,27 @@ import {
 const run = async (tool: { execute?: unknown }, input: object) =>
   (tool.execute as (input: object, ctx: never) => Promise<unknown>)(input, {} as never);
 
-test("a result over the cap is withheld with a message, images aside", async () => {
+test("a result over the cap is withheld with a message, images aside", () => {
   const big = "x".repeat(maxToolResultChars + 1);
   const plain = defineTool({
     description: "Returns what it is given.",
     inputSchema: z.object({ text: z.string() }),
     execute: ({ text }) => ({ text }),
   });
-  assert.deepEqual(await run(plain, { text: "small" }), { text: "small" });
-  await assert.rejects(
-    run(plain, { text: big }),
+  assert.deepEqual(shownOutput(plain, { text: "small" }), { data: { text: "small" } });
+  assert.throws(
+    () => shownOutput(plain, { text: big }),
     /CatKit withheld this result: it was 100,0\d\d characters/,
   );
 
+  // Pictures don't count: their cost is their pixels.
   const shown = defineTool({
-    description: "Shows an image with its text.",
     inputSchema: z.object({ text: z.string() }),
     execute: ({ text }) => ({ text }),
-    toModelOutput: ({ text }: { text: string }) =>
-      toolOutput.content([
-        { type: "text", text },
-        // Image data doesn't count: its cost is its pixels.
-        { type: "file", data: { type: "data", data: big }, mediaType: "image/png" },
-      ]),
+    show: ({ text }) => ({ data: text, images: [{ base64: big, mimeType: "image/png" }] }),
   });
-  const toModel = (shown as unknown as { toModelOutput: (output: unknown) => Promise<never> })
-    .toModelOutput;
-  const small = await toModel({ text: "fine" });
-  assert.equal(modelOutputChars(small), 4);
-  const withheld = (await toModel({ text: big })) as { type: string; value: string };
-  assert.equal(withheld.type, "text");
-  assert.match(withheld.value, /CatKit withheld this result/);
+  assert.equal(shownOutput(shown, { text: "fine" }).data, "fine");
+  assert.throws(() => shownOutput(shown, { text: big }), /CatKit withheld this result/);
 });
 
 test("pack tools stay small on a pack with hundreds of everything", async (t) => {
@@ -125,7 +114,6 @@ test("pack tools stay small on a pack with hundreds of everything", async (t) =>
     blender: () => assert.fail(),
     blenderTurn: () => assert.fail(),
     playground: () => assert.fail(),
-    providerTask: () => assert.fail(),
     film: () => assert.fail(),
     effects: async ({ table }: PreviewRequest) => {
       assert.equal(Object.keys(table.effects).length, 1);
@@ -271,9 +259,7 @@ test("pack tools stay small on a pack with hundreds of everything", async (t) =>
       arrangePlayground,
       arrangementSchema.parse({ packId: pack.id, ...input }),
     );
-    const toModel = (arrangePlayground as unknown as { toModelOutput: (output: unknown) => never })
-      .toModelOutput;
-    return modelOutputChars(await toModel(result));
+    return JSON.stringify(shownOutput(arrangePlayground, result).data).length;
   };
   sizes["arrange_playground 1,000 grouped"] = await arrange({
     arrays: Array.from({ length: 5 }, (_, index) => ({

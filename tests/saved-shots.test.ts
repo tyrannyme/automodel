@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
-import { playgroundRoute } from "../src/renderer/conversation-registry.ts";
+import { playgroundRoute } from "../src/renderer/playground-route.ts";
 import { copiesOnScreen, shotScene } from "../src/renderer/viewport-agent.ts";
 import type { PlaygroundScene } from "../src/shared/pack.ts";
 import type { PlaygroundCamera, PlaygroundShotCommand } from "../src/shared/playground-agent.ts";
@@ -118,8 +118,9 @@ test("a model is measured by its largest copy in the picture", () => {
   assert.equal(copiesOnScreen([box(0, 0, -1.5)], lens, 100, 100)?.width, 50);
 });
 
-test("a shot never takes over the viewport of the conversation the person looks at", () => {
+test("a shot never takes over the viewport the person looks at", () => {
   const command = (type: string) => ({ packId: "pack", command: { type } });
-  assert.equal(playgroundRoute(command("inspect"), "pack", null), "studio");
-  assert.equal(playgroundRoute(command("shot"), "pack", null), "offscreen");
+  assert.equal(playgroundRoute(command("inspect"), "pack"), "studio");
+  assert.equal(playgroundRoute(command("shot"), "pack"), "offscreen");
+  assert.equal(playgroundRoute(command("inspect"), "other"), "offscreen");
 });

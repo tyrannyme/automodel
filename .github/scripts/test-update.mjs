@@ -44,10 +44,9 @@ fs.writeFileSync(
 const old = path.join(installed, "old-file.txt");
 fs.writeFileSync(old, "from the old version");
 
-const starts = (folder) =>
-  fs
-    .readFileSync(path.join(folder, "agent.log"), { encoding: "utf8", flag: "a+" })
-    .split("Agent ready.").length - 1;
+/** When a CatKit last opened on this folder: each one saves its port there. */
+const opened = (folder) =>
+  fs.statSync(path.join(folder, "ports.json"), { throwIfNoEntry: false })?.mtimeMs ?? 0;
 const data = fs.mkdtempSync(path.join(os.tmpdir(), "catkit-update-"));
 const child = spawn(app, ["--remote-debugging-port=0"], {
   env: { ...process.env, CATKIT_START_HIDDEN: "1", CATKIT_USER_DATA: data },
@@ -84,7 +83,7 @@ console.log("ok: CatKit offers the update");
 void evaluate("window.catkit.downloadUpdate()");
 await until("downloaded the update", async () => (await status()) === "ready");
 console.log("ok: CatKit downloads the update");
-const before = starts(data);
+const before = Date.now();
 void evaluate("window.catkit.installUpdate()");
 await exited;
 await until("installed the update", () => !fs.existsSync(old) && fs.existsSync(app));
@@ -92,7 +91,7 @@ console.log("ok: CatKit installs the update");
 
 // It reopens as a person would open it, on their own data, or with this run's environment.
 const own = path.join(process.env.APPDATA, "CatKit");
-await until("reopened", () => starts(own) > 0 || starts(data) > before);
+await until("reopened", () => opened(own) > before || opened(data) > before);
 console.log("ok: CatKit reopens after the update");
 feed.close();
 feed.closeAllConnections();

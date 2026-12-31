@@ -20,5 +20,4 @@ Review related models together, up to 12, so that differences within a family sh
 detailing something complex, such as a character or a vehicle, `review { mode: "blockout" }` judges
 the rough shape, while changing it is still cheap.
 
-If the user set `review.by` to `person`, they decide, and the result says how. With `model`,
-the provider they chose judges and you only read the outcome.
+If the user set `review.by` to `person`, they decide, and the result says how.

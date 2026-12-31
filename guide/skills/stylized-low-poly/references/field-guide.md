@@ -2,7 +2,7 @@
 
 At runtime use `read_asset_study` with one topic below. It delivers the same
 notes and actual rendered sheet as vision input, without needing filesystem
-access or loading every image into the conversation.
+access or loading every image.
 
 | Topic     | Geometry                                                | Surface                           | Read/view locally                                                                                                        |
 | --------- | ------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |

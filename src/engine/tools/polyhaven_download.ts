@@ -8,9 +8,6 @@ import {
 } from "../lib/polyhaven.ts";
 
 export default defineTool({
-  // Rarely used (at most 0.2% of calls in the build of a 362-model pack), so it stays out of
-  // every call's tool list; the agent finds it with eve__search. See AGENTS.md.
-  deferred: true,
   description:
     "Download a Poly Haven (CC0) texture, HDRI or model into CatKit's local cache. It is fetched once; asking again returns the cached files. A texture gets colour, an OpenGL normal map and an AO/roughness/metal map at the chosen resolution, ready for catkit_polyhaven_material(id) in Blender code (blender_create_model / blender_refine_model); the Blender job reads the cache, so download first. An HDRI returns the path of its equirectangular .hdr file (.exr when only that exists). A model downloads its glTF with the .bin and textures into the cache and returns the .gltf path; to use it, call polyhaven_import_model, which downloads and imports in one step. Default 1k; use 2k for a hero surface seen up close and never more than 4k, since the maps are embedded in the GLB. Models that use a Poly Haven texture record its id, URL, authors and licence on their revision.",
   inputSchema: z.object({

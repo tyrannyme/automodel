@@ -2,12 +2,8 @@ import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { editModels, type BulkModelEdit } from "../../main/store.ts";
 import { TRIANGLE_BUDGET_RANGE } from "../../shared/triangle-budget.ts";
-import { writablePack } from "../lib/pack-access.ts";
 
 export default defineTool({
-  // Rarely used (at most 0.2% of calls in the build of a 362-model pack), so it stays out of
-  // every call's tool list; the agent finds it with eve__search. See AGENTS.md.
-  deferred: true,
   description:
     "Change any number of models in one call: move them into folders, add or remove tags, or set their release role, triangle budget, collision or provenance. Each edit lists its models and the changes they share; null or omitted fields stay as they are. Edits apply in order, and nothing changes if a model ID is unknown or an edit is invalid. Find IDs with list_models. Names, briefs, status and revisions change per model with edit_model.",
   inputSchema: z.object({
@@ -44,7 +40,6 @@ export default defineTool({
       .min(1),
   }),
   execute({ packId, edits }) {
-    writablePack(packId);
     // Strict tool schemas make models send null for unused fields; null keeps the value.
     const cleaned = edits.map(({ collision, provenance, ...edit }) => {
       const kept = Object.fromEntries(

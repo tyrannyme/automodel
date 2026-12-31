@@ -19,7 +19,7 @@ export interface PlaygroundTarget {
 
 /**
  * One command per renderer at a time; others wait in order, since several
- * conversations can use the viewport at once. Replies are bound to both the
+ * agents can use the viewport at once. Replies are bound to both the
  * request and its sender. A request's timeout starts when the renderer gets it.
  */
 export function createPlaygroundBroker(
@@ -140,8 +140,7 @@ export function createPlaygroundBroker(
           () =>
             waiter.fail({
               ok: false,
-              error:
-                "The playground stayed busy with other conversations' commands. Retry in a moment.",
+              error: "The playground stayed busy with other agents' commands. Retry in a moment.",
             }),
           queueMs,
         );
@@ -206,7 +205,7 @@ export async function startPlaygroundAgent(options: {
   /** The folder whose packs the window has. */
   library?: string;
   target(): PlaygroundTarget | undefined;
-  /** An agent outside CatKit's chat, such as the MCP server, changed a pack. */
+  /** The engine changed a pack for an agent. */
   onPackChanged?(packId: string, tool?: string): void;
   /** `catkit open` asks for the window. Returns the name of the pack it shows. */
   onOpen?(request: { library?: unknown; pack?: unknown }): string | undefined;

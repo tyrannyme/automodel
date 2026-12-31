@@ -49,8 +49,8 @@ export function PackNotes({ pack, onChanged }: { pack: Pack; onChanged(): void }
       </div>
       {!draft && !notes.length && (
         <p className="pack-note-empty">
-          Research and guidance the agent keeps for this pack, such as references it found and
-          techniques that worked. Every conversation sees them.
+          Research and guidance for this pack, such as references that were found and techniques
+          that worked. Every agent sees them.
         </p>
       )}
       {!draft &&

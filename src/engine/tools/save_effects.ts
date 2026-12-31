@@ -1,13 +1,11 @@
 import { starterTable } from "../../shared/starter-effects.ts";
 import { z } from "zod";
 import { defineTool } from "../lib/define-tool.ts";
-import { writablePack } from "../lib/pack-access.ts";
 import { saveEffects } from "../../main/store.ts";
 import { effectEditSchema } from "../../shared/effects.ts";
 import { sentAs } from "../../shared/schema-json.ts";
 
 export default defineTool({
-  deferred: true,
   // A search shows this whole, but cuts each field's description at 120 characters.
   description: `Save or restore a versioned set of particles, trails, fire or smoke. Named rows replace whole rows. Times are ticks at 60 Hz, lengths mm, speeds mm/s, fractions thousandths.
 kinds: name to {shape: ball|glow|shard|streak|ribbon, colors: 2-4 hex without # or "tint", life: [min,max], radius: [birth,death], grow?: linear|early|late, vary?, fade?, drag?, wind?, rise?: mm/s² up, stretch?: a streak's length in ticks, motion?: world|own, becomes?: kind, leaves?: {kind,every}}. A streak points along its motion in the world. For sparks on something fast give motion own, or they all point the way it goes.
@@ -28,7 +26,6 @@ effects: name to {emit: [{kind, at?, for?, every?, count?, offset?, area?, dir?,
     }),
   }),
   execute({ packId, starter, ...edit }) {
-    writablePack(packId);
     if (starter) {
       edit.kinds = { ...starterTable.kinds, ...edit.kinds };
       edit.effects = { ...starterTable.effects, ...edit.effects };

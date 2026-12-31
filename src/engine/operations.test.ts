@@ -15,16 +15,15 @@ import {
 import { checkPiece, type PackCheckReport } from "../shared/pack-check.ts";
 import { describeOperation } from "./operation.ts";
 import { operations } from "./operations.ts";
-import { sceneShown, studioOnly } from "./operations/agent-tools.ts";
+import { sceneShown } from "./operations/agent-tools.ts";
 
-test("every tool of the studio's agent is an operation or says why not", () => {
+test("every tool is an operation", () => {
   const files = fs
     .readdirSync(new URL("./tools/", import.meta.url))
     .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
     .map((name) => name.slice(0, -3));
   const names = new Set(operations.map(({ name }) => name));
-  for (const name of files) assert.ok(names.has(name) || name in studioOnly, name);
-  for (const name of Object.keys(studioOnly)) assert.ok(files.includes(name), name);
+  for (const name of files) assert.ok(names.has(name), name);
 });
 
 test("each operation has its own name and command, whose words are its fields", () => {

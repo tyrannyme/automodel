@@ -24,12 +24,11 @@ export default defineConfig({
     },
   ],
   // Generated folders the renderer never imports. Chromium writes caches into the
-  // development data directory continuously, and Eve keeps a file per stream chunk in
-  // .eve (a million files after a big pack), which ran the watcher out of heap.
+  // development data directory continuously.
   server: {
     // Start transforming the renderer and its imports while Forge builds main and preload.
     warmup: { clientFiles: ["./src/renderer/main.tsx"] },
-    watch: { ignored: ["**/.catkit-data/**", "**/.eve/**", "**/.output/**", "**/out/**"] },
+    watch: { ignored: ["**/.catkit-data/**", "**/out/**"] },
   },
   optimizeDeps: {
     include: ["scheduler"],

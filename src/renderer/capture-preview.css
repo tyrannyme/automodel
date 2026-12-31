@@ -1,38 +1,14 @@
-.chat-artifact-link {
-  display: inline;
-  padding: 0;
-  color: var(--user-accent);
-  background: none;
-  border: 0;
-  border-radius: 0;
-  font: inherit;
-  text-align: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-
-.chat-artifact-link:hover {
-  color: oklch(0.37 0.15 251);
-}
-
-.chat-artifact-link:focus-visible,
-.chat-attachment-preview:focus-visible,
+.capture-preview:focus-visible,
 .capture-thumbnail:focus-visible,
 .capture-lightbox button:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 3px;
 }
 
-.chat-image-attachments {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 4px 0 10px;
-}
-
-.chat-attachment-preview {
+.capture-preview {
   display: block;
+  margin-top: 8px;
+  text-align: left;
   width: min(100%, 260px);
   padding: 0;
   overflow: hidden;
@@ -43,18 +19,18 @@
   cursor: zoom-in;
 }
 
-.chat-attachment-preview:hover {
+.capture-preview:hover {
   border-color: var(--muted-foreground);
 }
 
-.chat-attachment-preview img {
+.capture-preview img {
   display: block;
   width: 100%;
   max-height: 240px;
   object-fit: contain;
 }
 
-.chat-attachment-preview .chat-attachment-status {
+.capture-preview-status {
   display: grid;
   place-items: center;
   min-height: 120px;
@@ -62,12 +38,7 @@
   font-size: var(--text-xs);
 }
 
-.tool-attachment-preview {
-  margin-top: 8px;
-  text-align: left;
-}
-
-.tool-attachment-label {
+.capture-preview-label {
   display: block;
   padding: 6px 8px;
   background: var(--background);

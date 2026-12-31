@@ -224,15 +224,8 @@ function ReferenceRow({
       <button
         type="button"
         className="reference-section-image"
-        draggable
         aria-label={`View ${reference.name}`}
-        onDragStart={(event) =>
-          event.dataTransfer.setData(
-            "text/x-catkit-tag",
-            `${modelId ? "model" : "pack"} reference: ${reference.name}`,
-          )
-        }
-        title={`View ${reference.name} · drag into chat to mention it`}
+        title={`View ${reference.name}`}
       >
         <img
           src={assetUrl(packId, reference.path)}

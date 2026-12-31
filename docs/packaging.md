@@ -2,7 +2,7 @@
 
 ## Building
 
-`pnpm make` builds the `catkit` command, the agent, the app and the packages for the system it runs on:
+`pnpm make` builds the `catkit` command, the app and the packages for the system it runs on:
 
 | System  | File in `out/make/`                     | Updates itself |
 | ------- | --------------------------------------- | -------------- |
@@ -13,14 +13,11 @@
 `latest*.yml` and the installer's `.blockmap` are what installed apps read to update.
 
 The package holds the [`catkit` command](cli.md#from-the-installed-app) and the engine: `pnpm package`
-and `pnpm make` run `pnpm build:cli` first. The app's own chat tools run through them.
+and `pnpm make` run `pnpm build:cli` first.
 
-`eve build` runs without `--skip-sandbox-prewarm`: the package needs the record it writes of
-[where pictures are kept](parallel-conversations.md#eve), or the agent never sees one.
-
-The installed folder is read-only to CatKit. Everything it writes, the agent's state included,
+The installed folder is read-only to CatKit. Everything it writes
 goes to the user data directory. [forge/resources.ts](../forge/resources.ts) lists the files
-shipped beside `app.asar`, because Blender, Godot and the agent read them from disk: add a new
+shipped beside `app.asar`, because Blender, Godot and the engine read them from disk: add a new
 script or fixture there if the installed app needs it. Any `scripts/blender_*.py` ships by itself,
 and so does everything `pnpm build:cli` writes to `cli/`.
 
@@ -43,18 +40,17 @@ and otherwise serves from `src/cli/relay.ts`, as it always does with `--standalo
   `blood check`, `blood test` and `blood build --release -o bin/catkit-mcp-linux-x64`. That one needs glibc 2.34;
   the released one has musl in it (`--target x86_64-unknown-linux-musl`) and runs on any Linux.
 - On Windows a program can't become another, so a Node waits beside it there.
-The patches in `patches/` are already applied to the code that is bundled. Blender, Godot and
-the Codex login are not included.
+The patches in `patches/` are already applied to the code that is bundled. Blender and
+Godot are not included.
 
-Electron almost alone decides the size. CatKit's own code, agent and resources are about 25 MB
+Electron almost alone decides the size. CatKit's own code and resources are about 25 MB
 of the 290 MB installed.
 
 ## Checking a package
 
 `--smoke` starts CatKit hidden, on a new data folder in the system's temp folder, waits until the
-window shows the sample pack, the agent answers, a picture sent to it reaches its model (a stand-in,
-so no login is needed) and the engine runs, prints the times and exits. The exit code is 1 if one
-isn't ready within two minutes, and the agent's log is printed.
+window shows the sample pack and the engine runs, prints the times and exits. The exit code is 1 if one
+isn't ready within two minutes.
 
 ```sh
 ./out/make/CatKit-x86_64.AppImage --smoke
@@ -66,7 +62,7 @@ isn't ready within two minutes, and the agent's log is printed.
 The AppImage and the Windows installation ask GitHub for a newer release when CatKit starts and
 every hour. A newer one shows **Update** in the app bar. Clicking it downloads only the blocks
 that changed, then it says **Restart**. Nothing downloads or restarts without a click, and
-**Restart** waits while conversations are working. A downloaded update is also installed when
+**Restart** waits while the engine has work. A downloaded update is also installed when
 CatKit closes. Offline, nothing shows, and a failed or damaged download leaves the installed
 version as it was.
 

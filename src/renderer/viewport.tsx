@@ -590,6 +590,8 @@ export const StudioViewport = forwardRef<ViewportHandle, Props>(function StudioV
       let previousCamera = "";
       // The Model view frames a model once; new versions of it keep the user's camera.
       let framedModelId: string | null = null;
+      // The camera a model opens with, when something asked before the model had loaded.
+      let firstLook: { modelId: string | undefined; camera: PlaygroundCamera } | null = null;
       let requestedState = first;
       let previewing = false;
       const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -1162,10 +1164,15 @@ export const StudioViewport = forwardRef<ViewportHandle, Props>(function StudioV
                 if (framedModelId !== state.model!.id) {
                   framedModelId = state.model!.id;
                   const extent = Math.max(size.x, size.y, size.z, 1);
-                  animateCamera(
-                    new THREE.Vector3(extent * 1.6, extent * 1.25, extent * 2.1),
-                    new THREE.Vector3(0, size.y * 0.5, 0),
-                  );
+                  const wanted = firstLook?.modelId === framedModelId ? firstLook.camera : null;
+                  firstLook = null;
+                  if (wanted)
+                    void animateAgentCamera(navigation.getCamera(), wanted).catch(() => undefined);
+                  else
+                    animateCamera(
+                      new THREE.Vector3(extent * 1.6, extent * 1.25, extent * 2.1),
+                      new THREE.Vector3(0, size.y * 0.5, 0),
+                    );
                 }
                 setError(null);
               })
@@ -1865,6 +1872,10 @@ export const StudioViewport = forwardRef<ViewportHandle, Props>(function StudioV
           return agentCommand.shot(pack.id, scene.id, command, signal, deadline);
         },
         look(to) {
+          if (requestedState.mode === "model" && framedModelId !== requestedState.model?.id) {
+            firstLook = { modelId: requestedState.model?.id, camera: to };
+            return;
+          }
           // A move someone starts during it takes over.
           void animateAgentCamera(navigation.getCamera(), to).catch(() => undefined);
         },

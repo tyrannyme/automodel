@@ -15,7 +15,7 @@ changing that path: `src/engine/blender-pool.ts`, `src/engine/lib/blender.ts`,
   16 GB of memory (24 on a Mac) and, on an NVIDIA card, 8 GB (`src/engine/blender-room.ts`). Two
   finish a batch in about two thirds of the time, and an agent waiting behind that batch waits half
   as long. Each takes about 1 GB of memory and 2 GB of the card's. `blender.workers` in the
-  [settings](cli.md#settings-reviews-and-money) sets the number instead.
+  [settings](cli.md#settings-and-reviews) sets the number instead.
 - `CATKIT_BLENDER_PORT` gives the engine a Blender that already runs instead: one started with
   `catkit blender serve`, or one with the MCP for Blender add-on. The standalone
   `serve` command accepts local jobs without a token. Use it only on a trusted computer.
@@ -38,8 +38,9 @@ changing that path: `src/engine/blender-pool.ts`, `src/engine/lib/blender.ts`,
 ## Jobs
 
 - A Blender runs one job at a time. Its 3-minute timeout starts when it reaches Blender, and a job
-  cancelled while it waits never runs. [Parallel conversations](parallel-conversations.md)
-  describes the queue.
+  cancelled while it waits never runs. [The engine](cli.md#the-engine)
+  serves those that wait in turn, so one agent's fifty builds don't hold up another's single one.
+  It runs one or two Blenders, or as many as `blender.workers` says.
 - A job past its limit fails with `BlenderTimeoutError`, which the tools pass on unwrapped: it
   tells the agent to make the script cheaper or split it into stages, rather than to correct it.
 - Code that calls `sys.exit()` or raises `KeyboardInterrupt` fails its job instead of stopping
@@ -84,7 +85,7 @@ Repeat it with a Blender of your own: run `node bin/catkit.mjs blender serve --p
 ## Flesh
 
 [Flesh](https://github.com/tyrannyme/flesh) is a modelling engine in WebAssembly that runs TypeScript
-scripts. Two [settings](cli.md#settings-reviews-and-money) use it, both off by default: Blender does
+scripts. Two [settings](cli.md#settings-and-reviews) use it, both off by default: Blender does
 all of it unless you say otherwise. CatKit neither ships nor needs it.
 
 To try it, [install Flesh](https://github.com/tyrannyme/flesh#install) 0.1.0 or newer, a download of
@@ -119,20 +120,9 @@ Models are still built, changed and queried in Blender.
 
 ### New models
 
-With `models.engine` `flesh` as well, agents on the command line and MCP, and the app's chat, are
+With `models.engine` `flesh` as well, agents on the command line and MCP are
 asked for new models in TypeScript. They get Flesh's guide, read from its folder, and tools that ask
 for its language (`src/engine/new-models.ts`).
-
-The chat's instructions, skills and tools are written for Blender. `src/engine/lib/flesh-chat.ts` gives the
-model their counterparts on the way to it, before each call, so a change of the setting holds from the
-next step on. With `blender` it passes on what it got. With `flesh`:
-
-- Passages of `agent/instructions.md` that speak of Blender are replaced. The file names each by its
-  start and end, and fails if one is gone, so `tests/flesh-chat.test.ts` says when an edit moved one.
-- Skills about Blender leave the list. `flesh`, `flesh-kits` and `flesh-light` are the pages of
-  `guide/flesh` with Flesh's own guide, and the other `flesh-…` skills are the sections of Blender's
-  skills that hold for any engine.
-- The skill `blender` has what was taken out, for a model that is Python or a finished file.
 
 - The script says which engine runs it (`src/shared/script-language.ts`), whatever the setting says.
   A saved model keeps its engine: its file ends in `.ts` or `.py`, and one pack can hold both. A

@@ -3,7 +3,7 @@ import type { PlaygroundScene } from "./pack.ts";
 import { uuid, vector3 } from "./schema-json.ts";
 
 export const playgroundTimeoutMs = 25_000;
-/** How long a request may wait for the viewport while other conversations use it. */
+/** How long a request may wait for the viewport while other agents use it. */
 export const playgroundQueueMs = 4 * 60_000;
 export const playgroundMaxResponseBytes = 42 * 1024 * 1024;
 const vector = vector3();
@@ -69,8 +69,6 @@ export const sceneInputSchema = z
     packId: z.string().uuid(),
     sceneId: z.string().uuid(),
     command: playgroundCommandSchema,
-    /** The conversation asking; absent from Claude Code, which has none. */
-    threadId: z.string().uuid().optional(),
   })
   .strict();
 export const shotInputSchema = sceneInputSchema.extend({ command: playgroundShotSchema }).strict();
@@ -80,7 +78,6 @@ export const modelClipsInputSchema = z
     packId: z.string().uuid(),
     modelId: z.string().uuid(),
     command: z.object({ type: z.literal("play-clips"), revisionId: z.string().uuid() }).strict(),
-    threadId: z.string().uuid().optional(),
   })
   .strict();
 export const gameCameraSchema = z.object({
@@ -94,7 +91,6 @@ const gameInputSchema = z
     packId: uuid(),
     paths: z.array(z.string().min(1)).min(1).max(8),
     command: gameCameraSchema.extend({ type: z.literal("game-camera") }).strict(),
-    threadId: uuid().optional(),
   })
   .strict();
 export type GameCameraInput = z.infer<typeof gameInputSchema>;

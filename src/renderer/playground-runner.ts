@@ -13,16 +13,13 @@ import type { ViewportHandle } from "./viewport.tsx";
 import type { FilmRequest } from "../shared/scene-shots.ts";
 import { groundSceneFromInspection, shotScene } from "./viewport-agent.ts";
 import { readPack, replaceScene } from "./pack-read.ts";
-import type { ChangeSource } from "./scene-history.ts";
+import { toolEditLabel, type ChangeSource } from "./scene-history.ts";
 
 /** Runs an agent's viewport command in one viewport, after showing what it asks for. */
 export type PlaygroundHandler = (
   request: PlaygroundRequest,
   signal: AbortSignal,
 ) => Promise<PlaygroundResult | PlaygroundShot | ModelClipsResult | GameCameraResult>;
-
-/** Told that a request saved a grounded scene; returns the name its step goes under, if any. */
-export type GroundedStep = (request: PlaygroundRequest) => ChangeSource | undefined;
 
 /** Draws a film in the offscreen viewport. */
 export type FilmHandler = (
@@ -40,7 +37,7 @@ export const offscreenPlayground = (): PlaygroundHandler | null => offscreen;
 /** The same viewport's handler for films. */
 export const offscreenFilm = (): FilmHandler | null => offscreenFilms;
 
-/** The offscreen viewport takes requests from conversations nobody is looking at. */
+/** The offscreen viewport takes requests about packs that aren't open, and shots. */
 export function registerOffscreenPlayground(
   handle: PlaygroundHandler,
   film: FilmHandler,
@@ -84,7 +81,6 @@ export async function runPlaygroundRequest(
   show: (pack: Pack, sceneId: string, source?: ChangeSource) => void,
   showModel: (pack: Pack, modelId: string) => void,
   active: () => boolean = () => true,
-  onGrounded?: GroundedStep,
   timeoutMs = playgroundTimeoutMs,
 ): Promise<PlaygroundResult | PlaygroundShot | ModelClipsResult | GameCameraResult> {
   if ("paths" in request) {
@@ -145,8 +141,7 @@ export async function runPlaygroundRequest(
   if (!updated) throw new Error("The grounded playground scene was not saved.");
   // Shown under the step's name, since showing the pack is where the Scene view's
   // history first sees it.
-  const source = onGrounded?.(request);
-  flushSync(() => show(saved, updated.id, source));
+  flushSync(() => show(saved, updated.id, { label: toolEditLabel("ground_playground") }));
   if (!viewport.current) throw new Error("The playground was closed.");
   return viewport.current.playground(saved, updated, { type: "inspect" }, signal, deadline);
 }

@@ -1,10 +1,7 @@
-import type { LanguageModelMiddleware } from "ai";
-
 /**
- * Zod emits the draft-07 tuple form `items: [...]` for `z.tuple`. Anthropic only
- * accepts draft 2020-12 schemas, and some OpenCode Go upstreams (MiMo) reject the
- * whole request. Describe each tuple as an array of its item schemas with the same
- * fixed length instead.
+ * Zod emits the draft-07 tuple form `items: [...]` for `z.tuple`, which clients that only
+ * take draft 2020-12 schemas reject. Describe each tuple as an array of its item schemas with
+ * the same fixed length instead.
  */
 export function withoutTupleItems(schema: unknown): unknown {
   if (Array.isArray(schema)) return schema.map(withoutTupleItems);
@@ -44,22 +41,3 @@ export function objectSchema(schema: JsonSchema): JsonSchema {
     .reduce((shared, keys) => shared.filter((key) => keys.includes(key)));
   return { $schema: schema.$schema, type: "object", properties, required };
 }
-
-/** Rewrites tool schemas into the subset Anthropic and OpenCode Go upstreams accept. */
-export const portableToolSchemas: LanguageModelMiddleware = {
-  transformParams: async ({ params }) => ({
-    ...params,
-    ...(params.tools && {
-      tools: params.tools.map((tool) =>
-        tool.type === "function"
-          ? {
-              ...tool,
-              inputSchema: objectSchema(
-                withoutTupleItems(tool.inputSchema) as JsonSchema,
-              ) as typeof tool.inputSchema,
-            }
-          : tool,
-      ),
-    }),
-  }),
-};

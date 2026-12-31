@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from "react";
-import { Check, CircleAlert, Sparkles, Upload, UserRoundSearch } from "@/icons.tsx";
+import { Check, CircleAlert, Upload, UserRoundSearch } from "@/icons.tsx";
 import type { PackModel } from "@shared/pack.ts";
 import { polyHavenSummary } from "@shared/polyhaven.ts";
 import { tripoProvenanceSummary } from "@shared/tripo.ts";
@@ -20,13 +20,11 @@ export function RevisionStrip({
   model,
   onSelect,
   onImport,
-  onGenerate,
 }: {
   packId: string;
   model: PackModel;
   onSelect(revisionId: string): void;
   onImport(): void;
-  onGenerate(): void;
 }) {
   const [showAll, setShowAll] = useState(false);
   const frames = useRef<Array<HTMLButtonElement | null>>([]);
@@ -63,15 +61,6 @@ export function RevisionStrip({
           {revisions.length ? "Import version" : "Import file"}
         </button>
       </div>
-      <button
-        type="button"
-        className="revision-generate"
-        title="Generate a new version of this model with Tripo (paid)"
-        onClick={onGenerate}
-      >
-        <Sparkles size={14} aria-hidden="true" />
-        Generate with Tripo…
-      </button>
       {revisions.length ? (
         <>
           <div
@@ -141,8 +130,7 @@ export function RevisionStrip({
         </>
       ) : (
         <p className="context-field-hint">
-          No 3D file yet. Ask CatKit to model it, generate one with Tripo, or import a GLB, FBX or
-          VOX.
+          No 3D file yet. Ask your agent to make it, or import a GLB, FBX or VOX.
         </p>
       )}
     </div>

@@ -63,12 +63,7 @@ fs.cpSync(path.join(root, "node_modules", "flesh"), path.join(outDir, "flesh"), 
   dereference: true,
   filter: (file) => !/flesh[\\/](?:node_modules|flesh\.cmd)$/.test(file),
 });
-for (const file of [
-  "eve/LICENSE",
-  "eve/NOTICE",
-  "gltf-validator/LICENSE",
-  "gltf-validator/NOTICES",
-])
+for (const file of ["gltf-validator/LICENSE", "gltf-validator/NOTICES"])
   fs.cpSync(path.join(root, "node_modules", file), path.join(outDir, "licenses", file));
 
 const { describeOperations } = await import("../src/engine/index.ts");

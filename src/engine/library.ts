@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readDisposable, writeJson } from "../main/json-file.ts";
 import { CatkitError } from "../shared/errors.ts";
 
-/** The app's own folder: settings, provider keys and, unless told otherwise, the library. */
+/** The app's own folder: settings and, unless told otherwise, the library. */
 export function userDataFolder(env: NodeJS.ProcessEnv = process.env): string {
   if (env.CATKIT_USER_DATA) return path.resolve(env.CATKIT_USER_DATA);
   const home = os.homedir();

@@ -5,8 +5,8 @@ import { parse } from "yaml";
 
 const skills = new URL("../guide/skills/", import.meta.url);
 
-// Eve refuses to load the agent when one skill's frontmatter is invalid YAML, such as
-// an unquoted description containing ": ", and only says so when the agent starts.
+// Agents that load skills themselves refuse one whose frontmatter is invalid YAML, such as an
+// unquoted description containing ": ".
 test("every skill's frontmatter is valid YAML with a name and a description", () => {
   const names = fs
     .readdirSync(skills)

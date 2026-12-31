@@ -2,10 +2,10 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 
-type Service = "eve" | "playground";
+type Service = "playground";
 
-// Ports are chosen per data directory, so every git worktree runs its own agent and
-// playground bridge. Saving them lets a later launch find an agent it left running.
+// Ports are chosen per data directory, so every git worktree has its own playground
+// bridge. The engine finds the open window by the saved one.
 const portsFile = (dataDir: string) => path.join(dataDir, "ports.json");
 
 function readPorts(dataDir: string): Partial<Record<Service, number>> {

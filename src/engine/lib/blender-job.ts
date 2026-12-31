@@ -152,8 +152,7 @@ export async function runBlenderJob(options: {
   /** The scene's MagicaVoxel source, exposed to the code as catkit_source_vox. */
   sourceVox?: Buffer;
   code: string;
-  userPrompt: string;
-  /** What the job does in a few words, for conversations waiting behind it: "Golem build". */
+  /** What the job does in a few words, for jobs waiting behind it: "Golem build". */
   subject?: string;
   palette?: ProjectPalette;
   /** Pack script modules by name; the report lists the ones the code imported. */

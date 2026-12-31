@@ -191,14 +191,9 @@ test("a scanned PDF points the agent at its page images, which reach vision", as
   const viewed = await read({ packId, documentId, page: 2, view: true });
   assert.equal(viewed.text, "second");
   assert.equal(viewed.base64, Buffer.from(image).toString("base64"));
-  const output = await readDocument.toModelOutput!(viewed as never);
-  assert.ok(output.type === "content");
-  assert.equal(output.value.length, 2);
-  assert.deepEqual(output.value[1], {
-    type: "file",
-    data: { type: "data", data: viewed.base64 },
-    mediaType: "image/webp",
-  });
+  assert.deepEqual(readDocument.show!(viewed as never).images, [
+    { base64: viewed.base64, mimeType: "image/webp" },
+  ]);
 });
 
 test("Markdown has no page images, and other packs' documents aren't found", async () => {

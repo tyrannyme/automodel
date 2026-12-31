@@ -13,8 +13,6 @@ import blenderRefineModel from "../tools/blender_refine_model.ts";
 import capturePlayground from "../tools/capture_playground.ts";
 import editModel from "../tools/edit_model.ts";
 import editModels from "../tools/edit_models.ts";
-import generate3dModel from "../tools/generate_3d_model.ts";
-import generateReferenceImage from "../tools/generate_reference_image.ts";
 import groundPlayground from "../tools/ground_playground.ts";
 import importFromPack from "../tools/import_from_pack.ts";
 import inspectGameCamera from "../tools/inspect_game_camera.ts";
@@ -30,7 +28,6 @@ import playgroundContext from "../tools/playground_context.ts";
 import polyhavenDownload from "../tools/polyhaven_download.ts";
 import polyhavenImportModel from "../tools/polyhaven_import_model.ts";
 import polyhavenSearch from "../tools/polyhaven_search.ts";
-import process3dModel from "../tools/process_3d_model.ts";
 import projectPalette from "../tools/project_palette.ts";
 import readAssetStudy from "../tools/read_asset_study.ts";
 import readCapture from "../tools/read_capture.ts";
@@ -55,20 +52,6 @@ import {
   type Operation,
   type Run,
 } from "../operation.ts";
-
-/** The agent's tools that mean nothing outside the studio's chat, or that outside agents get differently. */
-export const studioOnly: Record<string, string> = {
-  ask_question: "The calling agent asks its own user.",
-  chat_date: "Reads a studio conversation.",
-  chat_zoom: "Reads a studio conversation.",
-  prepare_release: "Wrapped in release.ts, with the call that fixes each blocker.",
-  remove_pack_note: "Takes its pack from the conversation; packs.ts has one that takes a pack.",
-  review: "Wrapped in review.ts, which can leave the verdict to the calling agent.",
-  save_pack_note: "Takes its pack from the conversation; packs.ts has one that takes a pack.",
-  save_style: "update_pack sets the style.",
-  todo: "The calling agent keeps its own list.",
-  web_search: "The calling agent searches with its own tools.",
-};
 
 const adds = { destructiveHint: false };
 const addsFromWeb = { destructiveHint: false, openWorldHint: true };
@@ -108,7 +91,7 @@ function built(data: Record<string, unknown>) {
   };
 }
 
-/** The studio's agent declares acceptance model by model; here a whole pack is planned at once. */
+/** With each model's acceptance beside it, so a whole pack is planned at once. */
 const plannedModels = planModels.inputSchema as z.ZodObject<{
   packId: z.ZodString;
   models: z.ZodArray<z.ZodObject<{ name: z.ZodString }>>;
@@ -166,7 +149,7 @@ function viewShown(data: Record<string, unknown>) {
   };
 }
 
-/** A scene without what only the studio's agent works with, and the rest where it is asked for. */
+/** A scene in short, with the rest where it is asked for. */
 export function sceneShown(data: Record<string, unknown>, { include }: Record<string, unknown>) {
   const wanted = include as string[];
   const { scene, models, objects, objectsByModel, camera, bounds, modelColors, hdris } = data as {
@@ -334,7 +317,7 @@ const refineModel = agentTool(blenderRefineModel, {
   }),
 });
 
-/** The agent's tools, each with its place in the command line and a description for outside agents. */
+/** The tools, each with its place in the command line and its description. */
 export const toolOperations: Operation[] = [
   agentTool(saveEffects, {
     name: "save_effects",
@@ -578,16 +561,7 @@ export const toolOperations: Operation[] = [
       ...Object.fromEntries(
         Object.keys(input).flatMap((key) => (key in data ? [[key, data[key]]] : [])),
       ),
-      ...("blockoutReview" in data && { blockoutReview: data.blockoutReview }),
     }),
-    prepare(input) {
-      if (input.status !== "ready" && !input.blockoutReview) return input;
-      throw new CatkitError(
-        "bad_input",
-        "A model becomes ready through a review.",
-        "Call review { models }, with mode: blockout for a blockout.",
-      );
-    },
   }),
   agentTool(editModels, {
     name: "edit_models",
@@ -637,7 +611,7 @@ export const toolOperations: Operation[] = [
       remove: "Remove the module. Versions built with it keep their copy.",
     },
     targets: (input) => [{ kind: "module", id: input.name as string }],
-    // The studio's agent reruns each model; here one call rebuilds them all.
+    // One call rebuilds them all.
     shape: ({ next, ...saved }, { name }) => ({
       ...saved,
       ...(typeof next === "string" && {
@@ -888,32 +862,5 @@ export const toolOperations: Operation[] = [
     kind: "blender",
     annotations: addsFromWeb,
     cli: { path: "polyhaven import", positional: ["id"] },
-  }),
-  agentTool(generateReferenceImage, {
-    name: "generate_reference_image",
-    summary: "Draw a concept image with a paid model, once the person approves",
-    description:
-      "Draw one concept image through OpenRouter and save it as a reference. It costs the person money, so each call waits for their approval unless their settings allow it; use it only when they ask for it. Takes up to four images as guides: referenceIds, capturePaths or modelImages, in that order. Say in the prompt which one gives style and which shape.",
-    kind: "paid",
-    cli: { path: "reference generate", positional: ["name"] },
-    examples: { modelImages: [{ modelId: "Crate", view: "front" }] },
-  }),
-  agentTool(generate3dModel, {
-    name: "generate_3d_model",
-    summary: "Generate a model with Tripo, paid, once the person approves",
-    kind: "paid",
-    cli: { path: "model generate", positional: ["modelId"] },
-    examples: {
-      views: [
-        { view: "front", referenceId: "Sketch front" },
-        { view: "left", referenceId: "Sketch side" },
-      ],
-    },
-  }),
-  agentTool(process3dModel, {
-    name: "process_3d_model",
-    summary: "Retexture, reduce, rebuild or rig a model with Tripo, paid, once approved",
-    kind: "paid",
-    cli: { path: "model process", positional: ["modelId", "operation"] },
   }),
 ];

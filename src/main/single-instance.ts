@@ -1,7 +1,7 @@
 import type { App } from "electron";
 
 /**
- * Keeps a profile to one open app, as its agent's conversations and its ports have one owner.
+ * Keeps a profile to one open app, as its ports and its bridge to the engine have one owner.
  * False when another has it: that one was asked to come up, and this one must end. Electron
  * ties the lock to the profile, so a checkout or an app with a profile of its own isn't stopped.
  */

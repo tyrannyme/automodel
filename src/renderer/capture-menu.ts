@@ -1,5 +1,8 @@
 import type { Pack } from "@shared/pack.ts";
 
+/** A saved capture: its tray label and its path in the pack. */
+export type CaptureRef = { label: string; path: string };
+
 /** A capture's name in the tray: its own name, else its scene and number. */
 export function captureLabel(pack: Pack, path: string): string {
   const number = pack.captures.indexOf(path) + 1;
@@ -15,8 +18,6 @@ export type CaptureAction =
   | "copy-path"
   | "save-as"
   | "show"
-  | "mention"
-  | "cite"
   | "reference"
   | "cover"
   | "rename"
@@ -41,8 +42,6 @@ export function captureMenu(count: number, viewing = false): CaptureMenuEntry[] 
       { action: "save-as", label: "Save as…" },
       { action: "show", label: "Show in folder" },
       null,
-      { action: "mention", label: "Mention in chat" },
-      { action: "cite", label: "Cite in chat…" },
       { action: "reference", label: "Use as pack reference" },
       { action: "cover", label: "Use as pack cover" },
       null,
@@ -53,8 +52,6 @@ export function captureMenu(count: number, viewing = false): CaptureMenuEntry[] 
   return [
     { action: "copy-path", label: `Copy ${count} paths` },
     null,
-    { action: "mention", label: `Mention ${count} in chat` },
-    { action: "cite", label: `Cite ${count} in chat…` },
     { action: "reference", label: `Use ${count} as pack references` },
     null,
     { action: "remove", label: `Remove ${count} captures…` },

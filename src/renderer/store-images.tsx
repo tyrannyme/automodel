@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { Check, CircleAlert, Images, LoaderCircle, X } from "@/icons.tsx";
 import type { Pack, PlaygroundScene } from "@shared/pack.ts";
 import type { Box } from "@shared/scene-arrange.ts";
-import { clock } from "@shared/generation-jobs.ts";
 import {
   SPIN_FRAMES,
   STORE_IMAGES,
@@ -17,7 +16,7 @@ import {
 } from "@shared/store-images.ts";
 import { StudioViewport, type ViewportHandle } from "./viewport.tsx";
 import type { GifReply, GifRequest } from "./store-images-worker.ts";
-import "./generate-dialog.css";
+import "./store-images.css";
 
 export type StoreImagesJob = {
   id: number;
@@ -262,6 +261,10 @@ export function useNow(active: boolean): number {
   return now;
 }
 
+/** 0:07, 2:41 */
+const clock = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
 export const elapsed = (current: StoreImagesJob, now: number) =>
   clock(Math.round(((current.endedAt ?? now) - current.startedAt) / 1000));
 
@@ -273,8 +276,8 @@ export function StoreImagesCard({ packId }: { packId: string }) {
   const { state } = current;
   const folderName = current.folder.split(/[\\/]/).at(-1);
   return (
-    <div className="generation-card" data-state={state} role="status" aria-label="Store images">
-      <span className="generation-card-icon">
+    <div className="store-images-card" data-state={state} role="status" aria-label="Store images">
+      <span className="store-images-card-icon">
         {state === "running" ? (
           <LoaderCircle size={16} className="spin" />
         ) : state === "done" ? (
@@ -283,7 +286,7 @@ export function StoreImagesCard({ packId }: { packId: string }) {
           <CircleAlert size={16} />
         )}
       </span>
-      <div className="generation-card-body">
+      <div className="store-images-card-body">
         <strong>
           <Images size={13} aria-hidden="true" /> Store images · {current.pack.name}
         </strong>
@@ -291,10 +294,10 @@ export function StoreImagesCard({ packId }: { packId: string }) {
           <>
             <span>
               {current.label} · {current.done} of {current.total} ·{" "}
-              <span className="generation-clock">{elapsed(current, now)}</span>
+              <span className="store-images-clock">{elapsed(current, now)}</span>
             </span>
             <div
-              className="generation-bar"
+              className="store-images-bar"
               role="progressbar"
               aria-label="Store images progress"
               aria-valuenow={current.done}
@@ -311,10 +314,10 @@ export function StoreImagesCard({ packId }: { packId: string }) {
           </span>
         )}
         {state !== "running" && state !== "done" && (
-          <span className="generation-error">{current.error}</span>
+          <span className="store-images-error">{current.error}</span>
         )}
       </div>
-      <div className="generation-card-actions">
+      <div className="store-images-card-actions">
         {state === "running" && (
           <button type="button" className="small-button" onClick={storeImages.cancel}>
             Cancel
@@ -332,7 +335,7 @@ export function StoreImagesCard({ packId }: { packId: string }) {
         {state !== "running" && (
           <button
             type="button"
-            className="generation-dismiss"
+            className="store-images-dismiss"
             aria-label="Dismiss"
             onClick={storeImages.dismiss}
           >

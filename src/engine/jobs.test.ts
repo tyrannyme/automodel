@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import { chat, studioUses } from "../../tests/chat-engine.ts";
 import { testEngine } from "../../tests/fake-worker.ts";
 import { addModel, createPack, getPack } from "../main/store.ts";
 
@@ -106,15 +105,6 @@ test("an engine closes although its jobs' records can't be saved", async (t) => 
     ["interrupted", "interrupted"],
   );
   assert.notEqual(engine.blender.state, "running");
-});
-
-test("a chat gets its tool's result although there is no room for the file it comes in", async (t) => {
-  const { engine, barrel, build, packId } = market(t);
-  studioUses(({ name }, request) => engine.call(name, request));
-  const input = { ...build(barrel), userPrompt: "Build me a barrel" };
-  const built = await chat({ packId }).use("blender_create_model", input);
-  assert.ok(built.previewBase64.length > 100);
-  assert.match(built.warning, /couldn't be saved/);
 });
 
 test("work that can't be put on record at all isn't started", async (t) => {

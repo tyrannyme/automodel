@@ -26,13 +26,12 @@ export function useCaptureAsset(
   /** For the image's `onError`: the file couldn't be read. */
   onError(): void;
 } {
-  // An image pasted in the composer isn't saved to the pack yet, so it is its data URL.
-  const url = path.startsWith("data:") ? path : assetUrl(packId, path);
+  const url = assetUrl(packId, path);
   const [failed, setFailed] = useState<string | null>(null);
   return { url, error: failed === url, onError: () => setFailed(url) };
 }
 
-/** Standalone image attachment for tool activity outside message prose. */
+/** An image with a caption, which opens the viewer. */
 export function CapturePreview({
   packId,
   path,
@@ -52,18 +51,18 @@ export function CapturePreview({
       <button
         ref={trigger}
         type="button"
-        className="chat-attachment-preview tool-attachment-preview"
+        className="capture-preview"
         aria-label={`View ${label}`}
         onClick={() => setOpen(true)}
       >
         {error ? (
-          <span className="chat-attachment-status" role="status">
+          <span className="capture-preview-status" role="status">
             Image unavailable
           </span>
         ) : (
           <img src={url} alt="" loading="lazy" decoding="async" onError={onError} />
         )}
-        <span className="tool-attachment-label">{children}</span>
+        <span className="capture-preview-label">{children}</span>
       </button>
       {open && (
         <CaptureLightbox
@@ -175,8 +174,7 @@ export function CaptureLightbox({
       onCancel={(event) => {
         event.preventDefault();
         // Escape closes an open menu or dialog first; they handle it themselves.
-        if (event.currentTarget.querySelector(".context-menu, .cite-popover, .modal-backdrop"))
-          return;
+        if (event.currentTarget.querySelector(".context-menu, .modal-backdrop")) return;
         onClose();
       }}
       onClick={(event) => {
@@ -184,7 +182,7 @@ export function CaptureLightbox({
       }}
       onKeyDown={(event) => {
         const target = event.target as Element;
-        if (target.closest(".context-menu, .cite-popover, .modal-backdrop")) return;
+        if (target.closest(".context-menu, .modal-backdrop")) return;
         if (onMenu && isContextMenuKey(event)) {
           event.preventDefault();
           const stage = event.currentTarget.querySelector(".capture-lightbox-stage img");
@@ -295,7 +293,7 @@ export function CaptureLightbox({
           )}
           {confirmRemove && (
             <div className="capture-lightbox-confirm">
-              <span>Remove this {noun} from the library? Its image stays available in chat.</span>
+              <span>Remove this {noun} from the library? Its image file stays on disk.</span>
               <button type="button" onClick={() => setConfirmRemove(false)} disabled={busy}>
                 Cancel
               </button>

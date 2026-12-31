@@ -45,7 +45,7 @@ it against a running CatKit.
   `stat`.
 - **Identity.** `shareUnchanged` gives each read the objects of the last one wherever
   they are equal. An unchanged read renders nothing, and a read that only changed a
-  conversation's usage leaves the models, the scenes and the transcript alone. Anything
+  model leaves the scenes alone. Anything
   memoised on `pack.models` or a scene stays valid. Treat packs in the renderer as
   read-only.
 - **Images.** Pack images load from `catkit-asset://<pack>/<path>`

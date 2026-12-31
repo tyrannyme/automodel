@@ -54,13 +54,9 @@ work and holds the skills; the server's instructions send the agent there first.
 
 ## What stays with you
 
-- **Paid work.** Reference images and Tripo models ask you first, with the price, in the client's
-  own dialog. A client without dialogs gets an approval ID, and you allow it with
-  `catkit approve ID`. `paid.mode` `allow` lets what
-  [fits in your daily limit](cli.md#settings-reviews-and-money) run without asking.
 - **Reviews, if you want them.** With `review.by` set to `person`, models wait for
-  `catkit review approve ID`. See [the settings](cli.md#settings-reviews-and-money).
-- MCP omits approval and settings tools. An agent with shell access can still run those commands as you.
+  `catkit review approve ID`. See [the settings](cli.md#settings-and-reviews).
+- MCP omits deciding a review for you and changing settings. An agent with shell access can still run those commands as you.
 
 ## Troubleshooting
 

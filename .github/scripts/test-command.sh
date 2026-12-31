@@ -13,7 +13,7 @@ tar xzf "${folder}"/catkit-*.tgz -C "${folder}" --force-local
 for file in src/renderer/assets/{spectrum-icons/LICENSE,oidn/LICENSE.txt,fonts/LICENSE.md}; do
   cmp "$file" "$folder/package/$file"
 done
-for file in gltf-validator/{LICENSE,NOTICES} eve/{LICENSE,NOTICE}; do
+for file in gltf-validator/{LICENSE,NOTICES}; do
   cmp "node_modules/$file" "$folder/package/cli/licenses/$file"
 done
 python "$folder/package/scripts/install_blender_extra_mesh.py" --help

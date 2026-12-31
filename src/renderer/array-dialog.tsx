@@ -2,7 +2,7 @@ import { useState } from "react";
 import { maxArrayCount, type ArrayJitter, type ArrayLayout } from "@shared/scene-arrange.ts";
 import { LayoutGrid, X } from "@/icons.tsx";
 import { Modal } from "./modal.tsx";
-import "./generate-dialog.css";
+import "./form-dialog.css";
 import "./array-dialog.css";
 
 type Shape = ArrayLayout["shape"];
@@ -93,7 +93,7 @@ export function ArrayDialog({
     set: (value: string) => void,
     unit?: string,
   ) => (
-    <div className="generate-field">
+    <div className="form-dialog-field">
       <label htmlFor={id}>{text}</label>
       <span className="array-number">
         <input
@@ -116,9 +116,9 @@ export function ArrayDialog({
     set: (value: T) => void,
     options: [T, string][],
   ) => (
-    <div className="generate-field">
+    <div className="form-dialog-field">
       <label id={id}>{text}</label>
-      <div className="generate-segmented" role="radiogroup" aria-labelledby={id}>
+      <div className="form-dialog-segmented" role="radiogroup" aria-labelledby={id}>
         {options.map(([option, name]) => (
           <button
             key={option}
@@ -135,16 +135,16 @@ export function ArrayDialog({
   );
 
   return (
-    <Modal label="Array" className="generate-modal array-modal" onClose={onClose}>
+    <Modal label="Array" className="form-dialog array-modal" onClose={onClose}>
       <form
-        className="generate-form"
+        className="form-dialog-form"
         onSubmit={(event) => {
           event.preventDefault();
           apply();
         }}
       >
-        <header className="generate-head">
-          <span className="generate-icon">
+        <header className="form-dialog-head">
+          <span className="form-dialog-icon">
             <LayoutGrid size={20} aria-hidden="true" />
           </span>
           <div>
@@ -153,17 +153,17 @@ export function ArrayDialog({
               Copies of <b>{label}</b>, starting where it stands
             </span>
           </div>
-          <button type="button" className="generate-close" aria-label="Close" onClick={onClose}>
+          <button type="button" className="form-dialog-close" aria-label="Close" onClick={onClose}>
             <X size={16} />
           </button>
         </header>
-        <div className="generate-body">
+        <div className="form-dialog-body">
           {segmented("array-shape", "Shape", shape, setShape, [
             ["row", "Row"],
             ["grid", "Grid"],
             ["circle", "Circle"],
           ])}
-          <div className="generate-row">
+          <div className="form-dialog-row">
             {field("array-count", "Count, with the selection", count, setCount)}
             {shape === "row" &&
               segmented("array-axis", "Direction", axis, setAxis, [
@@ -175,7 +175,7 @@ export function ArrayDialog({
           </div>
           {shape === "row" && field("array-spacing", "Spacing", spacing, setSpacing, "m")}
           {shape === "grid" && (
-            <div className="generate-row">
+            <div className="form-dialog-row">
               {field("array-spacing", "Spacing across", spacing, setSpacing, "m")}
               {field("array-depth", "Spacing in depth", depth, setDepth, "m")}
             </div>
@@ -186,14 +186,14 @@ export function ArrayDialog({
               ["outward", "Outward"],
               ["keep", "As it is"],
             ])}
-          <div className="generate-field">
+          <div className="form-dialog-field">
             <label id="array-variation">Variation</label>
             <div className="array-variation" role="group" aria-labelledby="array-variation">
               {field("array-offset", "Offset", offset, setOffset, "m")}
               {field("array-turn", "Turn", turn, setTurn, "°")}
               {field("array-size", "Size", size, setSize, "%")}
             </div>
-            <small className="generate-hint">
+            <small className="form-dialog-hint">
               Up to this much off each copy, the same each time this dialog is open.
             </small>
           </div>
@@ -207,13 +207,13 @@ export function ArrayDialog({
           </label>
         </div>
         {problem && (
-          <p className="generate-error" role="alert">
+          <p className="form-dialog-error" role="alert">
             {problem}
           </p>
         )}
-        <footer className="generate-foot">
+        <footer className="form-dialog-foot">
           <span />
-          <div className="generate-actions">
+          <div className="form-dialog-actions">
             <button type="button" className="secondary-button" onClick={onClose}>
               Cancel
             </button>

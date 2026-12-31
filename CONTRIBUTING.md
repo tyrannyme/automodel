@@ -2,20 +2,20 @@
 
 ## What fits
 
-CatKit runs locally. You can make and export a pack without an account, a key or a paid service.
+CatKit runs locally, without an account or a key. It has no AI of its own: people connect their own agents through the command or MCP.
 
 Good contributions:
 
 - Bug fixes, especially ones that come with a pack or a model that shows the problem.
-- Anything that holds up better on a big pack: hundreds of models, scenes of 500 objects, a dozen conversations.
-- Better modeling guidance for agents, shown by an evaluation that fails before and passes after.
+- Anything that holds up better on a big pack: hundreds of models, scenes of 500 objects, a dozen agents at once.
+- Better modeling guidance for agents, with a model it went wrong on before and right after.
 - Import, export and engine checks for more formats and engines.
 - Making it work better on Linux and Windows.
 
 Out of scope:
 
 - A hosted service, accounts, or anything the core path would need a network for.
-- Paid generation that runs without the person saying yes.
+- A chat, a language model or paid generation inside CatKit.
 - A replacement for Blender. CatKit drives Blender and keeps its files; it doesn't edit meshes by hand.
 
 If you aren't sure, open an issue and ask before you build.
@@ -44,11 +44,11 @@ pnpm test
 
 `pnpm fmt` fixes formatting. Tests that need Blender or Godot are skipped when those aren't installed. [Blender](.github/workflows/blender.yml) runs the full suite with both on Windows, and [Packages](.github/workflows/packages.yml) builds and starts the app on Linux and Windows.
 
-The [agent evaluations](docs/agent-evaluation.md) call models and cost tokens, so CI doesn't run them. For prompt, tool description or skill edits, include a case that fails before and passes after. If you lack model access, submit the case and ask a maintainer to run it before merging.
+For guide, tool description or skill edits, say which task you tried with an agent, and what it did before and after.
 
 ## Rules
 
-- Nothing paid runs without approval, and nothing an agent does is irreversible.
+- Nothing an agent does is irreversible.
 - A tool's answer stays small however large the pack is. `tests/tool-scale.test.ts` measures it.
 - Lint with oxlint and format with oxfmt. Controls are shadcn components on Base UI.
 - Dependency versions are exact, and scripts don't download and run packages.

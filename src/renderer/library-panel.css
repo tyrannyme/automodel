@@ -147,47 +147,6 @@
   background: color-mix(in srgb, var(--primary) 86%, white);
 }
 
-.library-provider {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: var(--radius-lg);
-  color: var(--foreground);
-  background: transparent;
-  text-align: left;
-}
-
-button.library-provider:hover {
-  background: var(--accent);
-}
-
-.library-provider-logo {
-  display: block;
-  max-width: min(140px, 70%);
-  height: 22px;
-  object-fit: contain;
-  object-position: left center;
-}
-
-.library-blender-logo {
-  height: 25px;
-}
-
-.library-provider-status {
-  flex: none;
-  color: var(--muted-foreground);
-  font-size: var(--text-xs);
-}
-
-.library-provider-status.is-connected {
-  color: var(--foreground);
-}
-
 .library-error {
   display: flex;
   align-items: start;

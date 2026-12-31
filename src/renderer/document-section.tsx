@@ -20,7 +20,7 @@ const pageLabel = (document: PackDocument) =>
     ? `PDF · ${document.pageCount} ${document.pageCount === 1 ? "page" : "pages"}`
     : "Markdown";
 
-/** The pack's Markdown and PDF references, which the agent reads with `read_document`. */
+/** The pack's Markdown and PDF references, which agents read with `read_document`. */
 export function DocumentSection({
   packId,
   documents,
@@ -137,7 +137,7 @@ export function DocumentSection({
           disabled={busy}
         >
           <FileText size={19} aria-hidden="true" />
-          <span>Add Markdown or PDF documents for the agent to read</span>
+          <span>Add Markdown or PDF documents for your agent to read</span>
         </button>
       )}
       {progress && (
@@ -230,12 +230,8 @@ function DocumentRow({
         <button
           type="button"
           className="reference-section-image document-section-preview"
-          draggable
           aria-label={`View ${document.name}`}
-          title={`View ${document.name} · drag into chat to mention it`}
-          onDragStart={(event) =>
-            event.dataTransfer.setData("text/x-catkit-tag", `pack document: ${document.name}`)
-          }
+          title={`View ${document.name}`}
         >
           {document.kind === "pdf" ? (
             <img
@@ -278,7 +274,7 @@ function DocumentRow({
       <AlertDialog open={removing} onOpenChange={setRemoving} initialFocus={cancel}>
         <AlertDialogTitle>Remove {document.name}?</AlertDialogTitle>
         <AlertDialogDescription>
-          The agent can no longer read it, and its file is deleted from the pack.
+          Agents can no longer read it, and its file is deleted from the pack.
         </AlertDialogDescription>
         <div className="ck-dialog-actions">
           <button

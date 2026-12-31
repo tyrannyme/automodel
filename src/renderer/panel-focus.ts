@@ -1,5 +1,5 @@
 /** The studio's panels in F6 order, as Adobe apps cycle them. */
-export const panelRegions = ["app-bar", "inspector", "viewport", "assets", "chat"] as const;
+export const panelRegions = ["app-bar", "inspector", "viewport", "assets", "remarks"] as const;
 export type PanelRegion = (typeof panelRegions)[number];
 
 /**

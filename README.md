@@ -7,11 +7,13 @@
   <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/license-MIT.svg?variant=outline&amp;size=sm&amp;font=geist&amp;mode=dark"><img alt="MIT license" src="https://shieldcn.dev/badge/license-MIT.svg?variant=outline&amp;size=sm&amp;font=geist&amp;mode=light"></picture></a>
 </p>
 
-CatKit is a free app for making 3D asset packs on Linux and Windows. The studio, command line and MCP server all run locally without an account or API key.
+CatKit is a free app for making 3D asset packs on Linux and Windows. The studio, command line and MCP server all run locally without an account or API key. CatKit has no AI of its own: [connect the agent you already use](#connect-an-agent).
+
+> This page is ahead of the downloads. Version 1.4.2 still has its own chat and no remarks: [its README](https://github.com/tyrannyme/catkit/blob/v1.4.2/README.md) describes it.
 
 Keep models, palettes, references and notes in one pack. You or your agent can build in Blender, review each version, arrange a scene and export a ZIP with previews and a license.
 
-![The five cats in CatKit’s playground. Pop is selected, with position, rotation, scale and six material colours on the left, the model tray below and chat on the right.](.github/readme/studio.webp)
+![The five cats in CatKit’s playground. Pop is selected, with position, rotation, scale and six material colours on the left and the model tray below.](.github/readme/studio.webp)
 
 ## Try it with the cats
 
@@ -19,7 +21,7 @@ Keep models, palettes, references and notes in one pack. You or your agent can b
 2. [Download Stackable cats](https://catkit.tyranny.me/stackable-cats.catkit.zip). In CatKit, choose **Pack → Restore from backup…** and open the ZIP as it is.
 3. Drag a second Pop from the tray into the scene. Select the copy, open the panel on the left with **[** if it’s closed, and change **Rose** to another colour. The original stays pink. Use **Capture** to save the picture.
 
-Backups include conversations, references and every version. Use **Releases** to share assets. Restoring runs no code. Rebuilding runs the pack’s Python with your permissions.
+Backups include remarks, references and every version. Use **Releases** to share assets. Restoring runs no code. Rebuilding runs the pack’s Python with your permissions.
 
 | To do this | You need |
 | --- | --- |
@@ -28,11 +30,11 @@ Backups include conversations, references and every version. Use **Releases** to
 | Build new models in TypeScript, without Blender (off by default, and new) | [Flesh](docs/blender.md#flesh) |
 | Draw scenes, clips or release previews outside the studio | [Chrome, Chromium, Edge or Brave](docs/headless-renderer.md#which-browser) |
 | Check models in Godot (optional) | [Godot 4.7.2](https://github.com/godotengine/godot-builds/releases/tag/4.7.2-stable) |
-| Chat in the studio | A local or hosted language model |
+| Have an agent build and review | [Your own agent](#connect-an-agent), through MCP or the command |
 
 ## Make a sixth cat
 
-Try this in the studio chat or [connect your own agent](#connect-an-agent).
+[Connect your agent](#connect-an-agent), then ask it:
 
 > Read the style and palette in Stackable cats, then inspect Pip and Bean. Make a sixth cat in Blender. Use Pip for scale and Bean for the eyes. Give it a lilac coat and a tail that curls to the left.
 
@@ -40,9 +42,7 @@ Try this in the studio chat or [connect your own agent](#connect-an-agent).
 
 > Put the new cat on Pop in Family portrait. Frame all six and take a picture.
 
-To ask for a change, circle the paw with **Annotate**. Your next message includes the marked-up view and camera angle.
-
-For chat on your own computer, choose **Settings → Connections → Your own model server**. Add [Ollama, LM Studio, llama.cpp or another server](docs/providers.md#your-own-model-server) that supports the OpenAI Chat Completions API. Pick a model that can see images and call tools to build and review. Online providers receive the work you send them. [Paid services for generating images and 3D models](docs/providers.md) are optional.
+To ask for a change, circle the paw with **Annotate** and say what should change. Your agent reads the marked-up view with `list_remarks` and answers beside your marks.
 
 ## Connect an agent
 
@@ -53,7 +53,7 @@ pnpm add -g github:tyrannyme/catkit#cli
 catkit doctor
 ```
 
-Only connect clients you trust. They can run Python through Blender. An agent with shell access has your permissions. It can [approve charges and change settings](docs/cli.md#settings-reviews-and-money).
+Only connect clients you trust. They can run Python through Blender. An agent with shell access has your permissions. It can [decide reviews and change settings](docs/cli.md#settings-and-reviews).
 
 Run setup in your project folder.
 
@@ -88,12 +88,12 @@ Try a draft with `catkit pack release "Stackable cats" --wip --to out`. For a [f
 
 ## Inside CatKit
 
-- [Run from source](docs/running.md) · [What CatKit connects to](docs/providers.md#what-catkit-connects-to) · [Guide for agents](guide/start.md)
-- [The interface](docs/interface.md) · [Conversations and shared resources](docs/conversations.md) · [Design](DESIGN.md)
+- [Run from source](docs/running.md) · [What CatKit connects to](docs/connections.md) · [Guide for agents](guide/start.md)
+- [The interface](docs/interface.md) · [What a pack holds](docs/packs.md) · [Design](DESIGN.md)
 - [Modeling](docs/modeling.md) · [Animation](docs/animation.md) · [Agent skills](guide/skills/)
 - [Scenes and the playground](docs/scenes-and-playground.md) · [Rendering and lighting](docs/rendering-and-lighting.md) · [Poly Haven](docs/polyhaven.md)
 - [The `catkit` command](docs/cli.md) · [CatKit over MCP](docs/mcp.md)
-- [Review and checks](docs/review-and-checks.md) · [Releases and backups](docs/releases.md) · [Agent evaluation](docs/agent-evaluation.md)
+- [Review and checks](docs/review-and-checks.md) · [Releases and backups](docs/releases.md) · [Sources behind the skills](docs/skill-sources.md)
 
 [Contribute to CatKit](CONTRIBUTING.md) or [report a security issue](SECURITY.md).
 

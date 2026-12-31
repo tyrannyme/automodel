@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { callers, testEngine } from "../../tests/fake-worker.ts";
+import { crossingParts, callers, testEngine } from "../../tests/fake-worker.ts";
 import { encodePng } from "./lib/image-limits.ts";
 import { readyReviewer } from "./lib/ready-review.ts";
 import {
@@ -284,6 +284,7 @@ test("a long job gives its ID, and get_job what the call would have", async (t) 
   gate.resolve();
   const done = await call("get_job", { jobId: second.jobId });
   assert.ok(done.ok && "result" in done && done.result.images?.length === 1);
+  await ok("get_job", { jobId: first.jobId });
   const { jobs } = await ok("list_jobs", { packId: "Market", state: "done" });
   assert.deepEqual(
     (jobs as { operation: string }[]).map(({ operation }) => operation),
@@ -615,18 +616,21 @@ test("bulk work says how far it is, without waiting for its end", async (t) => {
   }));
   const { jobId } = running(await call("build_models", { packId, models, waitSeconds: 0 }));
   const now = async () => running(await call("job_state", { jobId }));
-  for (let tries = 0; (await now()).progress !== "2 of 3: Two" && tries < 200; tries += 1)
+  // The first two are drawn at the same time, so either can be the last one done.
+  const two = /^2 of 3: (One|Two)$/;
+  for (let tries = 0; !two.test((await now()).progress ?? "") && tries < 200; tries += 1)
     await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.equal((await now()).progress, "2 of 3: Two");
+  assert.match((await now()).progress!, two);
   const [job] = (await ok("list_jobs")).jobs;
-  assert.equal(job.progress, "2 of 3: Two");
+  assert.match(job.progress, two);
   held.resolve();
   assert.equal((await ok("get_job", { jobId })).built, 3);
   assert.equal((await ok("job_state", { jobId })).built, 3);
 });
 
 test("an agent reviews what was built, and only that makes it ready", async (t) => {
-  const { call, ok, fails, packId, ids } = await market(t);
+  const { call, ok, fails, packId, ids, blenders } = await market(t);
+  blenders.model = crossingParts();
   await ok("build_models", {
     packId,
     models: [
@@ -775,7 +779,8 @@ test("a review over the limit explains how to split the work", async (t) => {
 
 test("a review of many models sends six pictures, and the call that shows each of the others", async (t) => {
   const names = Array.from({ length: 12 }, (_, index) => `Crate ${index + 1}`);
-  const { call, ok, packId, ids } = await market(t, names);
+  const { call, ok, packId, ids, blenders } = await market(t, names);
+  blenders.model = crossingParts();
   await ok("build_models", { packId, models: names.map((model) => ({ model, code: "a()" })) });
   // A character is judged by its portrait too.
   for (const modelId of Object.values(ids)) updateModel(packId, modelId, { tags: ["character"] });
@@ -821,7 +826,7 @@ test("a review of many models sends six pictures, and the call that shows each o
 
 test("a review of stills plays no clips, and its approval makes nothing ready", async (t) => {
   const { ok, packId, ids } = await market(t, ["Crab"]);
-  const crab = new URL("../../fixtures/jointed-critter.glb", import.meta.url);
+  const crab = new URL("../../fixtures/skinned-worm.glb", import.meta.url);
   addRevision(packId, ids.Crab!, fs.readFileSync(crab), "blender", "Clips");
   const { play } = readyReviewer;
   t.after(() => Object.assign(readyReviewer, { play }));
@@ -857,7 +862,8 @@ test("review pages identify models that share a name across folders", async (t) 
 });
 
 test("finished review pictures survive a restart without reopening the review", async (t) => {
-  const { engine, ok, open, packId } = await market(t);
+  const { engine, ok, open, packId, blenders } = await market(t);
+  blenders.model = crossingParts();
   const models = ["Barrel", "Crate"];
   await ok("build_models", { packId, models: models.map((model) => ({ model, code: "box()" })) });
   const { reviewId } = await ok("review", { packId, models });
@@ -899,68 +905,6 @@ test("a person's review waits for them", async (t) => {
   assert.equal(getPack(packId).models.find(({ id }) => id === ids.Barrel)!.status, "ready");
 });
 
-test("paid work asks first, once per request, and never when it is off", async (t) => {
-  const { ok, fails, packId } = await market(t);
-  const image = { packId, name: "Lantern", prompt: "A brass lantern" };
-  const asked = await fails("generate_reference_image", image);
-  assert.equal(asked.code, "needs_approval");
-  assert.match(asked.next!, /catkit approve pay-/);
-  const { approvalId } = asked.details as { approvalId: string };
-  assert.equal((await fails("generate_reference_image", image)).details!.approvalId, approvalId);
-  await ok("approve", { id: approvalId });
-  // It reaches the tool, which stops at the missing key before any request.
-  const previous = process.env.OPENROUTER_API_KEY;
-  delete process.env.OPENROUTER_API_KEY;
-  t.after(() => previous && (process.env.OPENROUTER_API_KEY = previous));
-  assert.match((await fails("generate_reference_image", image)).message, /OpenRouter/);
-  // An approval buys one call.
-  const again = await fails("generate_reference_image", image);
-  assert.equal(again.code, "needs_approval");
-  await ok("approve", { id: again.details!.approvalId, decline: true });
-  assert.match((await fails("generate_reference_image", image)).message, /declined/);
-  await ok("change_setting", { name: "paid.mode", value: "off" });
-  assert.equal((await fails("generate_reference_image", image)).code, "paid_off");
-  assert.match(
-    (await fails("change_setting", { name: "paid.mode", value: "allow" })).next!,
-    /dailyLimitUsd/,
-  );
-});
-
-test("the day's spending counts what an image really cost", async (t) => {
-  const { ok, fails, packId } = await market(t);
-  const previous = { key: process.env.OPENROUTER_API_KEY, fetch: globalThis.fetch };
-  process.env.OPENROUTER_API_KEY = "sk-or-v1-test-not-a-real-key";
-  t.after(() => {
-    globalThis.fetch = previous.fetch;
-    if (previous.key === undefined) delete process.env.OPENROUTER_API_KEY;
-    else process.env.OPENROUTER_API_KEY = previous.key;
-  });
-  const { defaultImageModel } = await import("../shared/image-models.ts");
-  const b64_json = fs
-    .readFileSync(new URL("../../fixtures/texture-paint-panel-annotated.png", import.meta.url))
-    .toString("base64");
-  globalThis.fetch = async (url) =>
-    Response.json(
-      String(url).endsWith("/models")
-        ? { data: [{ id: defaultImageModel, name: "Images" }] }
-        : { data: [{ b64_json, media_type: "image/png" }], usage: { cost: 0.07 } },
-    );
-  const image = { packId, name: "Lantern", prompt: "A lantern" };
-  const { approvalId } = (await fails("generate_reference_image", image)).details as {
-    approvalId: string;
-  };
-  await ok("approve", { id: approvalId });
-  await ok("generate_reference_image", image);
-  assert.equal((await ok("settings", {})).spentTodayUsd, 0.07);
-  // Tripo's work has a price beforehand. It would fit under the limit but for the image.
-  const fox = { packId, name: "Fox", source: "text", prompt: "A fox" };
-  const { estimateToolCredits, creditsToUsd } = await import("../shared/tripo.ts");
-  const usd = creditsToUsd(estimateToolCredits("generate_3d_model", fox)!);
-  await ok("change_setting", { name: "paid.dailyLimitUsd", value: usd + 0.05 });
-  await ok("change_setting", { name: "paid.mode", value: "allow" });
-  assert.equal((await fails("generate_3d_model", fox)).code, "needs_approval");
-});
-
 test("without Blender everything else works, and a build says how to get it", async (t) => {
   const previous = process.env.CATKIT_BLENDER;
   process.env.CATKIT_BLENDER = "/nowhere/blender";
@@ -984,8 +928,8 @@ test("without Blender everything else works, and a build says how to get it", as
   assert.match(built.error.next!, /blender\.org|CATKIT_BLENDER/);
   const imported = await call("import_models", { packId: rest.packId, files: ["cart.glb"] });
   assert.ok(imported.ok && "result" in imported, JSON.stringify(imported));
-  const { name, triangles, previewError } = imported.result.data as Record<string, unknown>;
+  const { name, triangles } = imported.result.data as Record<string, unknown>;
   assert.equal(name, "Cart");
   assert.ok((triangles as number) > 100);
-  assert.match(String(previewError), /nowhere/);
+  assert.equal(imported.result.images?.length, 1);
 });

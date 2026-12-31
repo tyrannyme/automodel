@@ -2,19 +2,9 @@ import type { Pack, PlaygroundScene } from "@shared/pack.ts";
 import { coalesced } from "./coalesced.ts";
 
 export type Edit = (scene: PlaygroundScene) => PlaygroundScene;
-/**
- * Who made a change the history finds on disk: its label and, for an agent's turn, a
- * key. Consecutive changes with the same key are one step, so one Ctrl Z takes back a
- * whole turn.
- */
-export type ChangeSource = { label: string; key?: string | undefined };
-/** `parts` are the labels of the changes a step holds, one unless merged. */
-type Entry = {
-  before: PlaygroundScene;
-  after: PlaygroundScene;
-  parts: string[];
-  key?: string | undefined;
-};
+/** Who made a change the history finds on disk. */
+export type ChangeSource = { label: string };
+type Entry = { before: PlaygroundScene; after: PlaygroundScene; label: string };
 /** The labels of the steps Ctrl Z and Ctrl Shift Z would take, or null. */
 export type HistoryStatus = { undo: string | null; redo: string | null; busy: boolean };
 
@@ -27,17 +17,16 @@ const limit = 50;
  * overwrite each other, and every write checks that the saved scene is still the one
  * it started from (`save(expected, next)` refuses otherwise).
  *
- * Changes made elsewhere (the agent, Claude Code, another view) are steps too: when
+ * Changes made elsewhere (an agent, another program) are steps too: when
  * the history finds the saved scene differs from the last one it saw, it records that
  * difference as a step of its own before going on, named by the source `observe` was
  * given. Undo then takes back the latest change, whoever made it, and an outside
- * change clears redo just as a new edit does. `describe` names a step from its parts.
+ * change clears redo just as a new edit does.
  */
 export function createSceneHistory(
   load: () => Promise<PlaygroundScene>,
   save: (expected: PlaygroundScene, next: PlaygroundScene) => Promise<void>,
   onStatus: (status: HistoryStatus) => void,
-  describe: (parts: readonly string[]) => string = (parts) => parts.at(-1)!,
 ) {
   const undo: Entry[] = [];
   const redo: Entry[] = [];
@@ -45,11 +34,10 @@ export function createSceneHistory(
   let known: PlaygroundScene | null = null;
   let queue = Promise.resolve();
   let pending = 0;
-  const label = (entry: Entry | undefined) => (entry ? describe(entry.parts) : null);
   const notify = () =>
     onStatus({
-      undo: label(undo.at(-1)),
-      redo: label(redo.at(-1)),
+      undo: undo.at(-1)?.label ?? null,
+      redo: redo.at(-1)?.label ?? null,
       busy: pending > 0,
     });
   const run = async <T>(action: () => Promise<T>): Promise<T> => {
@@ -79,14 +67,7 @@ export function createSceneHistory(
     const before = known;
     known = current;
     if (!before || matches(before, current)) return false;
-    const top = undo.at(-1);
-    // The same turn again, with nothing else in between: the step grows.
-    if (source.key && top?.key === source.key && matches(top.after, before)) {
-      top.after = current;
-      top.parts.push(source.label);
-      if (matches(top.before, top.after)) undo.pop();
-      redo.length = 0;
-    } else push({ before, after: current, parts: [source.label], key: source.key });
+    push({ before, after: current, label: source.label });
     return true;
   };
   const travel = (backwards: boolean) =>
@@ -123,7 +104,7 @@ export function createSceneHistory(
       }
       from.pop();
       (backwards ? redo : undo).push(entry);
-      return label(entry);
+      return entry.label;
     });
   return {
     /** Applies `change` to the saved scene as one step called `label`. */
@@ -138,7 +119,7 @@ export function createSceneHistory(
           known = after;
           try {
             await save(before, after);
-            push({ before, after, parts: [label] });
+            push({ before, after, label });
             return;
           } catch (cause) {
             known = before;
@@ -167,7 +148,7 @@ export function createSceneHistory(
       if (matches(known, scene)) return Promise.resolve();
       return run(async () => {
         // Named by `source` only if nothing else has changed since its read; a later
-        // change elsewhere must not join this tool's step, or its turn's.
+        // change elsewhere must not join this tool's step.
         const current = await load();
         catchUp(current, matches(current, scene) ? source : outside);
       }).catch(() => {});
@@ -177,36 +158,17 @@ export function createSceneHistory(
 
 /** "Agent: arrange playground", for a step a tool such as `arrange_playground` made. */
 export function toolEditLabel(tool: string | undefined): string {
-  // The user undid or redid a whole agent turn from the chat.
-  if (tool === "undo_turn") return "Undo turn";
-  if (tool === "redo_turn") return "Redo turn";
   return tool ? `Agent: ${tool.replaceAll("_", " ")}` : outsideEditLabel;
 }
 
 /**
- * A step's name from the changes it holds. One agent turn is one step, named after its
- * tools: "Agent: arrange playground ×3, ground playground".
- */
-export function describeStep(parts: readonly string[]): string {
-  if (parts.length === 1 || !parts.every((part) => part.startsWith("Agent: ")))
-    return parts.at(-1)!;
-  const tools = new Map<string, number>();
-  for (const part of parts) {
-    const tool = part.slice("Agent: ".length);
-    tools.set(tool, (tools.get(tool) ?? 0) + 1);
-  }
-  return `Agent: ${[...tools].map(([tool, count]) => (count > 1 ? `${tool} ×${count}` : tool)).join(", ")}`;
-}
-
-/**
- * The open pack's reads, shared by a burst of tool results. A read serves every request
+ * The open pack's reads, shared by a burst of changes. A read serves every request
  * made before it started, as `coalesced` does, so a burst costs about two reads rather
- * than one per result. Before `show` gets a read, it is checked for scene changes named
- * after the latest tool that asked for it, or as an outside edit when the tools came
- * from different turns; a tool that changed nothing leaves nothing
+ * than one per change. Before `show` gets a read, it is checked for scene changes named
+ * after the latest tool that asked for it; a tool that changed nothing leaves nothing
  * behind to name a later change. A request with no source names nothing.
  *
- * A `background` request (a tool result, another conversation) has no one waiting on
+ * A `background` request (an agent's change) has no one waiting on
  * it: `show` is told when every request a read serves was one, so it can render the
  * read without blocking the viewport.
  */
@@ -222,10 +184,7 @@ export function namedReads(
     const background = !waiting;
     waiting = false;
     const pack = await read();
-    // Results from different turns (two conversations, or Eve and Claude Code) can't
-    // tell whose change the read holds: it is no one turn's step.
-    const mixed = new Set(sources.map((source) => source.key)).size > 1;
-    observe(pack, mixed ? undefined : sources.at(-1));
+    observe(pack, sources.at(-1));
     show(pack, background);
   });
   return (source, background = false) => {

@@ -23,7 +23,7 @@ import { shortcuts } from "./shortcuts.ts";
 /**
  * Photoshop's contextual task bar for the selection: actions about the selected
  * objects only, floating above the viewport's bottom edge. Its labels drop below 640px
- * of viewport. Ask agent mentions the models in the composer; it never sends.
+ * of viewport. Send to agent opens a remark about the selection; it never sends.
  */
 export function SelectionTaskBar({
   packId,
@@ -37,7 +37,7 @@ export function SelectionTaskBar({
   onGroup,
   onUngroup,
   onFrame,
-  onAskAgent,
+  onSend,
   onFocus,
   onRemove,
   onAlign,
@@ -59,7 +59,7 @@ export function SelectionTaskBar({
   onGroup(): void;
   onUngroup(): void;
   onFrame(): void;
-  onAskAgent(): void;
+  onSend(): void;
   /** Missing for several objects; focus is on one subject. */
   onFocus: (() => void) | undefined;
   onRemove(): void;
@@ -168,11 +168,11 @@ export function SelectionTaskBar({
       <button
         type="button"
         className="viewport-text-button"
-        onClick={onAskAgent}
-        title={`Mention ${models.length === 1 ? "this model" : "these models"} in a message to the agent`}
+        onClick={onSend}
+        title="Say what should change here"
       >
         <MessageSquareQuote size={16} />
-        <span className="selection-task-label">Ask agent</span>
+        <span className="selection-task-label">Send to agent</span>
       </button>
       <Menu>
         <MenuTrigger aria-label="More actions" title="More actions">

@@ -38,12 +38,11 @@ test("the pattern knows the sentences it is there for", () => {
 });
 
 test("no tool, error, guide, skill or doc says that work needs the open app", () => {
-  const files = ["agent", "guide", "docs", "src/engine", "src/cli", "src/headless"].flatMap(
-    (folder) =>
-      fs
-        .readdirSync(path.join(root, folder), { recursive: true, encoding: "utf8" })
-        .filter((name) => /(?<!\.test)\.(md|ts)$/.test(name) && !name.includes("node_modules"))
-        .map((name) => path.join(folder, name)),
+  const files = ["guide", "docs", "src/engine", "src/cli", "src/headless"].flatMap((folder) =>
+    fs
+      .readdirSync(path.join(root, folder), { recursive: true, encoding: "utf8" })
+      .filter((name) => /(?<!\.test)\.(md|ts)$/.test(name) && !name.includes("node_modules"))
+      .map((name) => path.join(folder, name)),
   );
   assert.ok(files.length > 100);
   const found = files.flatMap((file) => {

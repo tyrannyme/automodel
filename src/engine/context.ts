@@ -1,11 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { OpenReview, ReviewCandidate, ReviewImage } from "./lib/ready-review.ts";
-import type { MessageRoles } from "../shared/agent-setup.ts";
 import type { Engine } from "../shared/script-language.ts";
 import type { PlaygroundInput } from "../shared/playground-agent.ts";
 import type { FilmRequest } from "../shared/scene-shots.ts";
 import type { Renderer } from "./renderer.ts";
-import type { Conversation } from "./protocol.ts";
 
 export interface BlenderConnection {
   host: string;
@@ -14,22 +11,11 @@ export interface BlenderConnection {
   token?: string;
 }
 
-/** Paid work as its provider's client sees it. What it leaves unsaid stays unsettled. */
-export interface Charge {
-  /** A request that may be charged leaves for the provider. */
-  sent(): void;
-  /** What one such request cost: 0 when it was refused or failed there. */
-  cost(usd: number): void;
-}
-
 /**
- * What the engine gives the operation it is running. The tools under agent/ read it
- * here rather than as an argument, since Eve declares them.
+ * What the engine gives the operation it is running, for the code too deep to be handed it.
  */
 export interface Invocation {
   owner: string;
-  /** The studio conversation that called, if one did. */
-  conversation?: Conversation | undefined;
   /** The job a saved revision belongs to; null for a direct call. */
   jobId: string | null;
   signal: AbortSignal;
@@ -47,21 +33,14 @@ export interface Invocation {
   ): Promise<import("../shared/effects.ts").PreviewResult & { clip: string }>;
   /** Sends a playground command to whichever renderer is available. */
   playground(input: PlaygroundInput, signal?: AbortSignal): Promise<unknown>;
-  /** Absent when nothing new is paid for. */
-  charge?: Charge | undefined;
   /** Films a shot once the renderer is free, saying how far it is. */
   film(request: FilmRequest, signal?: AbortSignal): ReturnType<Renderer["film"]>;
-  /** Notes a paid task the moment it exists, so it can be collected whatever happens next. */
-  providerTask(id: string): void;
   /** How long one script may run. */
   timeoutMs?: number;
   /** What new models are made with, for a tool that shows how to make one. */
   newModels?: Engine;
   /** Says how far work on several items is: `3 of 7: Daymark`. */
   progress(done: number, total: number, name: string): void;
-  roles?: MessageRoles;
-  /** Takes the renders to a reviewer outside CatKit, and returns the review's ID. */
-  openReview?(review: OpenReview, candidates: ReviewCandidate[], images: ReviewImage[]): string;
 }
 
 const invocations = new AsyncLocalStorage<Invocation>();

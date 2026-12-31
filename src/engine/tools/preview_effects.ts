@@ -1,18 +1,14 @@
 import { gzipSync } from "node:zlib";
-import { toolOutput, toolOutputPart } from "eve/tools";
 import { defineTool } from "../lib/define-tool.ts";
-import { writablePack } from "../lib/pack-access.ts";
 import { currentInvocation } from "../context.ts";
 import { readEffects } from "../../main/store.ts";
 import { effectRows, effectText, previewSchema } from "../../shared/effects.ts";
 
 export default defineTool({
-  deferred: true,
   description:
     "Play saved effects on dark and light at 640×360. Return frame strips, video paths, counts, coverage and warnings. Use a moving mount for trails, or speed for a fast one.",
   inputSchema: previewSchema,
   async execute({ packId, set, effects, ...options }) {
-    writablePack(packId);
     const source = readEffects(packId, set);
     const invocation = currentInvocation();
     if (!invocation?.effects) throw new Error("Preview needs a running renderer");
@@ -28,12 +24,8 @@ export default defineTool({
     }
     return { set, previews };
   },
-  toModelOutput({ set, previews }) {
-    return toolOutput.content([
-      toolOutputPart.text(
-        JSON.stringify({ set, previews: previews.map(({ strip: _strip, ...info }) => info) }),
-      ),
-      ...previews.map((p) => toolOutputPart.file(p.strip, { mediaType: "image/png" })),
-    ]);
-  },
+  show: ({ set, previews }) => ({
+    data: { set, previews: previews.map(({ strip: _strip, ...info }) => info) },
+    images: previews.map(({ strip }) => ({ base64: strip, mimeType: "image/png" })),
+  }),
 });

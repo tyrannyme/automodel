@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download, Repeat } from "@/icons.tsx";
 import type { UpdateState } from "@shared/updates.ts";
-import { useConversationStatuses } from "./conversations.ts";
 
 /** Offers a newer release: downloads it on the first click, restarts into it on the second. */
 export function UpdateButton() {
@@ -11,12 +10,8 @@ export function UpdateButton() {
     void window.catkit.updateState().then(setState);
     return unsubscribe;
   }, []);
-  // Restarting stops the agent, so it waits for the conversations at work.
-  const working = useConversationStatuses().filter(
-    ({ state }) => state === "running" || state === "approval",
-  ).length;
   if (state.status === "none") return null;
-  const view = updateView(state, working);
+  const view = updateView(state);
   return (
     <button
       type="button"
@@ -35,10 +30,11 @@ export function UpdateButton() {
   );
 }
 
-export function updateView(
-  state: Exclude<UpdateState, { status: "none" }>,
-  working: number,
-): { label: string; title: string; action?: "download" | "install" } {
+export function updateView(state: Exclude<UpdateState, { status: "none" }>): {
+  label: string;
+  title: string;
+  action?: "download" | "install";
+} {
   const { version } = state;
   switch (state.status) {
     case "available":
@@ -52,13 +48,6 @@ export function updateView(
     case "downloading":
       return { label: `${state.progress}%`, title: `Downloading CatKit ${version}` };
     case "ready":
-      if (!working)
-        return { label: "Restart", title: `Restart to CatKit ${version}`, action: "install" };
-      return {
-        label: "Restart",
-        title: `CatKit ${version} is ready. Restart once ${
-          working === 1 ? "1 conversation finishes" : `${working} conversations finish`
-        }, or get it the next time you open CatKit.`,
-      };
+      return { label: "Restart", title: `Restart to CatKit ${version}`, action: "install" };
   }
 }

@@ -1,6 +1,5 @@
 import path from "node:path";
 import fs from "node:fs";
-import { codexSignedIn } from "./codex-login.ts";
 import { app, BrowserWindow, ipcMain, shell } from "electron";
 import { autoUpdater } from "electron-updater";
 import {
@@ -11,26 +10,19 @@ import {
   runningAppImage,
 } from "./app-image.ts";
 import { serveAssets } from "./asset-protocol.ts";
+import { bridgeToken } from "./bridge-token.ts";
 import { blenderAvailable, openBlender } from "./blender.ts";
 import { staysInApp } from "./navigation.ts";
-import {
-  agentReady,
-  chooseEvePort,
-  ensureEve,
-  eveOrigin,
-  eveRelayOrigins,
-  eveToken,
-  stopEve,
-} from "./eve.ts";
 import { guardClosedOutputPipes } from "./output-pipe.ts";
 import { engineByCommand, runningEngine, stopEngine } from "../engine/client.ts";
 import { libraryFolder } from "../engine/library.ts";
 import { findPack } from "../engine/names.ts";
 import { stopWorkers } from "../engine/worker.ts";
-import { CatkitError, errorInfo } from "../shared/errors.ts";
+import { CatkitError } from "../shared/errors.ts";
 import { rememberApp } from "./installed-app.ts";
 import { freePort, savedPort, savePort } from "./ports.ts";
 import { registerProjectIpc } from "./project-ipc.ts";
+import { registerRemarkIpc } from "./remark-ipc.ts";
 import { startPlaygroundAgent } from "./playground-agent.ts";
 import { quitAfter } from "./quit.ts";
 import { claimProfile } from "./single-instance.ts";
@@ -48,15 +40,7 @@ import {
   removeDocument,
   importHdri,
   removeHdri,
-  appendThreadChat,
-  startTurn,
-  endTurn,
-  openTurn,
-  listTurns,
-  restoreTurnChanges,
-  chatMemoryDirectory,
   createPack,
-  createThread,
   deleteModel,
   deleteScene,
   ensureSamplePack,
@@ -70,13 +54,8 @@ import {
   readAssetBytes,
   readThumbnail,
   saveThumbnail,
-  recordThreadCallUsage,
-  recordThreadImageCost,
-  recordThreadUsage,
   removeCapture,
   renameCapture,
-  saveAnnotation,
-  saveChatImage,
   saveCapture,
   savePalette,
   deletePalette,
@@ -86,33 +65,18 @@ import {
   setPackCover,
   setScene,
   replaceScene,
-  setActiveThread,
-  setThreadSession,
   updateModel,
   updateDocument,
   updateModelReference,
   updatePack,
   updateReference,
   removeReference,
-  updateThread,
 } from "./store.ts";
-import type { TurnOutcome } from "../shared/turn-changes.ts";
-import { appendChatNote, sweepChatLocks } from "../engine/lib/chat-memory-store.ts";
-import { endpointModels } from "../engine/lib/endpoint.ts";
-import {
-  savedProviderSettings,
-  saveEndpoint,
-  saveProviderSettings,
-} from "../engine/lib/provider-settings.ts";
 import { modelColorSlots } from "./color-slots.ts";
 import { sweepTemporary, temporaryFolder } from "./temporary.ts";
 import type { ProjectPalette } from "@shared/project-palette.ts";
-import type { ChatEntry, ModelPatch, PackPatch, PlaygroundScene } from "@shared/pack.ts";
-import type { CallUsage, ChatScope, StepUsage, StreamMark } from "@shared/chat-threads.ts";
+import type { ModelPatch, PackPatch, PlaygroundScene } from "@shared/pack.ts";
 import type { UserProfile } from "@shared/user-profile.ts";
-import { keyProviders, type KeyProvider } from "@shared/providers.ts";
-import { imageModelInfo, type OpenRouterImageModel } from "@shared/image-models.ts";
-import { readTripoBalance, tripoApiBase, type TripoBalance } from "@shared/tripo.ts";
 import type { WindowAction } from "@shared/window-action.ts";
 import { newModels } from "../engine/new-models.ts";
 
@@ -137,11 +101,10 @@ if (userData) {
   const fresh = !fs.existsSync(userData);
   fs.mkdirSync(userData, { recursive: true });
   app.setPath("userData", path.resolve(userData));
-  // Start a new checkout with the provider keys and profile saved in the installed app.
-  for (const file of ["providers.json", "profile.json"]) {
-    const saved = path.join(installedUserData, file);
-    if (fresh && fs.existsSync(saved)) fs.copyFileSync(saved, path.join(userData, file));
-  }
+  // Start a new checkout with the profile saved in the installed app.
+  const profile = path.join(installedUserData, "profile.json");
+  if (fresh && fs.existsSync(profile))
+    fs.copyFileSync(profile, path.join(userData, "profile.json"));
 }
 let quitting: () => boolean = () => false;
 const first = claimProfile(app, {
@@ -242,6 +205,7 @@ function registerUpdateIpc(): void {
 
 function registerIpc(): void {
   registerProjectIpc(library);
+  registerRemarkIpc(library);
   registerUpdateIpc();
   ipcMain.on("catkit:playground-reply", (event, requestId: unknown, reply: unknown) => {
     if (event.senderFrame !== event.sender.mainFrame) return;
@@ -265,98 +229,13 @@ function registerIpc(): void {
       case "close":
         window.close();
         break;
-      // A conversation needs the user while CatKit is behind other windows; focusing stops it.
-      case "flash":
-        if (!window.isFocused()) window.flashFrame(true);
-        break;
-      case "focus":
-        bringUp(window);
-        break;
     }
   });
-  ipcMain.on("catkit:eve-origin", (event) => {
-    event.returnValue = eveOrigin();
-  });
-  ipcMain.on("catkit:eve-relay-origins", (event) => {
-    event.returnValue = eveRelayOrigins();
-  });
-  ipcMain.handle("catkit:eve-token", () => eveToken());
-  // An empty key disconnects the provider.
-  ipcMain.handle("catkit:set-provider-key", (_event, provider: KeyProvider, key: string) => {
-    const trimmed = key.trim();
-    const valid =
-      !trimmed ||
-      (trimmed.length >= 20 &&
-        trimmed.length <= 300 &&
-        !/\s/.test(trimmed) &&
-        trimmed.startsWith(keyProviders[provider].keyPrefix));
-    if (!valid) throw new Error(`Enter a valid ${keyProviders[provider].name} API key.`);
-    saveProviderSettings(app.getPath("userData"), { [`${provider}Key`]: trimmed || undefined });
-    return true;
-  });
-  // No address removes the endpoint.
-  ipcMain.handle(
-    "catkit:save-endpoint",
-    (_event, name: string, address: string | null, key?: string) => {
-      try {
-        return saveEndpoint(app.getPath("userData"), name, address, key);
-      } catch (error) {
-        const { message, next } = errorInfo(error);
-        throw new Error([message, next].filter(Boolean).join(" "));
-      }
-    },
-  );
-  ipcMain.handle("catkit:endpoint-models", (_event, name: string) => endpointModels(name));
-  const openRouterKey = () =>
-    [process.env.OPENROUTER_API_KEY, savedProviderSettings().openrouterKey].find((key) =>
-      key?.startsWith("sk-or-v1-"),
-    );
-  const tripoKey = () =>
-    [process.env.TRIPO_API_KEY, savedProviderSettings().tripoKey].find((key) =>
-      key?.startsWith("tsk_"),
-    );
-  ipcMain.handle("catkit:provider-status", () => {
-    const saved = savedProviderSettings();
-    const openrouter = Boolean(openRouterKey());
-    const opencodeGo = Boolean(saved.opencodeGoKey);
-    const anthropic = Boolean(saved.anthropicKey);
-    const tripo = Boolean(tripoKey());
+  ipcMain.handle("catkit:blender-status", () => ({
     // The engine starts Blender when work needs it, unless it was given one that runs already.
-    const blender = blenderAvailable();
-    const codex = codexSignedIn();
-    const endpoints = Object.entries(saved.endpoints ?? {}).map(([name, { baseUrl, key }]) => ({
-      name,
-      baseUrl,
-      hasKey: Boolean(key),
-    }));
-    const { engine } = newModels(app.getPath("userData"));
-    return { openrouter, opencodeGo, anthropic, tripo, blender, codex, endpoints, engine };
-  });
-  // Reading the balance is free; Settings and Tripo approval cards show it. Null when not connected.
-  ipcMain.handle("catkit:tripo-balance", async (): Promise<TripoBalance | null> => {
-    const key = tripoKey();
-    if (!key) return null;
-    const response = await fetch(`${tripoApiBase}/account/balance`, {
-      headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!response.ok) throw new Error(`Tripo returned HTTP ${response.status}.`);
-    const balance = readTripoBalance(((await response.json()) as { data?: unknown }).data);
-    if (!balance) throw new Error("Tripo returned a balance CatKit could not read.");
-    return balance;
-  });
-  // Listing models is free; the agent setup's Concept images picker shows them.
-  ipcMain.handle("catkit:image-models", async () => {
-    const key = openRouterKey();
-    if (!key) throw new Error("Connect OpenRouter in Settings → Connections.");
-    const response = await fetch("https://openrouter.ai/api/v1/images/models", {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (!response.ok) throw new Error(`OpenRouter returned HTTP ${response.status}.`);
-    const { data } = (await response.json()) as { data: OpenRouterImageModel[] };
-    return data.map(imageModelInfo);
-  });
+    found: blenderAvailable(),
+    engine: newModels(app.getPath("userData")).engine,
+  }));
   ipcMain.handle("catkit:get-profile", () => readUserProfile(app.getPath("userData")));
   ipcMain.handle("catkit:save-profile", (_event, profile: UserProfile) =>
     saveUserProfile(app.getPath("userData"), profile),
@@ -389,96 +268,6 @@ function registerIpc(): void {
   );
   ipcMain.handle("catkit:set-pack-cover", (_event, packId: string, capture: string | null) =>
     setPackCover(packId, capture),
-  );
-  ipcMain.handle(
-    "catkit:create-thread",
-    (_event, packId: string, scope: ChatScope, title: string, reuseEmpty: boolean) =>
-      createThread(packId, scope, title, reuseEmpty === true),
-  );
-  ipcMain.handle(
-    "catkit:update-thread",
-    (_event, packId: string, threadId: string, patch: { title?: string; archived?: boolean }) =>
-      updateThread(packId, threadId, patch),
-  );
-  ipcMain.handle("catkit:set-active-thread", (_event, packId: string, threadId: string) =>
-    setActiveThread(packId, threadId),
-  );
-  ipcMain.handle(
-    "catkit:set-thread-session",
-    (_event, packId: string, threadId: string, sessionId: string | null) =>
-      setThreadSession(packId, threadId, sessionId),
-  );
-  ipcMain.handle(
-    "catkit:append-thread-chat",
-    (_event, packId: string, threadId: string, entry: ChatEntry) =>
-      appendThreadChat(packId, threadId, entry),
-  );
-  ipcMain.handle(
-    "catkit:start-turn",
-    (_event, packId: string, threadId: string, turnId: string, automatic: boolean) =>
-      startTurn(packId, threadId, turnId, automatic === true),
-  );
-  ipcMain.handle(
-    "catkit:end-turn",
-    (_event, packId: string, threadId: string, turnId: string, outcome: TurnOutcome) =>
-      endTurn(packId, threadId, turnId, outcome) !== null,
-  );
-  ipcMain.handle("catkit:open-turn", (_event, packId: string, threadId: string) =>
-    openTurn(packId, threadId),
-  );
-  ipcMain.handle("catkit:list-turns", (_event, packId: string, threadId: string) =>
-    listTurns(packId, threadId),
-  );
-  ipcMain.handle(
-    "catkit:restore-turn",
-    async (_event, packId: string, threadId: string, turnId: string, direction: string) => {
-      if (direction !== "undo" && direction !== "redo") throw new Error("Invalid direction.");
-      const result = restoreTurnChanges(packId, threadId, turnId, direction);
-      // Every turn starts a fresh session from the thread's memory, so the agent reads
-      // this note on its next turn.
-      // The undo is saved either way; a note that couldn't be written doesn't fail it.
-      if (result.applied.length)
-        await appendChatNote(chatMemoryDirectory(packId, threadId), result.note, turnId).catch(
-          (cause: unknown) =>
-            console.warn("[catkit] Could not note the undo for the agent:", cause),
-        );
-      return result;
-    },
-  );
-  ipcMain.handle(
-    "catkit:record-thread-usage",
-    (
-      _event,
-      packId: string,
-      threadId: string,
-      usage: StepUsage,
-      sessionId: string | null,
-      mark?: StreamMark,
-    ) => recordThreadUsage(packId, threadId, usage, sessionId, mark),
-  );
-  ipcMain.handle(
-    "catkit:record-thread-call-usage",
-    (
-      _event,
-      packId: string,
-      threadId: string,
-      callId: string,
-      usage: CallUsage,
-      mark?: StreamMark,
-    ) => recordThreadCallUsage(packId, threadId, callId, usage, mark),
-  );
-  ipcMain.handle(
-    "catkit:record-thread-image-cost",
-    (
-      _event,
-      packId: string,
-      threadId: string,
-      callId: string,
-      costUsd: number,
-      kind?: "image" | "model3d",
-      credits?: number,
-      mark?: StreamMark,
-    ) => recordThreadImageCost(packId, threadId, callId, costUsd, kind, credits, mark),
   );
   ipcMain.handle("catkit:save-palette", (_event, packId: string, palette: ProjectPalette) =>
     savePalette(packId, palette),
@@ -621,12 +410,6 @@ function registerIpc(): void {
     (_event, packId: string, base64: string, sceneId?: string) =>
       saveCapture(packId, base64, sceneId),
   );
-  ipcMain.handle("catkit:save-annotation", (_event, packId: string, base64: string) =>
-    saveAnnotation(packId, base64),
-  );
-  ipcMain.handle("catkit:save-chat-image", (_event, packId: string, base64: string, mime: string) =>
-    saveChatImage(packId, base64, mime),
-  );
   ipcMain.handle(
     "catkit:rename-capture",
     (_event, packId: string, relative: string, name: string) =>
@@ -662,7 +445,7 @@ function createWindow(): BrowserWindow {
     },
   });
   mainWindow.setMenu(null);
-  // Links in chat open in the user's browser; the app window never leaves CatKit.
+  // Links open in the user's browser; the app window never leaves CatKit.
   const openExternally = (url: string) => {
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
   };
@@ -688,7 +471,6 @@ function createWindow(): BrowserWindow {
       });
     }
   };
-  mainWindow.on("focus", () => mainWindow.flashFrame(false));
   mainWindow.on("maximize", notifyWindowState);
   mainWindow.on("unmaximize", notifyWindowState);
   mainWindow.once("ready-to-show", () => {
@@ -715,11 +497,8 @@ app.on("ready", async () => {
   process.env.CATKIT_SETTINGS_DIR = app.getPath("userData");
   if (app.isPackaged) rememberApp(app.getPath("userData"), appImage ?? process.execPath);
   sweepTemporary();
-  sweepChatLocks();
   serveAssets();
   registerIpc();
-  // The preload script reads the agent origin synchronously, so choose it first.
-  await chooseEvePort();
   const window = createWindow();
   // Let Chromium start the window while we read the pack list. This still runs
   // before the first IPC request or the playground bridge can access the store.
@@ -733,7 +512,7 @@ app.on("ready", async () => {
     const dataDir = app.getPath("userData");
     playgroundAgent = await startPlaygroundAgent({
       port: await freePort(savedPort(dataDir, "playground")),
-      token: eveToken(),
+      token: bridgeToken(dataDir),
       library,
       target() {
         const window = BrowserWindow.getAllWindows().find((item) => !item.isDestroyed());
@@ -752,23 +531,16 @@ app.on("ready", async () => {
     });
     savePort(dataDir, "playground", playgroundAgent.port);
   } catch (error) {
-    console.error("[catkit] Could not start playground agent bridge:", error);
+    console.error("[catkit] Could not start the playground bridge:", error);
   }
-  void ensureEve().catch((cause: unknown) =>
-    console.error("[catkit] Could not start agent:", cause),
-  );
   if (canUpdate()) updates.start();
   if (smoke) {
     const dataDir = app.getPath("userData");
     const passed = await smokeTest({
       window,
-      agentReady,
-      agent: { origin: eveOrigin(), token: eveToken() },
       startEngine: engineByCommand({ library, userData: dataDir }, process.env.CATKIT_APP_ROOT),
-      dataDir,
     });
     playgroundAgent?.close();
-    await stopEve();
     await restEngine();
     app.exit(passed ? 0 : 1);
   }
@@ -782,10 +554,7 @@ async function restEngine(): Promise<void> {
 quitting = quitAfter(app, async () => {
   playgroundAgent?.close();
   // A backup cut short would leave its half-written file behind.
-  await Promise.all([
-    stopWorkers(),
-    stopEve().catch((cause: unknown) => console.error("[catkit] Could not stop the agent:", cause)),
-  ]);
+  await stopWorkers();
   await restEngine();
 });
 // Electron puts its own handlers in place of earlier ones, and those end the app at a second signal.

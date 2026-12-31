@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
-  AtSign,
   Camera,
   Check,
   ChevronRight,
@@ -13,16 +12,13 @@ import {
   ImageOff,
   ImagePlus,
   Link,
-  MessageSquareQuote,
   Pencil,
   Trash2,
   X,
 } from "@/icons.tsx";
 import type { Pack } from "@shared/pack.ts";
 import { CaptureLightbox, useCaptureAsset } from "./capture-preview.tsx";
-import { captureLabel, captureMenu, type CaptureAction } from "./capture-menu.ts";
-import { captureLink, type CaptureRef } from "./citations.ts";
-import { CitePopover } from "./cite-popover.tsx";
+import { captureLabel, captureMenu, type CaptureAction, type CaptureRef } from "./capture-menu.ts";
 import {
   ContextMenu,
   elementMenuPoint,
@@ -57,8 +53,6 @@ const actionIcons: Record<CaptureAction, ReactNode> = {
   "copy-path": <Link size={15} />,
   "save-as": <Download size={15} />,
   show: <FolderOpen size={15} />,
-  mention: <AtSign size={15} />,
-  cite: <MessageSquareQuote size={15} />,
   reference: <ImagePlus size={15} />,
   cover: <Image size={15} />,
   rename: <Pencil size={15} />,
@@ -70,7 +64,7 @@ const errorText = (cause: unknown) => (cause instanceof Error ? cause.message : 
 /**
  * The Captures tab of the bottom tray, newest first. A click views a capture;
  * captures support the model tray's multi-selection (Ctrl/Cmd+click, Shift+click,
- * Ctrl/Cmd+A, Escape) and a context menu for the image file, chat and the library.
+ * Ctrl/Cmd+A, Escape) and a context menu for the image file and the library.
  */
 export function CaptureShelf({
   pack,
@@ -79,8 +73,6 @@ export function CaptureShelf({
   actions,
   onCapture,
   onChanged,
-  onMention,
-  onCite,
   onNotice,
   onError,
 }: {
@@ -92,10 +84,6 @@ export function CaptureShelf({
   actions: ReactNode;
   onCapture(): void;
   onChanged(): Promise<void>;
-  /** Insert the captures' links into the chat composer. */
-  onMention(links: string[]): void;
-  /** Attach the captures to the chat composer as a citation with an optional comment. */
-  onCite(captures: CaptureRef[], comment: string): void;
   /** A short confirmation, such as "Image copied". */
   onNotice(message: string): void;
   onError(message: string): void;
@@ -115,8 +103,6 @@ export function CaptureShelf({
   );
   const [selection, setSelection] = useState<TraySelection>(emptySelection);
   const [menu, setMenu] = useState<MenuRequest | null>(null);
-  // The comment popover opens where the menu was, for the captures the menu acted on.
-  const [citing, setCiting] = useState<MenuRequest | null>(null);
   const [dialog, setDialog] = useState<{ kind: DialogKind; targets: string[] } | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -179,12 +165,6 @@ export function CaptureShelf({
       case "show":
         void run(() => window.catkit.showCapture(pack.id, first.path));
         break;
-      case "mention":
-        onMention(items.map(captureLink));
-        break;
-      case "cite":
-        setCiting(request);
-        break;
       case "reference":
         void run(
           async () => {
@@ -216,7 +196,6 @@ export function CaptureShelf({
   }
 
   const menuItems = menu ? refs(menu.targets) : [];
-  const citedItems = citing ? refs(citing.targets) : [];
   const dialogItems = dialog ? refs(dialog.targets) : [];
 
   // Overlays open over the viewer render inside it: its native modal makes the rest
@@ -244,13 +223,11 @@ export function CaptureShelf({
                   icon={actionIcons[entry.action]}
                   danger={entry.action === "remove"}
                   title={
-                    entry.action === "cite"
-                      ? "Attach to your next message with an optional comment."
-                      : entry.action === "reference"
-                        ? "Adds a copy to the Pack tab's references."
-                        : entry.action === "cover"
-                          ? "Shows this capture for the pack in the pack switcher."
-                          : undefined
+                    entry.action === "reference"
+                      ? "Adds a copy to the pack's references."
+                      : entry.action === "cover"
+                        ? "Shows this capture for the pack in the pack switcher."
+                        : undefined
                   }
                   onSelect={() => {
                     close();
@@ -265,24 +242,6 @@ export function CaptureShelf({
             )
           }
         </ContextMenu>
-      )}
-      {citing && citedItems.length > 0 && (
-        <CitePopover
-          point={citing.point}
-          label={
-            citedItems.length === 1
-              ? `Cite ${citedItems[0].label}`
-              : `Cite ${citedItems.length} captures`
-          }
-          onSave={(comment) => {
-            setCiting(null);
-            onCite(citedItems, comment);
-          }}
-          onCancel={() => {
-            setCiting(null);
-            if (citing.returnFocus?.isConnected) citing.returnFocus.focus();
-          }}
-        />
       )}
       {dialog && dialogItems.length > 0 && (
         <CaptureActionDialog
@@ -539,7 +498,7 @@ function CaptureActionDialog({
             )}
             <p>
               {many ? "They leave" : "It leaves"} the Captures tray. The image{" "}
-              {many ? "files stay" : "file stays"} on disk, so chat links still open.
+              {many ? "files stay" : "file stays"} on disk.
             </p>
           </>
         ) : (

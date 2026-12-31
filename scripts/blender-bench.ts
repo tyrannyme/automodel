@@ -1,6 +1,6 @@
 /**
- * Times CatKit's Blender calls against the Blender on CATKIT_BLENDER_PORT, the way the
- * agent's tools make them: a no-op job, create and refine scripts with export,
+ * Times CatKit's Blender calls against the Blender on CATKIT_BLENDER_PORT, the way
+ * CatKit's tools make them: a no-op job, create and refine scripts with export,
  * the create/refine preview (perspective with checks), an inspect view, a ready
  * review's sheet and close-ups, and the automatic checks.
  *
@@ -44,14 +44,14 @@ for obj in catkit_scene.objects:
 
 const calls: Record<string, () => Promise<unknown>> = {
   noop: () => callBlender("pass"),
-  create: () => runBlenderJob({ code: createCode, userPrompt: "bench create" }),
-  refine: () => runBlenderJob({ input: model, code: refineCode, userPrompt: "bench refine" }),
+  create: () => runBlenderJob({ code: createCode }),
+  refine: () => runBlenderJob({ input: model, code: refineCode }),
   // What blender_create_model and blender_refine_model render after their script.
-  preview: () => renderBlenderPreview({ model, userPrompt: "bench preview", checks: true }),
-  inspect: () => renderBlenderPreview({ model, userPrompt: "bench inspect", view: "side" }),
+  preview: () => renderBlenderPreview({ model, checks: true }),
+  inspect: () => renderBlenderPreview({ model, view: "side" }),
   // A ready review renders both for each model.
-  review: () => renderBlenderPreview({ model, userPrompt: "bench review", view: "review" }),
-  contacts: () => renderBlenderPreview({ model, userPrompt: "bench contacts", view: "contacts" }),
+  review: () => renderBlenderPreview({ model, view: "review" }),
+  contacts: () => renderBlenderPreview({ model, view: "contacts" }),
   checks: () => measureBlenderChecks(model),
 };
 

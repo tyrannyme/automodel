@@ -104,26 +104,15 @@ GLB early. Use `blender-uv-texturing` for portable image maps or baked detail
 when the surface calls for it; use simple materials when they already meet the
 brief. Extra geometry strokes alone rarely reproduce broad painted shading.
 
-If a concept image would resolve the direction and the pack has no reference
-models or images that already define it, use `generate_reference_image`; don't
-ask first, since its approval card is the question. It draws with the image
-model the user chose. Attach `referenceIds` for stored
-images, `capturePaths` for saved playground compositions, or `modelImages` to
-render selected assets automatically. Prefer an existing saved capture for scene style
-and `modelImages` for asset closeups, attached together in one generation call.
-Change the live camera or save another capture only when a custom playground
-view is needed. Show representative existing assets when matching a family, and
-identify style versus shape references in the prompt. The tool
-handles paid approval and returns the generated image for review. Save a model
-concept to that model using `modelId`. Generated concept art remains a reference,
-not a generated 3D revision; it can be the input to a Tripo generation.
+If a concept image would settle the direction and the pack has no reference that
+does, and you can make or find one, add it with `add_references`. Show the asset
+alone on a plain background, from three quarters and from the side, in the pack's
+style. A concept is a reference and not a model.
 
 ## Handoff
 
 Use `reference-to-model` for image-led reconstruction and `blender-modeling` for
-geometry work, or `tripo-3d` when an organic or complex subject (or a quick match of
-a concept image) is better generated than built; a Tripo GLB is a starting point
-to fix and review. Finish with `asset-review` after a GLB exists. Samples are
-existing fixtures, and Meshy is not connected. Describe the actual
+geometry work. Finish with `asset-review` after a GLB exists. Samples are
+existing fixtures. Describe the actual
 artifact created and the remaining uncertainty without labeling a brief or
 concept image as a finished model.

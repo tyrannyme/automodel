@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   createSceneHistory,
-  describeStep,
   namedReads,
   toolEditLabel,
   type ChangeSource,
@@ -36,7 +35,6 @@ function setup() {
       scene = structuredClone(next);
     },
     (next) => (status = next),
-    describeStep,
   );
   return {
     editor,
@@ -261,33 +259,6 @@ test("the user's edit that loses the race to an outside save is made again on to
   assert.equal(state.scene.lighting, "studio");
 });
 
-test("one agent turn is one step, named after its tools", async () => {
-  const state = setup();
-  await state.editor.observe(state.scene);
-  const turn = (label: string): ChangeSource => ({ label: `Agent: ${label}`, key: "turn-1" });
-  for (const background of ["sky", "slate", "sky"] as const) {
-    state.scene = { ...state.scene, background };
-    await state.editor.observe(state.scene, turn("arrange playground"));
-  }
-  state.scene = { ...state.scene, ground: "plain" };
-  await state.editor.observe(state.scene, turn("ground playground"));
-  assert.equal(state.status.undo, "Agent: arrange playground ×3, ground playground");
-  assert.equal(await state.editor.undo(), "Agent: arrange playground ×3, ground playground");
-  assert.equal(state.scene.background, "cream");
-  assert.equal(state.scene.ground, "grid");
-  assert.equal(state.status.undo, null);
-  await state.editor.redo();
-  // The user's own edit ends the step; the turn's next change is a new one, as is a new turn.
-  await state.editor.edit((scene) => ({ ...scene, lighting: "warm" }), "Lighting");
-  state.scene = { ...state.scene, lighting: "dusk" };
-  await state.editor.observe(state.scene, turn("arrange playground"));
-  state.scene = { ...state.scene, background: "cream" };
-  await state.editor.observe(state.scene, { label: "Agent: arrange playground", key: "turn-2" });
-  assert.equal(await state.editor.undo(), "Agent: arrange playground");
-  assert.equal(await state.editor.undo(), "Agent: arrange playground");
-  assert.equal(await state.editor.undo(), "Lighting");
-});
-
 test("a burst of tool results shares reads, and names only what its read finds", async () => {
   const state = setup();
   await state.editor.observe(state.scene);
@@ -301,13 +272,13 @@ test("a burst of tool results shares reads, and names only what its read finds",
     seen = state.editor.observe(pack.scenes[0]!, source);
   };
   const reload = namedReads(read, observe, () => {});
-  const tool = (name: string, turn: string) => ({ label: toolEditLabel(name), key: turn });
-  // Opening a pack replays a long conversation: fifty results cost two reads, not fifty.
-  await Promise.all(Array.from({ length: 50 }, () => reload(tool("playground_context", "t0"))));
+  const tool = (name: string) => ({ label: toolEditLabel(name) });
+  // Fifty results in a burst cost two reads, not fifty.
+  await Promise.all(Array.from({ length: 50 }, () => reload(tool("playground_context"))));
   assert.equal(reads, 2);
   await seen;
   // A read-only tool finishes; nothing changed, and nothing is left to name later.
-  await reload(tool("playground_context", "turn-1"));
+  await reload(tool("playground_context"));
   // The user renames the scene elsewhere; it is no tool's step.
   state.scene = { ...state.scene, name: "Market" };
   await reload();
@@ -316,9 +287,9 @@ test("a burst of tool results shares reads, and names only what its read finds",
   // An arrange saved, then a read-only tool finished: the read made for the arrange
   // names its change.
   state.scene = { ...state.scene, background: "sky" };
-  await reload(tool("arrange_playground", "turn-2"));
+  await reload(tool("arrange_playground"));
   await seen;
-  await reload(tool("playground_context", "turn-2"));
+  await reload(tool("playground_context"));
   await seen;
   assert.equal(state.status.undo, "Agent: arrange playground");
 });
@@ -326,60 +297,19 @@ test("a burst of tool results shares reads, and names only what its read finds",
 test("a change that lands after a tool's read is not named after the tool", async () => {
   const state = setup();
   await state.editor.observe(state.scene);
-  const turn: ChangeSource = { label: "Agent: arrange playground", key: "turn-1" };
+  const source: ChangeSource = { label: "Agent: arrange playground" };
   state.scene = { ...state.scene, background: "sky" };
-  await state.editor.observe(state.scene, turn);
-  // The turn's next tool read the pack; then Claude Code saved before the history looked.
+  await state.editor.observe(state.scene, source);
+  // The agent's next tool read the pack; then another program saved before the history looked.
   state.scene = { ...state.scene, ground: "plain" };
   const read = structuredClone(state.scene);
   state.scene = { ...state.scene, lighting: "dusk" };
-  await state.editor.observe(read, turn);
-  assert.equal(state.status.undo, "Outside edit", "not merged into the turn's step");
+  await state.editor.observe(read, source);
+  assert.equal(state.status.undo, "Outside edit", "not taken for the tool's");
   await state.editor.undo();
-  assert.equal(state.scene.background, "sky", "undoing it leaves the turn's change");
+  assert.equal(state.scene.background, "sky", "undoing it leaves the tool's change");
   assert.equal(await state.editor.undo(), "Agent: arrange playground");
   assert.equal(state.scene.background, "cream");
-});
-
-test("a read asked for by two turns is no one turn's step", async () => {
-  const state = setup();
-  await state.editor.observe(state.scene);
-  let release: () => void = () => {};
-  let reads = 0;
-  const read = async () => {
-    reads += 1;
-    const saved = structuredClone(state.scene);
-    // The first read is held, so both results below wait for the same next one.
-    if (reads === 1) await new Promise<void>((resolve) => (release = resolve));
-    return { scenes: [saved] } as unknown as Pack;
-  };
-  let seen: Promise<void> = Promise.resolve();
-  const reload = namedReads(
-    read,
-    (pack, source) => {
-      seen = state.editor.observe(pack.scenes[0]!, source);
-    },
-    () => {},
-  );
-  const first = reload();
-  // Conversation A arranges the scene; conversation B, in the same pack, finishes a
-  // read-only tool in the same burst.
-  state.scene = { ...state.scene, background: "sky" };
-  const a = reload({ label: "Agent: arrange playground", key: "conversation-a" });
-  const b = reload({ label: "Agent: playground context", key: "conversation-b" });
-  release();
-  await Promise.all([first, a, b]);
-  await seen;
-  assert.equal(reads, 2);
-  assert.equal(state.status.undo, "Outside edit");
-  // One turn's burst still names its step.
-  state.scene = { ...state.scene, ground: "plain" };
-  await Promise.all([
-    reload({ label: "Agent: arrange playground", key: "conversation-a" }),
-    reload({ label: "Agent: playground context", key: "conversation-a" }),
-  ]);
-  await seen;
-  assert.equal(state.status.undo, "Agent: arrange playground");
 });
 
 test("a read only background work asked for says so", async () => {
@@ -399,7 +329,7 @@ test("a read only background work asked for says so", async () => {
   const first = reload(undefined, true);
   // While that read is out, a tool result and the user's own action both ask: the next
   // read serves the user too, so it is not background.
-  const tool = reload({ label: "Agent: arrange playground", key: "turn" }, true);
+  const tool = reload({ label: "Agent: arrange playground" }, true);
   const own = reload();
   release();
   await Promise.all([first, tool, own]);

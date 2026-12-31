@@ -1,14 +1,10 @@
 import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { addModelReference, addReference, getPack, readAsset } from "../../main/store.ts";
-import { writablePack } from "../lib/pack-access.ts";
 
 export default defineTool({
-  // Rarely used (at most 0.2% of calls in the build of a 362-model pack), so it stays out of
-  // every call's tool list; the agent finds it with eve__search. See AGENTS.md.
-  deferred: true,
   description:
-    "Save an image the user pasted in chat (`pastedImages` in `<catkit-context>`), a capture or an annotated view as a pack reference, or a model's reference with `modelId`. Pasted images are not references until saved: save one when it is lasting visual direction for the pack or a model (a style, a character, a material), not when it only illustrates the current message.",
+    "Save a capture or an annotated view as a pack reference, or as a model's reference with modelId. Save one when it is lasting visual direction for the pack or a model: a style, a character, a material.",
   inputSchema: z.object({
     packId: z.string().uuid(),
     path: z.string().min(1).describe("Exact path of the pasted image, capture or annotated view."),
@@ -21,7 +17,6 @@ export default defineTool({
     modelId: z.string().uuid().nullish().describe("The model it belongs to; null for the pack."),
   }),
   execute({ packId, path, name, note, modelId }) {
-    writablePack(packId);
     const pack = getPack(packId);
     if (![...(pack.chatImages ?? []), ...pack.captures, ...(pack.annotations ?? [])].includes(path))
       throw new Error(

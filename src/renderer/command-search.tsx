@@ -3,12 +3,11 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Search } from "@/icons.tsx";
 import { useOverlayRoot } from "@/overlay-root.ts";
 import { searchCommands, type Command, type CommandGroup } from "./command-index.ts";
-import { ConversationBadge } from "./conversation-status.tsx";
 import { ModelThumbnail } from "./model-thumbnail.tsx";
 import "./command-search.css";
 
 /**
- * Ctrl K (board 14): find any action, conversation, model, scene, pack or setting by name, with its
+ * Ctrl K (board 14): find any action, model, scene, pack or setting by name, with its
  * shortcut beside it so next time needs no search. Arrow keys move, Enter runs.
  */
 export function CommandSearch({
@@ -78,8 +77,8 @@ function CommandSearchBody({ commands, onClose }: { commands: Command[]; onClose
           aria-expanded="true"
           aria-controls="command-search-list"
           aria-activedescendant={flat.length ? `command-${current}` : undefined}
-          aria-label="Search commands, conversations, models, scenes and settings"
-          placeholder="Search actions, conversations, models, scenes and settings"
+          aria-label="Search commands, models, scenes and settings"
+          placeholder="Search actions, models, scenes and settings"
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -123,7 +122,6 @@ function CommandSearchBody({ commands, onClose }: { commands: Command[]; onClose
                   {command.label}
                   {command.detail && <small>{command.detail}</small>}
                 </span>
-                {command.status && <ConversationBadge status={command.status} />}
                 {command.shortcut && <kbd>{command.shortcut}</kbd>}
               </div>
             );

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import "./status-bar.css";
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -13,7 +13,6 @@ export function StatusBar({
   selection,
   saving,
   savedAt,
-  conversations,
 }: {
   /** The scene, or the model with its version. */
   title: string;
@@ -21,8 +20,6 @@ export function StatusBar({
   selection: string | null;
   saving: boolean;
   savedAt: string | undefined;
-  /** Conversations at work, in any pack. */
-  conversations?: ReactNode;
 }) {
   // Re-render each minute so "Saved" doesn't age silently. The time itself is the save's.
   const [, tick] = useState(0);
@@ -42,7 +39,6 @@ export function StatusBar({
         </span>
       )}
       <span className="status-bar-spacer" />
-      {conversations}
       <span role="status">
         {saving
           ? "Saving…"

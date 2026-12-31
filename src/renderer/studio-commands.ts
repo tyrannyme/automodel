@@ -1,6 +1,5 @@
 import type { PackModel } from "@shared/pack.ts";
 import type { AlignTo, Axis } from "@shared/scene-arrange.ts";
-import type { ConversationSource } from "./conversation-commands.ts";
 import type { StudioView } from "./inspector-rail.tsx";
 
 /**
@@ -44,6 +43,6 @@ export type StudioCommands = {
   scenes: ReadonlyArray<{ id: string; name: string }>;
   activeSceneId: string;
   openScene(id: string): void;
-  /** The open pack's conversations and what Ctrl K can do with them. */
-  conversations: Omit<ConversationSource, "statuses" | "open">;
+  /** Puts the cursor where a remark is written. */
+  writeRemark(): void;
 };

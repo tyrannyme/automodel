@@ -1,33 +1,3 @@
-# Eve patch
-
-`eve@1.0.0-rc.10.patch` is pinned through `pnpm-workspace.yaml` and the lockfile. It
-makes these changes:
-
-- **Windows file locks** (`shared/rename-with-retry.js`,
-  `execution/sandbox/bindings/just-bash.js` and `local-provider-utils.js`, and the
-  compiled `@workflow/world-local` retry loop). Renames retry longer on transient
-  `EBUSY`/`EPERM`.
-- **Dev server keep-alive** (`internal/nitro/host/dev-host-supervisor.js`).
-  `eve dev` workers call the dev server over pooled loopback sockets for
-  workflow state and model credentials. Node closes idle sockets after 5 s, so a
-  worker busy longer than that, such as building a prompt with many large
-  previews, reused a closed socket and the turn failed with "A network request
-  failed before completing (fetch failed)". Idle sockets now stay open for 5
-  minutes.
-
-Eve 1.0 does what the earlier patch's image artifacts did, so that change is gone.
-It hands session history between Workflow steps as immer versions, and Workflow
-stores a frozen value it already holds by reference and a changed one as only its
-change, so a step no longer writes another copy of every preview PNG. Eve 0.83 had
-already replaced the token-estimate change, by estimating image tokens from their
-dimensions.
-
-Recheck each change when upgrading Eve: copy unchanged files over, and port the
-rest to the new code. Remove a change once Eve does the same. Run
-`pnpm test` to verify that large previews reach the
-model boundary as images, that a step carries a preview to the next as the same
-object, and that text compaction still works.
-
 # three-gpu-pathtracer patch
 
 `three-gpu-pathtracer@0.0.27.patch` fixes three bugs in the WebGPU tracer and changes

@@ -5,7 +5,6 @@ import {
   registerOffscreenPlayground,
   runFilmRequest,
   runPlaygroundRequest,
-  type GroundedStep,
 } from "./playground-runner.ts";
 import "./agent-viewport.css";
 
@@ -18,23 +17,19 @@ const noop = () => {};
 const noopAsync = async () => {};
 
 /**
- * A viewport out of sight, for conversations nobody is looking at: their captures,
- * camera moves and clip playback render here, in any pack, while the person's own view
- * stays where they left it. It exists only while they use it, with one renderer for every
+ * A viewport out of sight, for agents at work in a pack that isn't open: their captures,
+ * camera moves and clip playback render here, while the person's own view stays where
+ * they left it. It exists only while they use it, with one renderer for every
  * pack, and draws only when a request captures. It is also all the headless page mounts.
  */
 export function AgentViewport({
-  onGrounded,
   timeoutMs,
 }: {
-  onGrounded?: GroundedStep;
   /** How long the bridge waits for one command, when not the studio's usual time. */
   timeoutMs?: number;
 }) {
   const [view, setView] = useState<View | null>(null);
   const viewport = useRef<ViewportHandle>(null);
-  const grounded = useRef(onGrounded);
-  grounded.current = onGrounded;
   useEffect(() => {
     let idle: ReturnType<typeof setTimeout> | undefined;
     const showScene = (pack: Pack, sceneId: string) =>
@@ -58,7 +53,6 @@ export function AgentViewport({
             showScene,
             (pack, modelId) => setView({ pack, mode: "model", modelId }),
             undefined,
-            grounded.current,
             timeoutMs,
           ),
         ),

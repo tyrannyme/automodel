@@ -101,113 +101,23 @@
   color: var(--muted-foreground);
 }
 
-.settings-connections {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-}
-.settings-connections li {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
-  column-gap: 12px;
-  padding: 14px 16px;
-}
-.settings-connections li > * {
-  grid-column: 2;
-}
-.settings-connections li > .settings-connection-logo {
-  grid-column: 1;
-  grid-row: 1 / span 4;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--background);
-}
-.settings-connection-logo img {
-  width: 18px;
-  height: 18px;
-}
-.settings-connections li + li {
-  border-top: 1px solid var(--border);
-}
-.settings-connections p {
-  margin: 4px 0 0;
-  color: var(--muted-foreground);
-  font-size: var(--text-md);
-  line-height: 1.45;
-}
-.settings-connections .settings-balance b {
-  color: var(--foreground);
-  font-weight: 600;
-}
-.settings-connection-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: var(--text-md);
-}
-.settings-connection-heading > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.settings-page h3 .status-light {
+  margin-left: 6px;
   color: var(--muted-foreground);
   font-size: var(--text-xs);
+  font-weight: 400;
+  letter-spacing: 0;
 }
-.settings-actions,
-.settings-key-form {
+.settings-blender-logo {
+  display: inline;
+  width: 20px;
+  height: 20px;
+  margin-right: 4px;
+  vertical-align: -3px;
+}
+.settings-actions {
   display: flex;
   gap: 8px;
-  margin-top: 10px;
-}
-.settings-key-form input {
-  flex: 1;
-  min-width: 0;
-  height: 32px;
-  padding: 0 10px;
-  color: var(--foreground);
-  background: var(--background);
-  border: 1px solid var(--input);
-  border-radius: var(--radius-lg);
-  font-size: var(--text-md);
-}
-.settings-connections .settings-address {
-  overflow-wrap: anywhere;
-}
-.settings-endpoint-form {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  align-items: center;
-  gap: 8px 12px;
-  margin-top: 10px;
-}
-.settings-connections .settings-endpoint-form label {
-  margin: 0;
-}
-.settings-endpoint-form input {
-  min-width: 0;
-  height: 32px;
-  padding: 0 10px;
-  color: var(--foreground);
-  background: var(--background);
-  border: 1px solid var(--input);
-  border-radius: var(--radius-lg);
-  font-size: var(--text-md);
-}
-.settings-endpoint-form .settings-actions {
-  grid-column: 2;
-  margin-top: 2px;
-}
-.settings-endpoint-form .modal-error {
-  grid-column: 1 / -1;
-}
-.settings-connections .modal-error {
-  margin-top: 8px;
 }
 
 .settings-page label {

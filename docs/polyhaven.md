@@ -21,7 +21,7 @@ and the [OpenAPI spec](https://api.polyhaven.com/api-docs/swagger.json).
 - **Say where content comes from:** ToS 2.5, "if you use the live API inside your software ...
   to surface Poly Haven content, you must make it clear to your users where that content
   comes from." Every tool result carries a `source` line naming Poly Haven, the skill tells
-  the agent to name it in chat, and the version panel shows "Poly Haven (CC0): …" for a
+  the agent to name it to you, and the version panel shows "Poly Haven (CC0): …" for a
   revision that uses a texture or is an imported model.
 - **Rate limits:** no numeric limit is documented; `/search` answers 429 with `Retry-After`,
   which the client honours once. ToS 2.6 forbids activity that "disrupts, interferes with, or

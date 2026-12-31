@@ -11,8 +11,6 @@ import {
   MenuTrigger,
 } from "@/components/ui/menu.tsx";
 import { PackCover, ReadinessBar, packProgress } from "./app-bar.tsx";
-import { ConversationBadge } from "./conversation-status.tsx";
-import { useConversationStatuses } from "./conversations.ts";
 
 export type PackSwitcherActions = {
   onSelect(id: string): void;
@@ -31,8 +29,7 @@ const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "num
 
 /**
  * The open pack, where Adobe apps put the open document. Its menu lists recent packs
- * with their covers and readiness, then the pack actions. Each pack shows what its
- * conversations are doing; the trigger shows what the other packs' need.
+ * with their covers and readiness, then the pack actions.
  */
 export function PackSwitcher({
   packs,
@@ -43,14 +40,9 @@ export function PackSwitcher({
   active: PackSummary | undefined;
   actions: PackSwitcherActions;
 }) {
-  const statuses = useConversationStatuses();
-  const working = new Set(statuses.map((status) => status.packId));
   const recent = [...packs]
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .slice(0, recentCount);
-  // Packs with conversations at work stay in reach, even when not recent.
-  for (const pack of packs)
-    if (working.has(pack.id) && !recent.some((item) => item.id === pack.id)) recent.push(pack);
   if (active && !recent.some((pack) => pack.id === active.id)) recent.splice(-1, 1, active);
   return (
     <Menu>
@@ -61,10 +53,6 @@ export function PackSwitcher({
       >
         {active && <PackCover packId={active.id} cover={active.cover} />}
         <span className="pack-switcher-name">{active?.name ?? "Packs"}</span>
-        <ConversationBadge
-          status={statuses.filter((status) => status.packId !== active?.id)}
-          summary
-        />
         <ChevronDown size={14} />
       </MenuTrigger>
       <MenuContent className="pack-switcher-menu">
@@ -87,9 +75,6 @@ export function PackSwitcher({
                     {shortDate.format(new Date(pack.updatedAt))}
                   </span>
                 </span>
-                <ConversationBadge
-                  status={statuses.filter((status) => status.packId === pack.id)}
-                />
                 {pack.id === active?.id && <Check size={14} className="pack-switcher-check" />}
               </MenuItem>
             ))}

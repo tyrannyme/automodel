@@ -1,13 +1,12 @@
 import fs from "node:fs";
-import type { ToolModelOutput } from "eve/tools";
 import { z } from "zod";
+import { shownOutput, type Shown } from "./lib/define-tool.ts";
 import { objectSchema, withoutTupleItems } from "./lib/tool-schema.ts";
 import { alreadyThere } from "../main/whole-file.ts";
 import { CatkitError, errorInfo } from "../shared/errors.ts";
 import type { BlenderPool } from "./blender-pool.ts";
 import type { Claims, Target } from "./claims.ts";
 import type { JobRecord, Jobs } from "./jobs.ts";
-import type { PaidGate } from "./paid.ts";
 import type { JsonSchema, OperationInfo, OperationKind } from "./protocol.ts";
 import type { Renderer } from "./renderer.ts";
 import type { Reviews } from "./reviews.ts";
@@ -22,7 +21,6 @@ export interface Services {
   jobs: Jobs;
   claims: Claims;
   reviews: Reviews;
-  paid: PaidGate;
   scheduler: Scheduler;
   blender: BlenderPool;
   renderer: Renderer;
@@ -87,8 +85,6 @@ export interface Operation {
   /** What it writes, when the input's top-level model and scene fields don't say. */
   targets?(input: Record<string, unknown>): Target[];
   run(input: never, run: Run): Output | Promise<Output>;
-  /** The studio's tool it wraps, which the chat calls as it is. */
-  tool?: AgentTool;
 }
 
 /** Declares an operation, with its input typed by its schema. */
@@ -113,36 +109,12 @@ export function refuseExisting(file: string, overwrite: boolean): void {
   if (!overwrite && fs.existsSync(file)) throw alreadyThere(file);
 }
 
-/** The part of an Eve tool the engine uses. */
-export interface AgentTool {
-  description: string;
-  inputSchema: unknown;
-  execute(input: never, context: never): unknown;
-  toModelOutput?: ((output: never) => ToolModelOutput | PromiseLike<ToolModelOutput>) | undefined;
-}
-
-/** Text that is JSON goes on as data, so a program never has to parse a string in a string. */
-function parsed(text: string): unknown {
-  if (!/^[[{]/.test(text)) return text;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
-}
-
-async function toolOutput(tool: AgentTool, output: unknown): Promise<Output> {
-  const model = await tool.toModelOutput?.(output as never);
-  if (!model) return { data: typeof output === "string" ? parsed(output) : output };
-  if (model.type === "text" || model.type === "error-text") return { data: parsed(model.value) };
-  if (model.type !== "content") return { data: (model as { value: unknown }).value };
-  const texts = model.value.flatMap((part) => (part.type === "text" ? [parsed(part.text)] : []));
-  const images = model.value.flatMap((part) =>
-    part.type !== "text" && part.data.type !== "url" && part.mediaType.startsWith("image/")
-      ? [{ bytes: Buffer.from(part.data.data as string, "base64"), mimeType: part.mediaType }]
-      : [],
-  );
-  return { data: texts.length === 1 ? texts[0] : texts, images };
+/** A tool from src/engine/tools, whatever its input and output. */
+interface AnyTool {
+  description?: string;
+  inputSchema: z.ZodType;
+  execute(input: never, context: { abortSignal: AbortSignal }): unknown;
+  show?(output: never): Shown;
 }
 
 /** The tools put their advice before what went wrong; here that is the message, the advice what's next. */
@@ -159,37 +131,28 @@ function causeFirst(error: unknown): unknown {
 export const failsChecks = (data: unknown): boolean =>
   (data as { checks?: { status?: string } } | undefined)?.checks?.status === "fail";
 
-/** One of the agent's tools as an operation. */
+/** A tool as an operation. */
 export function agentTool(
-  tool: AgentTool,
+  tool: AnyTool,
   {
     shape,
     extra = {},
     ...definition
   }: Omit<Operation, "input" | "run" | "description"> & {
     description?: string;
-    /** Fields the studio's tool doesn't have, for `shape`. */
+    /** Fields the tool itself doesn't have, for `shape`. */
     extra?: z.ZodRawShape;
-    /** What to keep of a result written for a longer conversation. */
+    /** What to keep of the tool's data. */
     shape?(data: Record<string, unknown>, input: Record<string, unknown>): unknown;
   },
 ): Operation {
   const own = tool.inputSchema as z.ZodObject;
   const added = Object.keys(extra);
   const input: z.ZodType = added.length ? own.extend(extra) : own;
-  const quotes = "userPrompt" in ((input as z.ZodObject).shape ?? {});
   return {
-    description: tool.description,
+    description: tool.description ?? definition.summary,
     ...definition,
-    tool,
     input,
-    prepare(given) {
-      const filled = definition.prepare?.(given) ?? given;
-      // Only the studio has a user's message to quote; the model's note says as much here.
-      return quotes && !filled.userPrompt
-        ? { ...filled, userPrompt: String(filled.note ?? definition.summary) }
-        : filled;
-    },
     async run(input: Record<string, unknown>, { signal }) {
       const given = Object.fromEntries(
         Object.entries(input).filter(([field]) => !added.includes(field)),
@@ -198,9 +161,14 @@ export function agentTool(
       const output = await work().catch((error: unknown) => {
         throw causeFirst(error);
       });
-      const { data, ...rest } = await toolOutput(tool, output);
+      const { data, images } = shownOutput(tool, output);
       return {
-        ...rest,
+        ...(images && {
+          images: images.map(({ base64, mimeType }) => ({
+            bytes: Buffer.from(base64, "base64"),
+            mimeType,
+          })),
+        }),
         ...(failsChecks(data) && { passed: false }),
         data: shape ? shape(data as Record<string, unknown>, input) : data,
       };
@@ -229,7 +197,7 @@ const isSchema = (value: unknown): value is JsonSchema =>
 /** A schema as callers read it: short, and without rules that names for IDs would break. */
 function readable(schema: JsonSchema, fields: Record<string, string>, name?: string): JsonSchema {
   const options = schema.anyOf?.filter((option) => option.type !== "null");
-  // Null is accepted where the studio's models must send every field; leaving it out is the same.
+  // Null is accepted for a field left out.
   if (schema.anyOf && options?.length === 1) {
     const { anyOf: _anyOf, ...rest } = schema;
     return readable({ ...options[0], ...rest }, fields, name);
@@ -257,12 +225,9 @@ function readable(schema: JsonSchema, fields: Record<string, string>, name?: str
     ...(typeof pattern === "string" && !pattern.includes("a-f") && { pattern }),
     ...(kept.properties && {
       properties: Object.fromEntries(
-        Object.entries(kept.properties)
-          .filter(([key]) => key !== "userPrompt")
-          .map(([key, value]) => [key, readable(value, fields, key)]),
+        Object.entries(kept.properties).map(([key, value]) => [key, readable(value, fields, key)]),
       ),
     }),
-    ...(kept.required && { required: kept.required.filter((key) => key !== "userPrompt") }),
     // What a map from names holds; "nothing else is allowed" goes without saying.
     ...(isSchema(others) && { additionalProperties: readable(others, fields) }),
     ...(kept.items && { items: readable(kept.items, fields) }),
@@ -278,7 +243,6 @@ const implied: Record<OperationKind, OperationInfo["annotations"]> = {
   render: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   review: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   build: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-  paid: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
 };
 
 /** The operation as the command line and MCP clients see it. */

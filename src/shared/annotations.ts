@@ -1,4 +1,4 @@
-import type { PlaygroundCamera } from "./playground-agent.ts";
+import type { NewRemark } from "./remarks.ts";
 
 /** A point on the frozen view as fractions of its width and height, from the top left. */
 export type AnnotationPoint = [number, number];
@@ -28,20 +28,17 @@ export interface AnnotationMark {
   targets?: AnnotationTarget[];
 }
 
-export type AnnotationView =
-  | { kind: "scene"; sceneId: string; sceneName: string; camera: PlaygroundCamera | null }
-  | { kind: "model"; modelId: string | null; modelName: string | null; revisionId: string | null };
-
-/** A frozen view and its marks, attached to the next chat message. */
+/** A frozen view and its marks, sent with the next remark. */
 export interface AnnotationDraft {
-  /** Base64 PNG of the view when annotation started. */
+  /** Base64 PNG of the view when marking started. */
   image: string;
   /** The camera when frozen; marks only look through the live view while it matches. */
   cameraKey: string;
-  view: AnnotationView;
+  view: NewRemark["view"];
   marks: AnnotationMark[];
 }
 
+export const maxAnnotations = 60;
 export const maxAnnotationText = 300;
 
 /**
@@ -120,25 +117,19 @@ export function annotationBox(mark: AnnotationMark): [number, number, number, nu
 }
 
 const percent = (value: number) => Math.round(value * 1000) / 10;
-const point = ([x, y]: AnnotationPoint) => [percent(x), percent(y)];
+const point = ([x, y]: AnnotationPoint): AnnotationPoint => [percent(x), percent(y)];
 
-/** What the agent reads alongside the annotated image. Positions are percentages. */
-export function annotationContext(image: string, view: AnnotationView, marks: AnnotationMark[]) {
-  return {
-    image,
-    view,
-    positions: "percent of the image width and height from the top left",
-    marks: marks.map((mark, index) => ({
-      mark: index + 1,
-      kind: { rect: "box", ellipse: "circle", arrow: "arrow", text: "note" }[mark.tool],
-      color: mark.color,
-      ...(mark.text ? { text: mark.text.slice(0, maxAnnotationText) } : {}),
-      ...(mark.tool === "arrow"
-        ? { from: point(mark.from), to: point(mark.to) }
-        : mark.tool === "text"
-          ? { at: point(mark.from) }
-          : { box: annotationBox(mark).map(percent) }),
-      ...(mark.targets?.length ? { pointsAt: mark.targets } : {}),
-    })),
-  };
-}
+/** The marks as a remark keeps them, for agents to read beside the marked picture. */
+export const remarkMarks = (marks: AnnotationMark[]): NonNullable<NewRemark["marks"]> =>
+  marks.map((mark, index) => ({
+    mark: index + 1,
+    kind: ({ rect: "box", ellipse: "circle", arrow: "arrow", text: "note" } as const)[mark.tool],
+    color: mark.color,
+    ...(mark.text && { text: mark.text.slice(0, maxAnnotationText) }),
+    ...(mark.tool === "arrow"
+      ? { from: point(mark.from), to: point(mark.to) }
+      : mark.tool === "text"
+        ? { at: point(mark.from) }
+        : { box: annotationBox(mark).map(percent) as [number, number, number, number] }),
+    ...(mark.targets?.length && { pointsAt: mark.targets }),
+  }));

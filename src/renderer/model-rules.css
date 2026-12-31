@@ -1,9 +1,3 @@
-.inspector-section > summary small.model-rules-summary.fail {
-  color: var(--destructive);
-}
-.inspector-section > summary small.model-rules-summary.warn {
-  color: var(--status-warn-ink);
-}
 .model-rules-list {
   display: grid;
   gap: 7px;
@@ -129,9 +123,9 @@
   opacity: 1;
   cursor: default;
 }
-.model-checks .chat-attachment-preview {
+.model-checks .capture-preview {
   width: 100%;
 }
-.model-checks .chat-attachment-preview img {
+.model-checks .capture-preview img {
   max-height: 320px;
 }

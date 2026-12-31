@@ -12,7 +12,7 @@ import {
   type SetStateAction,
 } from "react";
 import { ViewErrorBoundary } from "./view-error-boundary.tsx";
-import { errorMessage } from "./endpoint-models.ts";
+import { errorMessage } from "./error-message.ts";
 import {
   Select,
   SelectTrigger,
@@ -28,7 +28,6 @@ import {
   ChevronRight,
   Cuboid,
   FolderPlus,
-  ImagePlus,
   LoaderCircle,
   PenLine,
   Plus,
@@ -38,6 +37,7 @@ import {
 } from "@/icons.tsx";
 import type {
   Pack,
+  PackModel,
   PackSummary,
   PlaygroundScene,
   SceneObject,
@@ -70,23 +70,12 @@ import {
   sampleFixtures,
   selectedRevision,
 } from "@shared/pack.ts";
-import { ChatPanel } from "@/chat-panel.tsx";
-import { ConversationRunners } from "./conversation-runner.tsx";
-import { ConversationsIndicator, ConversationToasts } from "./conversation-status.tsx";
-import { conversationKey, conversations } from "./conversations.ts";
-import { startDesktopNotifications } from "./desktop-notifications.ts";
-import {
-  conversationCommands,
-  renameConversationEvent,
-  runnerIsIdle,
-} from "./conversation-commands.ts";
-import type { ThreadRunner } from "./conversation-runner.tsx";
 import { StudioViewport, type ViewportHandle } from "@/viewport.tsx";
 import { useSceneEditor } from "./scene-editor.ts";
 import { readPack } from "./pack-read.ts";
 import { shareUnchanged } from "@shared/share-unchanged.ts";
 import { madeElsewhere, namedReads, toolEditLabel, type ChangeSource } from "./scene-history.ts";
-import { groundedStep, usePlaygroundAgent, usePlaygroundRouter } from "./playground-agent.ts";
+import { usePlaygroundAgent, usePlaygroundRouter } from "./playground-agent.ts";
 import { AgentViewport } from "./agent-viewport.tsx";
 import { AppBar } from "@/app-bar.tsx";
 import type { StudioCommands } from "./studio-commands.ts";
@@ -107,11 +96,7 @@ import { ReferenceSection } from "./reference-section.tsx";
 import { DocumentSection } from "./document-section.tsx";
 import { importDocument } from "./document-import.ts";
 import { documentKind } from "@shared/documents.ts";
-import { GenerateImageDialog } from "./generate-image-dialog.tsx";
-import { GenerateModelDialog } from "./generate-model-dialog.tsx";
-import { GenerationCards } from "./generation-cards.tsx";
 import { StoreImagesCard, StoreImagesRunner } from "./store-images.tsx";
-import { generations } from "./generations.ts";
 import { StudioPanelLayout } from "@/studio-panel-layout.tsx";
 import { LibraryPanel, type StudioView } from "@/library-panel.tsx";
 import { DropMenu, DropMenuHeading, DropMenuItem } from "./drop-menu.tsx";
@@ -130,17 +115,13 @@ import { ProjectManager } from "@/project-manager.tsx";
 import { DeletePackDialog } from "./delete-pack-dialog.tsx";
 import { CaptureShelf } from "./capture-shelf.tsx";
 import { AnnotationLayer } from "./annotation-layer.tsx";
-import { captureCitation, modelCitation, modelTag, type Citation } from "./citations.ts";
+import { renderAnnotatedImage } from "./annotation-drawing.ts";
+import { remarkMarks } from "@shared/annotations.ts";
+import type { NewRemark, Remark } from "@shared/remarks.ts";
+import { RemarksPanel, type RemarkPick } from "./remarks-panel.tsx";
 import { ReleaseDialog } from "./release-dialog.tsx";
-import { OpenModelContext } from "./open-model.ts";
 import { PackCheckDialog } from "./pack-check-dialog.tsx";
-import { eveAnswers } from "./eve-status.ts";
-import {
-  SettingsDialog,
-  useProviderStatus,
-  type ProviderStatus,
-  type SettingsSection,
-} from "./settings-dialog.tsx";
+import { SettingsDialog, useBlenderStatus, type SettingsSection } from "./settings-dialog.tsx";
 
 /** Everything Ctrl K can find, read from the open studio when the search opens. */
 function commandIndex({
@@ -152,7 +133,6 @@ function commandIndex({
   onReleases,
   onSettings,
   onTheme,
-  onOpenConversation,
 }: {
   studio: StudioCommands | null;
   packs: PackSummary[];
@@ -162,7 +142,6 @@ function commandIndex({
   onReleases: (() => void) | undefined;
   onSettings(section: SettingsSection): void;
   onTheme(theme: Theme): void;
-  onOpenConversation(packId: string, threadId: string): void;
 }): Command[] {
   const action = (
     id: string,
@@ -184,8 +163,11 @@ function commandIndex({
           ...action("capture", "Capture this view", studio.capture, {
             keywords: ["screenshot", "image", "render"],
           }),
-          ...action("annotate", "Annotate this view", studio.annotate, {
-            keywords: ["draw", "mark"],
+          ...action("mark", "Draw on this view", studio.annotate, {
+            keywords: ["annotate", "mark", "remark"],
+          }),
+          ...action("remark", "Write a remark", studio.writeRemark, {
+            keywords: ["agent", "say", "comment"],
           }),
           ...action(
             "undo",
@@ -275,13 +257,6 @@ function commandIndex({
       ...(scene.id === studio!.activeSceneId ? { detail: "open" } : {}),
       run: () => studio!.openScene(scene.id),
     })),
-    ...(studio
-      ? conversationCommands({
-          ...studio.conversations,
-          statuses: conversations.statuses(),
-          open: onOpenConversation,
-        })
-      : []),
     ...packs
       .filter((pack) => pack.id !== activeId)
       .map((pack): Command => ({
@@ -294,7 +269,7 @@ function commandIndex({
     ...(
       [
         ["appearance", "Appearance", ["theme", "dark", "light"]],
-        ["connections", "Connections", ["keys", "blender", "anthropic", "openrouter", "codex"]],
+        ["blender", "Blender", ["connection", "path"]],
         ["shortcuts", "Keyboard shortcuts", ["keys", "help"]],
         ["profile", "Profile", ["license", "author", "name"]],
         ["about", "About CatKit", ["credits", "poly haven", "blender", "three.js"]],
@@ -304,7 +279,7 @@ function commandIndex({
       group: "Settings",
       label,
       keywords: [...keywords],
-      ...(section === "connections" ? { shortcut: shortcuts.settings } : {}),
+      ...(section === "appearance" ? { shortcut: shortcuts.settings } : {}),
       run: () => onSettings(section),
     })),
   ];
@@ -315,6 +290,9 @@ function commandIndex({
  * which stays until the work replaces or clears it.
  */
 type Toast = string | { text: string; action?: { label: string; run(): void }; busy?: boolean };
+
+/** As many models or copies as a remark takes. */
+const maxPicks = 60;
 
 const referenceCount = (pack: Pack) => pack.references.length + (pack.documents?.length ?? 0);
 
@@ -333,7 +311,6 @@ export function App() {
   // Why the library itself can't be opened, such as by a CatKit older than the one that saved it.
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [eveReady, setEveReady] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [deleting, setDeleting] = useState<PackSummary>();
@@ -346,7 +323,7 @@ export function App() {
     setSettingsOpen(section);
     setSettingsRequest((count) => count + 1);
   };
-  const [providers, refreshProviders] = useProviderStatus();
+  const blender = useBlenderStatus();
   const [newName, setNewName] = useState("");
   const [error, setError] = useState<string | null>(null);
   // One toast for the app and the studio, so two never sit in the same spot.
@@ -413,24 +390,6 @@ export function App() {
     tryOpen();
     return window.catkit.onOpenPack(tryOpen);
   }, [refreshList]);
-  useEffect(() => {
-    let alive = true;
-    const check = async () => {
-      try {
-        const ready = await eveAnswers(window.catkit.eveOrigin, await window.catkit.eveToken());
-        if (alive) setEveReady(ready);
-      } catch {
-        if (alive) setEveReady(false);
-      }
-    };
-    void check();
-    const interval = setInterval(() => void check(), 3000);
-    return () => {
-      alive = false;
-      clearInterval(interval);
-    };
-  }, []);
-
   async function create(): Promise<void> {
     const pack = await window.catkit.createPack(newName);
     setCreateOpen(false);
@@ -479,7 +438,6 @@ export function App() {
   // Without an open pack, the whole window says it.
   const shownError = error ?? (activeId ? libraryError : null);
   const packActions = {
-    // Switching packs leaves its conversations running in the background.
     onSelect(id: string) {
       setReleaseOpen(false);
       setActiveId(id);
@@ -498,30 +456,7 @@ export function App() {
     onRestore: () => void restoreBackup().catch(showError),
     onDelete: activePack ? () => setDeleting(activePack) : undefined,
   };
-  /** Shows a conversation, in whichever pack it is, without stopping the one in view. */
-  const openConversation = (packId: string, threadId: string) => {
-    void window.catkit
-      .setActiveThread(packId, threadId)
-      .then(() => {
-        setReleaseOpen(false);
-        setActiveId(packId);
-        conversations.packChanged(packId);
-      })
-      .catch(showError);
-  };
-  // A desktop notification opens its conversation even if it outlives this render.
-  const openConversationRef = useRef(openConversation);
-  openConversationRef.current = openConversation;
-  useEffect(
-    () =>
-      startDesktopNotifications(
-        conversations,
-        (packId, threadId) => openConversationRef.current(packId, threadId),
-        window.catkit,
-      ),
-    [],
-  );
-  const openSettings = () => openSettingsAt("connections");
+  const openSettings = () => openSettingsAt("appearance");
   const shortcutActions = useRef({ packActions, openSettings });
   shortcutActions.current = { packActions, openSettings };
   usePanelFocus();
@@ -531,7 +466,7 @@ export function App() {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.defaultPrevented) return;
       const { packActions, openSettings } = shortcutActions.current;
       const key = event.key.toLowerCase();
-      // Ctrl K opens command search anywhere, including over the chat.
+      // Ctrl K opens command search anywhere, including while typing.
       // A native modal (the capture viewer) sits above everything, so search waits.
       if (key === "k" && !event.shiftKey) {
         if (!document.querySelector("dialog[open]")) setSearchOpen((open) => !open);
@@ -574,8 +509,7 @@ export function App() {
       <AppBar
         packs={packs}
         activePack={activePack}
-        providers={providers}
-        eveReady={eveReady}
+        blender={blender}
         switcher={packActions}
         menus={{
           pack: packActions,
@@ -593,14 +527,13 @@ export function App() {
         onCheck={activeId ? () => setCheckOpen(true) : undefined}
         onReleases={activeId ? () => setReleaseOpen(true) : undefined}
         onSettings={openSettings}
-        onConnections={openSettings}
+        onBlender={() => openSettingsAt("blender")}
       />
       <ViewErrorBoundary>
         {activeId ? (
           <Studio
             key={activeId}
             packId={activeId}
-            eveReady={eveReady}
             onPackChanged={updateSummary}
             releaseOpen={releaseOpen}
             onCloseRelease={() => setReleaseOpen(false)}
@@ -608,10 +541,7 @@ export function App() {
               setReleaseOpen(false);
               setCheckOpen(true);
             }}
-            onOpenConversation={openConversation}
-            providers={providers}
             commands={studioCommands}
-            onOpenSettings={openSettings}
             setToast={setToast}
           />
         ) : libraryError ? (
@@ -673,7 +603,6 @@ export function App() {
             onReleases: activeId ? () => setReleaseOpen(true) : undefined,
             onSettings: openSettingsAt,
             onTheme: setTheme,
-            onOpenConversation: openConversation,
           })
         }
       />
@@ -707,10 +636,8 @@ export function App() {
           </button>
         </div>
       )}
-      <ConversationRunners eveReady={eveReady} providers={providers} />
-      <AgentViewport onGrounded={groundedStep} />
+      <AgentViewport />
       <StoreImagesRunner />
-      <ConversationToasts onOpen={openConversation} />
       {checkOpen && activePack && (
         <PackCheckDialog
           packId={activePack.id}
@@ -745,8 +672,7 @@ export function App() {
         <SettingsDialog
           key={settingsRequest}
           section={settingsOpen}
-          providers={providers}
-          onProvidersChanged={refreshProviders}
+          blender={blender}
           theme={theme}
           onTheme={setTheme}
           onClose={() => setSettingsOpen(null)}
@@ -793,30 +719,22 @@ export function App() {
 
 function Studio({
   packId,
-  eveReady,
   onPackChanged,
   releaseOpen,
   onCloseRelease,
   onOpenCheck,
-  onOpenConversation,
-  providers,
   commands,
-  onOpenSettings,
   setToast,
 }: {
   commands: { current: StudioCommands | null };
-  onOpenSettings(): void;
   /** Shows a toast in the app's one toast spot. */
   setToast: Dispatch<SetStateAction<Toast | null>>;
   packId: string;
-  eveReady: boolean;
   /** The pack as just read or saved, for its entry in the project list. */
   onPackChanged(pack: Pack): void;
   releaseOpen: boolean;
   onCloseRelease(): void;
   onOpenCheck(): void;
-  onOpenConversation(packId: string, threadId: string): void;
-  providers: ProviderStatus;
 }) {
   const [pack, setPack] = useState<Pack | null>(null);
   // Every read is all new objects. What didn't change keeps its identity here, so what's
@@ -846,11 +764,6 @@ function Studio({
   // Array… for the selection: the spacing it suggests, while open.
   const [arrayOpen, setArrayOpen] = useState<{ spacing: number } | null>(null);
   const [shotOpen, setShotOpen] = useState(false);
-  // Generate image / Generate with Tripo: where the result goes, and which dialog is open.
-  const [generate, setGenerate] = useState<{
-    kind: "image" | "model";
-    modelId: string | null;
-  } | null>(null);
   const [captureSceneFilter, setCaptureSceneFilter] = useState("all");
   const [captureSize, setCaptureSize] = useState("1600x1200");
   const [trayTab, setTrayTab] = useState<"models" | "captures" | "references">("models");
@@ -865,8 +778,13 @@ function Studio({
   });
   // The models dragged with the card under the pointer; kept until the drop is placed.
   const draggedModels = useRef<string[]>([]);
-  const [mention, setMention] = useState<{ text: string[]; key: number } | null>(null);
-  const [citation, setCitation] = useState<Citation | null>(null);
+  // What goes along with the next remark: models sent from the tray, else the selection in the
+  // scene, unless it was left out.
+  const [sentModels, setSentModels] = useState<RemarkPick[] | null>(null);
+  const [leftOut, setLeftOut] = useState("");
+  const remarkField = useRef<HTMLTextAreaElement>(null);
+  // Where a remark was made, while the view goes there.
+  const [remarkCamera, setRemarkCamera] = useState<NonNullable<Remark["view"]>["camera"]>();
   const [error, setError] = useState<string | null>(null);
   const [annotation, setAnnotation] = useState<AnnotationDraft | null>(null);
   const [scenePreview, setScenePreview] = useState<SceneSettingsPatch | null>(null);
@@ -896,11 +814,9 @@ function Studio({
     }
   }, [packId, activeSceneId]);
 
-  // Tool results arrive in bursts, and opening a pack replays its whole conversation:
-  // one read serves every reload asked for while another is in flight. A live tool's
-  // result names the scene change the read finds, for the undo history. A read only
-  // background work asked for (tool results, conversations, switching them) renders
-  // as a transition: re-rendering the studio takes over 100 ms, and React splits it
+  // Agents' changes arrive in bursts: one read serves every reload asked for while another
+  // is in flight. The tool that made a change names it for the undo history. A read only
+  // an agent's change asked for renders as a transition: re-rendering the studio takes over 100 ms, and React splits it
   // between the viewport's frames. The user's own actions still show at once.
   const reload = useMemo(
     () =>
@@ -927,31 +843,17 @@ function Studio({
     void reload();
   }, [reload]);
   useEffect(() => {
-    const onChanged = (changed: string, tool?: string, turn?: string) => {
+    return window.catkit.onPackChanged((changed, tool) => {
       if (changed === packId && tool !== "delete_pack")
-        void reload(tool ? { label: toolEditLabel(tool), key: turn } : undefined, true);
-    };
-    // Claude Code's tools, and conversations running in the background.
-    const unsubscribe = window.catkit.onPackChanged(onChanged);
-    const unsubscribeRunners = conversations.onPackChanged(onChanged);
-    return () => {
-      unsubscribe();
-      unsubscribeRunners();
-    };
+        void reload(tool ? { label: toolEditLabel(tool) } : undefined, true);
+    });
   }, [packId, reload]);
-  // After a reload of the window, generations the agent still knows come back as cards: running
-  // ones finish visibly and cancelled Tripo tasks stay collectable.
+  // The viewport shows the remark's scene or model by now, so its camera is the last to move it.
   useEffect(() => {
-    void generations.restore(packId).catch(() => undefined);
-  }, [packId]);
-  // A generation the user started has ended: its result is in the pack.
-  useEffect(
-    () =>
-      generations.onFinished((job) => {
-        if (job.packId === packId && job.state === "done") void reload(undefined, true);
-      }),
-    [packId, reload],
-  );
+    if (!remarkCamera) return;
+    viewport.current?.look(remarkCamera);
+    setRemarkCamera(undefined);
+  }, [remarkCamera]);
   useEffect(() => {
     try {
       localStorage.setItem(`catkit.tray-status:${packId}`, modelFilters.status);
@@ -1023,19 +925,78 @@ function Studio({
     setPanel("context");
     setMode(next);
   }
-  // Model cards and review thumbnails in the chat open their model here.
-  const openModelFromChat = (id: string) => {
-    setSelectedModelId(id);
-    showModel();
-  };
   function showModel(): void {
     showView("model");
   }
-  /** The open conversation's runner, once the chat panel has loaded it. */
-  const activeRunner = () =>
-    pack.activeThreadId
-      ? (conversations.api(conversationKey(pack.id, pack.activeThreadId)) as ThreadRunner | null)
-      : null;
+  const openModel = (id: string) => {
+    setSelectedModelId(id);
+    showModel();
+  };
+
+  const selectionKey = `${mode}:${selectionIds.join()}`;
+  const selectionPicks = (): RemarkPick[] =>
+    selectedObjects.flatMap(({ id, modelId }) => {
+      const model = pack.models.find((item) => item.id === modelId);
+      return model ? [{ modelId, model: model.name.slice(0, 200), objectId: id }] : [];
+    });
+  const picked =
+    sentModels ?? (mode === "playground" && leftOut !== selectionKey ? selectionPicks() : []);
+  const picks = picked.slice(0, maxPicks);
+  /** Opens the remark field about the selection, or about these models. */
+  function startRemark(models?: PackModel[]): void {
+    setSentModels(
+      models?.map(({ id, name }) => ({ modelId: id, model: name.slice(0, 200) })) ?? null,
+    );
+    setLeftOut("");
+    remarkField.current?.focus();
+  }
+  function currentView(): NewRemark["view"] {
+    const camera = viewport.current?.camera() ?? undefined;
+    if (mode === "playground")
+      return { kind: "scene", sceneId: scene.id, scene: scene.name.slice(0, 200), camera };
+    return (
+      selectedModel && {
+        kind: "model",
+        modelId: selectedModel.id,
+        model: selectedModel.name.slice(0, 200),
+        revisionId: selectedModel.selectedRevisionId ?? undefined,
+        camera,
+      }
+    );
+  }
+  async function sendRemark(text: string): Promise<void> {
+    const marks = annotation?.marks.length ? annotation.marks : undefined;
+    const picture =
+      marks && annotation && (await renderAnnotatedImage(annotation.image, marks, 1600));
+    await window.catkit.addRemark(
+      packId,
+      {
+        text,
+        view: marks ? annotation?.view : currentView(),
+        marks: marks && remarkMarks(marks),
+        picks,
+      },
+      picture ? Uint8Array.from(atob(picture), (char) => char.charCodeAt(0)) : undefined,
+    );
+    setAnnotation(null);
+    setSentModels(null);
+  }
+  /** Brings back what the person looked at when they made a remark. */
+  function showRemark(about: NonNullable<Remark["view"]>): void {
+    if (about.kind === "scene") {
+      if (!pack?.scenes.some(({ id }) => id === about.sceneId))
+        return setToast(`${about.scene} is no longer in this pack`);
+      if (about.sceneId !== scene.id) setSelectedObjectIds([]);
+      setActiveSceneId(about.sceneId);
+      showView("playground");
+    } else {
+      if (!pack?.models.some(({ id }) => id === about.modelId))
+        return setToast(`${about.model} is no longer in this pack`);
+      openModel(about.modelId);
+    }
+    setAnnotation(null);
+    setRemarkCamera(about.camera);
+  }
   commands.current = {
     view,
     showView,
@@ -1060,10 +1021,7 @@ function Studio({
     newModel: () => setAddModelOpen(true),
     importModel: () => modelInput.current?.click(),
     models: pack.models,
-    openModel(id) {
-      setSelectedModelId(id);
-      showModel();
-    },
+    openModel,
     scenes: pack.scenes,
     activeSceneId: scene.id,
     openScene(id) {
@@ -1071,43 +1029,7 @@ function Studio({
       setSelectedObjectIds([]);
       showView("playground");
     },
-    conversations: {
-      packId: pack.id,
-      threads: pack.threads ?? [],
-      activeThreadId: pack.activeThreadId ?? "",
-      // Read when Ctrl K opens, from the runner's live messages: this pack state isn't
-      // reloaded as messages arrive, and Rename and Regenerate need the runner anyway.
-      get canEditActive() {
-        return activeRunner() !== null;
-      },
-      get activeHasMessages() {
-        return (activeRunner()?.agent.messages.length ?? 0) > 0;
-      },
-      itemNames: new Map([...pack.models, ...pack.scenes].map((item) => [item.id, item.name])),
-      selectedModel,
-      selectedScene: scene,
-      restoreAndOpen: (threadId) =>
-        void withError(async () => {
-          await window.catkit.updateThread(pack.id, threadId, { archived: false });
-          onOpenConversation(pack.id, threadId);
-        }),
-      create: (scope) =>
-        void withError(async () => {
-          await window.catkit.createThread(pack.id, scope, "", runnerIsIdle(activeRunner()));
-          await reload(undefined, true);
-        }),
-      rename: () => window.dispatchEvent(new Event(renameConversationEvent)),
-      archive: () =>
-        void withError(async () => {
-          await window.catkit.updateThread(pack.id, pack.activeThreadId!, { archived: true });
-          await reload(undefined, true);
-        }),
-      regenerateTitle: () =>
-        void withError(async () => {
-          if (!(await activeRunner()?.regenerateTitle()))
-            throw new Error("No title came back. Try again.");
-        }),
-    },
+    writeRemark: () => remarkField.current?.focus(),
     showReadyModels() {
       setTrayTab("models");
       setModelFilters((current) => ({ ...current, status: "ready" }));
@@ -1468,20 +1390,13 @@ function Studio({
     }
     // The view as it was asked for, before the capture's wait lets the camera move.
     const camera = viewport.current?.camera() ?? null;
+    const view = currentView();
     const image = await viewport.current?.capture();
     if (!image) throw new Error("The viewport is not ready.");
     setAnnotation({
       image,
       cameraKey: JSON.stringify(camera),
-      view:
-        mode === "playground"
-          ? { kind: "scene", sceneId: scene.id, sceneName: scene.name, camera }
-          : {
-              kind: "model",
-              modelId: selectedModel?.id ?? null,
-              modelName: selectedModel?.name ?? null,
-              revisionId: selectedModel?.selectedRevisionId ?? null,
-            },
+      view,
       marks: [],
     });
   }
@@ -1510,7 +1425,6 @@ function Studio({
                     onChanged={() => void reload()}
                     onAddModel={() => setAddModelOpen(true)}
                     onImportVersion={() => modelInput.current?.click()}
-                    onGenerateVersion={(modelId) => setGenerate({ kind: "model", modelId })}
                     onSelectObjects={setSelectedObjectIds}
                     onDuplicateSelection={duplicateSelection}
                     onToggleSelectionHidden={toggleSelectionHidden}
@@ -1636,7 +1550,7 @@ function Studio({
                     pack.models.length > 0 &&
                     !annotation && (
                       <p className="viewport-empty-note">
-                        Drag models up from the Models panel, or ask the agent to arrange them.
+                        Drag models up from the Models panel, or ask your agent to arrange them.
                       </p>
                     )}
                   {mode === "playground" &&
@@ -1668,12 +1582,7 @@ function Studio({
                             onGroup={groupSelection}
                             onUngroup={ungroupSelection}
                             onFrame={() => viewport.current?.frame()}
-                            onAskAgent={() =>
-                              setMention({
-                                text: [...models.map((item) => modelTag(item.name)), " "],
-                                key: Date.now(),
-                              })
-                            }
+                            onSend={() => startRemark()}
                             onFocus={
                               selectedObject
                                 ? () => void withError(() => focusObject(selectedObject.id))
@@ -1693,16 +1602,16 @@ function Studio({
                 <div className="viewport-actions" role="group" aria-label="View actions">
                   <button
                     type="button"
-                    aria-label="Annotate"
+                    aria-label="Draw on this view"
                     aria-pressed={!!annotation}
                     title={
                       annotation
-                        ? "Discard annotation and return to the live view"
-                        : "Draw on this view to show the agent what to change"
+                        ? "Discard the marks and return to the live view"
+                        : "Draw on this view to show your agent what to change"
                     }
                     onClick={() => void withError(async () => annotate())}
                   >
-                    <PenLine size={15} aria-hidden="true" /> <span>Annotate</span>
+                    <PenLine size={15} aria-hidden="true" /> <span>Draw</span>
                   </button>
                   <span className="viewport-capture">
                     <button
@@ -1792,21 +1701,6 @@ function Studio({
                     </SelectContent>
                   </Select>
                 )}
-                {trayTab === "references" && (
-                  <DropMenu label="Add" icon={<Plus size={15} aria-hidden="true" />}>
-                    {(close) => (
-                      <DropMenuItem
-                        icon={<ImagePlus size={15} />}
-                        onSelect={() => {
-                          close();
-                          setGenerate({ kind: "image", modelId: null });
-                        }}
-                      >
-                        Generate image…
-                      </DropMenuItem>
-                    )}
-                  </DropMenu>
-                )}
                 {trayTab === "models" && (
                   <DropMenu label="Add" icon={<Plus size={15} aria-hidden="true" />}>
                     {(close) => (
@@ -1828,27 +1722,6 @@ function Studio({
                           }}
                         >
                           Import GLB, FBX or VOX…
-                        </DropMenuItem>
-                        <DropMenuItem
-                          icon={<Box size={15} />}
-                          onSelect={() => {
-                            close();
-                            setGenerate({ kind: "model", modelId: null });
-                          }}
-                        >
-                          New model with Tripo…
-                        </DropMenuItem>
-                        <DropMenuItem
-                          icon={<ImagePlus size={15} />}
-                          onSelect={() => {
-                            close();
-                            setGenerate({
-                              kind: "image",
-                              modelId: mode === "model" ? selectedModelId : null,
-                            });
-                          }}
-                        >
-                          Generate image…
                         </DropMenuItem>
                         <DropMenuHeading>Sample models · Kenney Fantasy Town, CC0</DropMenuHeading>
                         {sampleFixtures.map((fixture) => (
@@ -1908,12 +1781,7 @@ function Studio({
                       }
                     }}
                     onAddToScene={(ids) => void withError(() => addManyToScene(ids))}
-                    onMention={(names) =>
-                      setMention({ text: names.map(modelTag), key: Date.now() })
-                    }
-                    onCite={(names, comment) =>
-                      setCitation(modelCitation(crypto.randomUUID(), names, comment))
-                    }
+                    onSend={startRemark}
                     onChanged={reload}
                     onError={setError}
                     onFirstAction={(action) => {
@@ -1948,10 +1816,6 @@ function Studio({
                     actions={actions}
                     onCapture={() => void withError(capture)}
                     onChanged={reload}
-                    onMention={(links) => setMention({ text: links, key: Date.now() })}
-                    onCite={(captures, comment) =>
-                      setCitation(captureCitation(crypto.randomUUID(), captures, comment))
-                    }
                     onNotice={setToast}
                     onError={setError}
                   />
@@ -1960,23 +1824,22 @@ function Studio({
             );
           }}
           right={
-            <OpenModelContext.Provider value={openModelFromChat}>
-              <ChatPanel
-                key={pack.id}
-                pack={pack}
-                selectedModel={selectedModel}
-                selectedScene={scene}
-                eveReady={eveReady}
-                providers={providers}
-                onChanged={() => void reload(undefined, true)}
-                annotation={annotation}
-                onAnnotationSent={() => setAnnotation(null)}
-                onFiles={(files) => void withError(() => handleFiles(files))}
-                mention={mention}
-                citation={citation}
-                onOpenSettings={onOpenSettings}
-              />
-            </OpenModelContext.Provider>
+            <RemarksPanel
+              packId={pack.id}
+              field={remarkField}
+              picks={picks}
+              picked={picked.length}
+              marks={annotation && annotation.marks.length}
+              onClearPicks={() => {
+                setSentModels(null);
+                setLeftOut(selectionKey);
+              }}
+              onMark={() => void withError(annotate)}
+              onDiscardMarks={() => setAnnotation(null)}
+              onSend={sendRemark}
+              onShow={showRemark}
+              onOpenModel={openModel}
+            />
           }
         />
       </div>
@@ -2002,47 +1865,7 @@ function Studio({
           </button>
         </div>
       )}
-      {generate?.kind === "image" && (
-        <GenerateImageDialog
-          pack={pack}
-          modelId={generate.modelId}
-          openRouterConnected={providers.openrouter}
-          onClose={() => setGenerate(null)}
-          onOpenSettings={() => {
-            setGenerate(null);
-            onOpenSettings();
-          }}
-        />
-      )}
-      {generate?.kind === "model" && (
-        <GenerateModelDialog
-          pack={pack}
-          modelId={generate.modelId}
-          tripoConnected={providers.tripo}
-          onClose={() => setGenerate(null)}
-          onOpenSettings={() => {
-            setGenerate(null);
-            onOpenSettings();
-          }}
-        />
-      )}
-      <GenerationCards
-        packId={pack.id}
-        onShow={(job) => {
-          const result = job.result;
-          if (result?.kind === "image" && result.modelId) {
-            setSelectedModelId(result.modelId);
-            showModel();
-          } else if (result?.kind === "image") setTrayTab("references");
-          else if (result?.kind === "model") {
-            setSelectedModelId(result.modelId);
-            showModel();
-          }
-          generations.dismiss(job.id);
-        }}
-      >
-        <StoreImagesCard packId={pack.id} />
-      </GenerationCards>
+      <StoreImagesCard packId={pack.id} />
       {arrayOpen && selectionIds.length > 0 && (
         <ArrayDialog
           label={selectionLabel()}
@@ -2122,7 +1945,6 @@ function Studio({
         }
         saving={sceneEditor.status.busy}
         savedAt={pack.updatedAt}
-        conversations={<ConversationsIndicator onOpen={onOpenConversation} />}
       />
       {releaseOpen && (
         <ReleaseDialog

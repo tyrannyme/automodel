@@ -32,6 +32,8 @@ const sectionsOf = (file: string) =>
   (fs.readFileSync(file, "utf8").match(/^##+ .+$/gm) ?? []).join(" ");
 
 interface Topic {
+  /** A page says how CatKit works, a skill how to do one kind of work. */
+  kind: "page" | "skill";
   name: string;
   about: string;
   file: string;
@@ -56,13 +58,13 @@ function topics(userData: string | undefined): Topic[] {
   if (newModels(userData).engine === "blender") return all;
   const { guide } = folders();
   const own = pagesIn(path.join(guide, "flesh"));
-  const pages = all.filter(({ file }) => file.startsWith(guide));
+  const pages = all.filter(({ kind }) => kind === "page");
   const shared = pages.filter(
     ({ name }) => !["blender", "helpers"].includes(name) && !own.some((page) => page.name === name),
   );
   return [
     ...[...own, ...shared].sort((a, b) => (a.name < b.name ? -1 : 1)),
-    ...all.filter(({ name, file }) => !file.startsWith(guide) && anyEngine.includes(name)),
+    ...all.filter(({ name, kind }) => kind === "skill" && anyEngine.includes(name)),
   ];
 }
 
@@ -74,7 +76,12 @@ const pagesIn = (folder: string): Topic[] =>
     .map((name) => {
       const file = path.join(folder, name);
       // The title without the topic it starts with, which the list says already.
-      return { name: path.parse(name).name, about: firstLine(file).replace(/^.*?: /, ""), file };
+      return {
+        kind: "page",
+        name: path.parse(name).name,
+        about: firstLine(file).replace(/^.*?: /, ""),
+        file,
+      };
     });
 
 /** Guide pages, then skills, each with what it is about. */
@@ -83,10 +90,10 @@ function everyTopic(): Topic[] {
   const loaded = fs
     .readdirSync(skills, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
-    .map(({ name }) => {
+    .map(({ name }): Topic => {
       const file = path.join(skills, name, "SKILL.md");
       const about = /^description:\s*(.+)$/m.exec(fs.readFileSync(file, "utf8"))?.[1]?.trim() ?? "";
-      return { name, about: about.replace(/^["']|["']$/g, ""), file };
+      return { kind: "skill", name, about: about.replace(/^["']|["']$/g, ""), file };
     });
   return [...pagesIn(guide), ...loaded];
 }
@@ -97,11 +104,10 @@ function guide(
 ): string {
   const all = topics(userData);
   if (!topic) {
-    const { guide } = folders();
     const line = ({ name, about }: (typeof all)[number]) =>
       `- ${name}: ${about.length > 160 ? `${about.slice(0, 157)}…` : about}`;
-    const pages = all.filter((item) => item.file.startsWith(guide) && item.name !== "start");
-    const skills = all.filter((item) => !item.file.startsWith(guide));
+    const pages = all.filter(({ kind, name }) => kind === "page" && name !== "start");
+    const skills = all.filter(({ kind }) => kind === "skill");
     return [
       fs.readFileSync(all.find(({ name }) => name === "start")!.file, "utf8").trim(),
       `## More pages\n\n${pages.map(line).join("\n")}`,

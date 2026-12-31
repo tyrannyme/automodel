@@ -63,35 +63,37 @@ test("playground broker rejects unrelated renderer replies", async () => {
   broker.close();
 });
 
-test("conversations sharing the viewport take turns in order", async () => {
+const sceneOf = (request: PlaygroundRequest) => "sceneId" in request && request.sceneId;
+
+test("agents sharing the viewport take turns in order", async () => {
   const broker = createPlaygroundBroker(1000, 1000);
   const sent: PlaygroundRequest[] = [];
   const target = { id: 10, send: (request: PlaygroundRequest) => void sent.push(request) };
   const golems = broker.request(target, {
     ...input,
-    threadId: "33333333-3333-4333-8333-333333333333",
+    sceneId: "33333333-3333-4333-8333-333333333333",
   });
   const props = broker.request(target, {
     ...input,
-    threadId: "44444444-4444-4444-8444-444444444444",
+    sceneId: "44444444-4444-4444-8444-444444444444",
   });
   const cancel = new AbortController();
   const cancelled = broker.request(target, input, cancel.signal);
   const chess = broker.request(target, input);
   // Only the first reaches the renderer; the others wait instead of failing busy.
   assert.equal(sent.length, 1);
-  assert.equal(sent[0]!.threadId, "33333333-3333-4333-8333-333333333333");
+  assert.equal(sceneOf(sent[0]!), "33333333-3333-4333-8333-333333333333");
   cancel.abort();
   assert.match(((await cancelled) as { error: string }).error, /cancelled/);
   assert.equal(broker.reply(10, sent[0]!.requestId, { ok: true, result }), true);
   assert.deepEqual(await golems, { ok: true, result });
   assert.equal(sent.length, 2);
-  assert.equal(sent[1]!.threadId, "44444444-4444-4444-8444-444444444444");
+  assert.equal(sceneOf(sent[1]!), "44444444-4444-4444-8444-444444444444");
   assert.equal(broker.reply(10, sent[1]!.requestId, { ok: true, result }), true);
   assert.deepEqual(await props, { ok: true, result });
   // The cancelled request never reached the renderer; the next one did.
   assert.equal(sent.length, 3);
-  assert.equal(sent[2]!.threadId, undefined);
+  assert.equal(sceneOf(sent[2]!), input.sceneId);
   broker.close();
   assert.match(((await chess) as { error: string }).error, /shutting down/);
 });

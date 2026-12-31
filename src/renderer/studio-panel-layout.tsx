@@ -248,7 +248,7 @@ export function StudioPanelLayout({
         </Panel>
         <Separator
           className="studio-resize-handle studio-resize-handle-columns"
-          aria-label="Resize stage and conversation"
+          aria-label="Resize stage and remarks"
         />
         <Panel
           id="conversation"

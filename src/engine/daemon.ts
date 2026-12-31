@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { health as askHealth, noConnections } from "./client.ts";
 import { createEngine, type Engine, type EngineOptions } from "./engine.ts";
@@ -40,8 +39,6 @@ export function openEngine(
     sweepTemporary(path.join(library, "packs"));
     fs.mkdirSync(userData, { recursive: true });
     process.env.CATKIT_APP_ROOT = options.root;
-    // Reviews by a Codex model use the person's own login, never one of CatKit's.
-    process.env.CODEX_HOME ??= path.join(os.homedir(), ".codex");
     const engine = createEngine(options);
     return {
       engine,

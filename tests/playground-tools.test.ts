@@ -120,9 +120,7 @@ test("scene batches report fit, the new objects and the scene size", async () =>
     {} as never,
   );
   assert.ok("createdObjectIds" in result);
-  const output = await arrange.toModelOutput!(result);
-  assert.equal(output.type, "json");
-  assert.deepEqual(output.value, {
+  assert.deepEqual(arrange.show!(result).data, {
     sceneId: result.scene.id,
     fit: { count: 0, issues: [] },
     objectCount: 2,
@@ -222,22 +220,14 @@ studioTest(
       "warm",
       "metadata must come from the same renderer snapshot as the image",
     );
-    const vision = await inspect.toModelOutput!(preview);
-    assert.equal(vision.type, "content");
-    if (vision.type !== "content") throw new Error("Expected vision output");
-    assert.deepEqual(vision.value[1], {
-      type: "file",
-      data: { type: "data", data: pixel },
-      mediaType: "image/png",
-    });
+    assert.deepEqual(inspect.show!(preview).images, [{ base64: pixel, mimeType: "image/png" }]);
 
     const result = await capture.execute!({ packId: pack.id, width: 64, height: 64 }, {} as never);
     assert.ok("path" in result);
-    const captured = await capture.toModelOutput!(result);
-    if (captured.type !== "content" || captured.value[0]?.type !== "text")
-      throw new Error("Expected text and vision output");
+    const captured = capture.show!(result);
+    assert.equal(captured.images?.length, 1);
     // The view leaves the scene to playground_context, so repeated captures stay small.
-    assert.deepEqual(Object.keys(JSON.parse(captured.value[0].text)).sort(), [
+    assert.deepEqual(Object.keys(captured.data as object).sort(), [
       "bounds",
       "camera",
       "height",
@@ -319,14 +309,7 @@ studioTest(
     assert.deepEqual(getPack(pack.id).captures, [], "camera previews are transient");
     assert.ok("scene" in preview);
     assert.deepEqual(preview.camera.position, saved.camera);
-    const output = await camera.toModelOutput!(preview);
-    assert.equal(output.type, "content");
-    if (output.type !== "content") throw new Error("Expected camera vision output");
-    assert.deepEqual(output.value[1], {
-      type: "file",
-      data: { type: "data", data: pixel },
-      mediaType: "image/png",
-    });
+    assert.deepEqual(camera.show!(preview).images, [{ base64: pixel, mimeType: "image/png" }]);
   },
 );
 
@@ -474,10 +457,7 @@ studioTest("ground tool validates instances and returns a live preview", async (
   const preview = await ground.execute!({ packId: pack.id, objectIds: [object.id] }, {} as never);
   assert.deepEqual(command, { type: "ground", objectIds: [object.id] });
   assert.ok("base64" in preview);
-  const output = await ground.toModelOutput!(preview);
-  assert.equal(output.type, "content");
-  if (output.type !== "content") throw new Error("Expected ground vision output");
-  assert.equal(output.value[1]?.type, "file");
+  assert.equal(ground.show!(preview).images?.length, 1);
 });
 
 test("arrays add rows of new objects and extend copies from their source", async () => {
@@ -522,9 +502,9 @@ test("arrays add rows of new objects and extend copies from their source", async
       [2, 0, 5],
     ],
   );
-  const output = await arrange.toModelOutput!(result);
-  assert.equal(output.type, "json");
-  assert.deepEqual((output.value as { createdGroupIds: string[] }).createdGroupIds, [lamps.id]);
+  assert.deepEqual((arrange.show!(result).data as { createdGroupIds: string[] }).createdGroupIds, [
+    lamps.id,
+  ]);
 });
 
 test("array input needs one source and each shape's size", () => {
@@ -696,14 +676,12 @@ studioTest("a whole-scene selection comes back as its first IDs and a count", as
     }),
   );
   type Selected = { selectedObjectIds: string[]; selectedCount?: number };
-  // What the model reads: the camera's text beside its image, and the scene read.
+  // What an agent reads: the camera's text beside its image, and the scene read.
   const preview = await camera.execute!({ packId: pack.id, frameAll: true }, {} as never);
   assert.ok("base64" in preview);
-  const viewed = await camera.toModelOutput!(preview);
-  if (viewed.type !== "content" || viewed.value[0]!.type !== "text")
-    throw new Error("Expected camera text and image");
+  const viewed = camera.show!(preview).data;
   const read = await inspect.execute!({ packId: pack.id }, {} as never);
-  for (const result of [JSON.parse(viewed.value[0]!.text), read] as Selected[]) {
+  for (const result of [viewed, read] as Selected[]) {
     assert.deepEqual(result.selectedObjectIds, ids.slice(0, 20));
     assert.equal(result.selectedCount, 1368);
   }

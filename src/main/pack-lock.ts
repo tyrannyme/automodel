@@ -271,7 +271,7 @@ function release(lock: string, mine: string): void {
 }
 
 /**
- * Serialize synchronous read/modify/write transactions across CatKit and Eve.
+ * Serialize synchronous read/modify/write transactions across the app and the engine.
  * The settings, the keys and the spending have locks of their own, beside their files.
  * Nested mutations in this process reuse the lock; never pass an async callback.
  * Locks live outside pack directories and are never stolen by age: a suspended

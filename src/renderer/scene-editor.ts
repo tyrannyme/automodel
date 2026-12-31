@@ -5,7 +5,6 @@ import { tidyGroups } from "../shared/scene-groups.ts";
 import { readPack, replaceScene } from "./pack-read.ts";
 import {
   createSceneHistory,
-  describeStep,
   type ChangeSource,
   type Edit,
   type HistoryStatus,
@@ -44,7 +43,6 @@ export function useSceneEditor(
             saved.current(await replaceScene(packId, expected, scene));
           },
           (status) => setStatuses((current) => ({ ...current, [id]: status })),
-          describeStep,
         );
         histories.set(id, found);
       }

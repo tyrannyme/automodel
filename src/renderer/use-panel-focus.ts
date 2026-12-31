@@ -6,7 +6,7 @@ const region = (name: PanelRegion) =>
 
 /**
  * F6 and Shift F6 move focus between the app bar, inspector, viewport, Assets and
- * chat, as in Adobe apps. The focused panel shows a 2px ring until focus leaves it.
+ * Remarks, as in Adobe apps. The focused panel shows a 2px ring until focus leaves it.
  */
 export function usePanelFocus(): void {
   useEffect(() => {

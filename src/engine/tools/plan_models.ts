@@ -3,14 +3,8 @@ import { z } from "zod";
 import { addModels } from "../../main/store.ts";
 import { standInFile } from "../../shared/project-exports.ts";
 import { TRIANGLE_BUDGET_RANGE } from "../../shared/triangle-budget.ts";
-import { writablePack } from "../lib/pack-access.ts";
 
 export default defineTool({
-  // Rarely used (at most 0.2% of calls in the build of a 362-model pack), so it stays out of
-  // every call's tool list; the agent finds it with eve__search. See AGENTS.md.
-  deferred: true,
-  description:
-    "Add up to 100 planned models in one call, such as a whole asset list, each with a short brief and its folder. This does not generate meshes. Returns each new model's id. Nothing is added if any entry is invalid. Declare acceptance criteria later with edit_model when you build a model; use plan_model for one model you are about to build.",
   inputSchema: z.object({
     packId: z.string().uuid(),
     models: z
@@ -36,7 +30,6 @@ export default defineTool({
       .max(100),
   }),
   execute({ packId, models }) {
-    writablePack(packId);
     const added = addModels(
       packId,
       models.map(({ name, brief, folder, tags, triangleBudget }) => ({

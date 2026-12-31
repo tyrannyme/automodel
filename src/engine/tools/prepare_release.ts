@@ -2,19 +2,14 @@ import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { getPack, reviewRelease } from "../../main/store.ts";
 import { failuresShown } from "../../shared/store-pack.ts";
-import { writablePack } from "../lib/pack-access.ts";
 
 const pieceLimit = 12;
 
 export default defineTool({
-  // Rarely used (at most 0.2% of calls in the build of a 362-model pack), so it stays out of
-  // every call's tool list; the agent finds it with eve__search. See AGENTS.md.
-  deferred: true,
   description:
     "Check whether the pack is ready to release, without building anything. Every deliverable must be Ready. A GLB import can ship without a Blend file. The ZIP includes each selected version as GLB and FBX with a preview, plus its Blend file when it has one. It also includes palette atlases, the showcase scene with its picture, the license in full and a README. Returns what the license, the notes, the showcase scene and each model's collision will be, the suggested version, the pieces (counted by status and change when there are many), the blocking problems and the warnings (pack rules, the Godot check), each problem once with the pieces it applies to, and the releases built so far. Fix what you can; the user builds the ZIP from Releases in the app.",
   inputSchema: z.object({ packId: z.string().uuid() }),
   async execute({ packId }) {
-    writablePack(packId);
     const { check, summary } = await reviewRelease(packId);
     // A big pack shares most problems, such as 300 planned models "Not marked Ready":
     // each problem is listed once with the pieces it applies to, the first few named.

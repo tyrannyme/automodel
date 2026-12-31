@@ -13,7 +13,6 @@ import { runBlenderJob } from "../lib/blender-job.ts";
 import { runFleshJob } from "../lib/flesh-job.ts";
 import { modulesFor } from "../lib/pack-modules.ts";
 import { revisionEngine, scriptEngine } from "../../shared/script-language.ts";
-import { readablePack } from "../lib/pack-access.ts";
 
 export default defineTool({
   description:
@@ -21,15 +20,13 @@ export default defineTool({
   inputSchema: z.object({
     packId: z.string().uuid(),
     modelId: z.string().uuid(),
-    userPrompt: z.string().min(1).describe("The user's request, verbatim."),
     code: z
       .string()
       .min(1)
       .max(20_000)
       .describe("Blender Python (Z-up) that prints; changes are discarded."),
   }),
-  async execute({ packId, modelId, userPrompt, code }, ctx) {
-    readablePack(packId);
+  async execute({ packId, modelId, code }, ctx) {
     const model = getPack(packId).models.find((item) => item.id === modelId);
     const revision = model && selectedRevision(model);
     if (!revision) throw new Error("This model needs a selected revision to read.");
@@ -69,7 +66,6 @@ export default defineTool({
       code,
       // The pack's modules, as create and refine serve them, so a query can import them.
       modules: modulesFor("blender", modules),
-      userPrompt,
       exportModel: false,
       abortSignal: ctx.abortSignal,
     });

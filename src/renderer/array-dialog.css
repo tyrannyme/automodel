@@ -1,5 +1,5 @@
-/* Array… for the selection: the generate dialogs' shell (generate-dialog.css), narrower. */
-.generate-modal.array-modal {
+/* Array… for the selection: the form dialog (form-dialog.css), narrower. */
+.form-dialog.array-modal {
   width: min(460px, calc(100vw - 32px));
 }
 .array-number {
@@ -24,7 +24,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
-.array-variation .generate-field label {
+.array-variation .form-dialog-field label {
   color: var(--muted-foreground);
   font-weight: 600;
 }
@@ -35,7 +35,7 @@
   color: var(--foreground);
   font-size: var(--text-xs);
 }
-.generate-form .array-check input {
+.form-dialog-form .array-check input {
   width: auto;
   min-height: 0;
   accent-color: var(--user-accent);

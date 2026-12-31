@@ -1,5 +1,4 @@
 import type {
-  ChatEntry,
   ModelPatch,
   Pack,
   PackHdri,
@@ -9,26 +8,17 @@ import type {
   UnreadablePack,
   PlaygroundScene,
 } from "@shared/pack.ts";
-import type {
-  CallUsage,
-  ChatScope,
-  ChatThread,
-  StepUsage,
-  StreamMark,
-} from "@shared/chat-threads.ts";
 import type { Engine } from "@shared/script-language.ts";
 import type { ColorSlot } from "@shared/instance-colors.ts";
 import type { ProjectPalette } from "@shared/project-palette.ts";
 import type { PackNote } from "@shared/pack-notes.ts";
-import type { TurnOutcome, TurnRecord, TurnSkip, TurnSummary } from "@shared/turn-changes.ts";
 import type { BuiltStorePack, ReleaseCheck, ReleaseProgress } from "@shared/store-pack.ts";
 import type { GlbCollisionResult } from "@shared/collision.ts";
 import type { PackCheckReport } from "@shared/pack-check.ts";
 import type { PlaygroundRequest, PlaygroundReply } from "@shared/playground-agent.ts";
 import type { UserProfile } from "@shared/user-profile.ts";
-import type { KeyProvider, SavedEndpoint } from "@shared/providers.ts";
-import type { ImageModelInfo } from "@shared/image-models.ts";
-import type { TripoBalance } from "@shared/tripo.ts";
+import type { NewRemark, Remark, RemarkState } from "@shared/remarks.ts";
+import type { PersonReview } from "@shared/person-reviews.ts";
 import type { UpdateState } from "@shared/updates.ts";
 import type { WindowAction } from "@shared/window-action.ts";
 
@@ -38,7 +28,7 @@ declare global {
       onPlaygroundCancel(callback: (requestId: string) => void): () => void;
       onPlaygroundRequest(callback: (request: PlaygroundRequest) => void): () => void;
       /** `tool` names the agent tool that changed the pack, when one did. */
-      onPackChanged(callback: (packId: string, tool?: string, turn?: string) => void): () => void;
+      onPackChanged(callback: (packId: string, tool?: string) => void): () => void;
       /** `catkit open` asks for a pack, which packToOpen gives once. */
       onOpenPack(callback: () => void): () => void;
       packToOpen(): Promise<string | undefined>;
@@ -54,29 +44,11 @@ declare global {
       /** Restarts CatKit. */
       installUpdate(): Promise<void>;
       onUpdateChanged(callback: (state: UpdateState) => void): () => void;
-      eveOrigin: string;
-      /** Ports forwarding to Eve; each conversation uses one, chosen by conversationOrigin. */
-      eveRelayOrigins: string[];
-      eveToken(): Promise<string>;
-      providerStatus(): Promise<
-        Record<KeyProvider | "blender" | "codex", boolean> & {
-          endpoints: SavedEndpoint[];
-          /** What new models are made with. */
-          engine: Engine;
-        }
-      >;
-      /** OpenRouter's current image models, read with the saved key. */
-      imageModels(): Promise<ImageModelInfo[]>;
-      tripoBalance(): Promise<TripoBalance | null>;
+      /** Whether Blender was found, and what new models are made with. */
+      blenderStatus(): Promise<{ found: boolean; engine: Engine }>;
       openBlender(): Promise<void>;
       getProfile(): Promise<UserProfile>;
       saveProfile(profile: UserProfile): Promise<UserProfile>;
-      /** An empty key disconnects the provider. */
-      setProviderKey(provider: KeyProvider, key: string): Promise<boolean>;
-      /** No address removes the endpoint; no key keeps the one its address has. Returns its name. */
-      saveEndpoint(name: string, address: string | null, key?: string): Promise<string>;
-      /** The models an endpoint says it has. */
-      endpointModels(name: string): Promise<string[]>;
       listPacks(): Promise<PackSummary[]>;
       /** The packs, and the folders that can't be read as one. */
       scanPacks(): Promise<{ packs: PackSummary[]; unreadable: UnreadablePack[] }>;
@@ -86,77 +58,22 @@ declare global {
       updatePack(packId: string, patch: PackPatch): Promise<Pack>;
       setPackFavorite(packId: string, favorite: boolean): Promise<Pack>;
       setPackCover(packId: string, capture: string | null): Promise<Pack>;
-      /** `reuseEmpty`: keep the open conversation if it was never used; set only while it is idle. */
-      createThread(
+      /** Oldest first. */
+      remarks(packId: string): Promise<Remark[]>;
+      /** `picture` is the marked view, as a PNG. */
+      addRemark(packId: string, remark: NewRemark, picture?: Uint8Array): Promise<Remark>;
+      /** Writes back, changes the state alone, or both. Words without a state wait for an agent. */
+      answerRemark(packId: string, id: string, text?: string, state?: RemarkState): Promise<Remark>;
+      deleteRemark(packId: string, id: string): Promise<void>;
+      /** The reviews of this pack that wait for the person, newest first. */
+      personReviews(packId: string): Promise<PersonReview[]>;
+      /** Approves the models, or sends them back with what to change. */
+      decideReview(
         packId: string,
-        scope: ChatScope,
-        title?: string,
-        reuseEmpty?: boolean,
-      ): Promise<Pack>;
-      updateThread(
-        packId: string,
-        threadId: string,
-        patch: { title?: string; archived?: boolean },
-      ): Promise<Pack>;
-      setActiveThread(packId: string, threadId: string): Promise<Pack>;
-      setThreadSession(packId: string, threadId: string, sessionId: string | null): Promise<void>;
-      appendThreadChat(packId: string, threadId: string, entry: ChatEntry): Promise<void>;
-      /** The records below return only the thread they changed: a whole pack is slow to send. */
-      /** Starts a conversation's turn record, for its Changes card and Undo. */
-      startTurn(
-        packId: string,
-        threadId: string,
-        turnId: string,
-        automatic: boolean,
+        reviewId: string,
+        models: string[],
+        defects: string[],
       ): Promise<void>;
-      /** Closes a turn's record; false when it was already closed or never recorded. */
-      endTurn(
-        packId: string,
-        threadId: string,
-        turnId: string,
-        outcome: TurnOutcome,
-      ): Promise<boolean>;
-      openTurn(
-        packId: string,
-        threadId: string,
-      ): Promise<Pick<TurnRecord, "id" | "automatic" | "startedAt"> | null>;
-      /** The conversation's closed turns, oldest first, as their Changes cards show them. */
-      listTurns(packId: string, threadId: string): Promise<TurnSummary[]>;
-      /**
-       * Undoes a turn, or redoes an undone one, and tells the agent on its next turn.
-       * Nothing applied leaves the turn as it was.
-       */
-      restoreTurn(
-        packId: string,
-        threadId: string,
-        turnId: string,
-        direction: "undo" | "redo",
-      ): Promise<{ applied: string[]; skipped: TurnSkip[]; note: string }>;
-      recordThreadUsage(
-        packId: string,
-        threadId: string,
-        usage: StepUsage,
-        sessionId: string | null,
-        mark?: StreamMark,
-      ): Promise<ChatThread>;
-      /** Reviews and web research report their tokens once per tool call. */
-      recordThreadCallUsage(
-        packId: string,
-        threadId: string,
-        callId: string,
-        usage: CallUsage,
-        mark?: StreamMark,
-      ): Promise<ChatThread>;
-      /** Paid generations report their cost once per tool call. */
-      recordThreadImageCost(
-        packId: string,
-        threadId: string,
-        callId: string,
-        costUsd: number,
-        kind?: "image" | "model3d",
-        credits?: number,
-        mark?: StreamMark,
-      ): Promise<ChatThread>;
       savePalette(packId: string, palette: ProjectPalette): Promise<Pack>;
       deletePalette(packId: string, paletteId: string): Promise<Pack>;
       saveNote(
@@ -235,10 +152,6 @@ declare global {
       ): Promise<string>;
       deleteScene(packId: string, sceneId: string): Promise<Pack>;
       saveCapture(packId: string, base64: string, sceneId?: string): Promise<Pack>;
-      /** Returns the saved image's path in the pack. */
-      saveAnnotation(packId: string, base64: string): Promise<string>;
-      /** Saves an image pasted in chat and returns its path in the pack. */
-      saveChatImage(packId: string, base64: string, mime: string): Promise<string>;
       renameCapture(packId: string, relative: string, name: string): Promise<Pack>;
       removeCapture(packId: string, relative: string): Promise<Pack>;
       copyCaptureImage(packId: string, relative: string): Promise<void>;

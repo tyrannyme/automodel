@@ -207,8 +207,6 @@ export type ModelReviewRecord = {
   face?: FaceReview;
   reviewer: string;
   at: string;
-  /** The conversation turn whose tool wrote it, so undoing that turn can set it aside. */
-  turnId?: string;
   /**
    * What the verdict judged besides the revision: a hash of the brief, acceptance
    * criteria and latest request. Older records have none and are never reused.

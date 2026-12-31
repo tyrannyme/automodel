@@ -1,5 +1,3 @@
-import type { MessageRoles } from "../shared/agent-setup.ts";
-import type { MentionedPack } from "../shared/chat-message.ts";
 import type { ErrorInfo } from "../shared/errors.ts";
 
 /**
@@ -13,7 +11,7 @@ import type { ErrorInfo } from "../shared/errors.ts";
  */
 export const protocol = 1;
 
-export type OperationKind = "read" | "write" | "blender" | "render" | "review" | "paid" | "build";
+export type OperationKind = "read" | "write" | "blender" | "render" | "review" | "build";
 
 /** One operation as the command line and MCP clients see it. */
 export interface OperationInfo {
@@ -35,7 +33,7 @@ export interface OperationInfo {
   listed: boolean;
   /** The only fields shown up front, for a big input; find_tools has the others. */
   listedFields?: string[];
-  /** Only a person decides this: an approval, a setting. Never offered over MCP. */
+  /** Only a person decides this, such as a setting. Never offered over MCP. */
   person: boolean;
   cli: { path: string; positional: string[] };
 }
@@ -52,31 +50,6 @@ export interface JsonSchema {
   [keyword: string]: unknown;
 }
 
-/** What the person last asked for, which a reviewer holds the models to. */
-export interface PersonRequest {
-  text: string;
-  packId?: string;
-  modelId?: string;
-}
-
-/**
- * The studio conversation a call comes from, as it stood when the call was made. Its
- * tools are the chat's own: whole results, in the pack the conversation may change,
- * with the models and the approvals the person chose for it.
- */
-export interface Conversation {
-  packId: string | null;
-  threadId: string | null;
-  /** The turn whose record the call's changes join. */
-  turnId: string | null;
-  /** Other packs its messages named, which it may read. */
-  mentioned: MentionedPack[];
-  roles: MessageRoles;
-  request: PersonRequest | null;
-  /** Whether the person approved this very call, rather than paid work ahead of time. */
-  approved: boolean;
-}
-
 export interface CallRequest {
   input: Record<string, unknown>;
   /** Who is calling: fair turns, claims and records go by it. */
@@ -87,7 +60,6 @@ export interface CallRequest {
   waitSeconds?: number | undefined;
   /** When the caller was asked, in epoch milliseconds, so the wait includes starting the engine. */
   askedAt?: number | undefined;
-  conversation?: Conversation | undefined;
   /** The connection broke before the answer to this very call came: it isn't a new try. */
   resent?: boolean | undefined;
 }
@@ -102,8 +74,6 @@ export const replyPictureBytes = 6 * 1024 * 1024;
 
 export interface Result {
   data: unknown;
-  /** Where a chat tool's result is, as JSON: with its images it can be megabytes. */
-  file?: string;
   /** False when it ran and the answer is no, such as a blocked release. */
   passed?: boolean;
   images?: ImageFile[];

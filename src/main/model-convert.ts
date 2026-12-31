@@ -33,7 +33,7 @@ const decode = (bytes: Uint8Array, mimeType: string) => {
 async function importFbx(input: string) {
   const { readFbx } = await fleshFbx();
   return readFbx(readFile(input, maxModelBytes), {
-    file: (name) => pictureBeside(input, name),
+    file: (name, written) => pictureBeside(input, name, written),
     decode,
   });
 }

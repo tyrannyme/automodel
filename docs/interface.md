@@ -3,14 +3,11 @@
 ## Managing and iterating
 
 The app bar holds CatKit's menus (**Pack**, **Edit**, **View**, **Window**, **Help**,
-each listing its shortcuts), the pack switcher, the pack's readiness and its
-connections. The pack switcher shows the open pack's cover, its latest capture
+each listing its shortcuts), the pack switcher, the pack's readiness and a light for Blender. The pack switcher shows the open pack's cover, its latest capture
 unless a capture was chosen with **Use as pack cover**, and opens a menu of recent
 packs with their covers and readiness, **All packs…** (Ctrl O), **New pack…**
 (Ctrl N), **Back up…** and **Restore from backup…**. The readiness meter (`32 of 101
-ready`) shows the ready models in the tray when clicked. Connections are status
-lights with names (Eve, Blender, Codex and each saved key), folding to one light
-below 1360px. **View** switches between the dark and light themes. The status bar
+ready`) shows the ready models in the tray when clicked. The Blender light says whether CatKit found it, and opens its page in Settings. **View** switches between the dark and light themes. The status bar
 along the bottom names the open scene or model, its object or version count, the
 selection, and when the pack was last saved.
 
@@ -19,7 +16,7 @@ new model, check pack, theme…), model, scene, pack or settings page, then Ente
 it; each result shows its shortcut, and models show their thumbnails. A group lists
 six results, then a **+N more** row that opens the rest of that group in place.
 **F6** and **Shift F6** move keyboard focus between the app bar, inspector, viewport,
-Assets and chat, with a blue ring on the focused panel. Every shortcut is listed under **Help ▸ Keyboard shortcuts**. While
+Assets and Remarks, with a blue ring on the focused panel. Every shortcut is listed under **Help ▸ Keyboard shortcuts**. While
 a dialog is open the studio's shortcuts (Ctrl Z, Ctrl G, `[`, Ctrl N, Ctrl O) wait,
 so they never act on the scene behind it; Ctrl K and Ctrl , still work.
 
@@ -34,7 +31,7 @@ and scale as X, Y, Z fields whose letters scrub the value when dragged); **Model
 **Style**, **Palettes** and **References** for the pack. Sections are accordions
 that remember whether they are open, and each view remembers its tab. The
 tray's **Add** menu creates a named model, imports a GLB or FBX, or adds a sample
-model. **Capture** and **Annotate** float over the viewport; the size beside
+model. **Capture** and **Draw** float over the viewport; the size beside
 Capture picks the resolution, and a saved capture's toast has **Show**, which opens
 the Captures tab. The axis gizmo under them looks down an axis when one of its ends
 is clicked. The camera menu at the bottom right switches perspective and
@@ -43,10 +40,44 @@ and frames the selection or everything. It also lists the scene's
 [shots](scenes-and-playground.md#shots-and-the-packs-world) and saves the view as one; a shot with a
 [film](scenes-and-playground.md#filming-a-shot) plays it. Selecting an object in a scene shows its
 task bar over the viewport: **Open model**, duplicate, hide, group or ungroup,
-frame, **Ask agent** (mentions the model in the composer without sending) and, in
+frame, **Send to agent** (opens the [remark](#remarks) field with the selection picked) and, in
 its menu, focus the camera or remove it from the scene. With several objects
 selected the bar names the group or the count, and its actions apply to all of
 them.
+
+### Remarks
+
+Type what should change in the field at the top of **Remarks** and press Enter
+(Shift+Enter starts a new line). What you have selected goes along: the objects in the
+scene, or the model or the models picked in Assets. Chips under the field name them, and
+their cross leaves them out. A remark can also be only words.
+
+**Draw on the view** (or **Draw** over the viewport) holds the view still and gives you a
+rectangle, a circle, an arrow and text in four colours, with keys R, C, A and T. Each mark
+can take its own words. The picture with your marks is sent with the remark, and the agent
+also gets the parts or objects under each mark.
+
+The list shows the newest remark first: its picture, your words, the scene or model it is
+about, and whether it is waiting, answered or done. A waiting one says which agent has
+read it. Answers appear by themselves; write back in the field under them, which makes the
+remark wait again. **Done** folds a remark away under **Show done**, where it can be opened again.
+Click a remark to get its scene or model and its camera back, or the button on its picture
+to see it at full size. Delete removes it for good, with its picture.
+
+With no remarks yet, the panel shows the command that connects an agent:
+`catkit setup claude`, run in your project's folder.
+
+Remarks are files in the pack's `remarks/` folder. Agents read and answer them with
+`catkit remark list`, `show`, `answer` and `wait`.
+
+### Reviews that wait for you
+
+When a review is set to be judged by a person (`catkit review start --by person`), it
+shows above the remarks with a picture of every model from several sides. Click a picture
+for its full size, or a name to open the model. **Approve** settles it. **Send back…**
+asks what should change, one thing per line, and keeps the models in progress. Untick models to decide about them
+later. A model that changed since its pictures were made can't be approved; it has to be
+reviewed again.
 
 ### Selection and groups
 
@@ -85,14 +116,14 @@ or copies of existing objects, with optional jitter and a group (at most 1,000 n
 objects per call), and `align` and
 `distribute` line up placed objects by their GLB bounds (`src/shared/scene-arrange.ts`
 holds the maths both share); `playground_context` shows the groups. The
-gizmo, the inspector's Centre and the agent all move a group's hidden members with
+gizmo, the inspector's Centre and agents all move a group's hidden members with
 the rest. With snapping on, several objects move in whole 0.25 m steps, so objects
 on the grid stay on it.
 
 The tray is the **Assets** panel, with **Models**, **Captures** and **References**
 tabs and their counts. Models is a vertically scrolling grid grouped by folder,
 beside a folder tree built from the models' folders (`Workshop/Storage` nests under
-`Workshop`; choosing a folder shows it and every folder below it). The agent plans a
+`Workshop`; choosing a folder shows it and every folder below it). An agent plans a
 whole asset list with `plan_models`, finds models with `list_models` (every model's
 ID, name, folder and status, uncut) and moves, tags or sets the role of any number of
 models with `edit_models`, each in one call and one pack write.
@@ -111,12 +142,12 @@ bottom-left corner at every preview size ("Scene support — left out of release
 cards into a selection, Shift+click selects a range, Ctrl/Cmd+A selects every visible
 card and Escape or a click on empty space clears it. Right-click a card, or press
 Shift+F10 or the Menu key on it, for **Open in Model view**, **Add to** the current
-scene, **Mention in chat**, **Rename**, **Move to folder**, the release role and
+scene, **Send to agent…**, **Rename**, **Move to folder**, the release role and
 **Delete**; on a card in a multi-selection the menu acts on the whole selection, and
 one confirmation lists every model being deleted. Status stays in the inspector.
 Several models added or dragged into the playground together are laid out side by
 side in a compact grid, spaced by each model's footprint, as one undo step, and stay
-selected together; dragging them into chat inserts all their tags. Click a pack or model reference to view it
+selected together. Click a pack or model reference to view it
 full size with its whole note; the arrow keys step through that section's references.
 
 Select a model in the tray to rename it, change its status, brief and tags, or
@@ -129,48 +160,35 @@ opens fully when focused; triangles are a meter against the model's effective
 budget, with a field to give the model its own, and materials a meter against its
 acceptance; the pack rules fold to one chip when they all pass; and the turnaround sheet
 fills the panel. Complexity, Textures, Release and Provenance are collapsible
-sections that remember whether you opened them. Ask CatKit to edit that model to create a
-new version. When the agent marks a model ready, a separate reviewer model first
-judges the selected version's renders and close-ups against its brief; defects
-keep it in progress and go back to the agent. If the reviewer can't run, the model
-stays in progress unless the agent setup says to mark it ready; if the automatic
-checks can't run it stays in progress regardless. Ready belongs to one revision: a
+sections that remember whether you opened them. An agent that edits the model makes a new version. An agent makes a model ready through a review: the automatic checks run first, then
+someone judges the selected version's renders and close-ups against its brief. Defects keep
+it in progress. That judge is an agent, or you: a review that waits for you shows
+[above the remarks](#reviews-that-wait-for-you). If the automatic checks can't run, the
+model stays in progress. Ready belongs to one revision: a
 review doesn't mark a model ready if another revision was selected while it ran, and
 selecting a version no review approved takes a ready model back to in progress. The review result
 names the reviewer and lists the images it saw, saved under `reviews/` in the pack,
 including the other models and references it chose to open for comparison.
-A review of several models is one board with a tile per model: a tile that
-needs changes shows its number of findings, and a dashed tile with a clock mark
-is a verdict carried over from an unchanged earlier review.
-Setting the status yourself skips this. New assets with a recognizable shape start from one concept image, which
-asks for your approval like any paid generation. Deleting a model asks first, showing the model, its version count and how many
+Setting the status yourself skips this. Deleting a model asks first, showing the model, its version count and how many
 objects in each scene use it, which are removed with it.
 The Scene controls create, duplicate, rename, and delete scenes; a pack keeps at
 least one scene. Click a capture in the Captures tray to view it full size. Captures
 select like model cards, and right-clicking one (or Shift+F10) offers **View**,
-**Copy image**, **Copy path**, **Save as…**, **Show in folder**, **Mention in chat**,
-**Cite in chat…** (both link the capture's path, which the agent opens with
-`read_capture`), **Use as pack reference**, **Rename…** and **Remove…**. A
-multi-selection keeps Copy paths, Mention, Cite, Use as pack references and Remove,
+**Copy image**, **Copy path**, **Save as…**, **Show in folder**, **Use as pack reference**, **Rename…** and **Remove…**. A
+multi-selection keeps Copy paths, Use as pack references and Remove,
 with one confirmation. **Save as…** follows `CATKIT_SAVE_DIR` like the other exports.
 Removal updates the library; original files remain on disk for existing links.
 Backups retain those files; releases include only each piece's selected version.
 
-The chat header names the conversation and its scope, shows its spend, and has
-**New**, a history button that restores archived conversations, and a **…** menu to
-rename or archive the current one. While the agent works, its turn shows as a step
-list that folds to one line when the batch finishes; you can open or fold it either
-way.
+Agents work through the `catkit` command; **Remarks**, on the right, is where you
+tell them what you see and read what they say.
 
 **Settings** (the gear in the app bar, or Ctrl ,) has **Appearance** (dark or light
-theme), **Connections**, **Shortcuts** (every keyboard shortcut; Help ▸ Keyboard
-shortcuts opens it) and **Profile**. **Connections** shows whether Codex is signed in, saves the
-Anthropic, OpenRouter and OpenCode Go keys in `providers.json` and starts
-Blender; the connections in the app bar show their status as lights and open this
-section. **Profile** records your name, website, default license and
-attribution notes. The agent reads them to fill in the provenance of models it
+theme), **Blender**, **Shortcuts** (every keyboard shortcut; Help ▸ Keyboard
+shortcuts opens it), **Profile** and **About**. **Blender** says whether CatKit found it and opens it, for looking at models yourself. **Profile** records your name, website, default license and
+attribution notes. Agents read them to fill in the provenance of models it
 makes for you, and leaves provenance that credits another source alone. The
-profile is saved as `profile.json` beside the provider keys and is not part of
+profile is saved as `profile.json` in CatKit's data folder and is not part of
 project backups.
 
 The Playground inspector sets the scene's look. Drag the sun on the **Sun** dial,
@@ -229,16 +247,13 @@ Blender shaders must be baked or converted to image textures for GLB export;
 plain material colors are not image textures. The UV/texturing skill covers this
 workflow and exported-model verification.
 
-To paint artwork onto an existing model, open **Model**, choose **Annotate**,
-circle the area, and send a request such as "Paint a smiley face here. Preserve
-the existing artwork outside the marked area." The agent can edit image pixels
+To paint artwork onto an existing model, open **Model**, choose **Draw**, circle the area, and send a remark such as "Paint a smiley face here. Preserve
+the existing artwork outside the marked area." An agent can edit image pixels
 through Blender, keep the existing UVs and geometry, and save a new version with
-the texture embedded in its GLB. The previous version remains available. An
-annotation identifies the visible area and model parts; it is not a texture
+the texture embedded in its GLB. The previous version remains available. A mark identifies the visible area and model parts; it is not a texture
 brush or an exact UV selection. It needs Blender installed.
 
-`pnpm eval:agent texture-paint` runs this request live in its own test pack, with the
-development agent running and Blender installed.
+
 
 The model inspector also shows the selected GLB's triangle and exported vertex
 counts, differences from its parent version, dimensions, materials, image/file
@@ -246,5 +261,5 @@ sizes, and heaviest parts. Expand **Geometry and texture details** for the full
 report; use **Wireframe** in Model view to inspect triangle density. UV seams and
 hard edges can increase exported vertices without adding triangles. Mesh parts
 are not measured GPU draw calls, and compressed image bytes are not GPU memory.
-The agent's `model_complexity` tool uses the same calculation, including version
+The `model_complexity` tool uses the same calculation, including version
 comparisons, without opening Blender.

@@ -4,20 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import hook from "../agent/hooks/pack-access.ts";
 import { buildBlenderJobScript } from "../src/engine/lib/blender-job.ts";
 import importFromPack from "../src/engine/tools/import_from_pack.ts";
-import packContext from "../src/engine/tools/pack_context.ts";
-import packModule from "../src/engine/tools/pack_module.ts";
 import readCapture from "../src/engine/tools/read_capture.ts";
 import saveAsReference from "../src/engine/tools/save_as_reference.ts";
-import {
-  contextPacks,
-  eveMessageBody,
-  mentionedPacks,
-  messageContext,
-  packTag,
-} from "../src/shared/chat-message.ts";
 import {
   addModel,
   addModelReference,
@@ -26,28 +16,13 @@ import {
   createPack,
   getPack,
   readPackModules,
-  saveChatImage,
   savePackModule,
   savePalette,
   saveWorkCheckpoint,
 } from "../src/main/store.ts";
-import {
-  citationSummary,
-  citationText,
-  packCitation,
-  readCitations,
-  withCitations,
-} from "../src/renderer/citations.ts";
-import { sourcePacks, type ToolPart } from "../src/renderer/chat-activity.ts";
-import { consumed } from "./eve-events.ts";
-
-const { ContextContainer, contextStorage } = await import(
-  new URL("context/container.js", import.meta.resolve("eve")).href
-);
 
 const glb = fs.readFileSync(new URL("../fixtures/lantern.glb", import.meta.url));
 const png = fs.readFileSync(new URL("../assets/icon.png", import.meta.url)).toString("base64");
-const toolsDir = new URL("../src/engine/tools/", import.meta.url);
 let directory: string;
 let previous: string | undefined;
 
@@ -65,18 +40,6 @@ afterEach(() => {
 
 type Tool = { execute: (input: any, ctx: never) => unknown };
 const run = async <T>(tool: Tool, input: object) => (await tool.execute(input, {} as never)) as T;
-
-/** A CatKit chat message arriving in the thread, as Eve's hook sees it. */
-async function receive(text: string, context: Record<string, unknown>) {
-  const part = eveMessageBody("gpt-6.1-sol", text, [], context).message[0]!;
-  if (part.type !== "text") throw new Error("Missing text");
-  await hook.events?.["delivery.consumed"]?.(consumed(part.text), {
-    session: { id: "wrun_test" },
-  } as never);
-}
-
-const inThread = <T>(work: () => Promise<T>): Promise<T> =>
-  contextStorage.run(new ContextContainer(), work);
 
 const chessSource = `"""Chess pieces in any palette color."""
 
@@ -123,46 +86,19 @@ function chessPack() {
   return { pack: getPack(pack.id), pawn, paletteId, referenceId, module };
 }
 
-test("pack tags are parsed by name and travel in the message context", () => {
-  const chessId = crypto.randomUUID();
-  const ownId = crypto.randomUUID();
-  const packs = [
-    { id: ownId, name: "Smooth Chess" },
-    { id: chessId, name: "Chess Set" },
-  ];
-  assert.equal(packTag("Chess Set"), "@{pack: Chess Set}");
-  const text = `Start from @{pack: chess pack mixed} and @{pack:Chess Set}, not @{Smooth Chess}, @{pack: Smooth Chess} or @{pack: Missing}.`;
-  assert.deepEqual(mentionedPacks(text, packs, ownId), [{ packId: chessId, name: "Chess Set" }]);
-  assert.deepEqual(mentionedPacks("Plain text about Chess Set", packs, ownId), []);
-
-  const body = eveMessageBody("gpt-6.1-sol", text, [], {
-    catkitPackId: ownId,
-    mentionedPacks: [{ packId: chessId, name: "Chess Set", access: "read-only" }],
-  });
-  const part = body.message[0]!;
-  assert.equal(part.type, "text");
-  const context = messageContext(part.type === "text" ? part.text : "");
-  assert.deepEqual(contextPacks(context), [{ packId: chessId, name: "Chess Set" }]);
-  assert.deepEqual(contextPacks({ mentionedPacks: [{ packId: "../x", name: "Bad" }, 3] }), []);
-});
-
-test("a pack chip sends its tag and survives the queue", () => {
-  const chip = packCitation("c1", crypto.randomUUID(), "Chess Set");
-  assert.equal(citationText(chip), "@{pack: Chess Set}");
-  assert.equal(citationSummary(chip), "Chess Set");
-  assert.equal(withCitations("Use its pawn.", [chip]), "@{pack: Chess Set}\n\nUse its pawn.");
-  assert.deepEqual(readCitations(JSON.parse(JSON.stringify([chip]))), [chip]);
-  assert.deepEqual(readCitations([{ ...chip, packId: 4 }]), []);
-});
-
-test("a pasted image stays out of the references until the agent saves it as one", async () => {
+test("an image pasted into an old chat stays out of the references until an agent saves it as one", async () => {
   const pack = createPack("Pasted");
   const model = addModel(pack.id, "Knight");
-  const pasted = saveChatImage(pack.id, png, "image/png");
-  assert.match(pasted, /^chat-images\/[a-f0-9-]+\.png$/);
-  assert.deepEqual(getPack(pack.id).chatImages, [pasted]);
+  const pasted = "chat-images/22222222-2222-4222-8222-222222222222.png";
+  const root = path.join(directory, "packs", pack.id);
+  fs.mkdirSync(path.join(root, "chat-images"));
+  fs.writeFileSync(path.join(root, pasted), Buffer.from(png, "base64"));
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "pack.json"), "utf8"));
+  fs.writeFileSync(
+    path.join(root, "pack.json"),
+    JSON.stringify({ ...manifest, chatImages: [pasted] }),
+  );
   assert.equal(getPack(pack.id).references.length, 0);
-  assert.throws(() => saveChatImage(pack.id, png, "image/gif"), /PNG, JPEG or WebP/);
 
   const read = await run<{ base64: string; mediaType: string }>(readCapture, {
     packId: pack.id,
@@ -193,128 +129,13 @@ test("a pasted image stays out of the references until the agent saves it as one
   );
 });
 
-test("tools read only the thread's pack and the packs its messages mentioned", async () => {
-  const { pack: chess } = chessPack();
-  const own = createPack("Smooth Chess");
-  const other = createPack("Willow Market");
-  await inThread(async () => {
-    await receive("Make a smooth chess set.", { catkitPackId: own.id });
-    await assert.rejects(
-      run(packContext, { packId: chess.id }),
-      /is not part of this chat\. Tools read only this thread's pack, Smooth Chess .*none is mentioned/,
-    );
-    await receive(`Build on ${packTag(chess.name)}.`, {
-      catkitPackId: own.id,
-      mentionedPacks: [{ packId: chess.id, name: chess.name, access: "read-only" }],
-    });
-    const read = await run<{ name: string; readOnly?: string; workCheckpoint?: unknown }>(
-      packContext,
-      { packId: chess.id },
-    );
-    assert.equal(read.name, "Chess Set");
-    assert.match(read.readOnly!, /import_from_pack; never change it/);
-    assert.equal(read.workCheckpoint, undefined, "Another pack's checkpoint is not this thread's");
-    const source = await run<{ module: { code: string } }>(packContext, {
-      packId: chess.id,
-      module: "chess_pieces",
-    });
-    assert.equal(source.module.code, chessSource);
-    // A later message without the tag keeps it readable; unmentioned packs stay closed.
-    await receive("Now the rook.", { catkitPackId: own.id });
-    await run(packContext, { packId: chess.id });
-    await assert.rejects(
-      run(packContext, { packId: other.id }),
-      /not part of this chat.*Chess Set \(/,
-    );
-    const ownRead = await run<{ readOnly?: string }>(packContext, { packId: own.id });
-    assert.equal(ownRead.readOnly, undefined);
-  });
-});
-
-const readTools = new Set([
-  "read_effects",
-  "pack_context",
-  "list_models",
-  "read_reference_image",
-  "read_document",
-  "read_capture",
-  "model_complexity",
-  "blender_inspect_model",
-  "inspect_game_camera",
-  "blender_query_model",
-]);
-
-test("every pack tool refuses unmentioned packs, and every writing tool refuses mentioned ones", async () => {
-  const chess = createPack("Chess Set");
-  const own = createPack("Smooth Chess");
-  const hidden = createPack("Willow Market");
-  const tools = new Map<string, Tool>();
-  for (const file of fs.readdirSync(toolsDir).sort()) {
-    if (!fs.readFileSync(new URL(file, toolsDir), "utf8").includes("packId")) continue;
-    tools.set(path.basename(file, ".ts"), (await import(new URL(file, toolsDir).href)).default);
-  }
-  assert.ok(tools.size >= 25, `found ${tools.size} pack tools`);
-  const guard = /read-only in this chat|not part of this chat/;
-  await inThread(async () => {
-    await receive("Build on the chess pack.", {
-      catkitPackId: own.id,
-      mentionedPacks: [{ packId: chess.id, name: chess.name }],
-    });
-    for (const [name, tool] of tools) {
-      const input = (packId: string) => ({
-        packId,
-        fromPackId: chess.id,
-        modelId: crypto.randomUUID(),
-        modelIds: [crypto.randomUUID()],
-        palette: null,
-      });
-      await assert.rejects(
-        async () => tool.execute(input(hidden.id), {} as never),
-        /not part of this chat/,
-        `${name} reads an unmentioned pack`,
-      );
-      const outcome = await Promise.resolve()
-        .then(() => tool.execute(input(chess.id), {} as never))
-        .then(
-          () => "",
-          (error: Error) => error.message,
-        );
-      if (readTools.has(name) || name === "project_palette")
-        assert.doesNotMatch(outcome, guard, `${name} may read a mentioned pack`);
-      else
-        assert.match(
-          outcome,
-          /Chess Set is read-only in this chat.*Only this thread's pack, Smooth Chess .*import_from_pack/,
-          `${name} must not change a mentioned pack`,
-        );
-    }
-    // Reading palettes is allowed; saving one is a write.
-    await assert.rejects(
-      run(tools.get("project_palette")!, {
-        packId: chess.id,
-        palette: { id: crypto.randomUUID(), name: "New", colors: [] },
-      }),
-      /read-only in this chat/,
-    );
-    await run(packModule, { packId: own.id, name: "chess_pieces", code: chessSource });
-  });
-  // Without an Eve session, as in the MCP server, Claude Code picks any pack.
-  await run(packContext, { packId: hidden.id });
-});
-
 test("a copied module keeps its code and version, and imports in the new pack", async (t) => {
   const { pack: chess, module } = chessPack();
   const own = createPack("Smooth Chess");
-  const copied = await inThread(async () => {
-    await receive("Use its module.", {
-      catkitPackId: own.id,
-      mentionedPacks: [{ packId: chess.id, name: chess.name }],
-    });
-    return run<{
-      from: { name: string };
-      modules: Array<{ name: string; version: string; copiedFrom: string }>;
-    }>(importFromPack, { packId: own.id, fromPackId: chess.id, modules: ["chess_pieces"] });
-  });
+  const copied = await run<{
+    from: { name: string };
+    modules: Array<{ name: string; version: string; copiedFrom: string }>;
+  }>(importFromPack, { packId: own.id, fromPackId: chess.id, modules: ["chess_pieces"] });
   const version = module.path.slice(-15, -3);
   assert.equal(copied.from.name, "Chess Set");
   assert.deepEqual(copied.modules, [
@@ -406,31 +227,4 @@ test("a copied model brings its version, script, palette, references and modules
   // The source pack is untouched.
   assert.equal(getPack(chess.id).models[0]!.revisions.length, 2);
   assert.equal(getPack(chess.id).models[0]!.id, pawn.id);
-});
-
-test("tool activity names the other packs a batch read or copied from", () => {
-  const own = { id: "own" };
-  const tool = (name: string, packId: string, state: ToolPart["state"] = "done"): ToolPart => ({
-    type: "tool",
-    callId: `${name}:${packId}:${state}`,
-    name,
-    state,
-    packId,
-  });
-  assert.deepEqual(
-    sourcePacks(
-      [
-        tool("pack_context", "own"),
-        tool("pack_context", "chess"),
-        tool("blender_create_model", "market", "failed"),
-        tool("import_from_pack", "chess"),
-        tool("pack_context", "market", "working"),
-      ],
-      own,
-    ),
-    [
-      { packId: "chess", copied: true },
-      { packId: "market", copied: false },
-    ],
-  );
 });

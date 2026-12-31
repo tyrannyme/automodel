@@ -6,8 +6,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog.tsx";
 import { FolderOpen, Trash2, TriangleAlert } from "@/icons.tsx";
-import { conversations } from "./conversations.ts";
-import { errorMessage } from "./endpoint-models.ts";
+import { errorMessage } from "./error-message.ts";
 
 export function DeletePackDialog({
   pack,
@@ -23,16 +22,6 @@ export function DeletePackDialog({
   const [saved, setSaved] = useState<string>();
   const [error, setError] = useState<string>();
   async function remove() {
-    const active = conversations
-      .statuses()
-      .find(
-        (status) =>
-          status.packId === pack.id && (status.state === "running" || status.state === "approval"),
-      );
-    if (active)
-      return setError(
-        `Finish or stop the conversation “${active.title}” before deleting this pack.`,
-      );
     setBusy(true);
     setError(undefined);
     try {
@@ -71,7 +60,7 @@ export function DeletePackDialog({
           <>
             CatKit will save a backup ZIP before removing this pack from the library. The backup
             includes all versions of its {pack.modelCount}{" "}
-            {pack.modelCount === 1 ? "model" : "models"}, scenes, references and conversations.
+            {pack.modelCount === 1 ? "model" : "models"}, scenes, references and remarks.
           </>
         )}
       </AlertDialogDescription>

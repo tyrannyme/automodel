@@ -16,8 +16,19 @@ export function besideModel(model: string, relative: string): Uint8Array | undef
     : undefined;
 }
 
-/** A picture by its name alone, from the model's folder or one straight below, such as `textures`. */
-export function pictureBeside(model: string, name: string): Uint8Array | undefined {
+/**
+ * A picture that a model names. `written` is where it was on the computer that wrote the model, such
+ * as `C:\art\wood\color.png`: the longest end of it that is in the model's folder is that picture.
+ * Else it is found by its name alone, in the folder or one straight below, such as `textures`.
+ */
+export function pictureBeside(model: string, name: string, written = ""): Uint8Array | undefined {
+  const parts = written.split(/[\\/]+/).filter((part) => part && part !== ".");
+  const end = parts.slice(parts.lastIndexOf("..") + 1);
+  while (end.length > 1) {
+    const found = besideModel(model, end.join("/"));
+    if (found) return found;
+    end.shift();
+  }
   const folders = fs
     .readdirSync(path.dirname(model), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())

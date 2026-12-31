@@ -5,13 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { appendChatNote, withChatMemory } from "../engine/lib/chat-memory-store.ts";
-import { clearPlan, savePlan } from "../engine/lib/work-plan.ts";
 import { CatkitError } from "../shared/errors.ts";
+import { addRemark } from "./remarks.ts";
 import {
   addModel,
   addRevision,
-  chatMemoryDirectory,
   createPack,
   exportBackup,
   getPack,
@@ -22,7 +20,6 @@ import {
   saveReviewRender,
   saveTurnaround,
   scanPacks,
-  setActiveThread,
 } from "./store.ts";
 
 /** A library of its own, and every file in it by its content. */
@@ -63,7 +60,6 @@ test("a library or a pack of a newer CatKit is refused, with every byte left alo
   const { folder, data, marker, contents } = library(t);
   const pack = createPack("Market");
   const model = addModel(pack.id, "Crate");
-  const threadId = getPack(pack.id).threads![0]!.id;
   const backup = path.join(folder, "market.zip");
   await exportBackup(pack.id, backup);
   assert.equal(JSON.parse(fs.readFileSync(marker, "utf8")).format, 1);
@@ -74,7 +70,6 @@ test("a library or a pack of a newer CatKit is refused, with every byte left alo
     () => getPack(pack.id),
     () => createPack("Harbour"),
     () => addModel(pack.id, "Barrel"),
-    () => setActiveThread(pack.id, threadId),
     () => saveReviewRender(pack.id, model.id, crypto.randomUUID(), "front", "AAAA"),
     () => restoreBackup(backup),
   ];
@@ -100,12 +95,7 @@ test("no file beside a newer CatKit's pack.json is written either", async (t) =>
   const model = addModel(pack.id, "Lantern");
   const glb = fs.readFileSync(new URL("../../fixtures/lantern.glb", import.meta.url));
   const revision = addRevision(pack.id, model.id, glb, "import", "First").models[0]!.revisions[0]!;
-  const threadId = getPack(pack.id).threads![0]!.id;
-  const memory = chatMemoryDirectory(pack.id, threadId);
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64");
-  const picture = `data:image/png;base64,${png}`;
-  await appendChatNote(memory, "Use two tones.", "tones");
-  savePlan(memory, [{ content: "Build the crate", status: "pending", priority: "medium" }]);
 
   const file = path.join(data, "packs", pack.id, "pack.json");
   const saved = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -116,12 +106,7 @@ test("no file beside a newer CatKit's pack.json is written either", async (t) =>
       saveReviewImage(pack.id, model.id, revision.id, "ready", "review", png),
     "a render": () => saveReviewRender(pack.id, model.id, revision.id, "front", png),
     "a turnaround": () => saveTurnaround(pack.id, model.id, revision.id, png),
-    "a note in a conversation": () => appendChatNote(memory, "Use three tones.", "tones"),
-    "a conversation's view": () => withChatMemory(memory, (store) => store.saveView()),
-    "a picture in a conversation": () =>
-      withChatMemory(memory, (store) => void store.archiveValue({ url: picture })),
-    "a plan": () => savePlan(memory, [{ content: "Paint", status: "pending", priority: "low" }]),
-    "a finished plan": () => clearPlan(memory),
+    "a remark": () => addRemark(pack.id, { text: "Two tones" }),
   };
   for (const [what, act] of Object.entries(acts)) {
     await refuses(act, "missing", /newer CatKit \(format 2/);

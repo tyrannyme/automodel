@@ -9,7 +9,6 @@ on:
       - ".github/actions/**"
       - ".github/scripts/**"
       - ".github/workflows/packages.yml"
-      - "agent/**"
       - "assets/**"
       - "bin/**"
       - "fixtures/**"

@@ -4,6 +4,7 @@ import {
   annotationColors,
   annotationProbePoints,
   annotationTargets,
+  maxAnnotations,
   maxAnnotationText,
   type AnnotationColor,
   type AnnotationHit,
@@ -12,7 +13,7 @@ import {
   type AnnotationTool,
 } from "@shared/annotations.ts";
 import { drawAnnotations } from "./annotation-drawing.ts";
-import { CitePopover } from "./cite-popover.tsx";
+import { NotePopover } from "./note-popover.tsx";
 import type { ContextMenuPoint } from "./context-menu.tsx";
 import "./annotation-layer.css";
 
@@ -104,7 +105,7 @@ export function AnnotationLayer({
   }
 
   function pointerDown(event: PointerEvent<HTMLCanvasElement>): void {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || marks.length >= maxAnnotations) return;
     event.preventDefault();
     const at = pointAt(event);
     if (tool === "text") {
@@ -175,7 +176,7 @@ export function AnnotationLayer({
       <canvas
         ref={canvas}
         className={`annotation-canvas annotation-${tool}`}
-        aria-label="Annotated view"
+        aria-label="Marked view"
         onPointerDown={pointerDown}
         // Keep focus in an open note, so clicking elsewhere starts the next one.
         onMouseDown={(event) => event.preventDefault()}
@@ -212,17 +213,16 @@ export function AnnotationLayer({
         />
       )}
       {describing && (
-        <CitePopover
+        <NotePopover
           point={describing.point}
           label="Describe this mark"
           placeholder="What should change here?"
           maxLength={maxAnnotationText}
-          cancelLabel="Skip"
           onSave={(text) => describe(describing.id, text)}
           onCancel={() => describe(describing.id, "")}
         />
       )}
-      <div className="viewport-tools annotation-tools" role="toolbar" aria-label="Annotation tools">
+      <div className="viewport-tools annotation-tools" role="toolbar" aria-label="Marking tools">
         {tools.map(([value, label, key, Icon]) => (
           <button
             key={value}
@@ -270,8 +270,8 @@ export function AnnotationLayer({
         </button>
         <button
           type="button"
-          aria-label="Discard annotation"
-          title="Discard annotation and return to the live view"
+          aria-label="Discard marks"
+          title="Discard the marks and return to the live view"
           onClick={onClose}
         >
           <X size={16} />
@@ -279,8 +279,8 @@ export function AnnotationLayer({
       </div>
       <div className="annotation-hint" role="status">
         {marks.length
-          ? `${marks.length} ${marks.length === 1 ? "mark" : "marks"} · your next chat message attaches this view`
-          : "Draw on the view and say what should change at each mark"}
+          ? `${marks.length} ${marks.length === 1 ? "mark" : "marks"} · they go along with your remark`
+          : "Draw on the view, then say what should change"}
       </div>
     </div>
   );

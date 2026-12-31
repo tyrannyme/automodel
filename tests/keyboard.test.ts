@@ -4,14 +4,14 @@ import { nextRegion } from "../src/renderer/panel-focus.ts";
 import { commandScore, searchCommands, type Command } from "../src/renderer/command-index.ts";
 
 test("F6 cycles the panels on screen and wraps; Shift F6 goes back", () => {
-  const all = ["app-bar", "inspector", "viewport", "assets", "chat"] as const;
+  const all = ["app-bar", "inspector", "viewport", "assets", "remarks"] as const;
   assert.equal(nextRegion(all, "viewport"), "assets");
-  assert.equal(nextRegion(all, "chat"), "app-bar");
-  assert.equal(nextRegion(all, "app-bar", true), "chat");
+  assert.equal(nextRegion(all, "remarks"), "app-bar");
+  assert.equal(nextRegion(all, "app-bar", true), "remarks");
   assert.equal(nextRegion(all, null), "app-bar");
-  assert.equal(nextRegion(all, null, true), "chat");
+  assert.equal(nextRegion(all, null, true), "remarks");
   // A folded inspector is skipped.
-  assert.equal(nextRegion(["app-bar", "viewport", "assets", "chat"], "app-bar"), "viewport");
+  assert.equal(nextRegion(["app-bar", "viewport", "assets", "remarks"], "app-bar"), "viewport");
   assert.equal(nextRegion([], null), null);
 });
 

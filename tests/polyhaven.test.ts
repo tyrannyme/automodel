@@ -18,7 +18,6 @@ import download from "../src/engine/tools/polyhaven_download.ts";
 import importModel from "../src/engine/tools/polyhaven_import_model.ts";
 import search from "../src/engine/tools/polyhaven_search.ts";
 import { addModel, addRevision, createPack, getPack } from "../src/main/store.ts";
-import { treeGlb } from "./fake-tripo.ts";
 import { tinyHdr } from "./hdri-fixture.ts";
 import arrange, { arrangementSchema } from "../src/engine/tools/arrange_playground.ts";
 import { mergePolyHavenUses, polyHavenSummary } from "../src/shared/polyhaven.ts";
@@ -318,13 +317,12 @@ test("the tools return what the agent needs to continue", async (t) => {
   await polyHaven(t);
   const found = await run(search, { type: "textures", query: "", limit: 3, previews: 0 });
   assert.equal(found.results.length, 3);
-  const output = search.toModelOutput!({
+  const shown = search.show!({
     ...found,
     previews: [{ id: "a", base64: "AA==", mediaType: "image/png" }],
   } as never);
-  const parts = (output as { value: Array<{ type: string; text?: string }> }).value;
-  assert.deepEqual(JSON.parse(parts[0]!.text!).previewOrder, ["a"]);
-  assert.equal(parts[1]!.type, "file");
+  assert.deepEqual((shown.data as { previewOrder: string[] }).previewOrder, ["a"]);
+  assert.deepEqual(shown.images, [{ base64: "AA==", mimeType: "image/png" }]);
 
   const texture = await run(download, { type: "textures", id: "wood_planks", resolution: "1k" });
   assert.match(texture.next, /catkit_polyhaven_material\("wood_planks", resolution="1k"\)/);
@@ -357,7 +355,14 @@ test("a revision keeps the Poly Haven provenance it was given, bounded", (t) => 
     license: "CC0-1.0" as const,
     resolution: "1k",
   };
-  addRevision(pack.id, model.id, treeGlb(), "blender", "Crate", { polyhaven: [use] });
+  addRevision(
+    pack.id,
+    model.id,
+    fs.readFileSync(new URL("../fixtures/tree.glb", import.meta.url)),
+    "blender",
+    "Crate",
+    { polyhaven: [use] },
+  );
   const saved = getPack(pack.id).models[0]!.revisions[0]!;
   assert.deepEqual(saved.polyhaven, [use]);
 });
@@ -463,14 +468,13 @@ test("an imported Poly Haven model becomes a revision with its provenance", asyn
     // The glTF and its sidecar files are all in place when Blender is asked to convert.
     converted.push(input);
     assert.ok(fs.existsSync(path.join(path.dirname(input), "WetFloorSign_01.bin")));
-    fs.writeFileSync(output, treeGlb());
+    fs.writeFileSync(output, fs.readFileSync(new URL("../fixtures/tree.glb", import.meta.url)));
     return { missingTextures: [], clips: [], leftOut: [] };
   };
   const result = await importPolyHavenModel({
     packId: pack.id,
     id: "WetFloorSign_01",
     resolution: "1k",
-    userPrompt: "a wet floor sign",
     preview: false,
     convert,
   });
@@ -501,7 +505,6 @@ test("an imported Poly Haven model becomes a revision with its provenance", asyn
     modelId: saved.id,
     id: "WetFloorSign_01",
     resolution: "1k",
-    userPrompt: "again",
     preview: false,
     convert,
   });
@@ -513,7 +516,6 @@ test("an imported Poly Haven model becomes a revision with its provenance", asyn
       modelId: "00000000-0000-4000-8000-000000000000",
       id: "WetFloorSign_01",
       resolution: "1k",
-      userPrompt: "x",
       preview: false,
       convert,
     }),
@@ -527,7 +529,6 @@ test("an imported Poly Haven model becomes a revision with its provenance", asyn
       packId: pack.id,
       id: "WetFloorSign_01",
       resolution: "1k",
-      userPrompt: "huge",
       preview: false,
       convert: async (_input: string, output: string) => {
         fs.writeFileSync(output, Buffer.alloc(81 * 1024 * 1024));

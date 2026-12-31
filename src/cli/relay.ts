@@ -43,7 +43,7 @@ const tool = (
 const findTool: Tool = {
   ...tool(
     "find_tools",
-    "Search CatKit's other tools (palettes, references, textures, animation, backups, claims, jobs, paid generation), the helpers its Blender scripts have, and the guide. Exact names, several at once, give those tools' input.",
+    "Search CatKit's other tools (palettes, references, textures, animation, backups, claims, jobs), the helpers its Blender scripts have, and the guide. Exact names, several at once, give those tools' input.",
     {
       query: { type: "string", description: 'Words, or tools\' names: "edit_model review_view".' },
     },
@@ -176,11 +176,10 @@ export interface RelayOptions {
   owner?: string | undefined;
 }
 
-/** Answers tool calls. Without a `server`, nobody can be asked about paid work. */
+/** Answers tool calls, naming the caller as the `server`'s client does. */
 function toolCalls({ operations, client, place, owner }: RelayOptions, server?: Server) {
   const local: LocalOperation[] = [guideOperation, doctorOperation];
   const known = [...local, ...operations].filter(({ person }) => !person);
-  const approve = operations.find(({ name }) => name === "approve")!;
   let caller = owner;
   const ownerName = () =>
     (caller ??= `${server?.getClientVersion()?.name ?? "mcp"}-${randomBytes(2).toString("hex")}`);
@@ -189,7 +188,6 @@ function toolCalls({ operations, client, place, owner }: RelayOptions, server?: 
     name: string,
     input: Record<string, unknown>,
     askedAt: number,
-    signal: AbortSignal,
   ): Promise<CallToolResult> => {
     const operation = known.find((item) => item.name === name);
     if (!operation)
@@ -207,32 +205,10 @@ function toolCalls({ operations, client, place, owner }: RelayOptions, server?: 
     const here = local.find((item) => item === operation);
     if (here) return answer({ ok: true, result: { data: await here.run(input, place) } });
     const request = { input, owner: ownerName(), cwd: process.cwd(), askedAt };
-    const reply = await client.call(operation, request);
-    const { approvalId, usd, request: wanted, why } = (!reply.ok && reply.error.details) || {};
-    if (reply.ok || reply.error.code !== "needs_approval" || !approvalId) return answer(reply);
-    // The person answers in their client where it can ask them; no tool setting skips this.
-    if (!server?.getClientCapabilities()?.elicitation) return answer(reply);
-    const cost = usd === null ? "at the provider's price" : `for about $${Number(usd).toFixed(2)}`;
-    const { action } = await server.elicitInput(
-      {
-        mode: "form",
-        message: `CatKit's ${name} is paid work. Run it ${cost}?${why ? ` ${String(why)}` : ""}\n\n${wanted}`,
-        requestedSchema: { type: "object", properties: {} },
-      },
-      { signal },
-    );
-    const decided = await client.call(approve, {
-      ...request,
-      input: { id: approvalId, decline: action !== "accept" },
-    });
-    if (!decided.ok) return answer(decided);
-    return answer(await client.call(operation, { ...request, askedAt: Date.now() }));
+    return answer(await client.call(operation, request));
   };
 
-  return async (
-    params: CallToolRequest["params"],
-    signal: AbortSignal,
-  ): Promise<CallToolResult> => {
+  return async (params: CallToolRequest["params"]): Promise<CallToolResult> => {
     const askedAt = Date.now();
     const { name, arguments: input = {} } = params;
     try {
@@ -241,7 +217,7 @@ function toolCalls({ operations, client, place, owner }: RelayOptions, server?: 
           ok: true,
           result: { data: findTools(known, String(input.query ?? ""), place.userData) },
         });
-      if (name !== callTool.name) return await call(name, input, askedAt, signal);
+      if (name !== callTool.name) return await call(name, input, askedAt);
       return await call(
         String(input.name),
         // Some clients send nested objects as their JSON text.
@@ -250,7 +226,6 @@ function toolCalls({ operations, client, place, owner }: RelayOptions, server?: 
           unknown
         >,
         askedAt,
-        signal,
       );
     } catch (error) {
       return failure(errorInfo(error));
@@ -265,7 +240,7 @@ export const answerHere = (
 ): Promise<CallToolResult> => {
   const call = () => Promise.reject(new Error("This call needs the engine."));
   const client = { call, close: () => Promise.resolve() };
-  return toolCalls({ ...options, client })(params, new AbortController().signal);
+  return toolCalls({ ...options, client })(params);
 };
 
 /** An MCP server that passes each call on to the engine. */
@@ -281,8 +256,8 @@ export function createRelay(options: RelayOptions): Server {
   server.setRequestHandler(ListToolsRequestSchema, () => ({
     tools: listedTools(options.operations, options.allTools),
   }));
-  server.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal }) => {
-    const result = await handle(params, signal);
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+    const result = await handle(params);
     // A package manager removes the version that this process still runs.
     if (result.isError && !fs.existsSync(commandProgram))
       result.content.push({

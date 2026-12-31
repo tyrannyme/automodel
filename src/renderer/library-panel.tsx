@@ -164,7 +164,7 @@ export function LibraryPanel({ pack, context, view, onPackChanged }: LibraryPane
                       />
                       <p className="inspector-hint">
                         The most triangles a model may have. A model can set its own in its
-                        inspector. Tripo generations start from it.
+                        inspector.
                       </p>
                     </section>
                     <PackNotes pack={pack} onChanged={onPackChanged} />

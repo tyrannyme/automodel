@@ -1,15 +1,12 @@
-import { toolOutput, toolOutputPart } from "eve/tools";
 import { z } from "zod";
 import { getPack } from "../../main/store.ts";
 import { selectedRevision } from "../../shared/pack.ts";
 import { gameCameraSchema } from "../../shared/playground-agent.ts";
 import { uuid } from "../../shared/schema-json.ts";
 import { defineTool } from "../lib/define-tool.ts";
-import { readablePack } from "../lib/pack-access.ts";
 import { gameCameraSheet } from "../lib/playground.ts";
 
 export default defineTool({
-  deferred: true,
   description:
     "Inspect models through a game camera at low resolution, with nearest texture sampling and no anti-aliasing. One PNG, models in rows and distances in columns. Each panel looks straight at the model's centre from the front. Give vertical fov in degrees, distances in metres and panel width and height in pixels (default 640 by 360). Up to 4096 pixels per side and 4 megapixels for the sheet.",
   inputSchema: gameCameraSchema.extend({
@@ -17,7 +14,6 @@ export default defineTool({
     modelIds: z.array(uuid()).min(1).max(8),
   }),
   async execute({ packId, modelIds, ...camera }, ctx) {
-    readablePack(packId);
     const { models } = getPack(packId);
     const paths: string[] = [];
     const rows = modelIds.map((modelId) => {
@@ -34,10 +30,8 @@ export default defineTool({
     );
     return { ...camera, rows, base64 };
   },
-  toModelOutput({ base64, ...layout }) {
-    return toolOutput.content([
-      toolOutputPart.text(JSON.stringify(layout)),
-      toolOutputPart.file(base64, { mediaType: "image/png" }),
-    ]);
-  },
+  show: ({ base64, ...layout }) => ({
+    data: layout,
+    images: [{ base64, mimeType: "image/png" }],
+  }),
 });

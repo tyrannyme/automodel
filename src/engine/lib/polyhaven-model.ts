@@ -3,12 +3,23 @@ import path from "node:path";
 import { maxModelBytes } from "../../main/glb-check.ts";
 import { addModel, addRevision, getPack } from "../../main/store.ts";
 import { convertModelFile } from "../../main/model-convert.ts";
-import { selectedRevision } from "../../shared/pack.ts";
+import { selectedRevision, type PackModel } from "../../shared/pack.ts";
 import type { PolyHavenUse } from "../../shared/polyhaven.ts";
-import { modelTriangleBudget } from "./blender-preview.ts";
-import { currentThreadId } from "./pack-access.ts";
+import type { TriangleBudget } from "../../shared/triangle-budget.ts";
+import {
+  exportedGlbSummary,
+  modelTriangleBudget,
+  renderBlenderPreview,
+} from "./blender-preview.ts";
+import { inspectGlbValidation } from "./glb-validation.ts";
+import {
+  checksNext,
+  evaluateChecks,
+  unavailableChecks,
+  type Finding,
+  type ModelChecks,
+} from "./model-checks.ts";
 import { downloadPolyHavenModel, type DownloadedModel } from "./polyhaven.ts";
-import { inspectTripoRevision } from "./tripo-model.ts";
 import { temporaryFolder } from "../../main/temporary.ts";
 
 export interface PolyHavenImport {
@@ -18,7 +29,6 @@ export interface PolyHavenImport {
   name?: string | null | undefined;
   id: string;
   resolution: string;
-  userPrompt: string;
   preview: boolean;
   signal?: AbortSignal | undefined;
   /** Replaced by tests, which have no Blender. */
@@ -36,6 +46,66 @@ export function polyHavenModelUse(model: DownloadedModel): PolyHavenUse {
     license: model.license,
     resolution: model.resolution,
   };
+}
+
+/**
+ * The saved GLB's size, validation and, with a preview, its automatic checks (scale, pivot,
+ * triangle budget, acceptance) and a picture. Without one the checks wait for
+ * blender_inspect_model or the review.
+ */
+export async function inspectImport(options: {
+  model: Buffer;
+  acceptance?: PackModel["acceptance"];
+  triangleBudget?: TriangleBudget | undefined;
+  preview: boolean;
+  abortSignal?: AbortSignal | undefined;
+  render?: typeof renderBlenderPreview;
+}): Promise<{
+  exported: ReturnType<typeof exportedGlbSummary>;
+  validation: Awaited<ReturnType<typeof inspectGlbValidation>>;
+  checks: ModelChecks & { next?: string };
+  previewBase64?: string;
+  previewSource?: "blender";
+}> {
+  const validation = await inspectGlbValidation(options.model);
+  const exported = exportedGlbSummary(options.model);
+  const unchecked = (why: string) => ({ exported, validation, checks: unavailableChecks(why) });
+  if (!options.preview)
+    return unchecked(
+      "Not run: the inspection was skipped. Run blender_inspect_model with view review, or set ready, to run them.",
+    );
+  try {
+    const rendered = await (options.render ?? renderBlenderPreview)({
+      model: options.model,
+      checks: true,
+      abortSignal: options.abortSignal,
+    });
+    const places: Finding[] = [];
+    const checks = rendered.checkFacts
+      ? evaluateChecks(
+          rendered.checkFacts,
+          validation,
+          options.acceptance,
+          options.triangleBudget,
+          undefined,
+          options.model,
+          places,
+        )
+      : unavailableChecks("No check measurements came back.");
+    const next = checksNext(checks, places);
+    return {
+      exported,
+      validation,
+      checks: { ...checks, ...(next && { next }) },
+      previewBase64: rendered.previewBase64,
+      previewSource: "blender",
+    };
+  } catch (cause) {
+    options.abortSignal?.throwIfAborted();
+    return unchecked(
+      `It could not be inspected: ${cause instanceof Error ? cause.message : String(cause)}`,
+    );
+  }
 }
 
 /**
@@ -74,16 +144,14 @@ export async function importPolyHavenModel(input: PolyHavenImport) {
     .join(" · ");
   const saved = addRevision(input.packId, target, bytes, "import", note, {
     polyhaven: [polyHavenModelUse(downloaded)],
-    threadId: currentThreadId(),
   });
   const model = saved.models.find((item) => item.id === target)!;
   const revision = selectedRevision(model)!;
 
-  const inspection = await inspectTripoRevision({
+  const inspection = await inspectImport({
     model: bytes,
     acceptance: model.acceptance,
     triangleBudget: modelTriangleBudget(input.packId, target),
-    userPrompt: input.userPrompt,
     preview: input.preview,
     abortSignal: input.signal,
   });

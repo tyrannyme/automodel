@@ -132,36 +132,25 @@ test("scripts stop at the latest complete script, however long", (t) => {
   ]);
 });
 
-const asModel = (
-  name: string,
-  status: PackModel["status"],
-  revisions: Array<{ threadId?: string; createdAt: string }> = [],
-) => ({ name, status, revisions }) as unknown as PackModel;
+const asModel = (name: string, status: PackModel["status"], ...revised: string[]) =>
+  ({
+    name,
+    status,
+    revisions: revised.map((createdAt) => ({ createdAt })),
+  }) as unknown as PackModel;
 
-test("a long index lists this conversation's unfinished models first, then others', then the newest", () => {
-  const mine = "11111111-1111-4111-8111-111111111111";
-  const theirs = "22222222-2222-4222-8222-222222222222";
+test("a long index lists unfinished models first, then the newest", () => {
   const models = [
-    asModel("Old ready", "ready", [{ createdAt: "2026-01-01" }]),
-    asModel("Their wip", "in-progress", [{ threadId: theirs, createdAt: "2026-03-01" }]),
-    asModel("New ready", "ready", [{ createdAt: "2026-04-01" }]),
+    asModel("Old ready", "ready", "2026-01-01"),
+    asModel("Lantern wip", "in-progress", "2026-03-01"),
+    asModel("New ready", "ready", "2026-04-01"),
     asModel("Planned", "planned"),
-    asModel("My wip", "in-progress", [{ threadId: mine, createdAt: "2026-02-01" }]),
-    asModel("My newer wip", "in-progress", [
-      { threadId: theirs, createdAt: "2026-01-15" },
-      { threadId: mine, createdAt: "2026-02-15" },
-    ]),
+    asModel("Older wip", "in-progress", "2026-02-01"),
+    asModel("Twice revised wip", "in-progress", "2026-01-15", "2026-02-15"),
   ];
   assert.deepEqual(
-    orderModels(models, mine).map((model) => model.name),
-    ["My newer wip", "My wip", "Planned", "Their wip", "New ready", "Old ready"],
-  );
-  // Outside a conversation, such as over MCP, every unfinished model is another's.
-  assert.deepEqual(
-    orderModels(models, null)
-      .slice(0, 3)
-      .map((model) => model.name),
-    ["Planned", "Their wip", "My newer wip"],
+    orderModels(models).map((model) => model.name),
+    ["Planned", "Lantern wip", "Twice revised wip", "Older wip", "New ready", "Old ready"],
   );
 });
 

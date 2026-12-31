@@ -10,7 +10,6 @@
     "src/renderer/**/*.tsx",
     "src/shared/**/*.ts",
     "tests/playground-harness.tsx",
-    "tests/chat-error-harness.tsx",
     "tests/review-board-harness.tsx",
     "tests/approval-harness.tsx"
   ]

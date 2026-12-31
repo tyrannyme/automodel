@@ -8,10 +8,7 @@ pnpm install
 pnpm dev
 ```
 
-Wait for `[catkit] Agent ready.` The first launch creates a sample pack. Chat uses the Codex
-login in `~/.codex`, or an Anthropic key, an OpenCode Go key or
-[your own model server](providers.md#your-own-model-server) from **Settings → Connections**;
-OpenRouter images and Tripo models need keys of their own there.
+The first launch creates a sample pack. To have an agent work in it, [connect your own](mcp.md).
 
 `node bin/catkit.mjs` is the checkout's [`catkit` command](cli.md). It draws scenes and clips in the
 open app, or without one in a browser, which needs `pnpm build:page` first
@@ -19,8 +16,7 @@ open app, or without one in a browser, which needs `pnpm build:page` first
 
 ## Windows
 
-Use PowerShell. The Electron app and Eve run natively, without WSL. The Codex login is in
-`$env:USERPROFILE\.codex`.
+Use PowerShell. CatKit runs natively, without WSL.
 
 The Windows Blender installer does not add Blender to PATH. CatKit finds it
 under Program Files, or uses `CATKIT_BLENDER`. Pack checks require
@@ -32,8 +28,8 @@ $env:CATKIT_BLENDER = 'C:\Tools\blender-4.5.13-windows-x64\blender.exe'
 $env:CATKIT_GODOT = 'C:\Tools\Godot_v4.7.2-stable_win64_console.exe'
 ```
 
-Pack checks use temporary Windows application data; quitting CatKit stops the Eve process
-tree it owns, and the engine unless it has work. [CI on Windows](../.github/workflows/blender.yml) runs the test suite with pinned
+Pack checks use temporary Windows application data; quitting CatKit stops
+the engine unless it has work. [CI on Windows](../.github/workflows/blender.yml) runs the test suite with pinned
 Blender, Godot and geometry generators, and rejects skipped tests.
 
 ## Blender
@@ -72,16 +68,16 @@ unchanged.
 ## Data and several checkouts
 
 Development runs keep their data in `.catkit-data/` (gitignored), so several git worktrees
-can run CatKit at once. Each checkout has its own packs, agent token, `agent.log` and ports. A
-new checkout copies `providers.json` and `profile.json` from the installed app's data
+can run CatKit at once. Each checkout has its own packs, engine and ports. A
+new checkout copies `profile.json` from the installed app's data
 directory, if there is one, on first launch. The installed app keeps its data in Electron's
 user data directory for CatKit (`~/.config/CatKit` on Linux, `%APPDATA%\CatKit` on Windows).
 
 Set `CATKIT_USER_DATA` to use another directory. One app at a time has a directory: starting a
 second one brings the first up and ends. If the first was closing, an installed app opens again.
 
-Eve and the playground bridge take free loopback ports, saved in
-`.catkit-data/ports.json` so later launches reuse them. Electron's CDP port is
+The playground bridge takes a free loopback port, saved in
+`.catkit-data/ports.json` so later launches reuse it. Electron's CDP port is
 also chosen freely and written by Chromium to `.catkit-data/DevToolsActivePort`, for browser
 automation to attach to.
 
@@ -100,7 +96,7 @@ prints `[catkit] Window ready (hidden).` at Electron's `ready-to-show` event.
 
 ## Tests
 
-`pnpm test` and `pnpm typecheck` run locally without keys. The Blender integration tests use a
+`pnpm test` and `pnpm typecheck` run locally. The Blender integration tests use a
 headless process of their own; set `CATKIT_TEST_BLENDER` if `blender` is not on PATH. They skip
 when Blender is unavailable. `pnpm check` runs the formatting, lint, version and type checks.
 

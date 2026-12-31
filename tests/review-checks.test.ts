@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildBlenderJobScript } from "../src/engine/lib/blender-job.ts";
 import {
@@ -15,17 +15,12 @@ import {
 } from "../src/engine/lib/model-checks.ts";
 import { checksReviewer, readyReviewer } from "../src/engine/lib/ready-review.ts";
 import { cleanAcceptance } from "../src/shared/model-review.ts";
-import { rememberReviewRequest } from "../src/engine/lib/review-request.ts";
 import editModel from "../src/engine/tools/edit_model.ts";
 import planModel from "../src/engine/tools/plan_model.ts";
-import { addRevision, createPack, getPack, updateModel } from "../src/main/store.ts";
-import { eveMessageBody } from "../src/shared/chat-message.ts";
+import { addRevision, createPack, getPack } from "../src/main/store.ts";
 import { glbCutouts } from "../src/engine/lib/glb-cutouts.ts";
 import { moveGlb, texturedGlb } from "./glb-builder.ts";
-
-const { ContextContainer, contextStorage } = await import(
-  new URL("context/container.js", import.meta.resolve("eve")).href
-);
+import { fixture, reviewBench } from "./reviewer.ts";
 
 const blender = process.env.CATKIT_TEST_BLENDER ?? "blender";
 const available = spawnSync(blender, ["--version"], { timeout: 10_000 }).status === 0;
@@ -545,65 +540,19 @@ test("voxel models keep faces on the axes and vertices on the declared grid", ()
   assert.match(plain.notes.join(), /Non-manifold: 6 edges in "Body"/);
 });
 
-test("ready runs the checks first, and the reviewer follows up on its previous findings", (t) =>
-  contextStorage.run(new ContextContainer(), () => checkGateAndMemory(t)));
-
-async function checkGateAndMemory(t: TestContext) {
-  const previous = process.env.CATKIT_DATA_DIR;
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "catkit-review-checks-"));
-  process.env.CATKIT_DATA_DIR = directory;
-  const saved = { ...readyReviewer };
-  t.after(() => {
-    Object.assign(readyReviewer, saved);
-    if (previous === undefined) delete process.env.CATKIT_DATA_DIR;
-    else process.env.CATKIT_DATA_DIR = previous;
-    fs.rmSync(directory, { recursive: true, force: true });
-  });
+test("ready runs the checks first, and the reviewer follows up on its previous findings", async (t) => {
+  const bench = reviewBench(t);
   let facts = chest({
     floating: [{ parts: ["Lid"], partCount: 1, gap: 0.03, above: 0.53, size: 1 }],
   });
-  const calls: string[] = [];
+  let measured = 0;
   readyReviewer.measure = async () => {
-    calls.push("measure");
+    measured++;
     return facts;
   };
-  readyReviewer.render = async ({ view }) => {
-    calls.push(view ?? "perspective");
-    return {
-      report: {
-        coordinateSystem: "Z-up",
-        meshCount: 3,
-        vertices: 24,
-        triangles: 36,
-        bounds: { min: [0, 0, 0], max: [1, 1, 1], size: [1, 1, 1] },
-        objects: [],
-        materials: [],
-        warnings: [],
-      },
-      previewBase64: "AAAA",
-    };
-  };
-  const prompts: string[] = [];
-  const systems: string[] = [];
-  let reply = '{"verdict":"revise","defects":["The lid hinge is hidden behind the strap."]}';
-  const usage = {
-    modelId: "gpt-6.1-sol",
-    inputTokens: 5770,
-    outputTokens: 300,
-    cacheReadTokens: 0,
-    cacheWriteTokens: 0,
-    reasoningTokens: 120,
-  };
-  readyReviewer.judge = async ({ system, prompt }) => {
-    calls.push("judge");
-    prompts.push(prompt);
-    systems.push(system);
-    return { text: reply, usage };
-  };
-
   const pack = createPack("Chests");
-  const planned = (await planModel.execute!(
-    {
+  const planned = (await planModel.execute(
+    planModel.inputSchema.parse({
       packId: pack.id,
       name: "Chest – Oak",
       brief: "An oak chest.",
@@ -616,9 +565,9 @@ async function checkGateAndMemory(t: TestContext) {
         mustNotIntersect: null,
         separateParts: [],
       },
-    },
+    }),
     {} as never,
-  )) as {
+  )) as unknown as {
     id: string;
     acceptance?: unknown;
     triangleBudget?: number;
@@ -627,162 +576,82 @@ async function checkGateAndMemory(t: TestContext) {
   assert.deepEqual(planned.acceptance, { requiredParts: ["Hinge"] });
   assert.equal(planned.triangleBudget, 40);
   assert.deepEqual(planned.effectiveTriangleBudget, { triangles: 40, source: "model" });
-  const sibling = (await planModel.execute!(
-    { packId: pack.id, name: "Chest – Pine", brief: "A pine chest." },
-    {} as never,
-  )) as { id: string };
-  updateModel(pack.id, sibling.id, { status: "ready" });
-  const glb = fs.readFileSync(new URL("../fixtures/lantern.glb", import.meta.url));
+  const glb = fixture("lantern.glb");
   addRevision(pack.id, planned.id, glb, "blender", "Create");
-  type Result = {
-    status: string;
-    reviews?: unknown;
-    acceptance?: unknown;
-    readyReview: {
-      verdict: string;
-      defects: string[];
-      reviewer: string;
-      images: unknown[];
-      checks?: { status: string; errors: string[] };
-      previous?: Array<{ defect: string; status: string }>;
-      usage?: typeof usage;
-      judgeMs?: number;
-      next?: string;
-      carriedOver?: boolean;
-      moved?: number[];
-    };
-  };
-  const ready = (extra = {}) =>
-    editModel.execute!(
-      { packId: pack.id, modelId: planned.id, status: "ready", ...extra },
+  const saved = () => getPack(pack.id).models[0]!;
+  const ready = () => bench.one(pack.id, planned.id);
+  const edit = (input: object) =>
+    editModel.execute(
+      editModel.inputSchema.parse({ packId: pack.id, modelId: planned.id, ...input }),
       {} as never,
-    ) as Promise<Result>;
+    );
 
-  // A pack-wide request names several models; the reviewer is told to take only this one's part.
-  const message = eveMessageBody("gpt-6-luna", "Make oak and pine chests with brass hinges.", [], {
-    catkitPackId: pack.id,
-    threadScope: { kind: "pack" },
-  }).message[0]!;
-  if (message.type === "text") rememberReviewRequest(message.text);
-
-  // A measured failure returns at once: no renders, no reviewer, no tokens.
+  // A measured failure returns at once, with no renders and nobody asked.
   const gated = await ready();
-  assert.deepEqual(calls, ["measure"]);
-  assert.equal(gated.status, "in-progress");
-  assert.equal(gated.readyReview.verdict, "revise");
-  assert.equal(gated.readyReview.reviewer, checksReviewer);
-  assert.deepEqual(gated.readyReview.images, []);
-  assert.equal(gated.readyReview.usage, undefined);
-  assert.match(gated.readyReview.defects[0]!, /^Floating: "Lid"/);
-  assert.match(gated.readyReview.next!, /no renders were reviewed/);
+  assert.deepEqual([measured, bench.views, bench.asked.length], [1, [], 0]);
+  assert.equal(saved().status, "in-progress");
+  assert.equal(gated.verdict, "revise");
+  assert.equal(gated.reviewer, checksReviewer);
+  assert.match(gated.defects[0]!, /^Floating: "Lid"/);
+  assert.match(gated.next!, /no renders were reviewed/);
+  await assert.rejects(async () => edit({ status: "ready" }), /becomes ready through a review/);
 
-  // Once the checks pass, the reviewer is told so and judges the renders.
+  // Once the checks pass, the reviewer judges the renders.
   facts = chest();
-  calls.length = 0;
-  const first = await ready();
-  assert.deepEqual(calls, ["measure", "review", "contacts", "judge"]);
-  assert.equal(first.readyReview.verdict, "revise");
-  assert.deepEqual(first.readyReview.usage, usage);
-  assert.equal(typeof first.readyReview.judgeMs, "number");
-  assert.equal(first.readyReview.checks?.status, "pass");
-  assert.match(prompts[0]!, /automatic checks passed: glTF validation, floating parts, z-fighting/);
-  assert.match(prompts[0]!, /triangles 36 ≤ 40 \(model budget\)/);
-  assert.match(prompts[0]!, /apply only what concerns "Chest – Oak"/);
-  // The pack index names the sibling, its approval and its family; the reviewer opens it if needed.
-  assert.match(prompts[0]!, /The pack index lists the other models\./);
-  assert.match(
-    prompts[0]!,
-    /\n- "Chest – Pine" \([0-9a-f-]{36}\): ready \(approved\); nothing built yet; family "chest"/,
-  );
-  assert.doesNotMatch(prompts[0]!, /previous review/);
-  // The history is the reviewer's memory, not the builder's output.
-  assert.equal(first.reviews, undefined);
-  assert.equal(getPack(pack.id).models[0]!.reviews?.length, 1);
+  const hidden = "The lid hinge is hidden behind the strap.";
+  bench.answer = () => ({ verdict: "revise", defects: [hidden] });
+  assert.equal((await ready()).verdict, "revise");
+  assert.deepEqual(bench.views, ["review", "contacts"]);
+  assert.equal(saved().reviews?.length, 1);
 
-  // Nothing changed since that verdict: it is carried over without renders or a judge call.
-  calls.length = 0;
+  // Nothing changed since that verdict: it is carried over.
+  measured = 0;
   const unchanged = await ready();
-  assert.deepEqual(calls, []);
-  assert.equal(unchanged.status, "in-progress");
-  assert.equal(unchanged.readyReview.carriedOver, true);
-  assert.deepEqual(unchanged.readyReview.defects, ["The lid hinge is hidden behind the strap."]);
-  assert.match(unchanged.readyReview.next!, /Carried over/);
+  assert.deepEqual([measured, bench.asked.length], [0, 1]);
+  assert.equal(unchanged.carriedOver, true);
+  assert.deepEqual(unchanged.defects, [hidden]);
+  assert.match(unchanged.next!, /Carried over/);
 
-  // A new brief is reviewed again; the previous findings are a checklist, not a verdict.
-  reply = '{"previous":[{"finding":1,"status":"fixed"}],"verdict":"ready","defects":[]}';
-  const second = await ready({ brief: "An oak chest with a brass hinge on the back." });
-  assert.match(
-    prompts[1]!,
-    /Findings of the previous review, of this same revision, to check:\n1\. The lid hinge is hidden behind the strap\./,
-  );
-  assert.doesNotMatch(prompts[1]!, /asked for revision|approved it/);
-  for (const anchor of [/bar does not rise/, /keep its verdict/, /unchanged revision/])
-    assert.doesNotMatch(systems[1]!, anchor);
-  assert.match(systems[1]!, /judge the images against the brief from scratch/);
-  assert.equal(second.status, "ready");
-  assert.deepEqual(second.readyReview.previous, [
-    { defect: "The lid hinge is hidden behind the strap.", status: "fixed" },
-  ]);
-
-  // A current approval makes ready instant; a changed request is reviewed again.
-  updateModel(pack.id, planned.id, { status: "in-progress" });
-  const instant = await ready();
-  assert.equal(instant.status, "ready");
-  assert.equal(instant.readyReview.carriedOver, true);
-  assert.equal(prompts.length, 2);
-  rememberReviewRequest("Give the oak chest iron hinges instead.");
-  // A finding called present stays a defect even if the reply forgets to repeat it.
-  reply = '{"previous":[],"verdict":"revise","defects":[]}';
-  updateModel(pack.id, planned.id, { status: "in-progress" });
-  const third = await ready();
-  assert.equal(prompts.length, 3);
-  assert.match(prompts[2]!, /Give the oak chest iron hinges instead/);
-  // An approval with no findings leaves nothing to check and no verdict to lean on.
-  assert.doesNotMatch(prompts[2]!, /previous review/);
-  assert.equal(third.readyReview.verdict, "ready", "nothing was pending after an approval");
-  assert.equal(getPack(pack.id).models[0]!.reviews?.length, 3);
+  // A new brief is reviewed again, with the previous findings as a checklist.
+  await edit({ brief: "An oak chest with a brass hinge on the back." });
+  bench.answer = ({ findings }) => {
+    assert.deepEqual(findings, [hidden]);
+    return { verdict: "ready", previous: [{ finding: 1, status: "fixed" }] };
+  };
+  assert.equal((await ready()).status, "ready");
+  assert.equal(saved().reviews?.length, 2);
 
   // A pivot fix moves the approved revision as a whole: the checks run, the approval stands.
   // glTF's +Y is Blender's +Z.
+  bench.answer = () => assert.fail("a moved model isn't judged again");
   addRevision(pack.id, planned.id, moveGlb(glb, [0, 0.01, 0]), "blender", "Lower the pivot");
-  rememberReviewRequest("The pivot is 1 cm too low.");
-  updateModel(pack.id, planned.id, { status: "in-progress" });
-  calls.length = 0;
+  measured = 0;
   const pivot = await ready();
-  assert.deepEqual(calls, ["measure"]);
+  assert.equal(measured, 1);
   assert.equal(pivot.status, "ready");
-  assert.equal(pivot.readyReview.carriedOver, true);
+  assert.equal(pivot.carriedOver, true);
   assert.deepEqual(
-    pivot.readyReview.moved?.map((value) => Math.round(value * 1000) + 0),
+    pivot.moved?.map((value) => Math.round(value * 1000) + 0),
     [0, 0, 10],
   );
-  assert.equal(prompts.length, 3);
   // Recorded, so asking again is instant; a new brief is judged again.
-  updateModel(pack.id, planned.id, { status: "in-progress" });
-  assert.equal((await ready()).readyReview.carriedOver, true);
-  assert.equal(getPack(pack.id).models[0]!.reviews?.length, 4);
+  assert.equal((await ready()).carriedOver, true);
+  assert.equal(measured, 1);
+  assert.equal(saved().reviews?.length, 3);
   addRevision(pack.id, planned.id, moveGlb(glb, [0, 0.02, 0]), "blender", "Lower it more");
-  await ready({ brief: "An oak chest, pivot at its base." });
-  assert.equal(prompts.length, 4);
+  await edit({ brief: "An oak chest, pivot at its base." });
+  const asked = bench.asked.length;
+  bench.answer = () => ({ verdict: "ready" });
+  await ready();
+  assert.equal(bench.asked.length, asked + 1);
 
-  // Acceptance edits apply before the review: {} clears the criteria, null keeps them.
+  // In an edit {} clears the criteria, and null keeps them.
   facts = chest({ objects: chest().objects.slice(0, 2) });
-  calls.length = 0;
-  const missing = await ready({ acceptance: null, brief: "An oak chest with hinges." });
-  assert.match(missing.readyReview.defects[0]!, /Missing parts: "Hinge"/);
-  assert.deepEqual(calls, ["measure"]);
-  const cleared = await editModel.execute!(
-    { packId: pack.id, modelId: planned.id, acceptance: {} },
-    {} as never,
-  );
-  assert.equal((cleared as { acceptance?: unknown }).acceptance, undefined);
-
-  // A reply that cannot be read leaves the review unavailable but still reports its tokens.
-  reply = "I think it looks fine.";
-  const unreadable = await ready();
-  assert.equal(unreadable.readyReview.verdict, "unavailable");
-  assert.deepEqual(unreadable.readyReview.usage, usage);
-}
+  await edit({ acceptance: null, brief: "An oak chest with hinges." });
+  assert.match((await ready()).defects[0]!, /Missing parts: "Hinge"/);
+  const cleared = (await edit({ acceptance: {} })) as { acceptance?: unknown };
+  assert.equal(cleared.acceptance, undefined);
+});
 
 test(
   "Blender measures floating, coincident and inside-out parts, and keeps palette colours saturated",

@@ -1,8 +1,6 @@
-import { toolOutput, toolOutputPart } from "eve/tools";
 import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { getPack, readAsset } from "../../main/store.ts";
-import { readablePack } from "../lib/pack-access.ts";
 
 export default defineTool({
   description:
@@ -12,7 +10,6 @@ export default defineTool({
     referenceId: z.string().uuid(),
   }),
   execute({ packId, referenceId }) {
-    readablePack(packId);
     const pack = getPack(packId);
     const owner = pack.models.find((model) =>
       model.references.some((reference) => reference.id === referenceId),
@@ -33,10 +30,8 @@ export default defineTool({
       base64: match[2]!,
     };
   },
-  toModelOutput({ base64, mediaType, ...reference }) {
-    return toolOutput.content([
-      toolOutputPart.text(JSON.stringify(reference)),
-      toolOutputPart.file(base64, { mediaType }),
-    ]);
-  },
+  show: ({ base64, mediaType, ...reference }) => ({
+    data: reference,
+    images: [{ base64, mimeType: mediaType }],
+  }),
 });

@@ -1,4 +1,3 @@
-import { toolOutput, toolOutputPart } from "eve/tools";
 import type { BlenderGeometryReport, BlenderPaintView } from "./blender-job.ts";
 
 import { getPack, matchingTiles } from "../../main/store.ts";
@@ -99,7 +98,6 @@ export const verification =
 
 interface PreviewOptions {
   model: Buffer;
-  userPrompt: string;
   view?: BlenderView;
   inspectAt?: number | undefined;
   /** Also measure the automatic checks' facts in the same job. */
@@ -271,7 +269,6 @@ export async function previewSavedBlenderRevision({
 interface SavedRevision {
   model: Buffer;
   report: BlenderGeometryReport;
-  userPrompt: string;
   enabled: boolean;
   /** The saved model, so its declared acceptance criteria run with the automatic checks. */
   packId?: string;
@@ -380,31 +377,27 @@ export function blenderRevisionOutput<
   },
 >(result: T) {
   const { previewBase64, worldBase64, fitCheckBase64, paintBase64, ...metadata } = result;
-  return toolOutput.content([
-    toolOutputPart.text(
-      JSON.stringify({
-        ...metadata,
-        ...(worldBase64
-          ? {
-              worldPicture: `The ${previewBase64 ? "second" : "first"} image is the pack's world with this model in it, at the size and through the camera the game shows. Judge there whether it reads, and its defects in the preview.`,
-            }
-          : {}),
-        ...(paintBase64
-          ? {
-              paintCloseUps: `The image after the ${worldBase64 ? "world" : "preview"} shows close-ups of the painted places, left to right and top to bottom in paintPanels order.`,
-            }
-          : {}),
-        ...(fitCheckBase64
-          ? {
-              fitCheck:
-                "The last image is catkit_fit_check's overlay: green where model and drawing agree, red where the model sticks out, blue where it is missing.",
-            }
-          : {}),
-      }),
-    ),
-    ...(previewBase64 ? [toolOutputPart.file(previewBase64, { mediaType: "image/png" })] : []),
-    ...(worldBase64 ? [toolOutputPart.file(worldBase64, { mediaType: "image/png" })] : []),
-    ...(paintBase64 ? [toolOutputPart.file(paintBase64, { mediaType: "image/png" })] : []),
-    ...(fitCheckBase64 ? [toolOutputPart.file(fitCheckBase64, { mediaType: "image/png" })] : []),
-  ]);
+  const images = [previewBase64, worldBase64, paintBase64, fitCheckBase64];
+  return {
+    data: {
+      ...metadata,
+      ...(worldBase64
+        ? {
+            worldPicture: `The ${previewBase64 ? "second" : "first"} image is the pack's world with this model in it, at the size and through the camera the game shows. Judge there whether it reads, and its defects in the preview.`,
+          }
+        : {}),
+      ...(paintBase64
+        ? {
+            paintCloseUps: `The image after the ${worldBase64 ? "world" : "preview"} shows close-ups of the painted places, left to right and top to bottom in paintPanels order.`,
+          }
+        : {}),
+      ...(fitCheckBase64
+        ? {
+            fitCheck:
+              "The last image is catkit_fit_check's overlay: green where model and drawing agree, red where the model sticks out, blue where it is missing.",
+          }
+        : {}),
+    },
+    images: images.flatMap((base64) => (base64 ? [{ base64, mimeType: "image/png" }] : [])),
+  };
 }

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  annotationContext,
   annotationProbePoints,
   annotationTargets,
+  remarkMarks,
   type AnnotationMark,
 } from "../src/shared/annotations.ts";
+import { newRemarkSchema } from "../src/shared/remarks.ts";
 
 const mark = (
   tool: AnnotationMark["tool"],
@@ -49,14 +50,13 @@ test("targets group hits by instance, most covered first, with their parts", () 
 });
 
 test("the agent reads marks as numbered percentages with what they point at", () => {
-  const view = { kind: "model", modelId: "m", modelName: "Stall", revisionId: "r" } as const;
-  const context = annotationContext("annotations/a.png", view, [
+  const marks = remarkMarks([
     mark("rect", { text: "Steeper roof", targets: [{ name: "Stall", parts: ["Roof"] }] }),
     mark("arrow"),
     mark("text", { text: "Make the roof steeper", from: [0.125, 0.5], to: [0.125, 0.5] }),
   ]);
-  assert.equal(context.image, "annotations/a.png");
-  assert.deepEqual(context.marks, [
+  assert.deepEqual(newRemarkSchema.parse({ marks }).marks, marks);
+  assert.deepEqual(marks, [
     {
       mark: 1,
       kind: "box",

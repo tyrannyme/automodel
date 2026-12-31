@@ -14,7 +14,7 @@ const config: ForgeConfig = {
     icon: "assets/icon",
     asar: true,
   },
-  // CatKit loads no native modules; Forge would otherwise compile the optional ones Eve brings.
+  // CatKit loads no native modules; Forge would otherwise look for some to compile.
   rebuildConfig: { onlyModules: [] },
   hooks: {
     packageAfterExtract: (_config, electron) => keepEnglishLocale(electron),
@@ -45,8 +45,8 @@ const config: ForgeConfig = {
     }),
     new FusesPlugin({
       version: FuseVersion.V1,
-      // The agent server runs under CatKit's own executable (src/main/eve.ts), so
-      // nobody has to install Node.
+      // The `catkit` command and its engine run under CatKit's own executable, so nobody has to
+      // install Node.
       [FuseV1Options.RunAsNode]: true,
       // CatKit sets no cookies, and encrypting them can ask for the desktop's keyring password.
       [FuseV1Options.EnableCookieEncryption]: false,

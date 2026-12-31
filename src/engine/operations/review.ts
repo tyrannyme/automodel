@@ -6,20 +6,18 @@ import path from "node:path";
 import { z } from "zod";
 import {
   recordVerdicts,
+  reviewModels,
   reviewRubric,
   type ModelReview,
   type ReviewImage,
 } from "../lib/ready-review.ts";
-import review from "../tools/review.ts";
 import { packFile } from "../../main/store.ts";
 import { CatkitError } from "../../shared/errors.ts";
 import { faceFeatures } from "../../shared/model-review.ts";
-import { currentInvocation, runInvocation } from "../context.ts";
 import { findNamed } from "../names.ts";
 import { replyPictureBytes } from "../protocol.ts";
 import { operation, type Output, type Run } from "../operation.ts";
 import type { PendingReview } from "../reviews.ts";
-import { rolesFor } from "../settings.ts";
 import { inWorker } from "../worker.ts";
 
 /** The saved review images, by the end of their file's name. */
@@ -183,8 +181,8 @@ async function handOver(pending: PendingReview, run: Run): Promise<Output> {
   };
 }
 
-/** Removes what only the studio shows: image paths, and checks that passed. */
-const outcome = ({ checks, clips: _clips, ...review }: ModelReview) => ({
+/** A model's outcome without the checks it passed. */
+const outcome = ({ checks, ...review }: ModelReview) => ({
   ...review,
   ...(checks?.status === "fail" && { checks }),
 });
@@ -221,7 +219,7 @@ export const reviewOperations = [
         .describe("blockout judges the rough shape and plan, and changes no status."),
       stills: z.boolean().optional().describe("Play no clips; approval makes nothing ready."),
       by: z
-        .enum(["agent", "model", "person", "off"])
+        .enum(["agent", "person", "off"])
         .optional()
         .describe("Who judges. Left out, the person's setting: agent at first."),
     }),
@@ -256,24 +254,19 @@ export const reviewOperations = [
         };
       }
       if (!models) throw new Error("Give models or set and effects.");
-      const input = { ...rest, models };
+      const { packId, mode, scope, stills } = rest;
       const { services, owner, signal } = run;
-      const settings = services.settings();
-      const by = chosen ?? settings.review.by;
+      const by = chosen ?? services.settings().review.by;
       let opened: string | undefined;
-      const { openReview: _none, ...invocation } = currentInvocation()!;
-      const judged = await runInvocation(
-        {
-          ...invocation,
-          roles: rolesFor(settings, by),
-          ...((by === "agent" || by === "person") && {
-            openReview: (...[review, candidates, images]) =>
-              (opened = services.reviews.open(review, candidates, images, { by, owner })),
-          }),
-        },
-        () => review.execute(input, { abortSignal: signal } as never),
-      );
-      const { reviews, family } = judged as { reviews: ModelReview[]; family?: string[] };
+      const { reviews } = await reviewModels(packId, models, mode, {
+        scope,
+        ...(stills && { stills }),
+        abortSignal: signal,
+        ...(by !== "off" && {
+          open: (...[review, candidates, images]) =>
+            (opened = services.reviews.open(review, candidates, images, { by, owner })),
+        }),
+      });
       const settled = reviews.filter(({ awaiting }) => !awaiting).map(outcome);
       const revise = settled.some(({ verdict }) => verdict !== "ready");
       const pending = opened && (await handOver(services.reviews.read(opened), run));
@@ -282,7 +275,6 @@ export const reviewOperations = [
         data: {
           ...(pending && (pending.data as object)),
           ...(settled.length && { settled }),
-          ...(family?.length && { family }),
         },
         ...(pending && { images: pending.images }),
       } as Output;

@@ -17,10 +17,16 @@ import createModel from "../src/engine/tools/blender_create_model.ts";
 import refineModel from "../src/engine/tools/blender_refine_model.ts";
 import queryModel from "../src/engine/tools/blender_query_model.ts";
 import { compactBlenderReport } from "../src/engine/lib/blender-preview.ts";
+import { imageSize } from "../src/engine/lib/image-limits.ts";
 import { fakeBlender, success } from "./fake-blender.ts";
 
 const pixel =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
+
+const size = (base64?: string) => {
+  const { width, height } = imageSize(Buffer.from(base64!, "base64"))!;
+  return [width, height];
+};
 
 test("creation and refinement return saved-revision previews, with explicit partial failures", async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "catkit-preview-tools-"));
@@ -71,7 +77,6 @@ test("creation and refinement return saved-revision previews, with explicit part
     if (config.output && config.code.includes("# slow") && slow) return slow();
     if (config.output && config.code.includes("# broken"))
       return { status: "error", message: "NameError: name 'post' is not defined" };
-    fs.appendFileSync(path.join(root, "calls"), (config.output ? "export" : "preview") + "\n");
     fs.writeFileSync(path.join(root, "last-modules"), Object.keys(config.modules ?? {}).join(","));
     if (config.output)
       fs.appendFileSync(
@@ -86,9 +91,6 @@ test("creation and refinement return saved-revision previews, with explicit part
       );
     if (config.vox && config.code.includes("catkit_voxels"))
       fs.writeFileSync(config.vox, "VOX fake");
-    if (!config.output && fs.existsSync(path.join(root, "fail-preview"))) {
-      return { status: "error", message: "Render failed" };
-    }
     const report: Record<string, unknown> = {
       coordinateSystem: "Z-up",
       meshCount: 1,
@@ -166,7 +168,6 @@ test("creation and refinement return saved-revision previews, with explicit part
     packId: pack.id,
     modelId: model.id,
     note: "Create prop",
-    userPrompt: "Make a prop",
     code: "# fixture",
     referenceIds: [],
     preview: true,
@@ -177,30 +178,25 @@ test("creation and refinement return saved-revision previews, with explicit part
       async () => {
         const result = await createModel.execute!(input, ctx);
         assert.ok("previewBase64" in result);
-        assert.equal(result.previewBase64, pixel);
+        assert.deepEqual(size(result.previewBase64), [768, 768]);
         assert.equal(result.status, "in-progress");
         assert.equal(result.geometry.materialCount, 1);
         assert.equal("objects" in result.geometry, false);
-        // Checks are measured in the preview job and reported beside the image.
         assert.equal(result.checks.status, "pass");
         assert.ok(result.checks.passed.includes("floating parts"));
         assert.equal("blenderResult" in result, false);
         assert.equal(getPack(pack.id).models[0]!.selectedRevisionId, result.revisionId);
-        const vision = await createModel.toModelOutput!(result);
-        assert.equal(vision.type, "content");
-        if (vision.type !== "content") throw new Error("Missing vision content");
-        assert.equal(vision.value[1]!.type, "file");
-        assert.equal(fs.readFileSync(path.join(directory, "calls"), "utf8"), "export\npreview\n");
+        assert.equal(createModel.show!(result).images?.length, 1);
         assert.equal(fs.readFileSync(path.join(directory, "inputs"), "utf8"), "new\n");
       },
     );
     await t.test(
       "refine preview failure preserves its revision and reports the failure",
       async () => {
-        fs.writeFileSync(path.join(directory, "fail-preview"), "");
+        process.env.CATKIT_FLESH = path.join(directory, "nowhere");
         const result = await refineModel.execute!({ ...input, note: "Refine prop" }, ctx);
         assert.ok("previewError" in result);
-        assert.match(result.previewError!, /Render failed/);
+        assert.match(result.previewError!, /can't be drawn/);
         assert.equal(result.previewBase64, undefined);
         assert.equal(result.revisionCount, 2);
         assert.equal(result.status, "in-progress");
@@ -215,9 +211,8 @@ test("creation and refinement return saved-revision previews, with explicit part
       },
     );
     await t.test(
-      "preview can be deferred without hiding that visual verification is absent",
+      "preview can be left out without hiding that visual verification is absent",
       async () => {
-        const before = fs.readFileSync(path.join(directory, "calls"), "utf8");
         const firstRevisionId = getPack(pack.id).models[0]!.revisions[0]!.id;
         updateModel(pack.id, model.id, { selectedRevisionId: firstRevisionId });
         const result = await refineModel.execute!({ ...input, preview: false }, ctx);
@@ -228,12 +223,7 @@ test("creation and refinement return saved-revision previews, with explicit part
         assert.equal(result.parentRevisionId, firstRevisionId);
         assert.equal(result.inputFormat, "blend");
         assert.equal(getPack(pack.id).models[0]!.revisions[2]!.parentRevisionId, firstRevisionId);
-        // The checks need no render, so a short measuring job still runs. Blender
-        // still fails here, which leaves them unavailable rather than passed.
-        assert.equal(
-          fs.readFileSync(path.join(directory, "calls"), "utf8"),
-          before + "export\npreview\n",
-        );
+        // Nothing can measure it here, which leaves the checks unavailable rather than passed.
         assert.equal(result.checks.status, "unavailable");
       },
     );
@@ -253,14 +243,13 @@ test("creation and refinement return saved-revision previews, with explicit part
       );
     });
     await t.test("a query reads the model and saves nothing", async () => {
-      fs.rmSync(path.join(directory, "fail-preview"), { force: true });
+      delete process.env.CATKIT_FLESH;
       const revisions = getPack(pack.id).models[0]!.revisions.length;
       savePackModule(pack.id, "prop_parts", '"""Shared prop parts."""\nSIZE = 1\n');
       const result = await queryModel.execute!(
         {
           packId: pack.id,
           modelId: model.id,
-          userPrompt: "Which parts?",
           code: "import prop_parts\nprint('Prop')",
         },
         ctx,
@@ -385,10 +374,9 @@ test("creation and refinement return saved-revision previews, with explicit part
       if (Symbol.asyncIterator in result) throw new Error("Unexpected streamed refinement");
       assert.equal(result.geometry.printed, "Prop\n");
       assert.equal(result.fitCheckBase64, pixel);
-      const vision = await refineModel.toModelOutput!(result);
-      if (vision.type !== "content") throw new Error("Missing vision content");
-      assert.equal(vision.value.length, 3);
-      assert.match(JSON.stringify(vision.value[0]), /fit_check's overlay/);
+      const { data, images } = refineModel.show!(result);
+      assert.equal(images?.length, 2);
+      assert.match(JSON.stringify(data), /fit_check's overlay/);
     });
     await t.test("the preview shows close-ups of what catkit_paint_surface painted", async () => {
       const result = await refineModel.execute!(
@@ -396,12 +384,11 @@ test("creation and refinement return saved-revision previews, with explicit part
         ctx,
       );
       if (Symbol.asyncIterator in result) throw new Error("Unexpected streamed refinement");
-      assert.equal(result.paintBase64, pixel);
+      assert.ok(size(result.paintBase64)[0]! > 100);
       assert.deepEqual(result.paintPanels, ["shoes"]);
-      const vision = await refineModel.toModelOutput!(result);
-      if (vision.type !== "content") throw new Error("Missing vision content");
-      assert.equal(vision.value.length, 3);
-      assert.match(JSON.stringify(vision.value[0]), /close-ups of the painted places/);
+      const { data, images } = refineModel.show!(result);
+      assert.equal(images?.length, 2);
+      assert.match(JSON.stringify(data), /close-ups of the painted places/);
     });
     await t.test(
       "a build past the time limit says so through create and refine, unwrapped",

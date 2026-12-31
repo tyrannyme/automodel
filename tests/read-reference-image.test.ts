@@ -21,8 +21,6 @@ test("stored references reach vision with their pack or model scope", async () =
       [updated.references[0]!.id, "pack"],
       [withModelReference.models[0]!.references[0]!.id, "model: Lantern"],
     ];
-    assert.ok(readReference.execute);
-    assert.ok(readReference.toModelOutput);
     for (const [referenceId, scope] of references) {
       const result = await readReference.execute(
         { packId: pack.id, referenceId: referenceId! },
@@ -31,14 +29,9 @@ test("stored references reach vision with their pack or model scope", async () =
       assert.ok("scope" in result, "Expected a single reference result");
       assert.equal(result.scope, scope);
       assert.equal(result.base64, pixel);
-      const output = await readReference.toModelOutput(result);
-      assert.equal(output.type, "content");
-      if (output.type !== "content") throw new Error("Expected multimodal content");
-      assert.deepEqual(output.value[1], {
-        type: "file",
-        data: { type: "data", data: pixel },
-        mediaType: "image/png",
-      });
+      assert.deepEqual(readReference.show!(result).images, [
+        { base64: pixel, mimeType: "image/png" },
+      ]);
     }
     const otherPack = createPack("Other");
     assert.throws(

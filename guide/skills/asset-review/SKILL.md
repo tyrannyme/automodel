@@ -58,9 +58,9 @@ Inspect **forehead, brow, hairline, eyes, nose, mouth, ears and neck seam**
 separately. Look for a second brow, mirrored wrinkles, a bright horizontal
 stripe, scalp through hair, a gap under a hat or a broken spectacle arm.
 Respect deliberate asymmetry, age lines, animal markings and hidden features.
-The ready review returns `face` for portraits. A missing checklist or a
-`superseded` result needs a current review before relying on the verdict.
-Tag an unnamed static character `character` so the reviewer includes its face.
+A ready review with a portrait says `needsFace`: answer `face` for all eight.
+A `superseded` result needs a new review before relying on the verdict.
+Tag an unnamed static character `character` so its review includes the face.
 
 When a flaw recurs, check every user of the shared module, including approved
 siblings. Fix the generator or atlas once and rebuild the affected exports.
@@ -77,7 +77,7 @@ errors and the declared criteria. `errors` are defects to fix in the next
 revision; `notes` (gaps, an undeclared off-centre pivot or base, zero-area triangles,
 validation warnings) are often intended, so judge them. A review runs the
 same checks first and returns their errors as a `revise` from "CatKit checks"
-within seconds, without renders or the reviewer, so fix errors before asking.
+within seconds, without renders, so fix errors before asking.
 
 Declare what the brief makes measurable with `acceptance` on `plan_model` or
 `edit_model`: `maxMaterials`, `size` (width X, depth Y, height Z
@@ -94,12 +94,11 @@ shows each model's and the pack's). When the brief states a limit for one model,
 set `triangleBudget` on `plan_model` or `edit_model`; `0` clears it. The checks
 and the pack rules both measure against it.
 
-When checks pass, the reviewer judges look and fidelity, and a re-review first
-says which of its previous findings are fixed (`previous`). It sees
-an index of the pack and may open other models and references to compare style,
-scale and family consistency; `consulted` lists what it opened. To
-make a model match another, name it in the brief or tag it in the request so
-the reviewer is pointed at it. Only ready models count as approved examples.
+When checks pass, `review` returns renders and a rubric, and a fresh agent that didn't build the
+model judges look and fidelity best. `lastFindings` lists what the last review found: say in
+`previous` which are fixed. When a model must match another, name that one in the brief, and open
+it with `blender_inspect_model` to compare style, scale and family consistency. Only ready models
+count as approved examples.
 
 ## Review related models together
 
@@ -107,12 +106,12 @@ the reviewer is pointed at it. Only ready models count as approved examples.
 Do that whenever a change touches several models: every model a pack module edit
 rebuilt, the colourways of a family, the pieces of a set. Pass a `scope` that
 says what changed and where to look, such as "Fixed the mitre slit in the
-chess_pieces bishop module; only geometry changed". The scope points the
-reviewer to the change. Variants with the same geometry share construction
-close-ups. Each character gets its own portrait. A shared defect comes back
-once in `family` and in each model's `defects`, so fix it once in the module.
+chess_pieces bishop module; only geometry changed". The scope points whoever
+judges to the change. Variants with the same geometry share construction
+close-ups. Each character gets its own portrait. Put a shared defect in
+each model's `defects`, and fix it once in the module.
 
-A verdict whose revision, brief, acceptance and latest request have not changed
+A verdict whose revision, scope, brief, acceptance and references have not changed
 comes back at once with `carriedOver: true`. Asking again without a new revision
 repeats a revise verdict rather than reviewing again; an earlier approval makes
 ready instant. A revision that only moves the approved one as a whole, such as a

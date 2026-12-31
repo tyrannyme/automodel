@@ -12,7 +12,7 @@ import { nearest } from "../shared/nearest.ts";
 import { createBlenderPool, type BlenderPool } from "./blender-pool.ts";
 import { blendersFor, thisMachine } from "./blender-room.ts";
 import { createClaims, type Target } from "./claims.ts";
-import { runInvocation, type Charge, type Invocation } from "./context.ts";
+import { runInvocation, type Invocation } from "./context.ts";
 import {
   createJobs,
   inputHash,
@@ -31,16 +31,7 @@ import {
   type Services,
 } from "./operation.ts";
 import { operations } from "./operations.ts";
-import { chatOperations, studioOperations } from "./operations/studio.ts";
-import { createPaidGate } from "./paid.ts";
-import type {
-  CallRequest,
-  Conversation,
-  ImageFile,
-  JsonSchema,
-  Reply,
-  Result,
-} from "./protocol.ts";
+import type { CallRequest, ImageFile, JsonSchema, Reply, Result } from "./protocol.ts";
 import {
   createRenderer,
   openStudio,
@@ -51,7 +42,7 @@ import {
 import { remarksWaiting } from "./operations/remarks.ts";
 import { createReviews } from "./reviews.ts";
 import { createScheduler, type Scheduler, type Turn } from "./scheduler.ts";
-import { readSettings, rolesFor } from "./settings.ts";
+import { readSettings } from "./settings.ts";
 
 /** Nobody's connection is held longer than this; after it the job's ID comes back. */
 const longestWait = 45;
@@ -80,20 +71,14 @@ function targetsOf(operation: Runnable, input: Record<string, unknown>): Target[
 const callerPath = (file: string, cwd: string) =>
   file.startsWith("~/") ? path.join(os.homedir(), file.slice(2)) : path.resolve(cwd, file);
 
-/** The operation by this name, as the chat, the window or anyone else calls it. */
-const known = (name: string): Runnable | undefined =>
-  chatOperations.get(name) ??
-  studioOperations.get(name) ??
-  operations.find((item) => item.name === name);
+const known = (name: string): Runnable | undefined => operations.find((item) => item.name === name);
 
 const changesPack = (operation: Runnable) =>
   operation.annotations?.readOnlyHint !== true && operation.kind !== "read";
 
 /** One job writes a model at a time; the next one starts from what the first saved. */
 const locksFor = (operation: Runnable, input: Record<string, unknown>): string[] =>
-  changesPack(operation) &&
-  (operation.kind === "blender" || operation.kind === "paid") &&
-  typeof input.modelId === "string"
+  changesPack(operation) && operation.kind === "blender" && typeof input.modelId === "string"
     ? [`model:${input.modelId}`]
     : [];
 
@@ -146,8 +131,8 @@ function fieldsBeside(schema: z.ZodType, lost: string): string[] {
 function checked(
   operation: Pick<Operation, "name" | "input">,
   input: Record<string, unknown>,
-  more = `find_tools { query: "${operation.name}" } describes its input.`,
 ): Record<string, unknown> {
+  const more = `find_tools { query: "${operation.name}" } describes its input.`;
   // A misspelt field would otherwise be dropped without a word.
   const { shape } = operation.input as Partial<z.ZodObject>;
   const known = Object.keys(shape ?? input);
@@ -155,7 +140,7 @@ function checked(
   if (unknown.length)
     throw new CatkitError(
       "bad_input",
-      `${operation.name} has no ${unknown.join(", ")}. It takes ${known.filter((key) => key !== "userPrompt").join(", ") || "nothing"}.`,
+      `${operation.name} has no ${unknown.join(", ")}. It takes ${known.join(", ") || "nothing"}.`,
       more,
     );
   const parsed = operation.input.safeParse(input);
@@ -198,7 +183,7 @@ function withCode(given: Record<string, unknown>, cwd: string): Record<string, u
   };
 }
 
-/** What a caller outside the studio means: names for IDs, and what it may leave out. */
+/** What a caller means: names for IDs, and what it may leave out. */
 function asked(operation: Operation, given: Record<string, unknown>): Record<string, unknown> {
   const named = resolveNames(given);
   return checked(operation, operation.prepare?.(named) ?? named);
@@ -239,7 +224,7 @@ export interface EngineOptions {
   blender?: (scheduler: Scheduler) => BlenderPool;
 }
 
-/** Runs the operations on one library: names, claims, jobs, turns, approvals and results. */
+/** Runs the operations on one library: names, claims, jobs, turns and results. */
 export function createEngine(options: EngineOptions) {
   const { library, userData } = options;
   // Where the store, the tools and the scripts they run find this library and its settings.
@@ -280,7 +265,6 @@ export function createEngine(options: EngineOptions) {
     jobs,
     claims: createClaims(library),
     reviews: createReviews(library),
-    paid: createPaidGate(userData),
     scheduler,
     blender:
       options.blender?.(scheduler) ??
@@ -312,12 +296,10 @@ export function createEngine(options: EngineOptions) {
       owner: string;
       cwd: string;
       timeoutMs: number;
-      conversation?: Conversation | undefined;
       job?: RunningJob;
-      charge?: Charge | undefined;
     },
   ): Promise<Result & Pick<Output, "job">> {
-    const { owner, cwd, timeoutMs, conversation, job, charge } = caller;
+    const { owner, cwd, timeoutMs, job } = caller;
     const progress = (done: number, total: number, name: string) =>
       job?.progress(`${done} of ${total}: ${name}`);
     const signal = job?.signal ?? stopping.signal;
@@ -334,7 +316,6 @@ export function createEngine(options: EngineOptions) {
     let plain = false;
     const invocation: Invocation = {
       owner,
-      conversation,
       jobId: job?.id ?? null,
       signal,
       blender: (label, work, extra) =>
@@ -358,7 +339,6 @@ export function createEngine(options: EngineOptions) {
           plain ||= renderer.plain;
           return drawn;
         }),
-      charge,
       film: (request, extra) =>
         scheduler.use("renderer", during(extra), async () => {
           const film = await renderer.film(request, extra ?? signal, (done, total) =>
@@ -367,11 +347,9 @@ export function createEngine(options: EngineOptions) {
           plain ||= renderer.plain;
           return film;
         }),
-      providerTask: (id) => job?.providerTask(id),
       timeoutMs,
       newModels: services.settings().models.engine,
       progress,
-      roles: conversation?.roles ?? rolesFor(services.settings(), "agent"),
     };
     const context: Run = {
       services,
@@ -400,20 +378,7 @@ export function createEngine(options: EngineOptions) {
     );
     if (changesPack(operation) && typeof input.packId === "string") {
       emit({ type: "pack", packId: input.packId, operation: operation.name });
-      // A conversation hears of its own changes with the tool's result.
-      if (!conversation)
-        void tellStudio(userData, input.packId, operation.name).catch(() => undefined);
-    }
-    if (conversation && job) {
-      try {
-        const file = path.join(context.folder, "result.json");
-        await fs.promises.writeFile(file, JSON.stringify(output.data) ?? "null");
-        return { data: null, file };
-      } catch (error) {
-        // The work is done, so its result goes with the reply instead.
-        console.error(`[catkit] Could not save the result of ${job.id}:`, error);
-        return { data: output.data };
-      }
+      void tellStudio(userData, input.packId, operation.name).catch(() => undefined);
     }
     const { data } = output;
     let shown: Pick<Result, "images" | "warning"> = {};
@@ -425,7 +390,7 @@ export function createEngine(options: EngineOptions) {
     }
     // An agent that doesn't wait for remarks still hears of them, with whatever it does next.
     const remarks =
-      !conversation && typeof input.packId === "string" && !operation.name.endsWith("_remark")
+      typeof input.packId === "string" && !operation.name.endsWith("_remark")
         ? remarksWaiting(input.packId)
         : undefined;
     const more = {
@@ -474,15 +439,13 @@ export function createEngine(options: EngineOptions) {
   async function answer(name: string, request: CallRequest): Promise<Reply> {
     // A newer CatKit may have taken the library over since this engine started.
     openLibrary(library);
-    const { conversation } = request;
-    const chatTool = conversation && chatOperations.get(name);
-    const operation: Runnable = chatTool ?? studioOperations.get(name) ?? find(name);
+    const operation = find(name);
     const asJob = isJob(operation);
-    const limited = usesBlender(operation) && !chatTool;
+    const limited = usesBlender(operation);
     // Fields of the call rather than of the operation, which may have its own by these names.
     const { requestId, waitSeconds, timeoutSeconds, ...fields } = request.input;
     const given: Record<string, unknown> = {
-      ...(chatTool ? fields : withCode(fields, request.cwd)),
+      ...withCode(fields, request.cwd),
       ...(!asJob && waitSeconds !== undefined && { waitSeconds }),
       ...(!limited && timeoutSeconds !== undefined && { timeoutSeconds }),
     };
@@ -511,24 +474,17 @@ export function createEngine(options: EngineOptions) {
           `requestId ${JSON.stringify(requestId)} was used for another request.`,
           "Use a new requestId for new work.",
         );
-      // A chat's step, and a call whose connection broke, only ask what became of the first try.
-      const stands = own && (conversation || request.resent || !jobs.cameToNothing(own));
+      // A call whose connection broke only asks what became of the first try.
+      const stands = own && (request.resent || !jobs.cameToNothing(own));
       // A client that connects again has a new name, unless it was given one.
-      const others = operation.perOwner || conversation ? [] : jobs.sameRequest(requestId, hash);
+      const others = operation.perOwner ? [] : jobs.sameRequest(requestId, hash);
       const earlier = stands ? own : others.find((record) => !jobs.cameToNothing(record));
       if (earlier) {
         const reply = replyFor(await jobs.wait(earlier.id, waitMs()));
         return request.resent && earlier === own ? reply : { ...reply, repeat: true };
       }
     }
-    // Eve has filled in and converted the chat's input, so it is checked again but not changed.
-    if (chatTool)
-      checked(
-        chatTool,
-        given,
-        "The app and the engine that runs its tools are from different versions of CatKit: update both, then open the app again.",
-      );
-    const input = chatTool ? given : asked(operation as Operation, given);
+    const input = asked(operation, given);
     const packId = typeof input.packId === "string" ? input.packId : undefined;
     if (packId && changesPack(operation) && jobs.activeIn(packId)?.operation === "delete_pack")
       throw new CatkitError("busy", "This pack is being backed up for deletion.");
@@ -537,7 +493,6 @@ export function createEngine(options: EngineOptions) {
     const caller = {
       owner,
       cwd,
-      conversation,
       timeoutMs: seconds(limited ? timeoutSeconds : undefined, longestTimeout, defaultTimeout),
     };
     // A write that names its request needs a record too, to answer a repeat with.
@@ -552,25 +507,11 @@ export function createEngine(options: EngineOptions) {
         requestId,
         input: [name, given],
       };
-      const { paid } = services.settings();
-      const payment =
-        operation.kind === "paid"
-          ? services.paid.begin(name, input, { owner, paid, conversation })
-          : undefined;
-      const start = () =>
-        jobs.start(asked, (job) => {
-          // The others start when a Blender, or the renderer, is theirs.
-          if (operation.kind === "paid" || operation.kind === "build") job.started();
-          const work = () => run(operation, input, { ...caller, job, charge: payment?.charge });
-          return payment ? payment.during(work) : work();
-        });
-      let record: JobRecord;
-      try {
-        record = start();
-      } catch (error) {
-        payment?.end();
-        throw error;
-      }
+      const record = jobs.start(asked, (job) => {
+        // The others start when a Blender, or the renderer, is theirs.
+        if (operation.kind === "build") job.started();
+        return run(operation, input, { ...caller, job });
+      });
       return replyFor(await jobs.wait(record.id, waitMs()));
     }
     const { job, ...result } = await run(operation, input, caller);

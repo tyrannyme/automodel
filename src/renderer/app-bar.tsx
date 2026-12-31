@@ -2,8 +2,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Box, ClipboardCheck, Minus, MoveUpRight, Settings, Square, X } from "@/icons.tsx";
 import markIcon from "@/assets/mark.svg";
 import type { PackSummary } from "@shared/pack.ts";
-import { keyProviders } from "@shared/providers.ts";
-import type { ProviderStatus } from "./settings-dialog.tsx";
+import type { BlenderStatus } from "./settings-dialog.tsx";
 import { AppMenus, type AppMenuActions } from "./app-menus.tsx";
 import { PackSwitcher, type PackSwitcherActions } from "./pack-switcher.tsx";
 import { useCaptureAsset } from "./capture-preview.tsx";
@@ -25,27 +24,25 @@ export function packProgress(pack: PackSummary): PackProgress {
 }
 
 /**
- * The app bar: CatKit's menus, the open pack and how ready it is on the left; the
- * connections and the pack-wide actions on the right (DESIGN.md "Pack status sits in
+ * The app bar: CatKit's menus, the open pack and how ready it is on the left;
+ * Blender and the pack-wide actions on the right (DESIGN.md "Pack status sits in
  * the title bar"). It is also the window's drag region.
  */
 export function AppBar({
   packs,
   activePack,
-  providers,
-  eveReady,
+  blender,
   menus,
   switcher,
   onReadiness,
   onCheck,
   onReleases,
   onSettings,
-  onConnections,
+  onBlender,
 }: {
   packs: PackSummary[];
   activePack: PackSummary | undefined;
-  providers: ProviderStatus;
-  eveReady: boolean;
+  blender: BlenderStatus;
   menus: AppMenuActions;
   switcher: PackSwitcherActions;
   /** Shows the ready models in the Assets panel. */
@@ -53,7 +50,7 @@ export function AppBar({
   onCheck: (() => void) | undefined;
   onReleases: (() => void) | undefined;
   onSettings(): void;
-  onConnections(): void;
+  onBlender(): void;
 }) {
   const [maximized, setMaximized] = useState(false);
 
@@ -104,7 +101,7 @@ export function AppBar({
       )}
       <span className="app-bar-spacer" />
       <div style={noDragStyle} className="app-bar-group">
-        <Connections providers={providers} eveReady={eveReady} onOpen={onConnections} />
+        <BlenderLight status={blender} onOpen={onBlender} />
       </div>
       <div style={noDragStyle} className="app-bar-group app-bar-actions">
         <UpdateButton />
@@ -222,56 +219,21 @@ export function ReadinessBar({ progress }: { progress: PackProgress }) {
   );
 }
 
-/** Spectrum status lights: a dot and a word, so colour is never the only signal. */
-function Connections({
-  providers,
-  eveReady,
-  onOpen,
-}: {
-  providers: ProviderStatus;
-  eveReady: boolean;
-  onOpen(): void;
-}) {
-  const connections = [
-    { name: "Eve", connected: eveReady },
-    // Not missed where new models are made without it.
-    ...(providers.blender || providers.engine !== "flesh"
-      ? [{ name: "Blender", connected: providers.blender }]
-      : []),
-    { name: "Codex", connected: providers.codex },
-    ...Object.entries(keyProviders).map(([id, { name }]) => ({
-      name,
-      connected: providers[id as keyof typeof keyProviders],
-    })),
-  ];
-  // Key providers are optional; only the ones with a saved key are listed.
-  const optional = connections.length - Object.keys(keyProviders).length;
-  const shown = connections.filter((item, index) => index < optional || item.connected);
-  const connected = connections.filter((item) => item.connected).length;
-  const offline = shown.filter((item) => !item.connected).length;
+/** A Spectrum status light: a dot and a word, so colour is never the only signal. */
+function BlenderLight({ status, onOpen }: { status: BlenderStatus; onOpen(): void }) {
+  // Not missed where new models are made without it.
+  if (!status.found && status.engine === "flesh") return null;
+  const label = status.found ? "Blender found" : "Blender not found";
   return (
     <button
       type="button"
-      className="app-bar-connections"
+      className="app-bar-blender status-light"
+      data-status={status.found ? "ready" : "warn"}
       onClick={onOpen}
-      title={connections
-        .map(({ name, connected }) => `${name}: ${connected ? "connected" : "not connected"}`)
-        .join("\n")}
-      aria-label={`Connections, ${connected} of ${connections.length} connected`}
+      title={label}
+      aria-label={label}
     >
-      <span className="app-bar-connections-full">
-        {shown.map(({ name, connected }) => (
-          <span key={name} className="status-light" data-status={connected ? "ready" : "idle"}>
-            {name}
-          </span>
-        ))}
-      </span>
-      <span
-        className="app-bar-connections-short status-light"
-        data-status={offline ? "warn" : "ready"}
-      >
-        {offline ? `${offline} offline` : "Connected"}
-      </span>
+      Blender
     </button>
   );
 }

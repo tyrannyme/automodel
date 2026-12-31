@@ -49,8 +49,6 @@ type Props = {
   onChanged(): void;
   onAddModel(): void;
   onImportVersion(): void;
-  /** Opens Generate with Tripo for the model. */
-  onGenerateVersion(modelId: string): void;
   onSelectObjects(ids: string[]): void;
   onDuplicateSelection(): void;
   onToggleSelectionHidden(): void;
@@ -77,7 +75,6 @@ export function ContextInspector({
   onChanged,
   onAddModel,
   onImportVersion,
-  onGenerateVersion,
   onSelectObjects,
   onDuplicateSelection,
   onToggleSelectionHidden,
@@ -250,7 +247,6 @@ export function ContextInspector({
             model={model}
             onSelect={(selectedRevisionId) => patchModel({ selectedRevisionId })}
             onImport={onImportVersion}
-            onGenerate={() => onGenerateVersion(model.id)}
           />
           <ReviewSummary model={model} />
           <ModelComplexity packId={pack.id} model={model} />
@@ -582,9 +578,7 @@ export function ContextInspector({
           />
         ) : (
           <div className="context-empty">
-            <p className="inspector-hint">
-              Select a model in Assets, ask CatKit for one in chat, or add one here.
-            </p>
+            <p className="inspector-hint">Select a model in Assets, or add one here.</p>
             <button className="small-button" type="button" onClick={onAddModel}>
               <Plus size={15} aria-hidden="true" /> New model
             </button>

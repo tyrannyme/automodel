@@ -69,8 +69,7 @@ function lantern(t: TestContext) {
   const modelId = addModel(packId, "Lantern").id;
   const build = () =>
     made.ok("blender_create_model", { packId, modelId, code: "box()", note: "First" });
-  const inspect = (view: string) =>
-    made.ok("blender_inspect_model", { packId, modelId, view, userPrompt: "Look" });
+  const inspect = (view: string) => made.ok("blender_inspect_model", { packId, modelId, view });
   return { ...made, packId, modelId, build, inspect };
 }
 
@@ -122,7 +121,6 @@ test("what goes wrong in Flesh is said, and the build is kept", async (t) => {
     packId,
     modelId,
     view: "front",
-    userPrompt: "Look",
   });
   assert.match(message, /can't be drawn: a page is torn/);
   delete process.env.CATKIT_FLESH;
@@ -212,7 +210,7 @@ test("a TypeScript script builds, changes and answers with Flesh, and no Blender
 
   // What Flesh can't do is said, and Blender doesn't step in.
   const refused = async (operation: string, input: object, says: RegExp) => {
-    const { message } = await fails(operation, { packId, modelId, userPrompt: "x", ...input });
+    const { message } = await fails(operation, { packId, modelId, ...input });
     assert.match(message, says);
   };
   assert.match((await inspect("wireframe")).verification, /drawn by Flesh/);

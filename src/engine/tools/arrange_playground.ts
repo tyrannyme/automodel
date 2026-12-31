@@ -8,7 +8,6 @@ import { postprocessingSchema } from "../../shared/scene-postprocessing.ts";
 import { sceneEffectSchema } from "../../shared/effects.ts";
 import { sceneParticlesSchema } from "../../shared/scene-particles.ts";
 import crypto from "node:crypto";
-import { toolOutput } from "eve/tools";
 import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { getPack, importHdri, readAssetBytes, removeHdri, updateScene } from "../../main/store.ts";
@@ -27,7 +26,6 @@ import {
   waterSchema,
   withHdriSun,
 } from "../../shared/scene-environment.ts";
-import { writablePack } from "../lib/pack-access.ts";
 import { objectSchema } from "../lib/tool-schema.ts";
 import { sentAs, uuid, vector3 } from "../../shared/schema-json.ts";
 import { sceneKit } from "../../shared/scene-kit.ts";
@@ -408,11 +406,8 @@ export const arrangementSchema = z
   );
 
 export default defineTool({
-  description:
-    "For ground tiles use one array {shape:'map',position:[0,0,0],legend:{g:grassModelId,b:bankModelId},rows:['g b1 .']}. Rows go +Z, columns +X, digit 0–3 turns about Y, dot skips. To fill every named mount across copies, use one array {shape:'spots',modelId,onto:parentModelId,spot}, no count or position. For individual mounts use attach {to:objectId,spot,with?} instead of position. Change a playground scene in one atomic batch: objects, arrays, transforms, visibility, colours, groups, lights and the environment. Y-up; rotations are XYZ Euler radians; scale multiplies the GLB's native size and positions place its origin, so ground objects from their bounds. colors recolours one copy by playground_context modelColors slot (a material, or a palette colour name): a hex or {color, shadow?, highlight?}, a palette entry's tones to match it. It merges; a null slot resets it, colors:null all. Show one model in several colours as copies with their own colors, never as model variants. Groups (scene.groups, objects' groupId) are named sets the user sees as one row in the Objects list; move, turn, scale or hide one with a groups entry. Changes are saved, not rendered: SEE them with playground_context. No sceneId uses the first scene.",
   inputSchema: arrangementSchema,
   execute(input) {
-    writablePack(input.packId);
     // Imported before the scene's lock is taken, since the import takes the pack's own.
     // A new HDRI is removed again if the batch then fails, so the pack only gains
     // HDRIs its scenes use.
@@ -435,7 +430,7 @@ export default defineTool({
         try {
           removeHdri(input.packId, imported.path);
         } catch {
-          // Another conversation lit a scene with it meanwhile; it stays.
+          // Another agent lit a scene with it meanwhile; it stays.
         }
       }
       throw cause;
@@ -445,7 +440,7 @@ export default defineTool({
   // objects' IDs and the scene's size. Echoing the whole scene added up to 14K
   // tokens per call in large scenes, and every new object and group member grew it
   // past the result cap (1,000 grouped objects were 297K characters).
-  toModelOutput({ scene, fit, createdObjectIds, hdriChanged, changedGroupIds, createdGroupIds }) {
+  show({ scene, fit, createdObjectIds, hdriChanged, changedGroupIds, createdGroupIds }) {
     const environment = scene.environment;
     const created = new Set(createdObjectIds);
     const added = scene.objects.filter((object) => created.has(object.id));
@@ -456,7 +451,7 @@ export default defineTool({
     for (const object of scene.objects)
       if (object.groupId && changed.has(object.groupId))
         members.set(object.groupId, (members.get(object.groupId) ?? 0) + 1);
-    return toolOutput.json({
+    const data = {
       sceneId: scene.id,
       fit,
       objectCount: scene.objects.length,
@@ -492,7 +487,8 @@ export default defineTool({
               .map((group) => ({ ...group, count: members.get(group.id) ?? 0 })),
           }
         : {}),
-    });
+    };
+    return { data };
   },
 });
 
@@ -501,7 +497,7 @@ function arrangeScene(
   input: z.infer<typeof arrangementSchema>,
   environment: z.infer<typeof arrangementSchema>["environment"],
 ) {
-  // Read and saved inside the pack's lock: another conversation may arrange the
+  // Read and saved inside the pack's lock: another agent may arrange the
   // same scene, and a whole-scene save from an earlier read would undo its batch.
   // Counted before anything is made: 50 arrays of 200 would be 10,000 objects.
   const creating =

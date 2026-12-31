@@ -6,7 +6,7 @@ import { test, type TestContext } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { ElicitRequestSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { testEngine } from "../../tests/fake-worker.ts";
 import type { Place } from "../engine/client.ts";
 import type { Engine } from "../engine/engine.ts";
@@ -71,34 +71,21 @@ async function relayTo(
   await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
 }
 
-/**
- * A client of a relay on a new library, or on another client's. With `answer` it can ask its
- * person, who says that.
- */
+/** A client of a relay on a new library, or on another client's. */
 async function connect(
   t: TestContext,
   options: {
-    answer?: "accept" | "decline";
     owner?: string | undefined;
     to?: ReturnType<typeof testEngine>;
   } = {},
 ) {
   const made = options.to ?? testEngine(t);
   const { engine, userData, library } = made;
-  const client = new Client(
-    { name: "tester", version: "1.0.0" },
-    { capabilities: options.answer ? { elicitation: { form: {} } } : {} },
-  );
-  const asked: string[] = [];
-  if (options.answer)
-    client.setRequestHandler(ElicitRequestSchema, ({ params }) => {
-      asked.push(params.message);
-      return { action: options.answer!, content: {} };
-    });
+  const client = new Client({ name: "tester", version: "1.0.0" });
   await relayTo(t, client, engine, { library, userData }, options.owner);
   const use = async (name: string, input: object = {}) =>
     (await client.callTool({ name, arguments: { ...input } })) as CallToolResult;
-  return { made, engine, client, use, asked };
+  return { made, engine, client, use };
 }
 
 const textOf = ({ content }: CallToolResult) =>
@@ -140,14 +127,14 @@ test("the listed tools stay under 10,000 tokens and are enough to make a pack", 
     assert.equal(inputSchema.type, "object", name);
     const json = JSON.stringify(inputSchema);
     // Clients send names for IDs, and some refuse tuples and null types.
-    assert.doesNotMatch(json, /uuid|prefixItems|"null"|userPrompt/, name);
+    assert.doesNotMatch(json, /uuid|prefixItems|"null"/, name);
     if (name !== "call_tool") assert.ok(annotations, name);
   }
 });
 
 test("what only a person decides is never offered, not even by name", async (t) => {
   const { use } = await connect(t);
-  for (const name of ["approve", "approve_review", "change_setting", "delete_pack"]) {
+  for (const name of ["approve_review", "change_setting", "delete_pack"]) {
     assert.ok(!listedTools(operations, true).some((tool) => tool.name === name), name);
     for (const result of [await use(name), await use("call_tool", { name, input: {} })]) {
       assert.equal(result.isError, true);
@@ -193,8 +180,6 @@ test("the guide explains CatKit, lists its skills and reads them, and nothing el
   const guide = textOf(await use("guide"));
   assert.match(guide, /- stylized-low-poly: /);
   assert.match(guide, /- blender: /);
-  // It is for agents that don't have the app's own tools, and pays for nothing unasked.
-  assert.doesNotMatch(guide, /ask_question|web_search|eve__|todo/);
   assert.match(textOf(await use("guide", { topic: "asset-review" })), /# Asset review/);
   const escape = await use("guide", { topic: "asset-review", file: "../../instructions.md" });
   assert.equal(escape.isError, true);
@@ -296,45 +281,4 @@ test("a client that connects again gets the first answer to what it already aske
     const stopped = dataOf(await asked());
     assert.deepEqual([stopped.error.code, stopped.repeat], ["cancelled", true]);
   }
-});
-
-const image = { packId: "Market", name: "Lantern", prompt: "A brass lantern" };
-const generate = { name: "generate_reference_image", input: image };
-
-test("paid work is asked about in the client's own dialog, and runs only on a yes", async (t) => {
-  const previous = process.env.OPENROUTER_API_KEY;
-  delete process.env.OPENROUTER_API_KEY;
-  t.after(() => previous && (process.env.OPENROUTER_API_KEY = previous));
-  const yes = await connect(t, { answer: "accept" });
-  await yes.use("create_pack", { name: "Market" });
-  // It reaches the tool, which stops at the missing key before any request.
-  assert.match(textOf(await yes.use("call_tool", generate)), /OpenRouter/);
-  assert.equal(yes.asked.length, 1);
-  assert.match(yes.asked[0]!, /paid work[\s\S]*A brass lantern/);
-  const fox = { packId: "Market", name: "Fox", source: "text", prompt: "A red fox" };
-  await yes.use("call_tool", {
-    name: "generate_3d_model",
-    input: { ...fox, model: "P2-20260801" },
-  });
-  assert.match(yes.asked[1]!, /about \$1\.10[\s\S]*A red fox/);
-  // Wrong input is refused before anyone is asked.
-  const wrong = { name: "generate_reference_image", input: { packId: "Market" } };
-  assert.equal((await yes.use("call_tool", wrong)).isError, true);
-  assert.equal(yes.asked.length, 2);
-  // Allowed up to a limit that doesn't cover it, it still asks, and says why.
-  await yes.made.ok("change_setting", { name: "paid.dailyLimitUsd", value: 0 });
-  await yes.made.ok("change_setting", { name: "paid.mode", value: "allow" });
-  await yes.use("call_tool", generate);
-  assert.match(yes.asked[2]!, /day's limit of \$0\.00[\s\S]*A brass lantern/);
-});
-
-test("a person's no ends it, and a client that can't ask says how to approve", async (t) => {
-  const no = await connect(t, { answer: "decline" });
-  await no.use("create_pack", { name: "Market" });
-  assert.match(textOf(await no.use("call_tool", generate)), /The person declined/);
-  const unable = await connect(t);
-  await unable.use("create_pack", { name: "Market" });
-  const { error } = dataOf(await unable.use("call_tool", generate));
-  assert.equal(error.code, "needs_approval");
-  assert.match(error.next, /catkit approve pay-/);
 });

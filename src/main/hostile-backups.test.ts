@@ -208,7 +208,7 @@ test("IDs that could lead out of a folder are refused wherever they are", async 
     object: (pack) =>
       pack.scenes[0]!.objects.push({ ...object, modelId: pack.models[0]!.id, id: bad } as never),
     group: (pack) => (pack.scenes[0]!.groups = [{ id: bad, name: "Group" }]),
-    thread: (pack) => (pack.threads![0]!.id = bad),
+    thread: (pack) => (pack.threads = [{ id: bad }]),
     palette: (pack) => (pack.palettes = [{ id: bad, name: "Wood" } as never]),
     capture: (pack) => pack.captures.push(bad),
     note: (pack) => (pack.notes![0]!.id = bad),

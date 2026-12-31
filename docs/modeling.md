@@ -110,7 +110,21 @@ moss or wear was modelled as palette colours,
 `catkit_replace_palette_color(objects, atlas, "Moss")` returns each patch to the
 colour bordering it, so the paint doesn't land on top of it.
 
-## Importing FBX
+## Importing models
+
+GLB imports must include their textures and buffers. FBX imports are converted to
+GLB revisions in CatKit without starting Blender. Textures in the FBX's folder or
+below it, or embedded in it, are carried over. One elsewhere is left out, even where the
+FBX gives its path, so a file from someone else can't bring in a picture of yours. The
+revision note lists those and any CatKit cannot find. A `.blend` follows the same rule,
+and one that links a library or reads its shapes from outside its folder is refused. MagicaVoxel
+`.vox` files convert the same way (see [Voxel models](#voxel-models)). Models can be dragged into the
+playground.
+
+A revision imported from a service such as Tripo keeps what it records about its making, its
+`tripo` field included, and shows it in the version panel.
+
+### FBX
 
 CatKit reads binary and text FBX files from 6.1 through 7.7 without Blender. It saves a GLB
 in metres, with Y up and +Z forward. It triangulates polygons, keeps UV and colour sets and

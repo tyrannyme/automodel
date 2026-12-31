@@ -89,15 +89,10 @@ test("arrange_playground's model-facing schema is short, and it validates as bef
     assert.equal(arrangementSchema.safeParse(input).success, false, JSON.stringify(input));
 });
 
-// How Eve's harness sends a tool's input schema and checks a call against it.
-const { toModelSchema } = await import(new URL("tools/schema.js", import.meta.resolve("eve")).href);
-
-test("arrange_playground's schema, as Eve sends it, agrees with zod", async () => {
-  const sent = toModelSchema(arrangementSchema, "input");
-  const json = await sent.jsonSchema;
+test("arrange_playground's schema, as agents get it, agrees with zod", () => {
+  const json = jsonOf(arrangementSchema) as Record<string, any>;
   const packId = id;
 
-  // Eve closes every object schema, so an object colour must be spelled out to be usable.
   const slot = json.properties.updates.items.properties.colors.additionalProperties;
   const tones = slot.anyOf.find((branch: { type: string }) => branch.type === "object");
   assert.deepEqual(Object.keys(tones.properties), ["color", "shadow", "highlight"]);
@@ -113,7 +108,7 @@ test("arrange_playground's schema, as Eve sends it, agrees with zod", async () =
       ],
     },
   ])
-    assert.equal((await sent.validate(input)).success, true, JSON.stringify(input));
+    assert.equal(arrangementSchema.safeParse(input).success, true, JSON.stringify(input));
 
   // A point light carrying a spot's fields, as when a spot is turned into a point light.
   const light = {
@@ -127,9 +122,9 @@ test("arrange_playground's schema, as Eve sends it, agrees with zod", async () =
     castShadow: false,
   };
   const turned = { ...light, type: "point", target: [0, 0, 0], angle: 0.5, penumbra: 0.2 };
-  const parsed = await sent.validate({ packId, lights: [turned] });
+  const parsed = arrangementSchema.safeParse({ packId, lights: [turned] });
   assert.equal(parsed.success, true);
-  assert.deepEqual(parsed.value.lights, [{ ...light, type: "point" }]);
+  assert.deepEqual(parsed.data!.lights, [{ ...light, type: "point" }]);
   // A stored scene's light stays strict.
   assert.equal(sceneLightSchema.safeParse(turned).success, false);
 
@@ -140,6 +135,6 @@ test("arrange_playground's schema, as Eve sends it, agrees with zod", async () =
   ])
     assert.equal(field.description, "Leave out for a new one.");
   const { id: _id, ...unnamed } = light;
-  const added = await sent.validate({ packId, lights: [{ ...unnamed, type: "point" }] });
-  assert.match(added.value.lights[0].id, /^[0-9a-f-]{36}$/);
+  const added = arrangementSchema.safeParse({ packId, lights: [{ ...unnamed, type: "point" }] });
+  assert.match(added.data!.lights![0]!.id, /^[0-9a-f-]{36}$/);
 });

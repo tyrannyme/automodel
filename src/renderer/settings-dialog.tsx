@@ -1,46 +1,27 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useState,
-  type ComponentProps,
-  type FormEvent,
-} from "react";
-import { Info, Palette, PlugZap, Type, UserRound, X } from "@/icons.tsx";
-import { keyProviders, type KeyProvider, type SavedEndpoint } from "@shared/providers.ts";
-import { creditsToUsd, formatCredits } from "@shared/tripo.ts";
+import { useCallback, useEffect, useState } from "react";
+import { Info, Palette, Cuboid, Type, UserRound, X } from "@/icons.tsx";
 import type { UserProfile } from "@shared/user-profile.ts";
-import { errorMessage, useEndpointModels, type EndpointModels } from "./endpoint-models.ts";
+import blenderGlyph from "@/assets/blender-glyph.svg";
+import { errorMessage } from "./error-message.ts";
 import { Modal } from "./modal.tsx";
-import { connectionLogos, modelProviderLogos } from "./provider-logos.tsx";
 import { ShortcutList } from "./shortcut-list.tsx";
 import type { Theme } from "./theme.ts";
-import { useTripoBalance } from "./tripo-balance.ts";
 import "./settings-dialog.css";
 
-export type ProviderStatus = Awaited<ReturnType<typeof window.catkit.providerStatus>>;
-export type SettingsSection = "appearance" | "connections" | "shortcuts" | "profile" | "about";
+export type BlenderStatus = Awaited<ReturnType<typeof window.catkit.blenderStatus>>;
+export type SettingsSection = "appearance" | "blender" | "shortcuts" | "profile" | "about";
 
 export const blenderDownload = "https://www.blender.org/download/";
 
-/** Poll connection status for the settings, the title bar and the chat model picker. */
-export function useProviderStatus(): [ProviderStatus, () => Promise<void>] {
-  const [providers, setProviders] = useState<ProviderStatus>({
-    anthropic: false,
-    openrouter: false,
-    opencodeGo: false,
-    tripo: false,
-    blender: false,
-    codex: false,
-    endpoints: [],
-    engine: "blender",
-  });
+/** Whether Blender is there, for the settings and the title bar; it may be installed at any time. */
+export function useBlenderStatus(): BlenderStatus {
+  const [status, setStatus] = useState<BlenderStatus>({ found: true, engine: "blender" });
   const refresh = useCallback(async () => {
     try {
-      const next = await window.catkit.providerStatus();
+      const next = await window.catkit.blenderStatus();
       // An unchanged status keeps its object, so the poll doesn't re-render the whole app.
-      setProviders((current) =>
-        JSON.stringify(current) === JSON.stringify(next) ? current : next,
+      setStatus((current) =>
+        current.found === next.found && current.engine === next.engine ? current : next,
       );
     } catch {
       // Keep the last known status.
@@ -51,21 +32,12 @@ export function useProviderStatus(): [ProviderStatus, () => Promise<void>] {
     const interval = window.setInterval(() => void refresh(), 5000);
     return () => window.clearInterval(interval);
   }, [refresh]);
-  return [providers, refresh];
+  return status;
 }
 
-const keyDescriptions: Record<KeyProvider, string> = {
-  anthropic:
-    "Chat with Claude Opus, Sonnet, Fable and Haiku. Requests are billed to your Anthropic API account.",
-  openrouter: "Generates concept images. You’ll approve each paid request.",
-  opencodeGo: "Chat with Kimi, Qwen, MiMo and GLM models. Usage counts toward your Go plan limits.",
-  tripo:
-    "Generates and processes 3D models from text or images. You’ll approve each paid task; credits cost $0.01.",
-};
-
-const sections: Array<{ id: SettingsSection; label: string; icon: typeof PlugZap }> = [
+const sections: Array<{ id: SettingsSection; label: string; icon: typeof Cuboid }> = [
   { id: "appearance", label: "Appearance", icon: Palette },
-  { id: "connections", label: "Connections", icon: PlugZap },
+  { id: "blender", label: "Blender", icon: Cuboid },
   { id: "shortcuts", label: "Shortcuts", icon: Type },
   { id: "profile", label: "Profile", icon: UserRound },
   { id: "about", label: "About", icon: Info },
@@ -76,27 +48,25 @@ const credits: Array<{ name: string; url: string; note: string }> = [
   {
     name: "Poly Haven",
     url: "https://polyhaven.com",
-    note: "CC0 textures and HDRIs the agent can search and download.",
+    note: "CC0 textures and HDRIs your agent can search and download.",
   },
   {
     name: "Blender",
     url: "https://www.blender.org",
     note: "Builds, bakes and exports every model.",
   },
-  { name: "three.js", url: "https://threejs.org", note: "Draws the viewport and the playground." },
+  { name: "three.js", url: "https://threejs.org", note: "Draws the viewport." },
 ];
 
 export function SettingsDialog({
   section: initialSection,
-  providers,
-  onProvidersChanged,
+  blender,
   theme,
   onTheme,
   onClose,
 }: {
   section: SettingsSection;
-  providers: ProviderStatus;
-  onProvidersChanged(): Promise<void>;
+  blender: BlenderStatus;
   theme: Theme;
   onTheme(theme: Theme): void;
   onClose(): void;
@@ -128,8 +98,8 @@ export function SettingsDialog({
         >
           <X size={18} />
         </button>
-        {section === "connections" ? (
-          <ConnectionSettings providers={providers} onChanged={onProvidersChanged} />
+        {section === "blender" ? (
+          <BlenderSettings status={blender} />
         ) : section === "appearance" ? (
           <section aria-labelledby="settings-appearance-title">
             <h3 id="settings-appearance-title">Appearance</h3>
@@ -191,405 +161,48 @@ export function SettingsDialog({
   );
 }
 
-function ConnectionSettings({
-  providers,
-  onChanged,
-}: {
-  providers: ProviderStatus;
-  onChanged(): Promise<void>;
-}) {
+function BlenderSettings({ status: { found, engine } }: { status: BlenderStatus }) {
   const [openError, setOpenError] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [reads, setReads] = useState(0);
-  const answers = useEndpointModels(providers.endpoints, reads);
-  const refresh = async () => {
-    await onChanged();
-    setReads((count) => count + 1);
-  };
-
   return (
-    <section aria-labelledby="settings-connections-title">
-      <h3 id="settings-connections-title">Connections</h3>
+    <section aria-labelledby="settings-blender-title">
+      <h3 id="settings-blender-title">
+        <img className="settings-blender-logo" src={blenderGlyph} alt="" draggable={false} />
+        Blender
+        <span className="status-light" data-status={found ? "ready" : "idle"}>
+          {found ? "Found" : "Not found"}
+        </span>
+      </h3>
       <p className="settings-intro">
-        Keys are saved on this computer. ChatGPT models use your Codex login.
+        {engine === "flesh"
+          ? "New models are made with Flesh. Blender changes the models made with it and finished files, and imports FBX files."
+          : "Builds, inspects and renders models."}{" "}
+        CatKit starts its own, without a window, when there is work. Open Blender to look at or edit
+        models yourself.
       </p>
-      <ul className="settings-connections">
-        <li>
-          <span className="settings-connection-logo">
-            <img src={modelProviderLogos.codex} alt="" draggable={false} />
-          </span>
-          <ConnectionHeading
-            name="Codex"
-            connected={providers.codex}
-            status={providers.codex ? "Signed in" : "Not signed in"}
-          />
-          <p>ChatGPT models through your Codex login.</p>
-        </li>
-        {(Object.keys(keyProviders) as KeyProvider[]).map((provider) => (
-          <KeyConnection
-            key={provider}
-            provider={provider}
-            connected={providers[provider]}
-            onChanged={onChanged}
-          />
-        ))}
-        {providers.endpoints.map((endpoint) => (
-          <EndpointConnection
-            key={endpoint.name}
-            endpoint={endpoint}
-            answer={answers[endpoint.name]}
-            onChanged={refresh}
-          />
-        ))}
-        <li>
-          <ConnectionLogo src={modelProviderLogos.endpoint} />
-          <div className="settings-connection-heading">
-            <strong>Your own model server</strong>
-          </div>
-          <p>
-            Ollama, LM Studio, llama.cpp or any other OpenAI-compatible server, on this computer or
-            elsewhere. CatKit hasn’t tested their models: building needs one with vision and tool
-            calling.
-          </p>
-          {adding ? (
-            <EndpointForm onDone={() => setAdding(false)} onChanged={refresh} />
-          ) : (
-            <div className="settings-actions">
-              <button type="button" className="small-button" onClick={() => setAdding(true)}>
-                Add server…
-              </button>
-            </div>
-          )}
-        </li>
-        <li>
-          <ConnectionLogo src={connectionLogos.blender} />
-          <ConnectionHeading
-            name="Blender"
-            connected={providers.blender}
-            status={providers.blender ? "Found" : "Not found"}
-          />
-          <p>
-            {providers.engine === "flesh"
-              ? "New models are made with Flesh. Blender changes the models made with it and finished files, and imports FBX files."
-              : "Builds, inspects and renders models."}{" "}
-            CatKit starts its own, without a window, when there is work. Open Blender to look at or
-            edit models yourself.
-          </p>
-          <div className="settings-actions">
-            {providers.blender ? (
-              <button
-                type="button"
-                className="small-button"
-                onClick={() => {
-                  setOpenError(null);
-                  window.catkit.openBlender().catch((cause) => setOpenError(errorMessage(cause)));
-                }}
-              >
-                Open Blender
-              </button>
-            ) : (
-              <a className="small-button" href={blenderDownload} target="_blank" rel="noreferrer">
-                Get Blender
-              </a>
-            )}
-          </div>
-          {openError && (
-            <p className="modal-error" role="alert">
-              {openError}
-            </p>
-          )}
-        </li>
-      </ul>
-    </section>
-  );
-}
-
-function ConnectionLogo({ src }: { src: string }) {
-  return (
-    <span className="settings-connection-logo">
-      <img src={src} alt="" draggable={false} />
-    </span>
-  );
-}
-
-function ConnectionHeading({
-  name,
-  connected,
-  status,
-}: {
-  name: string;
-  connected: boolean;
-  status?: string | undefined;
-}) {
-  return (
-    <div className="settings-connection-heading">
-      <strong>{name}</strong>
-      <span className="status-light" data-status={connected ? "ready" : "idle"}>
-        {status ?? (connected ? "Connected" : "Not connected")}
-      </span>
-    </div>
-  );
-}
-
-function KeyConnection({
-  provider,
-  connected,
-  onChanged,
-}: {
-  provider: KeyProvider;
-  connected: boolean;
-  onChanged(): Promise<void>;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { name } = keyProviders[provider];
-  const [balance] = useTripoBalance(provider === "tripo" && connected);
-
-  async function saveKey(key: string): Promise<void> {
-    setSaving(true);
-    setError(null);
-    try {
-      await window.catkit.setProviderKey(provider, key);
-      await onChanged();
-      setDraft("");
-      setEditing(false);
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <li>
-      <ConnectionLogo src={connectionLogos[provider]} />
-      <ConnectionHeading name={name} connected={connected} />
-      <p>{keyDescriptions[provider]}</p>
-      {provider === "tripo" && connected && (
-        <p className="settings-balance">
-          {balance.status === "loading" ? (
-            "Checking balance…"
-          ) : balance.status === "unavailable" ? (
-            `Couldn’t read the balance${balance.error ? `: ${balance.error}` : "."}`
-          ) : (
-            <>
-              <b>{formatCredits(balance.balance.balance)}</b> left (≈ $
-              {creditsToUsd(balance.balance.balance).toFixed(2)})
-              {balance.balance.frozen > 0 &&
-                ` · ${formatCredits(balance.balance.frozen)} held by running tasks`}
-            </>
-          )}
-        </p>
-      )}
-      {editing ? (
-        <form
-          className="settings-key-form"
-          onSubmit={(event: FormEvent) => {
-            event.preventDefault();
-            void saveKey(draft.trim());
-          }}
-        >
-          <input
-            aria-label={`${name} API key`}
-            autoFocus
-            type="password"
-            autoComplete="off"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="Paste API key"
-            disabled={saving}
-          />
-          <button
-            type="button"
-            className="small-button"
-            onClick={() => {
-              setEditing(false);
-              setError(null);
-            }}
-            disabled={saving}
-          >
-            Cancel
-          </button>
-          <button className="small-button primary-button" disabled={!draft.trim() || saving}>
-            Save
-          </button>
-        </form>
-      ) : (
-        <div className="settings-actions">
-          <button
-            type="button"
-            className="small-button"
-            onClick={() => {
-              setDraft("");
-              setEditing(true);
-            }}
-          >
-            {connected ? "Replace key" : "Add key"}
-          </button>
-          {connected && (
-            <button
-              type="button"
-              className="small-button"
-              onClick={() => void saveKey("")}
-              disabled={saving}
-            >
-              Disconnect
-            </button>
-          )}
-        </div>
-      )}
-      {error && (
-        <p className="modal-error" role="alert">
-          {error}
-        </p>
-      )}
-    </li>
-  );
-}
-
-/** A model server the person added: whether it answers, and how to change or remove it. */
-function EndpointConnection({
-  endpoint: { name, baseUrl, hasKey },
-  answer,
-  onChanged,
-}: {
-  endpoint: SavedEndpoint;
-  answer: EndpointModels | undefined;
-  onChanged(): Promise<void>;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const count = answer?.models?.length;
-  return (
-    <li>
-      <ConnectionLogo src={modelProviderLogos.endpoint} />
-      <ConnectionHeading
-        name={name}
-        connected={count !== undefined}
-        status={
-          count !== undefined
-            ? `${count} ${count === 1 ? "model" : "models"}`
-            : answer
-              ? "Not connected"
-              : "Checking…"
-        }
-      />
-      <p className="settings-address">{baseUrl}</p>
-      {editing ? (
-        <EndpointForm
-          endpoint={{ name, baseUrl, hasKey }}
-          onDone={() => setEditing(false)}
-          onChanged={onChanged}
-        />
-      ) : (
-        <div className="settings-actions">
-          <button type="button" className="small-button" onClick={() => setEditing(true)}>
-            Edit
-          </button>
-          <button
-            type="button"
-            className="small-button"
-            onClick={() => {
-              setError(null);
-              window.catkit
-                .saveEndpoint(name, null)
-                .then(onChanged)
-                .catch((cause) => setError(errorMessage(cause)));
-            }}
-          >
-            Remove
-          </button>
-        </div>
-      )}
-      {(error ?? answer?.error) && (
-        <p className="modal-error" role="alert">
-          {error ?? answer?.error}
-        </p>
-      )}
-    </li>
-  );
-}
-
-/** The name, address and key of a model server: a new one, or `endpoint` to change. */
-function EndpointForm({
-  endpoint,
-  onDone,
-  onChanged,
-}: {
-  endpoint?: SavedEndpoint;
-  onDone(): void;
-  onChanged(): Promise<void>;
-}) {
-  const [name, setName] = useState(endpoint?.name ?? "");
-  const [address, setAddress] = useState(endpoint?.baseUrl ?? "");
-  const [key, setKey] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const id = useId();
-  const field = (
-    label: string,
-    value: string,
-    change: (value: string) => void,
-    props: ComponentProps<"input">,
-  ) => (
-    <>
-      <label htmlFor={`${id}-${label}`}>{label}</label>
-      <input
-        id={`${id}-${label}`}
-        autoComplete="off"
-        spellCheck={false}
-        disabled={saving}
-        value={value}
-        onChange={(event) => change(event.target.value)}
-        {...props}
-      />
-    </>
-  );
-  return (
-    <form
-      className="settings-endpoint-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        setSaving(true);
-        setError(null);
-        window.catkit
-          .saveEndpoint(name, address, key)
-          .then(onChanged)
-          .then(onDone)
-          .catch((cause) => {
-            setError(errorMessage(cause));
-            setSaving(false);
-          });
-      }}
-    >
-      {!endpoint && field("Name", name, setName, { placeholder: "ollama", autoFocus: true })}
-      {field("Address", address, setAddress, {
-        placeholder: "http://localhost:11434/v1",
-        autoFocus: !!endpoint,
-      })}
-      {field("API key", key, setKey, {
-        type: "password",
-        placeholder: endpoint?.hasKey ? "Saved; type to replace it" : "Only if it asks for one",
-      })}
       <div className="settings-actions">
-        <button type="button" className="small-button" onClick={onDone} disabled={saving}>
-          Cancel
-        </button>
-        <button
-          className="small-button primary-button"
-          disabled={!name.trim() || !address.trim() || saving}
-        >
-          Save
-        </button>
+        {found ? (
+          <button
+            type="button"
+            className="small-button"
+            onClick={() => {
+              setOpenError(null);
+              window.catkit.openBlender().catch((cause) => setOpenError(errorMessage(cause)));
+            }}
+          >
+            Open Blender
+          </button>
+        ) : (
+          <a className="small-button" href={blenderDownload} target="_blank" rel="noreferrer">
+            Get Blender
+          </a>
+        )}
       </div>
-      {error && (
+      {openError && (
         <p className="modal-error" role="alert">
-          {error}
+          {openError}
         </p>
       )}
-    </form>
+    </section>
   );
 }
 
@@ -605,12 +218,12 @@ const profileFields: Array<{
   {
     field: "about",
     label: "About",
-    placeholder: "Studio, attribution wishes, anything the agent should know…",
+    placeholder: "Studio, attribution wishes, anything your agent should know…",
     multiline: true,
   },
 ];
 
-/** Edits the app-wide profile the agent uses to credit the user's assets. Saving closes Settings. */
+/** Edits the app-wide profile agents use to credit the user's assets. Saving closes Settings. */
 function ProfileSettings({ onSaved }: { onSaved(): void }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [saving, setSaving] = useState(false);
@@ -645,9 +258,7 @@ function ProfileSettings({ onSaved }: { onSaved(): void }) {
       }}
     >
       <h3 id="settings-profile-title">Profile</h3>
-      <p className="settings-intro">
-        The agent uses these details to fill in the provenance of assets you make.
-      </p>
+      <p className="settings-intro">Your agent uses these details to credit the assets you make.</p>
       <div className="profile-fields">
         {profileFields.map(({ field, label, placeholder, multiline }) => {
           const props = {

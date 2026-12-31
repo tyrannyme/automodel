@@ -5,13 +5,11 @@ import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import {
-  appendThreadChat,
   createPack,
   findTurnaround,
   getPack,
   getPackText,
   listPacks,
-  setThreadSession,
   updatePack,
   packFile,
 } from "../src/main/store.ts";
@@ -43,19 +41,11 @@ test("the pack's text is the pack as getPack reads it", () => {
   assert.deepEqual(JSON.parse(getPackText(pack.id)), JSON.parse(JSON.stringify(getPack(pack.id))));
 });
 
-test("the text after a save here is the pack as read, with each message once", () => {
+test("the text after a save here is the pack as read", () => {
   const pack = createPack("Text");
   updatePack(pack.id, { name: "Saved" });
-  setThreadSession(pack.id, pack.id, "session");
-  appendThreadChat(pack.id, pack.id, {
-    id: "message",
-    role: "user",
-    text: "Only once, please",
-    createdAt: new Date().toISOString(),
-  });
   const text = JSON.parse(getPackText(pack.id));
-  assert.equal(text.threads[0].sessionId, "session");
-  assert.equal(getPackText(pack.id).split("Only once, please").length, 2);
+  assert.equal(text.name, "Saved");
   assert.deepEqual(text, JSON.parse(JSON.stringify(getPack(pack.id))));
 });
 

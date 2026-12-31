@@ -300,8 +300,8 @@ test("the agent groups, renames, moves, turns, scales, hides and ungroups", asyn
   const created = await run({ groups: [{ objectIds: ids.slice(0, 2), name: "Market stall" }] });
   assert.ok("createdGroupIds" in created);
   const groupId = created.createdGroupIds[0]!;
-  const output = arrange.toModelOutput!(created) as { value: { groups: unknown[] } };
-  assert.deepEqual(output.value.groups, [{ id: groupId, name: "Market stall", count: 2 }]);
+  const output = arrange.show!(created).data as { groups: unknown[] };
+  assert.deepEqual(output.groups, [{ id: groupId, name: "Market stall", count: 2 }]);
 
   await run({
     groups: [
@@ -332,8 +332,7 @@ test("the agent groups, renames, moves, turns, scales, hides and ungroups", asyn
     whole.createdObjectIds.includes(item.id),
   );
   assert.ok(copies.every((item) => item.groupId === copyGroup));
-  const listed = (arrange.toModelOutput!(whole) as { value: { groups: { name: string }[] } }).value
-    .groups;
+  const listed = (arrange.show!(whole).data as { groups: { name: string }[] }).groups;
   // Only the groups this call made or changed; the copied group is untouched.
   assert.deepEqual(
     listed.map((group) => group.name),
@@ -341,10 +340,9 @@ test("the agent groups, renames, moves, turns, scales, hides and ungroups", asyn
   );
   const part = await run({ duplicates: [{ objectId: ids[0] }] });
   assert.ok("createdObjectIds" in part);
-  assert.deepEqual(
-    (arrange.toModelOutput!(part) as { value: { groups: unknown[] } }).value.groups,
-    [{ id: groupId, name: "Stall", count: 4 }],
-  );
+  assert.deepEqual((arrange.show!(part).data as { groups: unknown[] }).groups, [
+    { id: groupId, name: "Stall", count: 4 },
+  ]);
   copies = getPack(pack.id).scenes[0]!.objects.filter((item) =>
     part.createdObjectIds.includes(item.id),
   );

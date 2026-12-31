@@ -150,8 +150,7 @@
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
-kbd,
-.ck-kbd {
+kbd {
   display: inline-flex;
   align-items: center;
   min-width: 18px;

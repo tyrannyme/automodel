@@ -293,7 +293,6 @@ test("an empty edit list reruns only when an imported module changed", async () 
     packId: pack.id,
     modelId: model.id,
     note: "Rerun",
-    userPrompt: "Rebuild the rook",
     referenceIds: [],
     preview: false,
     edits: [],

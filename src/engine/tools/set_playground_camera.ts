@@ -1,4 +1,3 @@
-import { toolOutput, toolOutputPart } from "eve/tools";
 import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { getPack, updateScene } from "../../main/store.ts";
@@ -22,7 +21,6 @@ import {
 } from "../lib/playground.ts";
 import { sentAs, uuid, vector3 } from "../../shared/schema-json.ts";
 import { cameraFocusDistance } from "../../shared/camera-focus.ts";
-import { writablePack } from "../lib/pack-access.ts";
 
 const side = z.number().int().min(64).max(4096);
 const shotInputSchema = z
@@ -35,7 +33,7 @@ const shotInputSchema = z
       .describe(
         "Show every later build in this shot too; a model the scene lacks stands at this Y-up point.",
       ),
-    // Few conversations film anything, so the fields are only named here; the skill explains them.
+    // Few agents film anything, so the fields are only named here; the guide explains them.
     film: sentAs(filmSchema.nullable(), {
       type: ["object", "null"],
       description:
@@ -184,11 +182,8 @@ async function saveShot(
 }
 
 export default defineTool({
-  description:
-    "Position and aim the playground camera, choose perspective/orthographic projection, or frame visible objects using actual loaded bounds. Hidden objects cannot be framed or focused. focusObjectId enables depth of field focused on that instance after the move; adjust lens opening/blur via arrange_playground postprocessing. Re-focus after changing the camera distance. Standard Y-up views: front from +Z, back -Z, right +X, left -X, top +Y, bottom -Y. fov is vertical degrees; viewHeight is orthographic world height. Changes are applied live and saved. shot saves a named view instead, and its film what capture_playground saves as WebM or GIF. Returns the resulting clean preview as vision input together with camera and scene bounds; review this image directly, and use playground_context for per-object bounds. capture_playground saves a deliverable. Omitted sceneId uses the first scene.",
   inputSchema: cameraInputSchema,
   async execute({ packId, sceneId, focusObjectId, shot, ...camera }, ctx) {
-    writablePack(packId);
     const pack = getPack(packId);
     const scene = sceneId ? pack.scenes.find((scene) => scene.id === sceneId) : pack.scenes[0];
     if (!scene) throw new Error("Playground scene not found in this pack.");
@@ -214,7 +209,7 @@ export default defineTool({
     );
     ctx.abortSignal?.throwIfAborted();
     // Saved from the scene as it is now, inside the pack's lock, so a change another
-    // conversation made while the viewport moved is kept.
+    // agent made while the viewport moved is kept.
     updateScene(packId, scene.id, (latest) => {
       if (!latest) throw new Error("Playground scene was removed while setting the camera.");
       if (focusObjectId) {
@@ -242,19 +237,14 @@ export default defineTool({
       return callPlayground(packId, scene.id, { type: "inspect" }, ctx.abortSignal);
     return result;
   },
-  toModelOutput({ base64, ...preview }) {
-    return toolOutput.content([
-      toolOutputPart.text(
-        JSON.stringify(
-          "scene" in preview
-            ? { ...playgroundView(preview), ...quickLook(preview) }
-            : {
-                ...preview,
-                ...("shot" in preview && !("film" in preview) && quickLook(preview.shot)),
-              },
-        ),
-      ),
-      ...(base64 ? [toolOutputPart.file(base64, { mediaType: "image/png" })] : []),
-    ]);
-  },
+  show: ({ base64, ...preview }) => ({
+    data:
+      "scene" in preview
+        ? { ...playgroundView(preview), ...quickLook(preview) }
+        : {
+            ...preview,
+            ...("shot" in preview && !("film" in preview) && quickLook(preview.shot)),
+          },
+    images: base64 ? [{ base64, mimeType: "image/png" }] : [],
+  }),
 });

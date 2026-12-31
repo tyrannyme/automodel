@@ -4,9 +4,7 @@ export type ErrorCode =
   | "bad_input"
   | "not_found"
   | "ambiguous"
-  | "needs_approval"
   | "needs_person"
-  | "paid_off"
   | "blender_missing"
   | "renderer_unavailable"
   | "missing"
@@ -27,7 +25,7 @@ export interface ErrorInfo {
   message: string;
   /** One concrete action that moves the caller on. */
   next?: string;
-  /** What the code is about: candidates, an approval ID and its cost, the claim's holder. */
+  /** What the code is about: candidates, the claim's holder. */
   details?: Record<string, unknown>;
 }
 

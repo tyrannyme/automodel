@@ -26,7 +26,6 @@ import {
   type PlaygroundShotCommand,
 } from "../../shared/playground-agent.ts";
 import { currentInvocation } from "../context.ts";
-import { currentThreadId } from "./pack-access.ts";
 
 const vector = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 const bounds = z
@@ -153,9 +152,8 @@ export interface StudioWindow {
 }
 
 /**
- * Sends one request to the desktop app's viewport. It names the conversation asking, so
- * the app can render it out of the user's view when they are looking at another one; the
- * request may wait while others use the viewport.
+ * Sends one request to the desktop app's viewport. The request may
+ * wait while others use the viewport.
  */
 export async function postToWindow(
   input: PlaygroundInput,
@@ -163,11 +161,10 @@ export async function postToWindow(
   signal?: AbortSignal,
 ): Promise<unknown> {
   const timeout = AbortSignal.timeout(playgroundQueueMs + playgroundTimeoutMs + 2000);
-  const threadId = currentThreadId();
   const response = await fetch(`${origin}/playground`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(threadId ? { ...input, threadId } : input),
+    body: JSON.stringify(input),
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   }).catch((error: unknown) => {
     if (signal?.aborted) throw error;

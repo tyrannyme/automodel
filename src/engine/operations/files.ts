@@ -123,7 +123,6 @@ export const fileOperations = [
         modelId: saved.modelId,
         model: bytes,
         report: unmeasured,
-        userPrompt: `Check the imported ${saved.name}`,
         enabled: true,
         abortSignal: signal,
       });

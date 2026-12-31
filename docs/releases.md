@@ -126,8 +126,7 @@ waiting for a turn. FBX and preview times overlap.
 A newer job waits for the renderer. It cannot cancel a preview. A busy studio window
 can time out while waiting to draw the showcase. The headless browser stops if a
 drawing command does not answer within about two minutes. The release error names
-the picture and reports the renderer's reason. Stopping a chat turn can send
-`cancel_job`, just like `catkit job cancel`. Stopping the engine interrupts the job.
+the picture and reports the renderer's reason. `cancel_job` stops it, as `catkit job cancel` does. Stopping the engine interrupts the job.
 
 **Export as WIP**, beside Build, builds despite the problems with single pieces, for
 sharing work in progress. The ZIP is named `…_v1.1-wip.zip`, and its README.txt,
@@ -283,7 +282,7 @@ at the top of `glb-collision.ts`.
 
 ### Concurrent saves and interrupted writers
 
-CatKit and Eve serialize each pack's manifest edits with a shared lock before
+CatKit's processes serialize each pack's manifest edits with a shared lock before
 reading the pack, so independent edits do not overwrite each other. Saves
 wait up to five seconds for a busy pack. While other saves keep taking the pack in
 turn, a save waits on, until five seconds after the latest of them took it (ten
@@ -318,17 +317,14 @@ manifest was saved must be retried.
 
 `library.json` names the library's format and `schemaVersion` each pack's. CatKit refuses a newer
 one it doesn't know and leaves every byte as it is. Every process that opens a library checks, and
-every write into a pack, pictures and conversation memory included, checks again while it holds the
+every write into a pack, pictures included, checks again while it holds the
 pack's lock. So an update that changes the format must write the new marker first and then convert
 each pack under that pack's lock: a CatKit that was open before then can't write a pack by the old
 rules.
 
 A missing file is a new one, and a damaged one is an error that names it: CatKit never replaces
-`library.json`, a `pack.json`, `settings.json`, `paid.json` or `providers.json` that it can't read. Nothing
-paid runs while `paid.json` is damaged. Packs that can't be read are listed in **All packs** and by
+`library.json`, a `pack.json`, or `settings.json` that it can't read. Packs that can't be read are listed in **All packs** and by
 `catkit pack list`.
-
-A pack's conversations are in its `pack.json`, not in files of their own, so one save covers both.
 
 CatKit writes a pack's files beside their places and moves them there once they are whole, so a full
 disk or a killed process leaves no half of one. What a killed process was writing, such as
@@ -343,18 +339,18 @@ backed up and restored anywhere.
 ## Backups
 
 **Pack ▸ Back up** saves all of a pack: every model and module version, sources,
-references, captures, palettes, conversations, release History and files that old links
-use. It leaves out provider settings and agent sessions, and names no folders of your
-computer: a path in a conversation or a check report has your home folder as `~` and
+references, captures, palettes, remarks, release History and files that old links
+use. It names no folders of your
+computer: a path in a check report has your home folder as `~` and
 CatKit's data folder as `…`, and History keeps a release's file name but not where you
 saved it. Use **Releases** to share assets. Keep backups outside the pack's own folder.
 
 **Pack ▸ Restore from backup** adds the backup as a separate pack and leaves the original
-alone. Restored conversations keep their history and start new agent sessions. A backup
+alone. A backup
 can come from anyone, so before writing anything CatKit checks the names, sizes, IDs and
 the pack's own file, that everything the pack needs is there, and that your disk has room.
 It checks each file against the backup's checksums as it unpacks it, and each GLB for
-[files outside itself](providers.md#generating-by-hand), and for parts that hang from
+[files outside itself](modeling.md#importing-models), and for parts that hang from
 themselves or draw more than 50 million vertices and triangle corners, which would take too
 long to open. The pack joins your library once all of it is there. A backup made by a newer CatKit says so. Restoring runs no code.
 Rebuilding runs the pack’s Python with your permissions, so check a stranger's scripts and

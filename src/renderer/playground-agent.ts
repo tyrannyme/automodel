@@ -1,14 +1,13 @@
 import { useEffect, useRef, type RefObject } from "react";
 import type { Pack } from "../shared/pack.ts";
+import { playgroundRoute } from "./playground-route.ts";
 import type { ViewportHandle } from "./viewport.tsx";
-import { conversations, playgroundRoute } from "./conversations.ts";
 import {
   offscreenPlayground,
   runPlaygroundRequest,
-  type GroundedStep,
   type PlaygroundHandler,
 } from "./playground-runner.ts";
-import { toolEditLabel, type ChangeSource } from "./scene-history.ts";
+import type { ChangeSource } from "./scene-history.ts";
 
 let studio: { packId: string; handle: PlaygroundHandler } | null = null;
 
@@ -22,7 +21,7 @@ export function usePlaygroundRouter() {
       const controller = new AbortController();
       pending.set(request.requestId, controller);
       try {
-        const route = playgroundRoute(request, studio?.packId ?? null, conversations.visible);
+        const route = playgroundRoute(request, studio?.packId ?? null);
         const handle = route === "studio" ? studio?.handle : offscreenPlayground();
         if (!handle) throw new Error("The playground is not ready.");
         const result = await handle(request, controller.signal);
@@ -44,15 +43,7 @@ export function usePlaygroundRouter() {
   }, []);
 }
 
-/** Grounding is the agent's step, in the turn that asked for it. */
-export const groundedStep: GroundedStep = ({ packId, threadId }) => {
-  const tool = "ground_playground";
-  const turn = threadId ? conversations.turnOf(packId, threadId) : undefined;
-  conversations.packChanged(packId, tool, turn);
-  return { label: toolEditLabel(tool), key: turn };
-};
-
-/** The open pack's viewport serves the visible conversation's requests. */
+/** The open pack's viewport serves the requests about it. */
 export function usePlaygroundAgent(
   packId: string,
   viewport: RefObject<ViewportHandle | null>,
@@ -75,7 +66,6 @@ export function usePlaygroundAgent(
         (pack, sceneId, source) => showRef.current(pack, sceneId, source),
         (pack, modelId) => showModelRef.current(pack, modelId),
         () => active,
-        groundedStep,
       );
     const entry = { packId, handle };
     studio = entry;

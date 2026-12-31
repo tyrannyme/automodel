@@ -10,7 +10,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
-  AtSign,
   Box,
   Check,
   ChevronRight,
@@ -40,7 +39,6 @@ import {
   isContextMenuKey,
   type ContextMenuPoint,
 } from "./context-menu.tsx";
-import { CitePopover } from "./cite-popover.tsx";
 import { Modal } from "./modal.tsx";
 import {
   actionTargets,
@@ -123,7 +121,7 @@ function layoutOrder(layout: FolderLayout): PackModel[] {
  * The Models tab of the bottom tray: one toolbar row of filters and a vertically
  * scrolling set of cards grouped by folder, and by family (White, Black, …) when the
  * names share one. Cards support multi-selection (Ctrl/Cmd+click, Shift+click,
- * Ctrl/Cmd+A, Escape), a context menu, and dragging into the playground or chat.
+ * Ctrl/Cmd+A, Escape), a context menu, and dragging into the scene.
  */
 export function ModelTray({
   pack,
@@ -136,8 +134,7 @@ export function ModelTray({
   onOpen,
   onDragModel,
   onAddToScene,
-  onMention,
-  onCite,
+  onSend,
   onChanged,
   onError,
   onFirstAction,
@@ -155,9 +152,8 @@ export function ModelTray({
   /** The card being dragged and every model that travels with it; null when the drag ends. */
   onDragModel(modelId: string | null, group: string[]): void;
   onAddToScene(modelIds: string[]): void;
-  onMention(names: string[]): void;
-  /** Attach the models to the chat composer as a citation with an optional comment. */
-  onCite(names: string[], comment: string): void;
+  /** Starts a remark about these models. */
+  onSend(models: PackModel[]): void;
   onChanged(): Promise<void>;
   onError(message: string): void;
   /** The first actions an empty pack offers in place of an empty grid. */
@@ -165,8 +161,6 @@ export function ModelTray({
 }) {
   const [selection, setSelection] = useState<TraySelection>(emptySelection);
   const [menu, setMenu] = useState<MenuRequest | null>(null);
-  // The comment popover opens where the menu was, for the models the menu acted on.
-  const [citing, setCiting] = useState<MenuRequest | null>(null);
   const [dialog, setDialog] = useState<{ kind: DialogKind; targets: string[] } | null>(null);
   const [cardSize, setCardSize] = useState(() => storedSize(cardSizeKey, cardSizes));
   const [tileSize, setTileSize] = useState(() => storedSize(tileSizeKey, tileSizes));
@@ -260,7 +254,6 @@ export function ModelTray({
 
   const menuModels = menu ? byId(menu.targets) : [];
   const dialogModels = dialog ? byId(dialog.targets) : [];
-  const citedModels = citing ? byId(citing.targets) : [];
 
   // The cards' handlers read the latest tray state through a ref, so they stay one
   // object for the tray's lifetime and never re-render a memoised card.
@@ -268,10 +261,8 @@ export function ModelTray({
   latest.current = { selection, order, byId, onDragModel, onOpen, openMenu };
   const [handlers] = useState<CardHandlers>(() => ({
     onDragStart(id) {
-      const { selection, order, byId, onDragModel } = latest.current;
-      const group = actionTargets(selection, id, order);
-      onDragModel(id, group);
-      return byId(group).map((item) => item.name);
+      const { selection, order, onDragModel } = latest.current;
+      onDragModel(id, actionTargets(selection, id, order));
     },
     onDragEnd() {
       latest.current.onDragModel(null, []);
@@ -505,7 +496,7 @@ export function ModelTray({
                     "reference",
                     ImagePlus,
                     "Add a reference image",
-                    "Concept art the agent should match.",
+                    "Concept art your agent should match.",
                   ],
                 ] as const
               ).map(([action, Icon, title, text]) => (
@@ -531,8 +522,7 @@ export function ModelTray({
           onClose={() => setMenu(null)}
           onOpen={() => onOpen(menuModels[0].id)}
           onAddToScene={() => onAddToScene(menuModels.map((item) => item.id))}
-          onMention={() => onMention(menuModels.map((item) => item.name))}
-          onCite={() => setCiting(menu)}
+          onSend={() => onSend(menuModels)}
           onSetRole={(role) =>
             void bulk(
               (model) => window.catkit.updateModel(pack.id, model.id, { role }),
@@ -540,27 +530,6 @@ export function ModelTray({
             )
           }
           onDialog={(kind) => setDialog({ kind, targets: menu.targets })}
-        />
-      )}
-      {citing && citedModels.length > 0 && (
-        <CitePopover
-          point={citing.point}
-          label={
-            citedModels.length === 1
-              ? `Cite ${citedModels[0].name}`
-              : `Cite ${citedModels.length} models`
-          }
-          onSave={(comment) => {
-            setCiting(null);
-            onCite(
-              citedModels.map((item) => item.name),
-              comment,
-            );
-          }}
-          onCancel={() => {
-            setCiting(null);
-            if (citing.returnFocus?.isConnected) citing.returnFocus.focus();
-          }}
         />
       )}
       {dialog?.kind === "delete" && dialogModels.length > 0 && (
@@ -662,8 +631,7 @@ function StatusChips({
 
 type CardHandlers = {
   onClick(id: string, modifiers: { toggle: boolean; range: boolean }): void;
-  /** Returns the names of every model in the drag, for chat tags. */
-  onDragStart(id: string): string[];
+  onDragStart(id: string): void;
   onDragEnd(): void;
   onMenu(id: string, point: ContextMenuPoint, returnFocus: HTMLElement | null): void;
 };
@@ -720,16 +688,13 @@ function ModelCardView({ packId, model, compact, active, picked, handlers }: Mod
       title={`${model.name} · ${statusLabel}${model.role === "scene-support" ? " · Scene support" : ""}${revision ? ". Drag into the playground" : ""}`}
       onDragStart={(event) => {
         if (!revision) return event.preventDefault();
-        const names = onDragStart(model.id);
+        onDragStart(model.id);
         // The world-space ghost is the drag image; hide the browser's card snapshot.
         const image = document.createElement("canvas");
         image.width = image.height = 1;
         event.dataTransfer.setDragImage(image, 0, 0);
         event.dataTransfer.effectAllowed = "copy";
         event.dataTransfer.setData("application/x-catkit-model", model.id);
-        event.dataTransfer.setData("text/x-catkit-tag", model.name);
-        if (names.length > 1)
-          event.dataTransfer.setData("text/x-catkit-tags", JSON.stringify(names));
       }}
       onDragEnd={onDragEnd}
       onContextMenu={(event) => {
@@ -800,8 +765,7 @@ function ModelCardMenu({
   onClose,
   onOpen,
   onAddToScene,
-  onMention,
-  onCite,
+  onSend,
   onSetRole,
   onDialog,
 }: {
@@ -812,8 +776,7 @@ function ModelCardMenu({
   onClose(): void;
   onOpen(): void;
   onAddToScene(): void;
-  onMention(): void;
-  onCite(): void;
+  onSend(): void;
   onSetRole(role: "deliverable" | "scene-support"): void;
   onDialog(kind: DialogKind): void;
 }) {
@@ -855,15 +818,8 @@ function ModelCardMenu({
             >
               Add {count}to {sceneName}
             </DropMenuItem>
-            <DropMenuItem icon={<AtSign size={15} />} onSelect={pick(onMention)}>
-              Mention {count}in chat
-            </DropMenuItem>
-            <DropMenuItem
-              icon={<MessageSquareQuote size={15} />}
-              title="Attach to your next message with an optional comment."
-              onSelect={pick(onCite)}
-            >
-              Cite {count}in chat…
+            <DropMenuItem icon={<MessageSquareQuote size={15} />} onSelect={pick(onSend)}>
+              Send {count}to agent…
             </DropMenuItem>
             <DropMenuSeparator />
             {single && (

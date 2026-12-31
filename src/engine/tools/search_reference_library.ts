@@ -22,9 +22,6 @@ type Asset = {
 };
 
 export default defineTool({
-  // Rarely used (at most 0.2% of calls in the build of a 362-model pack), so it stays out of
-  // every call's tool list; the agent finds it with eve__search. See AGENTS.md.
-  deferred: true,
   description:
     "Search the shared CC0 stylized 3D reference library by subject, creator, or pack. Returns original model paths for Blender inspection, descriptions, measured metadata where available, and license provenance. Empty query lists packs; use a collectionId to browse its models. These are third-party references, not generated project assets. Inspect geometry and materials before drawing construction conclusions.",
   inputSchema: z.object({

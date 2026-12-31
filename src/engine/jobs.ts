@@ -25,8 +25,6 @@ export interface JobRecord {
   createdAt: string;
   startedAt?: string;
   finishedAt?: string;
-  /** Paid tasks it started at a provider, which may finish there after the job has ended. */
-  providerTasks?: string[];
   /** Revisions it saved. They stand even when the job then failed or its engine died. */
   saved?: SavedRevision[];
   result?: Result;
@@ -54,7 +52,6 @@ export interface RunningJob {
   folder: string;
   /** Its first turn came: it is no longer only waiting in line. */
   started(): void;
-  providerTask(id: string): void;
   progress(text: string): void;
 }
 
@@ -82,13 +79,9 @@ const uncertain =
   "See first what is in the pack: it may be done. If it isn't, ask again, with a new requestId if you gave one.";
 
 /** A failure must not read as "nothing happened, try again" once something did, or may have. */
-function afterwards(saved: SavedRevision[] | undefined, tasks: string[] = []): { next?: string } {
+function afterwards(saved: SavedRevision[] | undefined): { next?: string } {
   if (saved?.length)
     return { next: "It saved a revision first (saved). Inspect that; don't repeat the call." };
-  if (tasks.length)
-    return {
-      next: `The paid task ${tasks.at(-1)} may still finish. Collect it at no cost with generate_3d_model { collectTaskId } instead of paying again.`,
-    };
   if (!saved) return { next: uncertain };
   return {};
 }
@@ -199,7 +192,7 @@ export function createJobs(options: {
         code: "interrupted",
         message: "CatKit's engine stopped while this job ran.",
         next: "Make the same call again: nothing was saved.",
-        ...afterwards(saved, record.providerTasks),
+        ...afterwards(saved),
       },
     });
   }
@@ -260,7 +253,7 @@ export function createJobs(options: {
           ...end,
           finishedAt: new Date().toISOString(),
           ...(saved?.length && { saved }),
-          ...(error && { error: { ...error, ...afterwards(saved ?? [], record.providerTasks) } }),
+          ...(error && { error: { ...error, ...afterwards(saved ?? []) } }),
         };
         running.delete(id);
         save(record);
@@ -273,10 +266,6 @@ export function createJobs(options: {
         progress(text) {
           const kept = records.get(id);
           if (kept && !finished(kept)) records.set(id, { ...kept, progress: text });
-        },
-        providerTask(task) {
-          record = { ...record, providerTasks: [...(record.providerTasks ?? []), task] };
-          save(record);
         },
       };
       const done = Promise.resolve()
@@ -326,7 +315,7 @@ export function createJobs(options: {
       job?.controller.abort(
         new CatkitError("cancelled", "A client cancelled the job with cancel_job."),
       );
-      // Work that can't be interrupted, such as a provider's reply, ends by itself.
+      // Work that can't be interrupted, such as a file being written, ends by itself.
       return this.wait(record.id, 10_000);
     },
     /** Newest first. */
@@ -349,7 +338,7 @@ export function createJobs(options: {
       ),
     /** Whether it ended without leaving anything, so that asking again may run it again. */
     cameToNothing(record: JobRecord): boolean {
-      if (record.saved?.length || record.providerTasks?.length) return false;
+      if (record.saved?.length) return false;
       if (record.state === "failed") return true;
       return record.state === "interrupted" && options.savedBy(record)?.length === 0;
     },

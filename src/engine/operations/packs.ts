@@ -306,7 +306,7 @@ export const packOperations = [
   }),
   operation({
     name: "backup_pack",
-    summary: "Back up all versions, conversations and references to one ZIP",
+    summary: "Back up all versions, remarks and references to one ZIP",
     description: `Save a ZIP for restore_pack. ${backupHelp}`,
     kind: "build",
     cli: { path: "pack backup", positional: ["to"] },

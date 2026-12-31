@@ -14,8 +14,6 @@ test("one capture gets every action, with the file actions first", () => {
     "Save as…",
     "Show in folder",
     "—",
-    "Mention in chat",
-    "Cite in chat…",
     "Use as pack reference",
     "Use as pack cover",
     "—",
@@ -29,8 +27,6 @@ test("a multi-selection counts its actions and drops the single-image ones", () 
   assert.deepEqual(labels(3), [
     "Copy 3 paths",
     "—",
-    "Mention 3 in chat",
-    "Cite 3 in chat…",
     "Use 3 as pack references",
     "—",
     "Remove 3 captures…",

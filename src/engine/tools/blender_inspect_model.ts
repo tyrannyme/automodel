@@ -1,4 +1,3 @@
-import { toolOutput, toolOutputPart } from "eve/tools";
 import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { getPack, readModelBytes } from "../../main/store.ts";
@@ -13,7 +12,6 @@ import {
 } from "../lib/blender-preview.ts";
 import { worldPicture } from "../lib/world-picture.ts";
 import { evaluateChecks, knownCheckFacts, type Finding } from "../lib/model-checks.ts";
-import { readablePack } from "../lib/pack-access.ts";
 import type { BlenderGeometryReport } from "../lib/blender-job.ts";
 
 /** The most meshes a plain view's report lists, heaviest first. */
@@ -40,12 +38,9 @@ export function inspectionReport(view: string, report: BlenderGeometryReport) {
 }
 
 export default defineTool({
-  description:
-    "Inspect the selected exported GLB in an isolated Blender scene. Use review for one contact sheet with perspective/front/side/back, a low three-quarter view from below (under hems, inside cuffs, under the chin) and a small-size thumbnail; it returns compact geometry and panel coordinates. Use portrait for the head from the front and both three-quarter angles, plus a small colour atlas when available. Use contacts for up to nine close-ups. First come the places the automatic checks named, each with its finding, then places worth a look: into open rims with another part inside them (a sleeve cuff around a hand, a hem over the legs, a collar around a neck), where parts cross panels such as roofs, walls, floors and trays, where a panel stops just short of another and leaves a visible slit, where two parts' faces coincide and flicker (z-fighting, black patches in renders), or where touching parts of one palette color change shade at the joint (banding), where distant views hide poke-through, gaps and texture artifacts; contactLayout names the parts, kind (opening, crossing, gap, overlap, seam or junction), gap width in meters and Blender coordinates in each panel. Geometry only chooses where to look: judge each close-up, since a chimney through a roof is intended and a purlin poking through it is not. Other views return one 768px image and the report with its 15 heaviest meshes. Blender is Z-up: front looks from -Y, side from +X. No floor is rendered; compare bounds.min[2] with Z=0 for ground clearance. Use wireframe for a perspective view of the exported triangles as dark lines on grey clay, to see where the triangle budget goes: flat faces cut into many triangles, small parts as dense as the body, or curves with too few segments. Use world for the model in the pack's world, at the game's size, with its size in pixels. This verifies a Blender round trip, not the target game engine.",
   inputSchema: z.object({
     packId: z.string().uuid(),
     modelId: z.string().uuid(),
-    userPrompt: z.string().min(1).describe("The user's asset request, quoted verbatim."),
     node: z.string().min(1).max(255).nullish(),
     clip: z.string().min(1).max(255).nullish(),
     seconds: z.number().nonnegative().nullish(),
@@ -68,8 +63,7 @@ export default defineTool({
       ])
       .default("perspective"),
   }),
-  async execute({ packId, modelId, userPrompt, view, node, clip, seconds }, ctx) {
-    readablePack(packId);
+  async execute({ packId, modelId, view, node, clip, seconds }, ctx) {
     const model = getPack(packId).models.find((item) => item.id === modelId);
     const revision = model && selectedRevision(model);
     if (!revision) throw new Error("This model needs a selected GLB to inspect.");
@@ -101,7 +95,6 @@ export default defineTool({
         ? inspectionGlb(bytes, node ?? undefined, clip ?? undefined, seconds ?? 0)
         : bytes,
       inspectAt: focused ? (seconds ?? 0) : undefined,
-      userPrompt,
       view,
       findings,
       abortSignal: ctx.abortSignal,
@@ -136,10 +129,8 @@ export default defineTool({
       timingMs: { render: Math.round(performance.now() - started) },
     };
   },
-  toModelOutput({ base64, ...inspection }) {
-    return toolOutput.content([
-      toolOutputPart.text(JSON.stringify(inspection)),
-      toolOutputPart.file(base64, { mediaType: "image/png" }),
-    ]);
-  },
+  show: ({ base64, ...inspection }) => ({
+    data: inspection,
+    images: [{ base64, mimeType: "image/png" }],
+  }),
 });

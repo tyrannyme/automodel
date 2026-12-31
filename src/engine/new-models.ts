@@ -7,7 +7,7 @@ import type { Engine } from "../shared/script-language.ts";
 
 /**
  * What the settings say new models are made with. An agent gets the words for that one engine:
- * its guide, and tools that ask for its language. The command and the chat read this without the
+ * its guide, and tools that ask for its language. The command reads this without the
  * engine, which is the one to say when the file is damaged.
  */
 export function newModels(userData = userDataFolder()): { engine: Engine; folder?: string } {
@@ -39,9 +39,6 @@ export function fleshPage(folder: string, name: string): string | undefined {
   return name === "moving" || file.endsWith(".ts") ? fs.readFileSync(file, "utf8") : undefined;
 }
 
-/** Who is told: an agent on the command line or MCP, or the app's chat, which goes by IDs and has skills. */
-export type Audience = "outside" | "chat";
-
 interface Words {
   summary: string;
   description: string;
@@ -49,17 +46,12 @@ interface Words {
 }
 
 /** What the tools that take a script say where it is one for Flesh. */
-function wording(audience: Audience): Record<string, Words> {
-  const chat = audience === "chat";
+function wording(): Record<string, Words> {
   const timeoutSeconds = "Limit for the script, up to 600 (default 180).";
-  const code = `TypeScript${chat ? "" : ", or @file with the path of a script"}. It imports its words from "flesh" and ends with export default { part, … }. Y up, metres, standing on y = 0, front facing +Z. ${chat ? "The `flesh` skill" : "The guide's `flesh` page"} has every word.`;
-  const by = chat ? "by ID" : "by name";
+  const code = `TypeScript, or @file with the path of a script. It imports its words from "flesh" and ends with export default { part, … }. Y up, metres, standing on y = 0, front facing +Z. The guide's \`flesh\` page has every word.`;
   const palette = (otherwise: string) =>
-    `The palette for \`import { palette } from "pack"\`, ${by}; ${otherwise} if left out.`;
+    `The palette for \`import { palette } from "pack"\`, by name; ${otherwise} if left out.`;
   const referenceIds = 'Reference images for `import { references } from "pack"`, PNG or JPEG.';
-  const again = chat
-    ? "rerun with blender_refine_model edits: []"
-    : "rebuild with build_models { module }";
   return {
     blender_create_model: {
       summary: "Build a planned model's first version with a TypeScript script",
@@ -95,15 +87,15 @@ function wording(audience: Audience): Record<string, Words> {
     },
     blender_inspect_model: {
       summary: "Draw a model from one view, or as a review or close-up sheet",
-      description: `Draw a model's selected GLB. review is a sheet of five views; contacts are close-ups of the places the checks named, and where parts cross or leave a slit; portrait is a character's head; world is the pack's world.${chat ? " expressions shows each expression at full weight. node draws one part by itself, and clip with seconds one moment of a clip." : ""} wireframe shows the exported triangles as dark lines on grey clay.`,
+      description: `Draw a model's selected GLB. review is a sheet of five views; contacts are close-ups of the places the checks named, and where parts cross or leave a slit; portrait is a character's head; world is the pack's world. wireframe shows the exported triangles as dark lines on grey clay.`,
     },
     pack_module: {
       summary: "Save, edit or remove code that several models' scripts import",
-      description: `Save TypeScript that model scripts import by name: write what a set has in common once, as exported functions with parameters. Send one of code, edits or remove. Changing a module rebuilds nothing; the result lists the models to ${again}.`,
+      description: `Save TypeScript that model scripts import by name: write what a set has in common once, as exported functions with parameters. Send one of code, edits or remove. Changing a module rebuilds nothing; the result lists the models to rebuild with build_models { module }.`,
       fields: {
         timeoutSeconds,
         name: 'As imported: chess_pieces for `import { knight } from "chess_pieces"`.',
-        code: `The module's whole source, starting with a one-line comment that says what it is for${chat ? "" : ", or @file with its path"}.`,
+        code: `The module's whole source, starting with a one-line comment that says what it is for, or @file with its path.`,
       },
     },
   };
@@ -137,8 +129,8 @@ export function fleshSchema<T>(schema: T): T {
 /** A tool's description and input for an agent whose new models are made with Flesh. */
 export function forFlesh<
   T extends { name: string; description?: string | undefined; inputSchema: object },
->(tool: T, audience: Audience): T {
-  const said = wording(audience)[tool.name];
+>(tool: T): T {
+  const said = wording()[tool.name];
   const inputSchema = fleshSchema(tool.inputSchema) as JsonSchema;
   if (!said) return { ...tool, inputSchema };
   const { fields = {}, summary, description } = said;
@@ -161,7 +153,7 @@ export const toolsFor = (engine: Engine, operations: OperationInfo[]): Operation
   engine === "blender"
     ? operations
     : operations.map((operation) => ({
-        ...forFlesh(operation, "outside"),
+        ...forFlesh(operation),
         ...(operation.name === "build_models" && {
           examples: {
             models: [

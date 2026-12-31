@@ -3,11 +3,11 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import type { TestContext } from "node:test";
-import { encodePng } from "../src/engine/lib/image-limits.ts";
 import type { Worker } from "../src/engine/blender-pool.ts";
 import { createBlenderPool } from "../src/engine/blender-pool.ts";
 import { createEngine, type EngineOptions } from "../src/engine/engine.ts";
 import type { Reply } from "../src/engine/protocol.ts";
+import { parseGlb, writeGlb } from "../src/shared/glb.ts";
 
 /** What CatKit asks of one Blender job, as far as the stand-in plays along. */
 export interface PlannedJob {
@@ -19,7 +19,54 @@ export interface PlannedJob {
   modules?: Record<string, string>;
 }
 
-const lantern = new URL("../fixtures/lantern.glb", import.meta.url);
+const lantern = fs.readFileSync(new URL("../fixtures/lantern.glb", import.meta.url));
+
+/** A lantern on a slab it stands a little way into: parts that cross, which a review shows up close. */
+export function crossingParts(): Buffer {
+  const { document, binary } = parseGlb(lantern) as {
+    document: { [list: string]: any[] };
+    binary: Uint8Array;
+  };
+  const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [i & 1, (i >> 1) & 1, (i >> 2) & 1]);
+  const at = corners.flatMap(([x, y, z]) => [x! - 0.5, y! * 0.1 - 0.05, z! - 0.5]);
+  const faces = [
+    [0, 4, 6, 2],
+    [1, 3, 7, 5],
+    [0, 1, 5, 4],
+    [2, 6, 7, 3],
+    [0, 2, 3, 1],
+    [4, 5, 7, 6],
+  ].flatMap(([a, b, c, d]) => [a!, b!, c!, a!, c!, d!]);
+  const start = Math.ceil(binary.length / 4) * 4;
+  const bytes = Buffer.concat([
+    Buffer.concat([binary], start),
+    Buffer.from(new Float32Array(at).buffer),
+    Buffer.from(new Uint16Array(faces).buffer),
+  ]);
+  const views = document.bufferViews!.push(
+    { buffer: 0, byteOffset: start, byteLength: 96 },
+    { buffer: 0, byteOffset: start + 96, byteLength: 72 },
+  );
+  const accessors = document.accessors!.push(
+    {
+      bufferView: views - 2,
+      componentType: 5126,
+      count: 8,
+      type: "VEC3",
+      min: [-0.5, -0.05, -0.5],
+      max: [0.5, 0.05, 0.5],
+    },
+    { bufferView: views - 1, componentType: 5123, count: 36, type: "SCALAR" },
+  );
+  const mesh = document.meshes!.push({
+    name: "Slab",
+    primitives: [{ attributes: { POSITION: accessors - 2 }, indices: accessors - 1 }],
+  });
+  const node = document.nodes!.push({ name: "Slab", mesh: mesh - 1 });
+  document.scenes![0].nodes.push(node - 1);
+  document.buffers![0].byteLength = bytes.length;
+  return Buffer.from(writeGlb(document, bytes));
+}
 
 /** The configuration a Blender job's script ends with. */
 export function jobConfig(code: string): PlannedJob {
@@ -27,12 +74,8 @@ export function jobConfig(code: string): PlannedJob {
   return JSON.parse(JSON.parse(call) as string) as PlannedJob;
 }
 
-const picture = encodePng(new Uint8Array(64 * 64 * 4).fill(200), { width: 64, height: 64 });
-
-const inspects = ({ code }: PlannedJob) => code.startsWith("catkit_view");
-
-/** Writes the files a real job leaves: a model and its report, or a render and its checks. */
-function perform(job: PlannedJob): void {
+/** Writes the files a real job leaves: a model and its report. */
+function perform(job: PlannedJob, model: Buffer): void {
   fs.writeFileSync(
     job.report,
     JSON.stringify({
@@ -47,25 +90,8 @@ function perform(job: PlannedJob): void {
       modules: Object.keys(job.modules ?? {}),
     }),
   );
-  if (job.output) fs.copyFileSync(lantern, job.output);
+  if (job.output) fs.writeFileSync(job.output, model);
   if (job.source) fs.writeFileSync(job.source, "BLENDER fake source");
-  fs.writeFileSync(path.join(job.work, "preview.png"), picture);
-  if (!inspects(job)) return;
-  const contacts = {
-    coordinateOrigin: "top-left",
-    imageSize: { width: 64, height: 64 },
-    panels: [{ kind: "crossing", parts: ["Body", "Lid"] }],
-  };
-  fs.writeFileSync(path.join(job.work, "contacts.json"), JSON.stringify(contacts));
-  fs.writeFileSync(
-    path.join(job.work, "checks.json"),
-    JSON.stringify({
-      objects: [{ name: "Body", triangles: 12, degenerate: 0, min: [0, 0, 0], max: [1, 1, 1] }],
-      materials: ["Wood"],
-      parts: 1,
-      bounds: { min: [-0.5, -0.5, 0], max: [0.5, 0.5, 1] },
-    }),
-  );
 }
 
 export interface FakeBlenders {
@@ -73,6 +99,8 @@ export interface FakeBlenders {
   /** How many were ever started, and the jobs each ran, in order. */
   started: number;
   jobs: PlannedJob[];
+  /** The GLB that every job exports. */
+  model: Buffer;
   /** Runs before each job; a promise holds it up. */
   before?: ((job: PlannedJob) => void | Promise<void>) | undefined;
 }
@@ -85,6 +113,7 @@ export function fakeBlenders(): FakeBlenders {
   const fake: FakeBlenders = {
     started: 0,
     jobs: [],
+    model: lantern,
     async start() {
       fake.started += 1;
       const ended = Promise.withResolvers<string>();
@@ -106,13 +135,12 @@ export function fakeBlenders(): FakeBlenders {
             fake.jobs.push(job);
             await fake.before?.(job);
             const reply = (value: object) => socket.end(JSON.stringify(value));
-            // Renders and checks run CatKit's own long scripts, which hold any word.
-            const says = (word: string) => !inspects(job) && job.code.includes(word);
+            const says = (word: string) => job.code.includes(word);
             if (says("crash")) return stop("Segmentation fault");
             if (says("hang")) return;
             if (says("raise"))
               return reply({ status: "error", message: "NameError: name 'wood' is not defined" });
-            perform(job);
+            perform(job, fake.model);
             reply({ status: "success", result: { executed: true, result: "" } });
           })();
         });

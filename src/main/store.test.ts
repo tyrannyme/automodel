@@ -9,7 +9,6 @@ import {
   addModel,
   addModels,
   addRevision,
-  appendThreadChat,
   copyFromPack,
   createPack,
   deleteModel,
@@ -33,7 +32,6 @@ import {
   addPdfDocument,
   addReference,
   renameCapture,
-  saveAnnotation,
   saveCapture,
   saveThumbnail,
   setPackCover,
@@ -266,7 +264,7 @@ test("scene deletion keeps captures available and refuses to delete the last sce
   assert.throws(() => deleteScene(pack.id, original.id), /at least one scene/);
 });
 
-test("removing a capture hides it from the shelf but keeps old chat image paths readable", () => {
+test("removing a capture hides it from the shelf but keeps its file readable", () => {
   const pack = createPack("Capture removal");
   const relative = saveCapture(pack.id, Buffer.from("image").toString("base64")).captures[0]!;
   renameCapture(pack.id, relative, "Hero view");
@@ -340,18 +338,6 @@ test("a pack's cover is its chosen capture, else its latest one", () => {
   removeCapture(pack.id, first);
   assert.equal(getPack(pack.id).coverCapture, undefined);
   assert.equal(cover(), second);
-});
-
-test("annotated views are saved as pack images outside the capture shelf", () => {
-  const pack = createPack("Annotations");
-  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
-  const relative = saveAnnotation(pack.id, png.toString("base64"));
-  assert.match(relative, /^annotations\/[a-f0-9-]{36}\.png$/);
-  const saved = getPack(pack.id);
-  assert.deepEqual(saved.annotations, [relative]);
-  assert.deepEqual(saved.captures, pack.captures);
-  assert.equal(readAsset(pack.id, relative), `data:image/png;base64,${png.toString("base64")}`);
-  assert.throws(() => saveAnnotation(pack.id, Buffer.from("not a png").toString("base64")), /PNG/);
 });
 
 test("the manifest is written compact, and an older pretty one still reads and is kept fresh", () => {
@@ -559,36 +545,6 @@ test("removeReference takes a reference off the pack or a model and keeps its fi
     0,
   );
   assert.ok(fs.existsSync(path.join(dataDirectory, "packs", pack.id, packReference.path)));
-});
-
-test("a replayed chat message isn't saved again; an edited or repeated one is", () => {
-  const pack = createPack("Replay");
-  const manifest = path.join(dataDirectory, "packs", pack.id, "pack.json");
-  const entry = {
-    id: "event-1",
-    role: "user" as const,
-    text: "Make a lantern",
-    createdAt: "2026-12-01T10:00:00.000Z",
-    turnId: "turn-1",
-  };
-  appendThreadChat(pack.id, pack.id, entry);
-  const saved = fs.statSync(manifest);
-  const updatedAt = getPack(pack.id).threads![0]!.updatedAt;
-  // Opening the conversation replays the same event: no write, no newer updatedAt.
-  appendThreadChat(pack.id, pack.id, { ...entry });
-  assert.equal(fs.statSync(manifest).ino, saved.ino);
-  assert.equal(getPack(pack.id).threads![0]!.updatedAt, updatedAt);
-  // The same words sent again are a new event with an ID of their own.
-  appendThreadChat(pack.id, pack.id, { ...entry, id: "event-2" });
-  // An entry saved under its ID before and now different is replaced.
-  appendThreadChat(pack.id, pack.id, { ...entry, text: "Make two lanterns" });
-  assert.deepEqual(
-    getPack(pack.id).threads![0]!.chat.map((item) => [item.id, item.text]),
-    [
-      ["event-1", "Make two lanterns"],
-      ["event-2", "Make a lantern"],
-    ],
-  );
 });
 
 test("a dropped GLB that fails its checks leaves no empty model", () => {

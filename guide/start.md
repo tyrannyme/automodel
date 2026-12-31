@@ -19,7 +19,8 @@ is new gets one.
 2. `plan_models`: a brief for each model, with its real size in metres, its parts and what makes
    it recognisable. Put what can be measured in `acceptance`, such as
    `size: { width, depth, height }`, and the triangle limit in `triangleBudget` (25,000 unless the
-   pack says otherwise).
+   pack says otherwise). `guide { topic: "planning" }` has more, and says when to build a rough shape
+   first.
 3. `blender_create_model` builds one model, and `build_models` as many as you like in one call.
    Anything two models share goes in a `pack_module` first, so each script stays a few lines. Keep
    scripts in files where you can: `code: "@/path/to/crate.py"` reads one.
@@ -52,10 +53,7 @@ For portable particles, trails and smoke, read `guide { topic: "effects" }`.
 - Long work is a job with an ID, and runs on whether or not anyone waits for it: don't start it
   twice. `get_job` waits for its result.
 - Errors have a `code`, a `message` and often `next`, the thing to do about it.
-- Some work costs the user money: `generate_reference_image`, `generate_3d_model` and
-  `process_3d_model`. Use them only when the user asks for it. They approve each request.
-  Approvals and settings are theirs: never run `catkit approve` or `catkit settings set`
-  unless they tell you to.
+- Settings are the user's: never run `catkit settings set` unless they tell you to.
 - `save_pack_note` keeps what the next agent should know about a pack, such as a technique that
   worked. Read the notes there are with `pack_notes`.
 - The person can answer in the app: they draw on a view, pick models and write. `list_remarks` has what
@@ -67,5 +65,5 @@ For portable particles, trails and smoke, read `guide { topic: "effects" }`.
   each other's way.
 
 Load the skill that fits the look or the kind of model before you build: they hold most of what
-makes the result good. `find_tools` searches everything there is: operations, helpers, pages and
+makes the result good. `guide { topic: "blender" }` says which, by look and by motion. `find_tools` searches everything there is: operations, helpers, pages and
 skills.

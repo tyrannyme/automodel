@@ -37,7 +37,7 @@ export function keepToCheckout(): void {
 /** When the engine's program was last changed: in a checkout, that is any file it runs. */
 function builtAt(root: string): number {
   const files = fromSource
-    ? ["agent", "src/engine", "src/main", "src/shared"].flatMap((folder) =>
+    ? ["src/engine", "src/main", "src/shared"].flatMap((folder) =>
         fs
           .readdirSync(path.join(root, folder), { recursive: true, encoding: "utf8" })
           .filter((name) => name.endsWith(".ts"))

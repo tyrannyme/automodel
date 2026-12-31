@@ -133,7 +133,7 @@ export function resolveNames(input: Record<string, unknown>): Record<string, unk
       ]),
     );
   };
-  // Beside the operation's own fields, `model` is a provider's, such as Tripo's.
+  // An operation that takes a `model` finds it itself.
   const { model, ...rest } = input;
   return {
     ...(resolve(rest) as Record<string, unknown>),

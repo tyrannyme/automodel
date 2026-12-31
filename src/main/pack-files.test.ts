@@ -5,12 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { unzipSync } from "fflate";
-import { withChatMemory } from "../engine/lib/chat-memory-store.ts";
 import { tinyHdr } from "../../tests/hdri-fixture.ts";
 import type { Pack } from "../shared/pack.ts";
 import {
   addModel,
-  chatMemoryDirectory,
   copyFromPack,
   createPack,
   exportBackup,
@@ -86,18 +84,6 @@ test("a module, HDRI or picture that isn't what its name says is written again",
   assert.deepEqual(readAssetBytes(pack.id, hdri.path), fs.readFileSync(source));
   assert.deepEqual(readAssetBytes(pack.id, hdri.previewPath), preview);
   assert.equal(getPack(pack.id).hdris!.length, 1);
-
-  const memory = chatMemoryDirectory(pack.id, getPack(pack.id).threads![0]!.id);
-  const picture = Buffer.from("a picture of a crate");
-  const keep = () =>
-    withChatMemory(memory, (store) =>
-      store.archiveValue(`data:image/png;base64,${picture.toString("base64")}`),
-    );
-  const [image] = (await keep()).images;
-  const kept = path.join(memory, "images", image!.file);
-  fs.truncateSync(kept, 5);
-  await keep();
-  assert.deepEqual(fs.readFileSync(kept), picture);
 });
 
 test("a damaged module isn't copied to another pack, and one there is repaired", () => {

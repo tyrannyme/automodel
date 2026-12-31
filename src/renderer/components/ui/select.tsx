@@ -36,7 +36,7 @@ function Select({
 }) {
   const items = selectItems(children);
   // Base UI copies items into its store in an effect whenever the array changes. A new
-  // array on every render, as when a chat streams, keeps rewriting it, and a burst of
+  // array on every render keeps rewriting it, and a burst of
   // renders goes past React's update limit and blanks the window. Same items, same array.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const stableItems = useMemo(() => items, [itemsSignature(items)]);
