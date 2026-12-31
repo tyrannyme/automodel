@@ -119,16 +119,11 @@ If a step fails, delete the temporary file. On Windows a rename or a read can fa
 because another program has the file open: try again up to 10 times on `EPERM`, `EACCES` or `EBUSY`,
 waiting 10 ms after the first failure, 20 ms after the second and so on.
 
-CatKit doesn't flush these files to the disk before the rename. A backup's zip is flushed.
+CatKit flushes `library.json`, the `pack.json` of a pack it restores, and a backup's zip to the disk (`fsync`)
+between steps 2 and 3. It doesn't flush other files, so on some disks a power cut soon after a save can leave an
+empty file at the place. A program may flush any of them.
 
-There are two ways to name the temporary file and lay out JSON:
-
-| | Whole files | Records |
-| --- | --- | --- |
-| Used for | every file of a pack, thumbnails and zips, except the records | `library.json`, `settings.json`, `profile.json`, `app.json`, `engine.json`, `claims.json`, job records, waiting reviews, and in a pack `remarks/*.json` and `removed/*.json` |
-| Temporary name | `<name>.<pid>-<place>-<random>.tmp` | `<name>.<random>.tmp` |
-| JSON | `pack.json` has no spaces and no line end | indented by 1 space, with a line end |
-| File mode | the default | 0600: only its owner reads it |
+The temporary name is `<name>.<pid>-<place>-<random>.tmp`, such as `pack.json.4821-1f0c9a3e-77b2d410.tmp`:
 
 - `<pid>` is the writer's process ID in decimal.
 - `<random>` is 8 random hex digits.
@@ -136,8 +131,16 @@ There are two ways to name the temporary file and lay out JSON:
   space between them. The namespace is the number in the link `/proc/self/ns/pid`, and `0` where
   there is no such link.
 
-`pack.json.4821-1f0c9a3e-77b2d410.tmp` is a whole file's temporary name. Use this form for every file
-you write into a pack, records too: [backups leave it out](backup.md#entries) and CatKit sweeps it.
+[Backups leave these files out](backup.md#entries) and CatKit sweeps them.
+
+JSON is laid out in two ways:
+
+| | Whole files | Records |
+| --- | --- | --- |
+| Used for | every file of a pack, thumbnails and zips, except the records | `library.json`, `settings.json`, `profile.json`, `app.json`, `engine.json`, `claims.json`, job records, waiting reviews, and in a pack `remarks/*.json` and `removed/*.json` |
+| JSON | `pack.json` has no spaces and no line end | indented by 1 space, with a line end |
+| File mode | the default | 0600: only its owner reads it |
+
 Whitespace in the records and their order of fields mean nothing to a reader.
 
 `ports.json`, `window-token` and Poly Haven's lists are the exceptions, written in place.
@@ -169,8 +172,9 @@ If step 2, 3 or 4 fails, remove the new files again, but none that was already t
 
 | Left behind | Who removes it, and when |
 | --- | --- |
-| Temporary whole files in a pack | Each CatKit process, once per pack, after its first save of `pack.json`: every file under the pack's folder with that form of name, its own `<place>`, and a `<pid>` that no longer runs |
-| Temporary records | Nobody. They can be deleted once their writer is gone |
+| Temporary files in a pack | Each CatKit process, once per pack, after its first save of `pack.json`: every file under the pack's folder with that form of name, its own `<place>`, and a `<pid>` that no longer runs |
+| Temporary files right in the library's or the user data folder, and those under `jobs/`, `reviews/` and `effect-reviews/` | An engine that starts, by the same rule |
+| Temporary files of older versions, `<name>.<random>.tmp` | Nobody. Backups leave them out. They can be deleted while no CatKit runs |
 | New files that `pack.json` doesn't name | Nobody. They are harmless, and backups carry them |
 | `packs/catkit-<kind>-<pid>-<pid namespace>-<6 letters or digits>/` | An engine that starts, and every restore: those with this namespace and a `<pid>` that no longer runs. `<kind>` is lower-case letters and `-` |
 | Folders of the same form in the system's temporary folder | The app and the engine, when they start |
@@ -209,6 +213,7 @@ host=workshop
 pidns=4026531836
 boot=6b0c6c0e-3f0e-4f0e-8d0e-2f6f6a110b2f
 timens=4026531834
+machine=9d1c5f0a7be2364c
 end=1
 ```
 
@@ -223,10 +228,12 @@ One `name=value` a line, in this order, with a line end after the last.
 | `pidns` | the number in the link `/proc/self/ns/pid` | Linux |
 | `boot` | `/proc/sys/kernel/random/boot_id` | Linux |
 | `timens` | the number in the link `/proc/self/ns/time` | Linux, where it exists |
+| `machine` | the first 16 hex digits of the hash of `catkit <id>`, where `<id>` is the 32 hex digits in `/etc/machine-id`, or else in `/var/lib/dbus/machine-id` | Linux, where either file has them |
 | `end` | `1`. Without this line the file isn't whole | always |
 
 Write `start`, `pidns`, `boot` and `timens` only on Linux. `pidns`, `boot` and `timens` go together:
-leave all three out if the first two can't be read.
+leave all three out if the first two can't be read, and `machine` with them. Locks of older versions
+have no `machine`.
 
 ### Taking a lock
 
@@ -257,11 +264,15 @@ wakes. It is taken over only when its holder is certainly gone:
 1. There is a line `end=1`. If not: **not known**.
 2. `host` is this machine's. If not: **not known**.
 3. `pid` is a positive integer. If not: **not known**.
-4. On Linux, `pidns`, `boot` and `timens` are all this process's own, and the same ones are missing.
+4. On Linux, `machine` is there and this machine's own, and `boot` is there and another than now: the
+   machine has started again since, so every process of then is **gone**, in a container too. Without
+   `machine`, another `boot` proves nothing: containers and copied disks on several machines can share a
+   `host`.
+5. On Linux, `pidns`, `boot` and `timens` are all this process's own, and the same ones are missing.
    If not: **not known**. On other systems, if any of the three is there: **not known**.
-5. No process has that ID: **gone**. One has it that you may not ask about (`EPERM`): it **runs**.
-6. On Linux, `start` is there and that process started at another time: **gone**.
-7. Otherwise it **runs**.
+6. No process has that ID: **gone**. One has it that you may not ask about (`EPERM`): it **runs**.
+7. On Linux, `start` is there and that process started at another time: **gone**.
+8. Otherwise it **runs**.
 
 Remove the lock of a holder that is **gone** like this, so that two waiters can't remove a lock that
 a third has just taken:

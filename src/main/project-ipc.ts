@@ -265,9 +265,9 @@ export function registerProjectIpc(library: string) {
       filters: [{ name: "CatKit project backup", extensions: ["zip"] }],
     });
     if (result.canceled || !result.filePaths[0]) return null;
-    const { packId } = await inWorker("restore", [result.filePaths[0]], {
+    const { packId, leftOut } = await inWorker("restore", [result.filePaths[0]], {
       onProgress: archiveProgress(event, "Restoring the backup"),
     });
-    return getPack(packId);
+    return { pack: getPack(packId), leftOut };
   });
 }

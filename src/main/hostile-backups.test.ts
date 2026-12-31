@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { requireWholeGlb } from "./glb-check.ts";
+import { writeJson } from "./json-file.ts";
 import { unzipSync, zipSync, type Zippable } from "fflate";
 import { writeGlb } from "../shared/glb.ts";
 import type { Pack } from "../shared/pack.ts";
@@ -20,6 +21,8 @@ import {
   releaseCheck,
   restoreBackup,
   savePackNote,
+  setScene,
+  updatePack,
 } from "./store.ts";
 import { temporaryFolder } from "./temporary.ts";
 
@@ -478,4 +481,123 @@ test("a stopped restore leaves nothing", async () => {
     /stopped/,
   );
   assert.deepEqual(fs.readdirSync(directory, { recursive: true }), before);
+});
+
+test("what a later save would refuse is left out of a restored pack, by name", async () => {
+  const good = await goodBackup();
+  const pack = json(good["pack.json"]!) as Pack;
+  const [model] = pack.models;
+  const [scene] = pack.scenes;
+  const at = "2026-01-02T03:04:05.678Z";
+  const camera = { position: [0, 1, 3], target: [0, 0, 0], projection: "perspective", fov: 40 };
+  const shot = { id: "front", name: "Front", width: 640, height: 360, camera };
+  const object = (id: string, to?: string) => ({
+    id,
+    modelId: model!.id,
+    position: [0, 0, 0],
+    rotation: [0, 0, 0],
+    scale: 1,
+    ...(to && { attached: { to, spot: "socket_top" } }),
+  });
+  const review = {
+    mode: "ready",
+    revisionId: model!.selectedRevisionId,
+    verdict: "revise",
+    defects: ["Thin"],
+    reviewer: "agent",
+    at,
+  };
+  const film = {
+    path: "films/walk.gif",
+    name: "Walk",
+    sceneId: scene!.id,
+    shotId: "front",
+    seconds: 2,
+    createdAt: at,
+  };
+  Object.assign(model!, {
+    acceptance: { maxMaterials: "two" },
+    reviews: [review, { ...review, defects: "Thin" }],
+  });
+  Object.assign(scene!, {
+    shots: [shot, shot, { ...shot, id: "wide", name: "Wide", width: 0 }],
+    objects: [
+      object("base"),
+      object("held", "base"),
+      object("lost", "nobody"),
+      object("one", "two"),
+      object("two", "one"),
+      { ...object("odd"), attached: true },
+    ],
+    effects: [{ set: "sparks", effect: "burst", position: [0, 0, 0] }],
+  });
+  Object.assign(pack, {
+    films: [film, { ...film, name: "Endless", seconds: 0 }],
+    world: { sceneId: scene!.id, shotId: "wide", at: [0, 0, 0] },
+  });
+  const files = { ...good, "films/walk.gif": Buffer.from("GIF89a"), "pack.json": text(pack) };
+  fs.writeFileSync(archive(), zipSync(listed(files)));
+  let leftOut: string[] = [];
+  const { id } = await restoreBackup(archive(), { onLeftOut: (items) => (leftOut = items) });
+  assert.deepEqual(leftOut, [
+    'the acceptance criteria of the model "Lantern"',
+    'a review of the model "Lantern"',
+    'the shot "Front" of the scene "Playground"',
+    'the shot "Wide" of the scene "Playground"',
+    'what 3 objects of the scene "Playground" hung from',
+    'the effect "burst" of the scene "Playground"',
+    'the film "Endless"',
+    "the pack's world",
+  ]);
+  const restored = getPack(id);
+  assert.equal(restored.models[0]!.reviews!.length, 1);
+  assert.deepEqual(
+    restored.films!.map(({ name }) => name),
+    ["Walk"],
+  );
+  assert.deepEqual(
+    restored.scenes[0]!.objects.filter(({ attached }) => attached).map((item) => item.id),
+    ["held", "two"],
+  );
+  for (const each of restored.scenes) setScene(id, each);
+  updatePack(id, { name: "Saved again" });
+
+  // As it was, no save of the pack went through.
+  fs.writeFileSync(packFile(id, "pack.json"), JSON.stringify({ ...pack, id }));
+  assert.throws(() => updatePack(id, { name: "Refused" }));
+});
+
+test("what a killed CatKit was writing stays out of a backup, also from an older version", async (t) => {
+  const { id } = createPack("Shared");
+  fs.mkdirSync(packFile(id, "remarks"));
+  const rename = t.mock.method(fs, "renameSync", () => {
+    throw new Error("killed");
+  });
+  const remove = t.mock.method(fs, "rmSync", () => undefined);
+  assert.throws(() => writeJson(packFile(id, "remarks/a.json"), {}), /killed/);
+  rename.mock.restore();
+  remove.mock.restore();
+  fs.writeFileSync(packFile(id, "remarks/b.json.0a1b2c3d.tmp"), "{");
+  const [left] = fs.readdirSync(packFile(id, "remarks"));
+  assert.match(left!, /^a\.json\.\d+-[0-9a-f]{8}-[0-9a-f]{8}\.tmp$/);
+  await exportBackup(id, archive());
+  const names = Object.keys(unzipSync(fs.readFileSync(archive())));
+  assert.deepEqual(names.sort(), ["catkit-backup.json", "pack.json"]);
+});
+
+test("library.json and a restored pack.json are on the disk before they take their places", async (t) => {
+  const { writeFileSync } = fs;
+  const flushed: string[] = [];
+  t.mock.method(
+    fs,
+    "writeFileSync",
+    (file: string, data: string, options?: { flush?: boolean }) => {
+      if (options?.flush) flushed.push(path.basename(String(file)).split(".json")[0]!);
+      return writeFileSync(file, data, options as never);
+    },
+  );
+  await goodBackup();
+  assert.deepEqual(flushed, ["library"]);
+  await restoreBackup(archive());
+  assert.deepEqual(flushed, ["library", "pack"]);
 });

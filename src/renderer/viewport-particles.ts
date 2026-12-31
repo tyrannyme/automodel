@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import { tsl, type ShaderNode, type Uniform } from "./tsl.ts";
 import type { PlaygroundScene } from "../shared/pack.ts";
+import { stored } from "../shared/stored.ts";
 import { sceneParticlesSchema, type SceneParticleEmitter } from "../shared/scene-particles.ts";
 
 const {
@@ -245,7 +246,7 @@ export function createViewportParticles(world: THREE.Scene) {
   };
   return {
     update(scene: PlaygroundScene, mode: string) {
-      const result = sceneParticlesSchema.safeParse(
+      const result = stored(sceneParticlesSchema).safeParse(
         mode === "playground" ? (scene.particles ?? []) : [],
       );
       const settings = result.success ? result.data : [];

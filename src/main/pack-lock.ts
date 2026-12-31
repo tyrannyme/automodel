@@ -59,10 +59,24 @@ function timeNamespace(): string | undefined {
 /** This machine's name, as one token. Two machines sharing a disk can't judge each other's PIDs. */
 const hostName = () => os.hostname().replace(/\s+/g, "_") || "unknown";
 
+/**
+ * This installation of the system (Linux), hashed as systemd asks of whoever writes it down.
+ * Containers mostly have none, and one that was given its machine's shares its boot too.
+ */
+function machine(): string | undefined {
+  for (const file of ["/etc/machine-id", "/var/lib/dbus/machine-id"]) {
+    const id = readOrUndefined(file)?.trim();
+    if (id && /^[0-9a-f]{32}$/.test(id))
+      return createHash("sha256").update(`catkit ${id}`).digest("hex").slice(0, 16);
+  }
+  return undefined;
+}
+
 /** This process as a lock file names it, for `lockOwner` to judge later. */
 export function ownerContents(): string {
   const start = processStartTime(process.pid);
   const world = processWorld();
+  const computer = world && machine();
   return [
     // Tells this lock apart from the same process's next one.
     `lock=${randomUUID()}`,
@@ -72,6 +86,7 @@ export function ownerContents(): string {
     ...(world?.ns && world.boot
       ? [`pidns=${world.ns}`, `boot=${world.boot}`, ...(world.time ? [`timens=${world.time}`] : [])]
       : []),
+    ...(computer ? [`machine=${computer}`] : []),
     // Last, so contents cut short by a writer that died mid-write never look complete.
     "end=1",
     "",
@@ -84,7 +99,9 @@ const field = (contents: string, name: string) =>
 /**
  * What became of the writer a lock file names. It is "gone" only when that is certain: its
  * process no longer exists, or (Linux) a process with that PID started at a different time,
- * so the PID was reused. One that can't be judged is "unknown", and its lock stays: a paused
+ * so the PID was reused, or the same machine has started again since, which ended every process
+ * in every container. A host's name doesn't make two machines the same, as containers and
+ * cloned disks share them, so that takes the machine's own ID. One that can't be judged is "unknown", and its lock stays: a paused
  * writer must not resume after another has taken ownership. The lock must be complete (its `end=1`
  * line) and name this machine. On Linux it must also name this reader's PID namespace,
  * time namespace and boot, or its PID means nothing here; elsewhere a lock that names
@@ -104,6 +121,9 @@ export function lockOwner(contents: string): "gone" | "running" | "unknown" {
     // Another container or an earlier boot: its PIDs can't be checked from here.
     const world = processWorld();
     if (!world?.ns || !world.boot) return "unknown";
+    const boot = field(contents, "boot");
+    const computer = field(contents, "machine");
+    if (boot && boot !== world.boot && computer && computer === machine()) return "gone";
     if (
       field(contents, "pidns") !== world.ns ||
       field(contents, "boot") !== world.boot ||
@@ -272,14 +292,14 @@ function release(lock: string, mine: string): void {
 
 /**
  * Serialize synchronous read/modify/write transactions across the app and the engine.
- * The settings, the keys and the spending have locks of their own, beside their files.
+ * The settings, the profile and the claims have locks of their own, beside their files.
  * Nested mutations in this process reuse the lock; never pass an async callback.
  * Locks live outside pack directories and are never stolen by age: a suspended
  * writer must not resume after a second writer has taken ownership. The file names
  * its writer's PID and machine (and, on Linux, when that process started, its PID and
- * time namespaces and the boot). A waiter that times out clears the lock only if that
- * writer is certainly gone (`lockOwnerGone`): its process no longer exists, or the PID
- * now belongs to a process that started later. Waiters clear it one at a time
+ * time namespaces, the boot and the machine). A waiter that times out clears the lock only if
+ * that writer is certainly gone (`lockOwnerGone`): its process no longer exists, the PID now
+ * belongs to a process that started later, or the machine has started again since. Waiters clear it one at a time
  * (`removeIfOwnerGone`). Any other lock stays, and the error says whether its writer runs.
  *
  * A waiter whose lock changes hands starts its wait afresh each time, since the

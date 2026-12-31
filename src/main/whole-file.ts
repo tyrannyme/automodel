@@ -1,29 +1,13 @@
-import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { processRuns } from "../engine/library.ts";
 import { CatkitError } from "../shared/errors.ts";
 import { replaceFile } from "./json-file.ts";
 import { LINK_UNSUPPORTED } from "./pack-lock.ts";
-import { processNamespace } from "./temporary.ts";
+import { stagedBy, stagedName } from "./staged-name.ts";
 
 // A file is written beside its place and moved there once it is whole, so a full disk or a
 // killed process never leaves half of one under a name that says it is there.
-
-/** This machine and its process namespace: elsewhere a process ID says nothing. */
-const here = createHash("sha256")
-  .update(`${os.hostname()} ${processNamespace()}`)
-  .digest("hex")
-  .slice(0, 8);
-const staged = /\.(\d+)-([0-9a-f]{8})-[0-9a-f]{8}\.tmp$/;
-
-/** Where this process writes a file before it takes its place. */
-export const stagedName = (target: string) =>
-  `${target}.${process.pid}-${here}-${randomUUID().slice(0, 8)}.tmp`;
-
-/** Whether a file is one CatKit is still writing, or left when it was killed. */
-export const isStaged = (name: string) => staged.test(name);
 
 /** Removes a staged file. One that can't be removed goes with the next sweep. */
 export function discard(file: string): void {
@@ -34,12 +18,12 @@ export function discard(file: string): void {
   }
 }
 
-/** Removes the staged files of ended processes from a folder and those in it. */
-export function sweepStaged(folder: string): void {
+/** Removes the staged files of ended processes from a folder and, unless told not to, those in it. */
+export function sweepStaged(folder: string, recursive = true): void {
   try {
-    for (const name of fs.readdirSync(folder, { recursive: true, encoding: "utf8" })) {
-      const [, pid, place] = staged.exec(name) ?? [];
-      if (place === here && !processRuns(Number(pid))) discard(path.join(folder, name));
+    for (const name of fs.readdirSync(folder, { recursive, encoding: "utf8" })) {
+      const pid = stagedBy(name);
+      if (pid !== undefined && !processRuns(pid)) discard(path.join(folder, name));
     }
   } catch {
     // They take space and nothing else.

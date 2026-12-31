@@ -598,7 +598,13 @@ export const answers: Record<string, Answer> = {
     result: object({ file, bytes: whole }),
     rules: ["to gets the ending .zip if it has none."],
   },
-  restore_pack: { result: object({ packId: id, name: text }) },
+  restore_pack: {
+    result: object({
+      packId: id,
+      name: text,
+      leftOut: some("What the backup held that CatKit can't save, in words.", texts).optional(),
+    }),
+  },
   workspace_status: {
     result: object({
       packId: id,

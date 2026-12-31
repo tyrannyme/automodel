@@ -416,12 +416,14 @@ export function App() {
 
   async function restoreBackup(): Promise<Pack | null> {
     const restored = await withArchiveProgress(() => window.catkit.restoreBackup());
-    if (restored) {
-      await refreshList();
-      setActiveId(restored.id);
-      setReleaseOpen(false);
-    }
-    return restored;
+    if (!restored) return null;
+    const { pack, leftOut } = restored;
+    await refreshList();
+    setActiveId(pack.id);
+    setReleaseOpen(false);
+    if (leftOut)
+      setError(`The backup was restored without what CatKit can't save: ${leftOut.join(", ")}.`);
+    return pack;
   }
 
   const activePack = packs.find((pack) => pack.id === activeId);

@@ -343,7 +343,7 @@ the pack's own file, that everything the pack needs is there, and that your disk
 It checks each file against the backup's checksums as it unpacks it, and each GLB for
 [files outside itself](modeling.md#importing-models), and for parts that hang from
 themselves or draw more than 50 million vertices and triangle corners, which would take too
-long to open. The pack joins your library once all of it is there. A backup made by a newer CatKit says so. [A backup](format/backup.md) lists every check. Restoring runs no code.
+long to open. The pack joins your library once all of it is there. A backup made by a newer CatKit says so. What CatKit couldn't save again, such as a film without its times, is left out, and it tells you what. [A backup](format/backup.md) lists every check. Restoring runs no code.
 Rebuilding runs its scripts [apart from your files](flesh.md#what-a-script-can-reach).
 
 Both work a file at a time on a thread of their own, so the window stays usable, and only

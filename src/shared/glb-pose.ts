@@ -3,7 +3,7 @@ import { z } from "zod";
 import { accessorView, type GlbDocument } from "./glb-complexity.ts";
 
 /** One moment of a clip that a scene object is held in, instead of its rest pose. */
-export const poseSchema = z.object({
+export const poseSchema = z.strictObject({
   clip: z.string().trim().min(1),
   seconds: z.number().nonnegative(),
 });

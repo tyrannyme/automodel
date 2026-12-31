@@ -64,6 +64,12 @@ function numberedSheet(images: Uint8Array[], layout: SheetLayout): Uint8Array {
   return encodePng(pixels, { width, height });
 }
 
+const mostNamed = 20;
+const briefly = (items: string[]) =>
+  items.length > mostNamed
+    ? [...items.slice(0, mostNamed), `${items.length - mostNamed} more`]
+    : items;
+
 /** Work that would hold up every other caller: zips, hashes and large images. */
 const tasks = {
   async backup(run: ArchiveRun, packId: string, destination: string, overwrite: boolean) {
@@ -71,8 +77,12 @@ const tasks = {
     return { bytes: fs.statSync(destination).size };
   },
   async restore(run: ArchiveRun, archive: string) {
-    const { id, name } = await restoreBackup(archive, run);
-    return { packId: id, name };
+    let leftOut: string[] = [];
+    const { id, name } = await restoreBackup(archive, {
+      ...run,
+      onLeftOut: (items) => (leftOut = items),
+    });
+    return { packId: id, name, ...(leftOut.length && { leftOut: briefly(leftOut) }) };
   },
   async release(
     run: ArchiveRun,

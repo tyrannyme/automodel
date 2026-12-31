@@ -111,11 +111,11 @@ test("a changed name changes nothing else in the example library", (t) => {
   );
 });
 
-/** Adds a field no CatKit knows wherever the schema doesn't forbid it, and counts them. */
-function addUnknown(value: unknown, given: Schema): number {
-  const schema = resolved(packSchema, given);
+/** Adds a field no CatKit knows to every object with fields of its own, and counts them. */
+function addUnknown(value: unknown, given: Schema, root = packSchema): number {
+  const schema = resolved(root, given);
   if (Array.isArray(value))
-    return value.reduce((sum: number, item) => sum + addUnknown(item, schema.items ?? {}), 0);
+    return value.reduce((sum: number, item) => sum + addUnknown(item, schema.items ?? {}, root), 0);
   if (!value || typeof value !== "object") return 0;
   const { properties = {}, additionalProperties } = schema;
   let count = 0;
@@ -123,13 +123,14 @@ function addUnknown(value: unknown, given: Schema): number {
     count += addUnknown(
       item,
       properties[name] ?? (typeof additionalProperties === "object" ? additionalProperties : {}),
+      root,
     );
   if (additionalProperties !== undefined) return count;
   (value as Record<string, unknown>).fromLater = { kept: true };
   return count + 1;
 }
 
-test("fields that CatKit doesn't know stay in a pack through other edits", (t) => {
+test("fields that CatKit doesn't know stay in a pack through other edits and a backup", async (t) => {
   const root = library(t);
   const file = path.join(root, "packs", everyField, "pack.json");
   const pack = parse(file) as Pack;
@@ -143,6 +144,43 @@ test("fields that CatKit doesn't know stay in a pack through other edits", (t) =
   store.updateModel(everyField, pack.models[0]!.id, { brief: "Another brief." });
   store.updatePack(everyField, { styleNotes: "Other notes." });
   assert.equal(count(), added);
+
+  const zip = path.join(root, "later.catkit.zip");
+  await store.exportBackup(everyField, zip);
+  const leftOut: string[] = [];
+  const { id } = await store.restoreBackup(zip, { onLeftOut: (items) => leftOut.push(...items) });
+  assert.deepEqual(leftOut, []);
+  const restored = fs.readFileSync(path.join(root, "packs", id, "pack.json"), "utf8");
+  assert.equal(restored.split('"fromLater"').length - 1, added);
+  store.setScene(id, store.getPack(id).scenes[0]!);
+});
+
+test("a saved scene's known fields are checked beside ones CatKit doesn't know", (t) => {
+  library(t);
+  const [scene] = store.getPack(everyField).scenes;
+  const later = { fromLater: true };
+  for (const change of [
+    { environment: { ...scene!.environment, ...later, fogDensity: 9 } },
+    { lights: [scene!.lights![0]!, { ...scene!.lights![0]!, ...later }] },
+    { particles: [{ ...scene!.particles![0]!, ...later, count: 0 }] },
+  ])
+    assert.throws(() => store.setScene(everyField, { ...scene!, ...change } as never));
+});
+
+test("fields that CatKit doesn't know stay in a remark through an answer", (t) => {
+  const root = library(t);
+  const folder = path.join(root, "packs", everyField, "remarks");
+  const name = fs.readdirSync(folder).find((item) => item.endsWith(".json"))!;
+  const remark = parse(path.join(folder, name));
+  const added = addUnknown(remark, remarkSchema, remarkSchema);
+  const file = path.join(folder, `${name}.new`);
+  fs.writeFileSync(file, JSON.stringify(remark));
+  fs.renameSync(file, path.join(folder, name));
+  markRead(everyField, name.slice(0, -5), "another agent");
+  answerRemark(everyField, name.slice(0, -5), "another agent", "I did.");
+  const text = fs.readFileSync(path.join(folder, name), "utf8");
+  assert.match(text, /I did\./);
+  assert.equal(text.split('"fromLater"').length - 1, added);
 });
 
 test("what the app writes is in the format", async (t) => {

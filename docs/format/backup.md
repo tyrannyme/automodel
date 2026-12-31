@@ -27,7 +27,7 @@ There are no entries for folders. Empty folders are lost.
 | In the pack | In the backup |
 | --- | --- |
 | Files or folders called `.env`, `.env.*`, `providers.json`, `credentials.json` or `secrets.json`, in any case | Nothing |
-| [Temporary whole files](library.md#writing-files): names that end in `.<pid>-<8 hex digits>-<8 hex digits>.tmp` | Nothing |
+| [Temporary files](library.md#writing-files): names that end in `.<pid>-<8 hex digits>-<8 hex digits>.tmp`, or in `.<8 hex digits>.tmp` as older versions left | Nothing |
 | A file `catkit-backup.json` in the pack's folder | Nothing |
 | A symbolic link, or a name that [doesn't work everywhere](pack.md#names-that-work-everywhere) | The backup fails |
 | `sessionId` of each of `threads` | `null` |
@@ -104,7 +104,7 @@ Then
 4. check each `.glb` and `.gltf`, and each version's file: refuse the backup if one is over 80 MB, names a file outside itself,
    has nodes that hang from themselves or over 1,000 deep, or draws more than 50 million vertices and triangle corners.
    One that is just damaged is kept, and can't be opened;
-5. write `pack.json`;
+5. write `pack.json`, without [what can't be saved](#what-is-left-out-of-a-restored-pack), and flush it to the disk;
 6. take the new pack's [lock](library.md#locks) and rename the folder to `packs/<new id>/`.
 
 If anything fails, delete the folder. Nothing in the library has changed then.
@@ -128,7 +128,7 @@ More than [reading a pack](pack.md#reading) asks for. "Here" means that the list
 | `modules` | A usable name, and the file here with that name in its path |
 | `effectSets` | `name`, `version`, `effects`, and the version's file here |
 | `scenes` | At least one. `background`, `ground`, `lighting` and `camera`; each object has a model of the pack, `position`, `rotation` and `scale` as finite numbers |
-| `environment`, `terrain`, `water`, `lights`, `particles`, `effects`, `postprocessing`, `groups`, `colors` | All their limits in [Scenes](pack.md#scenes), and no unknown fields where [the pack page](pack.md#fields-you-dont-know) says so. An `hdri` is one of `hdris` |
+| `environment`, `terrain`, `water`, `lights`, `particles`, `effects`, `postprocessing`, `groups`, `colors` | All their limits in [Scenes](pack.md#scenes). An `hdri` is one of `hdris` |
 | `hdris` | `name`, `path` in its form, and both files here |
 | `palettes`, `notes` | All their limits |
 | `threads` | `id`, `title`, `scope`, `chat` with `id`, `role`, `text` and `createdAt`, and `sessionId`, which is text or `null` |
@@ -137,8 +137,24 @@ More than [reading a pack](pack.md#reading) asks for. "Here" means that the list
 | `keepPartNames`, `releaseFbx` | Booleans |
 | `showcaseSceneId`, `activeThreadId` | An ID, if there. It needn't exist |
 
-Not checked: `shots`, `attached`, `world`, the other fields of `films`, `acceptance`, `reviews`, `provenance`, and all times.
-`null` counts as missing in the fields [older packs](pack.md#older-packs) have it in, and nowhere else.
+Not checked: `provenance`, and all times but a film's. `null` counts as missing in the fields [older packs](pack.md#older-packs) have it in, and nowhere else.
+
+### What is left out of a restored pack
+
+A later save would fail over these, and the pack can do without them. CatKit restores the rest and says what
+it left out: in the window, and to an agent in `leftOut`, up to 20 of them. The files stay.
+
+| Left out | When |
+| --- | --- |
+| A model's `acceptance` | It isn't as in [Models](pack.md#models) |
+| One of a model's `reviews` | `mode`, `revisionId`, `verdict`, `defects`, `reviewer` or `at` is missing or wrong |
+| One of a scene's `shots` | It isn't as in [Shots](pack.md#shots), or an earlier one has its `id` |
+| An object's `attached` | It lacks `to` or `spot`, names an object that isn't in the scene, or closes a circle. The object stays where it is |
+| One of a scene's `effects` | `effectSets` has no such effect, or it hangs from an object that isn't in the scene |
+| One of `films` | It isn't as in the schema |
+| `world` | It isn't as in the schema, or its scene has no such shot |
+
+A list that isn't one counts as a bad item.
 
 ## Older backups
 

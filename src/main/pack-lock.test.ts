@@ -9,7 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
 import { CatkitError } from "../shared/errors.ts";
-import { withFileLock, assertFileLockHeld, processStartTime } from "./pack-lock.ts";
+import { withFileLock, assertFileLockHeld, ownerContents, processStartTime } from "./pack-lock.ts";
 import { createPack, getPack, updatePack } from "./store.ts";
 
 const storeUrl = new URL("./store.ts", import.meta.url).href;
@@ -312,7 +312,7 @@ test(
     const elsewhere = [
       // Another container: its PIDs say nothing about ours.
       lockFor(pid, here.replace(/pidns=\d+/, "pidns=1")),
-      // An earlier boot.
+      // Another boot of a machine with this name: a version before `machine` can't say whether of this one.
       lockFor(pid, here.replace(/boot=\S+/, "boot=00000000-0000-0000-0000-000000000000")),
       // A time namespace of its own, or none recorded where this one has one.
       ...(here.includes("timens=")
@@ -380,6 +380,47 @@ test(
     } finally {
       Object.defineProperty(process, "platform", platform);
       fs.rmSync(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+function hasMachineId(): boolean {
+  try {
+    return /^[0-9a-f]{32}\s*$/.test(fs.readFileSync("/etc/machine-id", "utf8"));
+  } catch {
+    return false;
+  }
+}
+
+test(
+  "a lock from before this machine started again is dead, and one of its namesake isn't",
+  { skip: hasMachineId() ? false : "Linux with a machine ID only" },
+  (t) => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "catkit-boot-lock-"));
+    t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+    const lock = path.join(directory, "write.lock");
+    // A process ID that runs now, from another container: neither matters after a restart.
+    const earlier = ownerContents()
+      .replace(/boot=\S+/, "boot=00000000-0000-0000-0000-000000000000")
+      .replace(/pidns=\d+/, "pidns=1");
+    fs.writeFileSync(lock, earlier);
+    assert.equal(
+      withFileLock(lock, () => "recovered", 30),
+      "recovered",
+    );
+    for (const contents of [
+      earlier.replace(/machine=\S+/, "machine=0000000000000000"),
+      earlier.replace(/machine=\S+\n/, ""),
+      earlier.replace(/host=\S+/, "host=another-machine"),
+      earlier.replace(/boot=\S+\n/, ""),
+      earlier.replace("end=1\n", ""),
+    ]) {
+      fs.writeFileSync(lock, contents);
+      assert.throws(
+        () => withFileLock(lock, () => assert.fail("must not enter"), 30),
+        /Pack is busy/,
+        contents,
+      );
     }
   },
 );

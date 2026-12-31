@@ -131,7 +131,7 @@ delete the JSON first, then the PNG.
 modification time of the `remarks/` folder changes, in nanoseconds. A rename into the folder changes it.
 Writing into a file that is there doesn't, and nobody would see the change.
 
-**Unknown fields are lost** when CatKit next changes the remark. It keeps only the fields of the schema.
+Keep the fields you don't know, in the remark and in everything in it. CatKit does.
 
 ### Reading
 

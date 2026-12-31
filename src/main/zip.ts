@@ -3,7 +3,8 @@ import fs from "node:fs";
 import { pipeline } from "node:stream/promises";
 import zlib from "node:zlib";
 import { Deflate, deflateSync } from "fflate";
-import { discard, placeFile, stagedName } from "./whole-file.ts";
+import { stagedName } from "./staged-name.ts";
+import { discard, placeFile } from "./whole-file.ts";
 
 /**
  * Reads and writes ZIP files of any size with bounded memory: one file at a time, and

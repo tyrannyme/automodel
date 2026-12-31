@@ -190,7 +190,7 @@ declare global {
         wip: boolean,
       ): Promise<BuiltStorePack | null>;
       exportBackup(packId: string): Promise<string | null>;
-      restoreBackup(): Promise<Pack | null>;
+      restoreBackup(): Promise<{ pack: Pack; leftOut?: string[] } | null>;
       /** Asks where to save the store images; null when cancelled. Rejects a folder with other files. */
       chooseStoreImagesFolder(packId: string): Promise<string | null>;
       saveStoreImages(folder: string, files: Array<[string, Uint8Array]>): Promise<void>;

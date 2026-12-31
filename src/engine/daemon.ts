@@ -7,6 +7,7 @@ import { serveEngine } from "./http.ts";
 import { setTimeout as delay } from "node:timers/promises";
 import { openLibrary } from "../main/library-format.ts";
 import { sweepTemporary } from "../main/temporary.ts";
+import { sweepStaged } from "../main/whole-file.ts";
 import {
   ownLibrary,
   processRuns,
@@ -38,6 +39,8 @@ export function openEngine(
     sweepTemporary();
     sweepTemporary(path.join(library, "packs"));
     fs.mkdirSync(userData, { recursive: true });
+    for (const folder of [library, userData]) sweepStaged(folder, false);
+    for (const name of ["jobs", "reviews", "effect-reviews"]) sweepStaged(path.join(library, name));
     process.env.CATKIT_APP_ROOT = options.root;
     const engine = createEngine(options);
     return {

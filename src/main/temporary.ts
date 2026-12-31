@@ -2,15 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { processRuns } from "../engine/library.ts";
-
-/** Linux numbers processes per namespace, so in a container another one's ID says nothing. */
-export function processNamespace(): string {
-  try {
-    return /\[(\d+)\]/.exec(fs.readlinkSync("/proc/self/ns/pid"))?.[1] ?? "0";
-  } catch {
-    return "0";
-  }
-}
+import { processNamespace } from "./staged-name.ts";
 
 const owned = /^catkit-[a-z-]+-(\d+)-(\d+)-[A-Za-z0-9]{6}$/;
 

@@ -5,6 +5,7 @@ import type { SceneParticleEmitter } from "./scene-particles.ts";
 import type { PackHdri, PlaygroundScene } from "./pack.ts";
 import { hdriPathPattern, hdriSunSettings } from "./hdri.ts";
 import { vector2 } from "./schema-json.ts";
+import { stored } from "./stored.ts";
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a six-digit hex color, such as #87a66b.");
 
@@ -340,7 +341,7 @@ export function applySceneEnvironment(
     else if (hdri) {
       const merged = { ...next.hdri, ...hdri };
       if (!merged.path) throw new Error("Choose an HDRI file: hdri.path is required.");
-      next.hdri = hdriSchema.parse(merged);
+      next.hdri = stored(hdriSchema).parse(merged);
     }
     if (Object.keys(next).length) scene.environment = next;
     else delete scene.environment;

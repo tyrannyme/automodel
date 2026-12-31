@@ -391,7 +391,15 @@
       "limits": {"file": {"minLength": 1}},
       "result": {
         "type": "object",
-        "properties": {"packId": {"$ref": "#/definitions/Id"}, "name": {"type": "string"}},
+        "properties": {
+          "packId": {"$ref": "#/definitions/Id"},
+          "name": {"type": "string"},
+          "leftOut": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "What the backup held that CatKit can't save, in words."
+          }
+        },
         "required": ["packId", "name"],
         "additionalProperties": false
       }

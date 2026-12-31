@@ -11,6 +11,7 @@ import { sceneParticlesSchema } from "../../shared/scene-particles.ts";
 import { poseSchema } from "../../shared/glb-pose.ts";
 import { instanceColorsSchema } from "../../shared/instance-colors.ts";
 import { sceneGroupsSchema } from "../../shared/scene-groups.ts";
+import { stored } from "../../shared/stored.ts";
 import { z } from "zod";
 import { environmentSchema, terrainSchema, waterSchema } from "../../shared/scene-environment.ts";
 import {
@@ -47,8 +48,8 @@ const inspection = z.object({
         rotation: vector,
         scale: z.number().positive(),
         hidden: z.boolean().optional(),
-        colors: instanceColorsSchema.optional(),
-        pose: poseSchema.optional(),
+        colors: stored(instanceColorsSchema).optional(),
+        pose: stored(poseSchema).optional(),
         attached: attachmentSchema.optional(),
         groupId: z.string().optional(),
       }),
@@ -58,13 +59,13 @@ const inspection = z.object({
     background: z.enum(["cream", "sky", "slate"]),
     ground: z.enum(["plain", "grid", "none"]),
     lighting: z.enum(["studio", "warm", "dusk"]),
-    environment: environmentSchema.optional(),
-    terrain: terrainSchema.optional(),
-    water: waterSchema.optional(),
-    postprocessing: postprocessingSchema.optional(),
-    effects: sceneEffectSchema.array().optional(),
-    particles: sceneParticlesSchema.optional(),
-    lights: sceneLightsSchema.optional(),
+    environment: stored(environmentSchema).optional(),
+    terrain: stored(terrainSchema).optional(),
+    water: stored(waterSchema).optional(),
+    postprocessing: stored(postprocessingSchema).optional(),
+    effects: stored(sceneEffectSchema.array()).optional(),
+    particles: stored(sceneParticlesSchema).optional(),
+    lights: stored(sceneLightsSchema).optional(),
     camera: vector,
     cameraTarget: vector.optional(),
     cameraProjection: z.enum(["perspective", "orthographic"]).optional(),
@@ -93,7 +94,7 @@ const inspection = z.object({
       bounds: bounds.nullable(),
       groundHeight: z.number().finite().optional(),
       hidden: z.boolean().optional(),
-      colors: instanceColorsSchema.optional(),
+      colors: stored(instanceColorsSchema).optional(),
     }),
   ),
   bounds: bounds.nullable(),

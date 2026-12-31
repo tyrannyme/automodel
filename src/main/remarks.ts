@@ -48,10 +48,11 @@ export function packRemarks(packId: string): readonly Remark[] {
     .readdirSync(folder)
     .filter((name) => name.endsWith(".json") && isId(name.slice(0, -5)))
     .flatMap((name) => {
-      const { success, data } = remarkSchema.safeParse(
-        readDisposable(packFile(packId, `remarks/${name}`)),
-      );
-      return success && data.id === name.slice(0, -5) ? [data] : [];
+      // As it is on disk, with any field a newer CatKit put there: the next change writes it back.
+      const remark = readDisposable<Remark>(packFile(packId, `remarks/${name}`));
+      return remarkSchema.safeParse(remark).success && remark!.id === name.slice(0, -5)
+        ? [remark!]
+        : [];
     })
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   kept.set(folder, { stamp, remarks });
@@ -79,7 +80,8 @@ export function remarkPicture(packId: string, { id, picture }: Remark): string |
 const now = () => new Date().toISOString();
 const change = <T>(packId: string, work: () => T): T => changeFilesIn(folderOf(packId), work);
 function save(packId: string, remark: Remark): Remark {
-  writeJson(inFolder(packId, remark.id, "json"), remarkSchema.parse(remark));
+  remarkSchema.parse(remark);
+  writeJson(inFolder(packId, remark.id, "json"), remark);
   return remark;
 }
 

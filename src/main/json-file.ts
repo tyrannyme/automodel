@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { CatkitError } from "../shared/errors.ts";
+import { stagedName } from "./staged-name.ts";
 
 /** A file that is there but says nothing CatKit can trust. It is left as it is. */
 export const damagedFile = (file: string, problem: string, next: string) =>
@@ -44,12 +44,15 @@ export function readDisposable<T>(file: string): T | undefined {
   }
 }
 
-/** Whole or not at all, and only this user may read it: these files hold tokens and approvals. */
-export function writeJson(file: string, value: unknown): void {
+/**
+ * Whole or not at all, and only this user may read it: these files hold tokens and approvals.
+ * `flush` puts it on the disk first, for a file that must outlive a power cut.
+ */
+export function writeJson(file: string, value: unknown, flush = false): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const staged = `${file}.${randomUUID().slice(0, 8)}.tmp`;
+  const staged = stagedName(file);
   try {
-    fs.writeFileSync(staged, `${JSON.stringify(value, null, 1)}\n`, { mode: 0o600 });
+    fs.writeFileSync(staged, `${JSON.stringify(value, null, 1)}\n`, { mode: 0o600, flush });
     replaceFile(staged, file);
   } finally {
     fs.rmSync(staged, { force: true });

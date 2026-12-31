@@ -25,6 +25,7 @@ import {
   maxPdfPages,
   splitMarkdown,
 } from "../shared/documents.ts";
+import { stored } from "../shared/stored.ts";
 import { sceneLightsSchema } from "../shared/scene-lights.ts";
 import { instanceColorsSchema } from "../shared/instance-colors.ts";
 import { workCheckpointSchema, type WorkCheckpoint } from "../shared/work-checkpoint.ts";
@@ -62,6 +63,7 @@ import {
   restoreProjectBackup,
   writeProjectBackup,
   type ArchiveRun,
+  type RestoreRun,
 } from "./project-archives.ts";
 import {
   environmentSchema,
@@ -1465,16 +1467,16 @@ export function replaceScene(
 // `pack` is the one read inside this lock, when the caller has it: parsing a large
 // manifest twice per viewport edit costs as much as saving it.
 function writeScene(packId: string, scene: PlaygroundScene, pack = getPack(packId)): Pack {
-  if (scene.environment !== undefined) environmentSchema.parse(scene.environment);
+  if (scene.environment !== undefined) stored(environmentSchema).parse(scene.environment);
   const hdri = scene.environment?.hdri;
-  if (scene.terrain !== undefined) terrainSchema.parse(scene.terrain);
-  if (scene.water !== undefined) waterSchema.parse(scene.water);
-  if (scene.postprocessing !== undefined) postprocessingSchema.parse(scene.postprocessing);
-  if (scene.lights !== undefined) sceneLightsSchema.parse(scene.lights);
+  if (scene.terrain !== undefined) stored(terrainSchema).parse(scene.terrain);
+  if (scene.water !== undefined) stored(waterSchema).parse(scene.water);
+  if (scene.postprocessing !== undefined) stored(postprocessingSchema).parse(scene.postprocessing);
+  if (scene.lights !== undefined) stored(sceneLightsSchema).parse(scene.lights);
   if (scene.effects?.length) {
     const spots = modelSpots(pack);
     const objects = new Map(scene.objects.map((o) => [o.id, o]));
-    for (const row of sceneEffectSchema.array().parse(scene.effects)) {
+    for (const row of stored(sceneEffectSchema.array()).parse(scene.effects)) {
       if (!pack.effectSets?.some((s) => s.name === row.set && s.effects.includes(row.effect)))
         throw new Error("Unknown effect " + row.effect);
       if (row.attach) {
@@ -1484,7 +1486,7 @@ function writeScene(packId: string, scene: PlaygroundScene, pack = getPack(packI
       }
     }
   }
-  if (scene.particles !== undefined) sceneParticlesSchema.parse(scene.particles);
+  if (scene.particles !== undefined) stored(sceneParticlesSchema).parse(scene.particles);
   if (scene.shots !== undefined) shotsSchema.parse(scene.shots);
   validateAttachments(scene.objects);
   if (scene.groups !== undefined) sceneGroupsSchema.parse(scene.groups);
@@ -1493,8 +1495,8 @@ function writeScene(packId: string, scene: PlaygroundScene, pack = getPack(packI
   for (const object of scene.objects) {
     if (!pack.models.some((model) => model.id === object.modelId))
       throw new Error("Scene references a missing model.");
-    if (object.colors !== undefined) instanceColorsSchema.parse(object.colors);
-    if (object.pose !== undefined) poseSchema.parse(object.pose);
+    if (object.colors !== undefined) stored(instanceColorsSchema).parse(object.colors);
+    if (object.pose !== undefined) stored(poseSchema).parse(object.pose);
   }
   // Removing objects can leave a group empty; it goes with its last member.
   scene = tidyGroups(scene);
@@ -2119,7 +2121,7 @@ export function removeCapture(packId: string, relative: string): Pack {
 export const exportBackup = async (packId: string, destination: string, run?: ArchiveRun) =>
   writeProjectBackup(getPack(packId), packDir(packId), destination, run);
 
-export async function restoreBackup(archivePath: string, run?: ArchiveRun): Promise<Pack> {
+export async function restoreBackup(archivePath: string, run?: RestoreRun): Promise<Pack> {
   openLibrary(root());
   return restoreProjectBackup(archivePath, packsPath(), run);
 }

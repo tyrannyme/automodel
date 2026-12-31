@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { castFromEveryLayer, softenShadow } from "./viewport-shadows.ts";
 import type { PlaygroundScene } from "../shared/pack.ts";
+import { stored } from "../shared/stored.ts";
 import { sceneLightsSchema, type SceneLight } from "../shared/scene-lights.ts";
 
 type LocalLight = THREE.PointLight | THREE.SpotLight;
@@ -44,7 +45,8 @@ export function createViewportLights(world: THREE.Scene) {
   return {
     update(scene: PlaygroundScene, mode: string) {
       // Validate before allocating GPU resources, including for imported packs.
-      const settings = mode === "playground" ? sceneLightsSchema.parse(scene.lights ?? []) : [];
+      const settings =
+        mode === "playground" ? stored(sceneLightsSchema).parse(scene.lights ?? []) : [];
       const ids = new Set(settings.map((light) => light.id));
       for (const [id, light] of lights) if (!ids.has(id)) remove(id, light);
       for (const settingsLight of settings) {

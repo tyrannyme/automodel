@@ -116,22 +116,21 @@ Each save checks two things and fails if they don't hold: `films` has the shape 
 ### Fields you don't know
 
 Keep them: write back every object with the fields you read. CatKit does so for the pack and for each
-item that it changes in place. These are the exceptions.
+item that it changes in place, and no unknown field makes a save or a restore fail. These are the exceptions.
 
 | Where | What happens to an unknown field |
 | --- | --- |
-| The pack, a model, a version, a reference, a document, a sky, a scene, an object, a group, a review, an effect set, the old chat | Stays |
-| `environment`, its `hdri`, `terrain`, `water`, `postprocessing`, a light, a particle emitter, a scene's effect, an object's `colors` | Stays while the scene isn't saved. **Saving that scene fails**, and so does restoring a backup |
+| The pack, a model, a version, a reference, a document, a sky, a scene, an object, a group, a review, an effect set, the old chat, a [remark](remarks.md), and a scene's `environment`, its `hdri` and `postprocessing` | Stays |
+| `terrain`, `water`, a light, a particle emitter, a scene's effect, one of an object's `colors`, its `pose` | Lost when an agent gives that item, or its list, anew. Stays otherwise |
 | A palette, a note, `workCheckpoint`, `world`, a model's `provenance` | Lost when that item is saved again. Stays otherwise |
 | A module | Lost when the module is saved again |
 | A shot, its `camera` or `film` | Lost when a shot of that name is saved again |
 | `acceptance` | Lost when it is set again |
 | A release in `releaseHistory` | Lost when the same version is built again |
 | An effect set's file | The file can't be read |
-| [A remark](remarks.md) | Lost with its next change |
 | An item copied to another pack | Only the fields that a copy has are copied |
 
-The schema has `"additionalProperties": false` exactly where an unknown field makes a save fail.
+What agents give CatKit is held to stricter rules: a tool refuses a field that it doesn't know.
 
 ### What a save changes by itself
 

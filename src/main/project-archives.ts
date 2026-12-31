@@ -14,6 +14,7 @@ import { sceneEffectSchema, effectEditSchema, effectName } from "../shared/effec
 import { sceneParticlesSchema } from "../shared/scene-particles.ts";
 import { sceneLightsSchema } from "../shared/scene-lights.ts";
 import { sceneGroupsSchema } from "../shared/scene-groups.ts";
+import { stored } from "../shared/stored.ts";
 import { poseSchema } from "../shared/glb-pose.ts";
 import { instanceColorsSchema } from "../shared/instance-colors.ts";
 import { holdsKeys, unusableName } from "../shared/portable-path.ts";
@@ -21,7 +22,8 @@ import { CatkitError } from "../shared/errors.ts";
 import { hdriPathPattern } from "../shared/hdri.ts";
 import { packNoteInputSchema } from "../shared/pack-notes.ts";
 import { checkModelFile } from "./glb-check.ts";
-import { isStaged } from "./whole-file.ts";
+import { isStaged } from "./staged-name.ts";
+import { leaveOutUnsavable } from "./unsavable.ts";
 import { digestOf, openZip, writeZip, type Digest, type ZipEntry } from "./zip.ts";
 
 const BACKUP_MANIFEST = "catkit-backup.json";
@@ -42,6 +44,11 @@ export interface ArchiveRun {
   /** Replaces the file if there is one by the end. Without it, that file stays. */
   overwrite?: boolean | undefined;
   onProgress?: ((done: number, total: number) => void) | undefined;
+}
+
+export interface RestoreRun extends ArchiveRun {
+  /** Hears what the backup held that no pack can be saved with, and was left out. */
+  onLeftOut?: ((items: string[]) => void) | undefined;
 }
 
 /** Says how far `total` files are, a few times a second. */
@@ -390,27 +397,27 @@ function validPack(value: unknown, available: Set<string>, missing: string[]): v
             typeof object.scale === "number" &&
             Number.isFinite(object.scale) &&
             (object.colors === undefined ||
-              instanceColorsSchema.safeParse(object.colors).success) &&
-            (object.pose === undefined || poseSchema.safeParse(object.pose).success) &&
+              stored(instanceColorsSchema).safeParse(object.colors).success) &&
+            (object.pose === undefined || stored(poseSchema).safeParse(object.pose).success) &&
             optional(object.groupId, isName),
         ) &&
         (scene.groups === undefined ||
           (sceneGroupsSchema.safeParse(scene.groups).success &&
             scene.groups.every((group) => isName(group.id)))) &&
         (scene.environment === undefined ||
-          (environmentSchema.safeParse(scene.environment).success &&
+          (stored(environmentSchema).safeParse(scene.environment).success &&
             (!scene.environment.hdri ||
               (Array.isArray(pack.hdris) &&
                 pack.hdris.some((item) => item.path === scene.environment!.hdri!.path))))) &&
-        (scene.terrain === undefined || terrainSchema.safeParse(scene.terrain).success) &&
-        (scene.water === undefined || waterSchema.safeParse(scene.water).success) &&
+        (scene.terrain === undefined || stored(terrainSchema).safeParse(scene.terrain).success) &&
+        (scene.water === undefined || stored(waterSchema).safeParse(scene.water).success) &&
         (scene.postprocessing === undefined ||
-          postprocessingSchema.safeParse(scene.postprocessing).success) &&
+          stored(postprocessingSchema).safeParse(scene.postprocessing).success) &&
         (scene.effects === undefined ||
-          sceneEffectSchema.array().safeParse(scene.effects).success) &&
+          stored(sceneEffectSchema.array()).safeParse(scene.effects).success) &&
         (scene.particles === undefined ||
-          sceneParticlesSchema.safeParse(scene.particles).success) &&
-        (scene.lights === undefined || sceneLightsSchema.safeParse(scene.lights).success),
+          stored(sceneParticlesSchema).safeParse(scene.particles).success) &&
+        (scene.lights === undefined || stored(sceneLightsSchema).safeParse(scene.lights).success),
     )
   )
     return false;
@@ -583,12 +590,13 @@ function checkSpace(directory: string, bytes: number, files: number): void {
  * Unpacks a backup beside the library's packs, checks every file against the backup's own
  * list on the way, and only then gives the pack its place under a new ID. The names, sizes
  * and the pack's own file are checked before anything is written, and no more is ever
- * written than the backup said it holds and the disk has room for.
+ * written than the backup said it holds and the disk has room for. What a later save of the
+ * pack would refuse is left out of it.
  */
 export async function restoreProjectBackup(
   archivePath: string,
   packsDirectory: string,
-  run: ArchiveRun = {},
+  run: RestoreRun = {},
 ): Promise<Pack> {
   const zip = openZip(archivePath, { files: MAX_FILES, directoryBytes: MAX_JSON_BYTES });
   let temporary: string | undefined;
@@ -634,6 +642,7 @@ export async function restoreProjectBackup(
     checkPackFile(packed.value, path.join(archivePath, "pack.json"));
     checkPack(packed.value, new Set(expected.keys()), "This backup can't be restored.");
     const pack = sanitizedPack(packed.value);
+    const leftOut = leaveOutUnsavable(pack);
     const oldId = pack.id;
     do pack.id = crypto.randomUUID();
     while (fs.existsSync(path.join(packsDirectory, pack.id)));
@@ -670,10 +679,11 @@ export async function restoreProjectBackup(
       }
     }
     run.signal?.throwIfAborted();
-    fs.writeFileSync(path.join(staged, "pack.json"), JSON.stringify(pack));
+    fs.writeFileSync(path.join(staged, "pack.json"), JSON.stringify(pack), { flush: true });
     changePack(path.dirname(packsDirectory), pack.id, () =>
       fs.renameSync(staged, path.join(packsDirectory, pack.id)),
     );
+    if (leftOut.length) run.onLeftOut?.(leftOut);
     return pack;
   } catch (cause) {
     if (temporary) fs.rmSync(temporary, { recursive: true, force: true });

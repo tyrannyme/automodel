@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "pack.json",
-  "description": "A CatKit pack. docs/format/pack.md says what the schema can't. Where an object lists no additionalProperties, CatKit keeps fields it doesn't know. x-older marks what only older packs have and nothing reads.",
+  "description": "A CatKit pack. docs/format/pack.md says what the schema can't. CatKit keeps fields it doesn't know in every object. x-older marks what only older packs have and nothing reads.",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -656,8 +656,7 @@
         "color": { "$ref": "#/definitions/color" },
         "shadow": { "$ref": "#/definitions/color" },
         "highlight": { "$ref": "#/definitions/color" }
-      },
-      "additionalProperties": false
+      }
     },
     "group": {
       "type": "object",
@@ -813,11 +812,9 @@
             "background": { "type": "boolean", "description": "true when absent." },
             "blur": { "type": "number", "minimum": 0, "maximum": 1 },
             "modelView": { "type": "boolean", "description": "Also lights the view of one model." }
-          },
-          "additionalProperties": false
+          }
         }
-      },
-      "additionalProperties": false
+      }
     },
     "shape": { "type": "string", "enum": ["rectangle", "disc"] },
     "extent": { "type": "number", "minimum": 0.25, "maximum": 50, "description": "Metres." },
@@ -854,8 +851,7 @@
         "hillHeight": { "type": "number", "minimum": 0, "maximum": 3, "description": "Metres." },
         "hillScale": { "type": "number", "minimum": 0.5, "maximum": 20, "description": "Metres." },
         "hillSeed": { "type": "integer", "minimum": 0, "maximum": 9999 }
-      },
-      "additionalProperties": false
+      }
     },
     "water": {
       "type": "object",
@@ -868,8 +864,7 @@
         "level": { "type": "number", "minimum": -2, "maximum": 3, "description": "Metres, Y." },
         "color": { "$ref": "#/definitions/color" },
         "opacity": { "type": "number", "minimum": 0.2, "maximum": 1 }
-      },
-      "additionalProperties": false
+      }
     },
     "emitter": {
       "type": "object",
@@ -891,8 +886,7 @@
         "size": { "type": "number", "minimum": 0.01, "maximum": 0.5, "description": "Metres." },
         "speed": { "type": "number", "minimum": 0, "maximum": 3, "description": "Metres a second." },
         "seed": { "type": "integer", "minimum": 0, "maximum": 2147483647 }
-      },
-      "additionalProperties": false
+      }
     },
     "sceneEffect": {
       "type": "object",
@@ -907,8 +901,7 @@
           "properties": {
             "to": { "type": "string", "minLength": 1, "description": "An object's ID." },
             "spot": { "type": "string", "pattern": "^socket_.+", "description": "A node of its model." }
-          },
-          "additionalProperties": false
+          }
         },
         "size": {
           "type": "integer",
@@ -924,8 +917,7 @@
           "description": "Six hex digits, without #."
         },
         "wind": { "$ref": "#/definitions/vector3", "description": "Millimetres a second." }
-      },
-      "additionalProperties": false
+      }
     },
     "light": {
       "type": "object",
@@ -958,7 +950,6 @@
           "description": "Spot lights only, and always."
         }
       },
-      "additionalProperties": false,
       "if": { "properties": { "type": { "const": "spot" } } },
       "then": { "required": ["target", "angle", "penumbra"] },
       "else": { "properties": { "target": false, "angle": false, "penumbra": false } }
@@ -989,8 +980,7 @@
           "maximum": 40,
           "description": "Pixels in a picture 1080 pixels high."
         }
-      },
-      "additionalProperties": false
+      }
     },
     "scene": {
       "type": "object",

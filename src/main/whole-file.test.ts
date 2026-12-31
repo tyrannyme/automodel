@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { writeStorePack } from "./store-pack.ts";
-import { isStaged, stagedName, sweepStaged, writeWhole } from "./whole-file.ts";
+import { isStaged, stagedName } from "./staged-name.ts";
+import { sweepStaged, writeWhole } from "./whole-file.ts";
 import { digestOf, writeZip } from "./zip.ts";
 
 function folder(t: TestContext): string {
@@ -86,7 +87,7 @@ test("only the staged files of ended processes on this machine are cleared", (t)
   const at = folder(t);
   const deep = path.join(at, "modules", "wood");
   fs.mkdirSync(deep, { recursive: true });
-  const module = new URL("./whole-file.ts", import.meta.url).href;
+  const module = new URL("./staged-name.ts", import.meta.url).href;
   const { stdout } = spawnSync(process.execPath, [
     "--input-type=module",
     "-e",

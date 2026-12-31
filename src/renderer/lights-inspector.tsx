@@ -7,6 +7,7 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
+import { withoutUnknown } from "@shared/stored.ts";
 import { defaultSceneLight, sceneLightsSchema, type SceneLight } from "@shared/scene-lights.ts";
 import {
   ColorField,
@@ -30,13 +31,13 @@ export function LightsInspector({
   const [error, setError] = useState("");
   const light = value.find((item) => item.id === selected) ?? value[0];
   const commit = (next: SceneLight[]) => {
-    const parsed = sceneLightsSchema.safeParse(next);
+    const parsed = withoutUnknown(sceneLightsSchema, next);
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Check light settings.");
       return;
     }
     setError("");
-    onChange(parsed.data);
+    onChange(parsed.data.map((light, index) => ({ ...next[index], ...light })));
   };
   const patch = (change: Partial<SceneLight>) => {
     if (light)
