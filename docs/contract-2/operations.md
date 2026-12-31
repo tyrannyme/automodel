@@ -3,7 +3,9 @@
 Every operation: its command, its input and its answer. [What callers can rely on](README.md) has the rules for all of them.
 
 **Reading the shapes.** `name?` can be left out. `a|b` is one of these texts. `text`, `int`, `number`, `bool`, `[item]` a list, `[x, y, z]` a position or angles. `= 3` is what counts when it is left out. `null` in an input takes a setting away.
-The words of a command fill the fields marked with `¹`, `²` in that order. **Items** names the list whose fields [work as flags](README.md#one-or-many).
+The words of a command fill the fields marked with `¹`, `²` in that order. **Items** names the list whose fields [work as flags](README.md#one-or-many), and a mark inside its braces is on a field of the item.
+A `size` is along X, Y and Z, with Y up. The measured `geometry` keeps the axes of [acceptance](../format-2/pack.md#acceptance): Z up. An input takes a colour's hex digits in either case.
+[operations.json](operations.json) says the same for programs, with ranges, limits and every description, and a test holds the two together.
 
 Every operation takes `pack`, but for those that say *no pack*. Renders, builds and releases are [jobs](../contract/engine.md#jobs) and also take `waitSeconds?`. Those that run scripts take `timeoutSeconds?`. Both stand beside the other fields and have nothing to do with each other: the first is how long this call waits before it answers with where the job stands, at most 45, and the second is how long a script may run, 180 unless given and 600 at most. A job that a call stopped waiting for goes on. *Listed* ones are in an MCP client's list, the others are found with `find_tools`.
 An operation that writes a file outside the library takes `overwrite?: bool`.
@@ -37,7 +39,8 @@ pack show ¹pack query? fullStyle?                                        listed
       effectSets: [{ name, effects: int }], skies: [Named], references: Page<{ id, name, note, model?: Named }>, documents: Page<{ id, name, note, type, pages }>,
       models: Page<{ id, name, status, folder?, role?, brief? }>, scenes: Page<{ id, name, objects: int }>, captures: Page<Named>, notes: int,
       colourStarts?, profile? }
-  Each page has what fits: at most 40 of a kind, and the whole answer is at most 60,000 characters. `query` keeps what has that text in its name, tags or folder, and
+  Each page has what fits: at most 40 of a kind, and the whole answer is at most 60,000 characters. A page's `next` is `model list` for models, and `pack show`
+  with a `query` for the others. `query` keeps what has that text in its name, tags or folder, and
   shows a model's brief and a reference's note. `style` is cut at 4,000 characters, unless `fullStyle` is given; `next` says so when it was cut.
 
 pack create ¹name style? triangleBudget? noTextures? license?       listed, no pack, write
@@ -68,7 +71,7 @@ pack status ¹pack                                             read
 
 pack backup ¹to                                               job       → { file, bytes, leftOut?: [text] }
 pack restore ¹file                                            job, no pack → { id, name, leftOut?: [text] }     Also a backup of format 1.
-pack delete ¹pack confirm: the pack's name                     job, a person's → { id, name, file: the backup }
+pack delete ¹pack confirm                                      job, a person's → { id, name, file: the backup }     `confirm` is the pack's exact name.
 
 pack check ¹pack godot?: bool                                  listed, job
   → { ready: bool, version, last?: { version, createdAt }, models: int, readyModels: int, blockers: [Problem], warnings: [Problem], license?, releaseNotes?, scene?: Named,
@@ -93,35 +96,36 @@ model show ¹models history?: bool from?                                        
       script?: { version: Version, base: empty|parent, type, code, over?: [{ version: Version, code }] }, history?: Page<{ id, number, note, source, createdAt, ready?, parent?: int }> }] }
   `from` goes with `history`, which is for one model. `script` is there for one model: the script of the current version, and in `over`, oldest first, those that it builds on.
 
-model plan ¹name brief? folder? tags? role? triangleBudget? acceptance?          listed, write, all or nothing. Items: models
+model plan models: [{ ¹name, brief?, folder?, tags?, role?, triangleBudget?, acceptance? }]          listed, write, all or nothing. Items: models
   → { items: [{ id, name, folder?, exportsAs? }] }     `exportsAs` when the name in a release will be another.
 
-model build ¹model code note? palette? references?                              listed, job. Items: models
-            preview? = true world?
+model build models: [{ ¹model, code, note?, palette?, references? }] preview? = true world?          listed, job. Items: models
   → { built: int, failed: int, checksFailed: int, items: [Built], sheets?: [text], next? }
   A model's whole new script, for one that is planned or has versions.
 
-model refine ¹model edits?: [{ old, new }] code? note? expected?: Version's id or number palette? references?       listed, job. Items: models
+model refine models?: [{ ¹model, edits?: [{ old, new }], code?, note?, expected?: a version's id or number, palette?, references? }]       listed, job. Items: models
              module? only?: [model] preview? = true world?
   → as model build
   `edits` are exact replacements in the current version's script, and `[]` or neither runs it again, on the modules as they are now. `code` is a script that starts from the current version's model.
   Instead of `models`, `module` runs every model again that was made with an older version of it, or those in `only`. `conflict` if `expected` isn't the current version any more.
 
-    Built { id, name, version?: Version, status, triangles, size: [x, y, z], materials: int, checks: Checks, clips?: [{ name, seconds, loop }], printed?, world?: { onScreen?: [w, h], copies: int, notes?: [text] },
+    Built { id, name, version?: Version, status?, triangles?, size?: [x, y, z], materials?: int, checks?: Checks, clips?: [{ name, seconds, loop }], printed?, world?: { onScreen?: [w, h], copies: int, notes?: [text] },
             geometry?, validation?, warnings?: [text], error? }
-    `geometry` and `validation` are whole when it is the only one, and left out otherwise.
+    One that failed has only `id`, `name` and `error`. `geometry` and `validation` are whole when it is the only one, and left out otherwise.
 
-model edit ¹models name? brief? folder?|null tags? addTags? removeTags? role?: deliverable|scene-support collision?: auto|box|convex|trimesh|none provenance?|null
-           triangleBudget?|null acceptance?|null current?: Version's id or number ready?: bool        write, all or nothing. Items: edits
+model edit edits: [{ ¹models, name?, brief?, folder?|null, tags?, addTags?, removeTags?, role?: deliverable|scene-support, collision?: auto|box|convex|trimesh|none, provenance?|null,
+           triangleBudget?|null, acceptance?|null, current?: a version's id or number, ready?: bool }]        write, all or nothing. Items: edits
   → { total: int, items: [as model list, with what was changed] }     At most 50 items are shown.
-  `name`, `brief`, `acceptance` and `current` are for a single model. An item is `{ models, … }`, so in a shell `--models`, or words, start the one item, and none of them go with `--edits`.
+  `name`, `brief`, `acceptance` and `current` are for a single model. `ready` can be taken away here, and only a review gives it. An item is `{ models, … }`, so in a shell `--models`, or words, start the one item, and none of them go with `--edits`.
 
 model inspect ¹model view? node? clip? seconds? to?                              listed, job
   → { id, name, version: Version, view, node?, clip?, seconds?, checks: Checks, geometry, layout?, world?, file? }
   `view` is perspective, front, side, back, left, top, bottom, low, review, contacts, expressions, portrait, wireframe or world.
 
 model query ¹model code                                                       job  → { id, name, version: Version, printed, geometry }
-model complexity ¹model version? compareTo? parts? = 12                         read → { id, name, version: Version, triangles, vertices, draws, materials, textures, imageBytes, fileBytes, size, budget: { triangles, source, over: bool }, heaviest: [{ name, triangles, vertices }], parts: int, comparison?: the same numbers with their differences, warnings: [text] }
+model complexity ¹model version? compareTo? parts? = 12                         read
+  → { id, name, version: Version, triangles, vertices, draws, materials, textures, imageBytes, fileBytes, size, budget: { triangles, source, over: bool }, heaviest: [{ name, triangles, vertices }], parts: int, comparison?: { version: Version, triangles, vertices, draws, materials, textures, imageBytes, fileBytes, change: { triangles, vertices, draws, materials, textures, imageBytes, fileBytes } }, warnings: [text] }
+  `change` is this version's numbers less the other's.
 model textures ¹model texture? to?                                             read → { items: [{ name, uses: [text], width?, height?, bytes, file? }] }
 model play ¹model to?                                                         job  → { id, name, version: Version, clips: [{ name, seconds, loop, tracks, unboundTracks, move, turn, lowest, expression?, loopGap?, rootTravel?, defects }], frames: int, views: [text], file? }
 model game-camera ¹models fov distances width? height? to?                      job  → { width, height, fov, distances, items: [{ id, name, version: Version }], file? }
@@ -167,9 +171,11 @@ scene show ¹scene? query? objects? include?: [look, colors] picture?: bool     
 scene arrange ¹scene?                                                         listed, write, all or nothing
     clear?: true
     add?: [{ model, position?, rotation?, scale?, part?, hidden?, colors?, pose?, attach?: { to, spot, with? } }]
-    change?: [{ object, the same but model and part; null takes colors, pose or attach away }]
-    duplicate?: [{ object, position?, rotation?, scale?, hidden?, colors?, pose? }]
-    arrays?: [{ shape: row|grid|circle|chain|spots|map, … as before, with model, objects, onto and degrees }]
+    change?: [{ object, position?, rotation?, scale?, hidden?, colors?|null, pose?|null, attach?|null }]
+    duplicate?: [{ object, position?, rotation?, scale?, hidden?, colors?|null, pose?|null }]
+    arrays?: [{ shape: row|grid|circle|chain|spots|map, count?, spacing?: number|[x, z], axis?: x|z, columns?, radius?, facing?: center|outward, part?, legend?: { SYMBOL: model }, rows?: [text],
+                run?: [{ model, count }], spot?, with?, onto?: model, model?, objects?, position?, rotation?, scale?, colors?|null, pose?|null,
+                jitter?: { position?, rotation?, scale?, seed? }, group?: true|text }]
     align?: [{ objects, axis: x|y|z, to: min|center|max }]
     distribute?: [{ objects, axis, gap? }]
     remove?: [object]
@@ -188,9 +194,10 @@ scene arrange ¹scene?                                                         l
 scene camera ¹scene? position? target? projection? fov? viewHeight? frame?: [object]|all view?: front|back|right|left|top|bottom focus?: object save? = true       listed, job
   → { id, name, camera: Camera, bounds?: Bounds, width, height, objects: { drawn: int, hidden?: int, framed?: int } }     With a quick picture. Without a change, what it sees now.
 
-scene shot ¹name scene? width? = 1280 height? = 720 the fields of scene camera film?: Film|null world?: true|[x, y, z]         job
+scene shot ¹name scene? width? = 1280 height? = 720 position? target? projection? fov? viewHeight? frame?: [object]|all view?: front|back|right|left|top|bottom
+           film?: Film|null world?: true|[x, y, z]         job
   → { id, name, scene: Named, width, height, camera: Camera, world?: { at }, film?: { seconds, fps, frames, width, height, seam?, notes? } }     With a picture, or eight frames of its film.
-  New, or changed. `world` makes it the pack's world.
+  New, or changed: what is left out stays, and a new one starts with the scene's camera. `world` makes it the pack's world.
 
 scene capture ¹scene? shot? width? height? format?: png|webm|gif = png to?        listed, job
   → { id, name?, type, file, scene: Named, shot?: Named, camera, bounds?, width, height, seconds?, fps?, frames?, seam?, notes?, written?: the file at `to` }
@@ -215,15 +222,15 @@ A new scene has `studio`, and a perspective camera at `[5.5, 4.5, 7]` that looks
 ```text
 capture show ¹capture to?                                                      read  → { id, name?, scene?: Named, file }     With the picture. A film's file.
 capture edit ¹capture name?|null cover?: bool                                  write → { id, name?, cover?: true }
-reference add ¹files captures? model? name? note?                               listed, write → { items: [{ file?, id?, name?, type?, error? }] }     Pictures, Markdown and PDF. `captures` keeps some as references.
+reference add ¹files? captures? model? name? note?                              listed, write → { items: [{ file?, id?, name?, type?, error? }] }     Pictures, Markdown and PDF. `captures` keeps some as references.
 reference show ¹reference                                                      read  → { id, name, note, model?: Named, file }     With the picture.
 reference read ¹document page? query? view?: bool                              read  → { id, name, note, type, pages: int, items: [{ page, text }], next? }     `view` adds the page's picture.
 reference edit ¹reference name? note?                                          write → { id, name, note }     A document too.
 study show ¹topic                                                             no pack, read → { topic, text }
 study search ¹query? collection? from?                                         no pack, read → Page<text by its installed library>
-polyhaven search ¹query type: textures|hdris|models category? limit? previews?   no pack, read
+polyhaven search ¹query? type: textures|hdris|models category? limit? previews?   no pack, read
 polyhaven download ¹id type resolution?                                        no pack, write
-polyhaven import ¹id model? name? resolution? preview?                          job → Built, with { cached: bool, polyhaven: [use] }
+polyhaven import ¹id model? name? resolution? preview?                          job → Built and { cached: bool, polyhaven: [use] }
 ```
 
 The answers of `polyhaven search` and `polyhaven download` stay as they are, without `null`.
@@ -233,7 +240,7 @@ The answers of `polyhaven search` and `polyhaven download` stay as they are, wit
 ```text
 remark list ¹pack? state?: waiting|answered|done|all = waiting from?             listed, pack may be left out, read
   → Page<{ id, pack: Named, state, createdAt, text, about?: Named, marks?: int, picks?: int, answers?: int, takenBy? }>
-remark wait ¹pack?                                                            pack may be left out, read → { remark?: Remark }     The oldest free one, taken for the caller. None, and exit code 7, when time ran out.
+remark wait ¹pack? waitSeconds? = 45                                          pack may be left out, read → { remark?: Remark }     The oldest free one, taken for the caller. None, and exit code 7, when time ran out.
 remark show ¹remark                                                           read → { remark: Remark }     Takes it, if it is free.
 remark answer ¹remark ²text done?: bool                                        write → { id, state }
     Remark { id, pack: Named, createdAt, updatedAt, state, text, view?, marks, picks, answers, takenBy?, next }     With its picture.
@@ -242,14 +249,14 @@ remark answer ¹remark ²text done?: bool                                       
 ## Reviews
 
 ```text
-review start ¹models set? effects? mode?: ready|blockout = ready scope? stills?: bool mount?: still|moving by?: agent|person|off          listed, job
+review start ¹models? set? effects? mode?: ready|blockout = ready scope? stills?: bool mount?: still|moving by?: agent|person|off          listed, job
   → { id?, by, rubric?, scope?, items: [{ number: int, id?, name, version, brief?, triangles?, materials?, size?, lastFindings?: [text], measured?: [text], needsFace?: true, stills?, views: [text] }], settled?: [Verdict],
       notShown?: [{ view, items: [text], next }], next? }
   Models, or `effects` of one `set`: the same review with an effect where a model would be.
-review view ¹review ²items ³view                                               read  → { id, view, shown: [text], notShown?: [text], next? }     With the picture.
-review submit ¹review verdicts: [{ item, verdict: ready|revise, defects?, previous?: [{ finding: int, status: fixed|present }], face? }] independent?: bool     listed, write. Items: verdicts
+review view ¹review ²items ³view                                               no pack, read  → { id, view, shown: [text], notShown?: [text], next? }     With the picture.
+review submit ¹review verdicts: [{ item, verdict: ready|revise, defects?, previous?: [{ finding: int, status: fixed|present }], face? }] independent?: bool     listed, no pack, write. Items: verdicts
   → { summary: [text], items: [Verdict], waiting?: int, next? }
-review approve ¹review ²items? defects?                                        a person's, write → as review submit
+review approve ¹review ²items? defects?                                        no pack, a person's, write → as review submit
 review list ¹pack?                                                            pack may be left out, read → { total, items: [{ id, by, owner, createdAt, pack: Named, items: [text] }] }
     Verdict { id?, name, verdict: ready|revise|unavailable, version?, status?, defects: [text], face?, reviewer?, checks?, reason?, next? }
 ```
@@ -259,12 +266,12 @@ review list ¹pack?                                                            p
 ## Claims, jobs and settings
 
 ```text
-claim take ¹models scenes? modules? note?                                       write → { total, items: [{ kind: pack|model|scene|module, id?, name, note?, until }] }
-claim release ¹models scenes? modules?                                          pack may be left out, write → { released: int }
+claim take ¹models? scenes? modules? note?                                       write → { total, items: [{ kind: pack|model|scene|module, id?, name, note?, until }] }
+claim release ¹models? scenes? modules?                                          pack may be left out, write → { released: int }
 claim list ¹pack?                                                             pack may be left out, read → { total, items: [Claim] }
   Without anything named, `claim take` takes the whole pack, and `claim release` ends all of the caller's claims in the pack, or everywhere without a pack.
     Claim { owner, pack: Named, wholePack?: true, models?: [text], scenes?: [text], modules?: [text], note?, until }
-job wait ¹job                                                                 listed, no pack, read → what the job's operation answers
+job wait ¹job waitSeconds? = 45                                               listed, no pack, read → what the job's operation answers
 job show ¹job                                                                 no pack, read → the same, or where it stands
 job list ¹pack? state? owner? from?                                            pack may be left out, read → Page<Job>
 job cancel ¹job                                                               no pack, write → Job
