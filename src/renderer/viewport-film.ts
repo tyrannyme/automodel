@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import { gifPalette, recordGif, recordVideo } from "./clip-video.ts";
-import { createClipPlayer, type ClipChange, type ClipTimeline } from "./viewport-clips.ts";
+import {
+  createClipPlayer,
+  type ClipChange,
+  type ClipTimeline,
+  type HeldPose,
+} from "./viewport-clips.ts";
 import type { SceneObject } from "../shared/pack.ts";
 import type { PlaygroundCamera } from "../shared/playground-agent.ts";
 import {
@@ -21,7 +26,7 @@ const seenChange = 12;
 /** The share of changed pixels a loop may have; a small object that jumps changes more. */
 const seamTolerance = 0.0005;
 
-type Asset = { root: THREE.Object3D; content: THREE.Object3D };
+type Asset = { root: THREE.Object3D; content: THREE.Object3D; held?: HeldPose | undefined };
 type Shot = FilmRequest["shot"];
 
 /**
@@ -221,6 +226,10 @@ export function createFilm({
     return mover;
   };
   for (const id of shown.keys()) visit(id);
+  // A clip plays from rest, as it does in a game, not from the pose the scene holds. Only now:
+  // the pieces attached to a posed model were measured on that pose.
+  const heldBy = movers.flatMap(({ id, clip }) => (clip && placed(id)?.held) || []);
+  for (const held of heldBy) held.release();
 
   const matrix = new THREE.Matrix4();
   const tangent = new THREE.Vector3();
@@ -347,6 +356,7 @@ export function createFilm({
         root.scale.copy(rest.scale);
         clip?.player.dispose();
       }
+      for (const held of heldBy) held.hold();
     },
   };
 }

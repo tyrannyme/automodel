@@ -30,6 +30,8 @@ import { objectSchema } from "../lib/tool-schema.ts";
 import { sentAs, uuid, vector3 } from "../../shared/schema-json.ts";
 import { sceneKit } from "../../shared/scene-kit.ts";
 import { parseGlb, writeGlb } from "../../shared/glb.ts";
+import { glbClips, type GlbClip } from "../../shared/glb-clips.ts";
+import { poseSchema, type ScenePose } from "../../shared/glb-pose.ts";
 import { inspectGlbComplexity, type GlbDocument } from "../../shared/glb-complexity.ts";
 import {
   alignObjects,
@@ -71,12 +73,17 @@ const colors = sentAs(z.record(z.string().trim().min(1).max(100), color.nullable
   type: ["object", "null"],
   additionalProperties: { anyOf: [...colorBranches!, { type: "null" }] },
 }).optional();
+const pose = sentAs(poseSchema.partial({ seconds: true }).nullable(), {
+  type: ["object", "null"],
+  description: "{ clip, seconds }: hold that moment of a clip.",
+}).optional();
 const transform = {
   position: vector.optional(),
   rotation: vector.optional(),
   scale: z.number().finite().positive().optional(),
   hidden: z.boolean().optional(),
   colors,
+  pose,
 };
 
 // One light object with every field, rather than a point and a spot that repeat the
@@ -125,8 +132,9 @@ export const arrangementSchema = z
               update.rotation !== undefined ||
               update.scale !== undefined ||
               update.hidden !== undefined ||
-              update.colors !== undefined,
-            "An object update needs a transform, attachment, visibility or colors.",
+              update.colors !== undefined ||
+              update.pose !== undefined,
+            "An object update needs a transform, attachment, visibility, colors or a pose.",
           ),
       )
       .min(1)
@@ -180,6 +188,7 @@ export const arrangementSchema = z
             rotation: vector.optional().describe("modelId only."),
             scale: z.number().finite().positive().optional().describe("modelId only."),
             colors,
+            pose,
             jitter: arrayJitterSchema.optional().describe("Seeded variation for natural rows."),
             group: z
               .union([z.literal(true), z.string().trim().min(1).max(80)])
@@ -541,6 +550,7 @@ function arrangeScene(
       touched.add(objectId);
     }
     const slots = colorSlots(pack);
+    const clips = clipsOf(pack);
     const applyTransform = (
       object: SceneObject,
       update: z.infer<z.ZodObject<typeof transform>>,
@@ -562,6 +572,8 @@ function arrangeScene(
         if (next) object.colors = next;
         else delete object.colors;
       }
+      if (update.pose === null) delete object.pose;
+      else if (update.pose) object.pose = heldPose(object, update.pose, clips(object.modelId));
     };
     const removed = new Set(removals);
     scene.objects = scene.objects.filter((object) => !removed.has(object.id));
@@ -644,7 +656,7 @@ function arrangeScene(
             scale: array.scale ?? 1,
           };
           if (object.part) spots(modelId, object.part);
-          applyTransform(object, { colors: array.colors });
+          applyTransform(object, { colors: array.colors, pose: array.pose });
           if (parent) {
             object = seat(
               parent,
@@ -898,6 +910,38 @@ function modelBoxes(pack: Pack): (object: SceneObject) => Box | undefined {
 }
 
 /** Each model's colour slots, read from its selected GLB once per call. */
+/** Each model's clips in its selected version. */
+function clipsOf(pack: Pack): (modelId: string) => GlbClip[] {
+  const found = new Map<string, GlbClip[]>();
+  return (modelId) => {
+    let clips = found.get(modelId);
+    if (!clips) {
+      const model = pack.models.find(({ id }) => id === modelId);
+      const revision = model && selectedRevision(model);
+      clips = revision ? glbClips(readAssetBytes(pack.id, revision.path)) : [];
+      found.set(modelId, clips);
+    }
+    return clips;
+  };
+}
+
+/** A pose by the clip's own name, no later than its end. */
+function heldPose(
+  { modelId, part }: SceneObject,
+  asked: { clip: string; seconds?: number | undefined },
+  clips: GlbClip[],
+): ScenePose {
+  if (part) throw new Error("A kit part has no clips to hold. Pose a whole model.");
+  const clip = clips.find(({ name }) => name.toLowerCase() === asked.clip.toLowerCase());
+  if (!clip)
+    throw new Error(
+      `Model ${modelId} has no clip "${asked.clip}". Its clips: ${
+        clips.map(({ name, seconds }) => `${name} (${seconds} s)`).join(", ") || "none"
+      }.`,
+    );
+  return { clip: clip.name, seconds: Math.min(asked.seconds ?? 0, clip.seconds) };
+}
+
 export function colorSlots(pack: Pack): (modelId: string) => ColorSlot[] {
   const found = new Map<string, ColorSlot[]>();
   return (modelId) => {

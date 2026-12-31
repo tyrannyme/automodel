@@ -9,7 +9,8 @@ import {
 } from "../shared/effects.ts";
 import { carryPieces, checkFit, type Spots } from "../shared/scene-fit.ts";
 import { showcaseScene } from "../shared/store-pack.ts";
-import { glbSpots, type Spot } from "../shared/glb-spots.ts";
+import { documentSpots, glbSpots, type Spot } from "../shared/glb-spots.ts";
+import { poseSchema, posedDocument } from "../shared/glb-pose.ts";
 import {
   shotsSchema,
   worldSchema,
@@ -1493,6 +1494,7 @@ function writeScene(packId: string, scene: PlaygroundScene, pack = getPack(packI
     if (!pack.models.some((model) => model.id === object.modelId))
       throw new Error("Scene references a missing model.");
     if (object.colors !== undefined) instanceColorsSchema.parse(object.colors);
+    if (object.pose !== undefined) poseSchema.parse(object.pose);
   }
   // Removing objects can leave a group empty; it goes with its last member.
   scene = tidyGroups(scene);
@@ -2409,7 +2411,20 @@ export function modelSpots(pack: Pack) {
       );
     return kits.get(id)!;
   }
-  const spots: Spots = (id, part) => {
+  const spots: Spots = (id, part, pose) => {
+    if (pose && !part) {
+      const key = JSON.stringify([id, pose.clip, pose.seconds]);
+      let posed = cache.get(key);
+      if (!posed) {
+        const revision = selectedRevision(models.get(id)!);
+        const file = revision && parseGlb(readAssetBytes(pack.id, revision.path));
+        const held = file && posedDocument(file.document as GlbDocument, file.binary, pose);
+        // A version without the clip stands at rest.
+        posed = held ? documentSpots(held).spots : [...spots(id)];
+        cache.set(key, posed);
+      }
+      return posed;
+    }
     if (part) {
       const key = id + "/" + part;
       if (!cache.has(key)) cache.set(key, kit(id).part(part).spots);
@@ -2456,6 +2471,19 @@ export function sceneFit(pack: Pack, scene: PlaygroundScene, spots: Spots = mode
       },
     },
   );
+  // A new version can lack the clip that a copy is held in.
+  const checked = new Set<string>();
+  for (const { modelId, pose } of scene.objects) {
+    if (!pose || checked.has(modelId + pose.clip)) continue;
+    checked.add(modelId + pose.clip);
+    const model = pack.models.find(({ id }) => id === modelId);
+    const revision = model && selectedRevision(model);
+    if (!revision) continue;
+    if (!glbClips(readAssetBytes(pack.id, revision.path)).some(({ name }) => name === pose.clip))
+      errors.push(
+        `${model.name} is posed by its clip ${pose.clip}, which this version doesn't have: it stands at rest.`,
+      );
+  }
   return { count: fit.count + errors.length, issues: [...fit.issues, ...errors].slice(0, 12) };
 }
 const tileCache = new Map<string, Tile>();

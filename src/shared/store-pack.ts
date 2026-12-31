@@ -1,5 +1,6 @@
 import { type PolyHavenUse, polyHavenSummary } from "./polyhaven.ts";
 import { Euler, Quaternion } from "three";
+import type { ScenePose } from "./glb-pose.ts";
 import type { SceneAttachment } from "./pack.ts";
 import { describeCollision, type GlbCollision } from "./collision.ts";
 import { describeClip, type GlbClip } from "./glb-clips.ts";
@@ -97,6 +98,8 @@ export interface ShowcaseSceneSettings {
     rotation: [number, number, number, number];
     scale: number;
     part?: string;
+    /** The moment of a clip in the piece's GLB that this copy is held in. */
+    pose?: ScenePose;
     attached?: SceneAttachment;
   }>;
   format: "catkit-showcase-scene";
@@ -781,13 +784,14 @@ function releaseObjects(scene: PlaygroundScene, pieces: StorePiece[]) {
   );
   const objects = scene.objects.filter((o) => !o.hidden && files.has(o.modelId));
   const ids = new Set(objects.map((o) => o.id));
-  return objects.map(({ id, modelId, position, rotation, scale, part, attached }) => ({
+  return objects.map(({ id, modelId, position, rotation, scale, part, pose, attached }) => ({
     id,
     glb: files.get(modelId)!,
     ...(part && { part }),
     position,
     rotation: new Quaternion().setFromEuler(new Euler(...rotation)).toArray(),
     scale,
+    ...(pose && { pose }),
     ...(attached && ids.has(attached.to) ? { attached } : {}),
   }));
 }

@@ -8,6 +8,7 @@ import { sceneLightsSchema } from "../../shared/scene-lights.ts";
 import { postprocessingSchema } from "../../shared/scene-postprocessing.ts";
 import { sceneEffectSchema } from "../../shared/effects.ts";
 import { sceneParticlesSchema } from "../../shared/scene-particles.ts";
+import { poseSchema } from "../../shared/glb-pose.ts";
 import { instanceColorsSchema } from "../../shared/instance-colors.ts";
 import { sceneGroupsSchema } from "../../shared/scene-groups.ts";
 import { z } from "zod";
@@ -47,6 +48,7 @@ const inspection = z.object({
         scale: z.number().positive(),
         hidden: z.boolean().optional(),
         colors: instanceColorsSchema.optional(),
+        pose: poseSchema.optional(),
         attached: attachmentSchema.optional(),
         groupId: z.string().optional(),
       }),

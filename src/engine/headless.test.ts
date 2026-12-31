@@ -130,6 +130,19 @@ test("a headless browser captures, plays clips and draws a release", { skip }, a
   const { clips } = (await use("play_model_clips", { packId, modelId: door })).data;
   assert.ok(clips.length > 0 && clips.every(({ turn }: { turn: number }) => turn > 0));
 
+  // A door held open by its clip takes other room than a shut one, and shuts again.
+  const doorway = async (pose?: object | null) => {
+    const { objects } = (await use("playground_context", { packId })).data;
+    const placed = objects.find(({ modelId }: { modelId: string }) => modelId === door);
+    if (pose === undefined) return placed.bounds;
+    await use("arrange_playground", { packId, updates: [{ objectId: placed.id, pose }] });
+    return doorway();
+  };
+  const shut = await doorway();
+  const open = await doorway({ clip: "open", seconds: 99 });
+  assert.ok(Math.abs(open.max[2] - open.min[2] - (shut.max[2] - shut.min[2])) > 0.3);
+  assert.deepEqual(await doorway(null), shut);
+
   // Films of an odd size, whose frames show the scene rather than an empty canvas.
   const film = { seconds: 0.5, fps: 10, loop: true, objects: [{ modelId: door, clip: "open" }] };
   const shot = { name: "Swing", width: 161, height: 91, film };

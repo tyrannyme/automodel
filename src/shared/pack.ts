@@ -12,6 +12,7 @@ import type { PackNote } from "./pack-notes.ts";
 import type { ModelProvenance, ModelRole } from "./project-exports.ts";
 import type { StoreRelease } from "./store-pack.ts";
 import type { Acceptance, ModelReviewRecord } from "./model-review.ts";
+import type { ScenePose } from "./glb-pose.ts";
 import type { InstanceColors } from "./instance-colors.ts";
 import type { TripoProvenance } from "./tripo.ts";
 import type { PolyHavenUse } from "./polyhaven.ts";
@@ -177,6 +178,8 @@ export interface SceneObject {
   scale: number;
   /** This copy's colours by slot; the model and its other copies keep theirs. */
   colors?: InstanceColors;
+  /** The moment of a clip this copy is held in; missing, it stands in its rest pose. */
+  pose?: ScenePose;
   /** The scene group this object belongs to; groups are one level deep. */
   groupId?: string;
 }

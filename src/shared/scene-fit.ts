@@ -2,12 +2,14 @@ import { checkGroundContact } from "./scene-contact.ts";
 import { checkGround } from "./ground.ts";
 import type { Tile } from "./glb-edges.ts";
 import { Euler, Quaternion, Vector3 } from "three";
+import type { ScenePose } from "./glb-pose.ts";
 import type { Spot } from "./glb-spots.ts";
 import type { PlaygroundScene, SceneObject, SceneAttachment } from "./pack.ts";
 import { GRID_TOLERANCE } from "./model-review.ts";
 import { validateAttachments } from "./scene-shots.ts";
 
-export type Spots = (modelId: string, part?: string) => readonly Spot[];
+/** A model's spots, where a pose holds them if it has one. */
+export type Spots = (modelId: string, part?: string, pose?: ScenePose) => readonly Spot[];
 type Pose = Pick<SceneObject, "position" | "rotation" | "scale">;
 const turn = (object: Pose) => new Quaternion().setFromEuler(new Euler(...object.rotation));
 const angles = (q: Quaternion): SceneObject["rotation"] => {
@@ -35,8 +37,10 @@ function fit(parent: Pose, spot: Spot, scale: number, mate?: Spot) {
   }
   return { position: position.toArray(), rotation: angles(rotation) };
 }
-function required(spots: Spots, { modelId: id, part }: SceneObject, name: string) {
-  const found = spots(id, part).find((s) => s.name === name);
+const has = (spots: Spots | undefined, { modelId, part, pose }: SceneObject, name: string) =>
+  !!spots?.(modelId, part, pose).some((spot) => spot.name === name);
+function required(spots: Spots, { modelId: id, part, pose }: SceneObject, name: string) {
+  const found = spots(id, part, pose).find((s) => s.name === name);
   if (!found) throw new Error("Missing spot " + name + " on model " + id);
   return found;
 }
@@ -50,6 +54,8 @@ const moved = (a: Pose, b: Pose) =>
   a.scale !== b.scale ||
   a.position.some((v, i) => v !== b.position[i]) ||
   a.rotation.some((v, i) => v !== b.rotation[i]);
+const reposed = (a: SceneObject | undefined, b: SceneObject) =>
+  !!a && (a.pose?.clip !== b.pose?.clip || a.pose?.seconds !== b.pose?.seconds);
 
 /** Apply each parent's change once, from roots to leaves. Editing a child alone breaks its link. */
 export function carryPieces(
@@ -96,7 +102,14 @@ export function carryPieces(
       const link = child.attached!;
       const original = old.get(child.id);
       const edited = original && moved(original, child);
-      if (spots && (joining.has(child.id) || reseat)) {
+      // Another pose puts the spot elsewhere, so what sits on it goes along.
+      // A spot that a new version lost is a fit warning, and no reason to refuse the pose.
+      const carried =
+        !edited &&
+        (reposed(prior, parent) || reposed(original, child)) &&
+        has(spots, parent, link.spot) &&
+        (!link.with || has(spots, child, link.with));
+      if (spots && (joining.has(child.id) || reseat || carried)) {
         child = seat(parent, child, link, spots);
       } else if (
         edited &&
@@ -170,9 +183,10 @@ export function checkFit(
     const link = child.attached;
     if (!link) continue;
     const parent = byId.get(link.to);
-    const target = parent && spots(parent.modelId, parent.part).find((s) => s.name === link.spot);
+    const target =
+      parent && spots(parent.modelId, parent.part, parent.pose).find((s) => s.name === link.spot);
     const mate = link.with
-      ? spots(child.modelId, child.part).find((s) => s.name === link.with)
+      ? spots(child.modelId, child.part, child.pose).find((s) => s.name === link.with)
       : undefined;
     const label = labels.get(child.id);
     const on = link.spot + " on " + (labels.get(link.to) ?? link.to);
@@ -209,7 +223,7 @@ export function checkFit(
   >();
   const radius = 0.25;
   for (const o of objects)
-    for (const spot of spots(o.modelId, o.part)) {
+    for (const spot of spots(o.modelId, o.part, o.pose)) {
       if (taken.has(o.id + "/" + spot.name)) continue;
       const frame = worldSpot(o, spot);
       const cell = frame.position.clone().divideScalar(radius).floor();

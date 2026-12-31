@@ -7,6 +7,7 @@ import { selectedRevision, type Pack, type PlaygroundScene } from "@shared/pack.
 import type { PlaygroundResult } from "@shared/playground-agent.ts";
 import { disposeModel } from "./model-thumbnail.tsx";
 import { readModelBytes } from "./model-turnaround.ts";
+import { holdPose } from "./viewport-clips.ts";
 import { createTerrainMeshes } from "./viewport-environment.ts";
 import { applyInstanceColors, clearInstanceColors } from "./instance-colors.ts";
 import { palettesFor } from "@shared/instance-colors.ts";
@@ -28,6 +29,7 @@ export async function assembleShowcaseScene(
   const kitIds = new Set(scene.objects.filter((o) => o.part).map((o) => o.modelId));
   const kits = new Map<string, ReturnType<typeof kitTemplate>>();
   const loaded = new Map<string, THREE.Group>();
+  const clips = new Map<string, THREE.AnimationClip[]>();
   // Recoloured copies of a piece, by piece and colours: they own their materials.
   const recolored = new Map<string, THREE.Group>();
   try {
@@ -42,6 +44,7 @@ export async function assembleShowcaseScene(
         const gltf = await createGLTFLoader().parseAsync(bytes.slice().buffer, "");
         source = gltf.scene;
         if (kitIds.has(model.id)) kits.set(model.id, kitTemplate(gltf));
+        clips.set(model.id, gltf.animations);
         loaded.set(model.id, source);
       }
       if (object.part) source = kits.get(model.id)!(object.part).group;
@@ -69,6 +72,24 @@ export async function assembleShowcaseScene(
         source = variant;
       }
       const instance = cloneSkinned(source) as THREE.Group;
+      if (object.pose) {
+        instance.animations = clips.get(model.id)!;
+        holdPose(instance, object.pose);
+        // The exporter stores a mesh once per geometry and material, its expression included, so
+        // a posed copy gets a geometry of its own on the same buffers.
+        instance.traverse((node) => {
+          if (!(node instanceof THREE.Mesh) || !node.morphTargetInfluences?.length) return;
+          const { index, attributes, morphAttributes, morphTargetsRelative, groups } =
+            node.geometry;
+          node.geometry = Object.assign(new THREE.BufferGeometry(), {
+            index,
+            attributes,
+            morphAttributes,
+            morphTargetsRelative,
+            groups,
+          });
+        });
+      }
       instance.name = model.name;
       instance.position.fromArray(object.position);
       instance.rotation.set(...object.rotation);

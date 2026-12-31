@@ -504,7 +504,9 @@ The manifest gives each piece's named spots in model space. The showcase JSON al
 lists visible instances of shipped pieces under `objects`. Each has an `id`, a
 ZIP-relative `glb` path, world `position` in Y-up metres, XYZW quaternion
 `rotation` and uniform `scale`. An optional `attached` names the parent instance
-by `to`, the parent's `spot` and the child's mating spot `with` if used.
+by `to`, the parent's `spot` and the child's mating spot `with` if used. An optional
+`pose` is a `clip` of the piece's GLB and the `seconds` in it that the instance is held at,
+in place of its rest pose; the scene's own GLB has it in that pose already.
 The transforms already place the pieces, so apply them once. Hidden and scene-support
 objects have no entry. A link to an omitted object is left out. Fit warnings on
 the showcase scene appear in the release check.

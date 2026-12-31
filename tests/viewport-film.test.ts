@@ -11,7 +11,7 @@ import {
   filmCamera,
   filmFrames,
 } from "../src/renderer/viewport-film.ts";
-import type { ClipTimeline } from "../src/renderer/viewport-clips.ts";
+import { holdPose, type ClipTimeline, type HeldPose } from "../src/renderer/viewport-clips.ts";
 import { startGif } from "../src/shared/gif.ts";
 import type { SceneObject } from "../src/shared/pack.ts";
 import type { PlaygroundCamera } from "../src/shared/playground-agent.ts";
@@ -100,7 +100,7 @@ test("a film's frames leave out the one that repeats, and a GIF has at most 20 a
   assert.deepEqual([...new Set(short.shown)], [0, 1]);
 });
 
-type Placed = { root: THREE.Object3D; content: THREE.Object3D };
+type Placed = { root: THREE.Object3D; content: THREE.Object3D; held?: HeldPose };
 /** Objects as the viewport places them: a root that moves, holding the model. */
 function stage(models: Record<string, THREE.Object3D>) {
   const scene = new THREE.Scene();
@@ -132,7 +132,7 @@ function stage(models: Record<string, THREE.Object3D>) {
         return view;
       },
     });
-  return { add, film, objects };
+  return { add, film, objects, placed };
 }
 const box = () => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
 async function critter() {
@@ -209,6 +209,36 @@ test("a piece rides its spot through a clip and a path, and one on a still objec
   near(sign.position.toArray(), [3, 1, 0]);
   made.restore();
   near(bell.position.toArray(), [0, 0.5, 0.2]);
+});
+
+test("a posed object's clip plays from rest, and the scene's pose comes back after", async () => {
+  const [plain, posed] = [await critter(), await critter()];
+  const parts = (root: THREE.Object3D) => {
+    const found: number[] = [];
+    root.traverse((part) => found.push(...part.quaternion.toArray(), ...part.position.toArray()));
+    return found;
+  };
+  const rest = parts(posed);
+  const { add, film, placed } = stage({ plain, posed });
+  add("plain", [0, 0, 0]);
+  add("posed", [2, 0, 0]);
+  placed.get("posed")!.held = holdPose(posed, { clip: "die", seconds: 0.5 })!;
+  const held = parts(posed);
+  assert.notDeepEqual(held, rest);
+  const made = film({
+    seconds: 1,
+    objects: [
+      { objectId: "plain", clip: "hit" },
+      { objectId: "posed", clip: "hit" },
+    ],
+  });
+  made.poseAt(0.2);
+  near(parts(posed), parts(plain));
+  made.restore();
+  near(parts(posed), held);
+  placed.get("posed")!.held!.release();
+  near(parts(posed), rest);
+  assert.equal(holdPose(posed, { clip: "gone", seconds: 0 }), undefined);
 });
 
 test("a model's entry films every copy, and a copy's own entry replaces it", async () => {

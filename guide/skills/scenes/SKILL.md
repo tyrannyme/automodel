@@ -95,8 +95,9 @@ Save it once with `capture_playground { shot, format: "webm" }`. Film a GIF at h
 
 ## Figures in a still
 
-A still shows every model as it was built. A figure with bones stands in its rest pose, arms out, whatever clips it has. Only a `film` plays
-them. For a store picture with people in it, film the shot, or plan a second model that is built in the pose.
+A figure stands as it was built, arms out, until its object holds a moment of one of its clips:
+`arrange_playground { updates: [{ objectId, pose: { clip: "wave", seconds: 0.9 } }] }`. `pose: null` lets go. What is attached to it goes
+along, such as a lantern in its hand. Find the moment with `play_model_clips`, and give each figure of a crowd another. A `film` plays the clip instead.
 
 ## Before you show it
 

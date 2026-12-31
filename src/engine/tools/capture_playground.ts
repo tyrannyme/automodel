@@ -60,7 +60,7 @@ export default defineTool({
           )),
           shot: shot.name,
           ...(shot.film && {
-            note: 'A still shows every model as it was built, in its rest pose. format: "webm" saves the film.',
+            note: 'A still shows the scene, not the film: figures stand in the pose each object has. format: "webm" saves the film.',
           }),
         }
       : await callPlayground(packId, scene.id, { type: "capture", width, height }, ctx.abortSignal);

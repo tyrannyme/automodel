@@ -27,6 +27,7 @@ import { viewportHost } from "./viewport-host.ts";
 import { createViewportAssetInstancing } from "./viewport-asset-instancing.ts";
 import { applyInstanceColors } from "./instance-colors.ts";
 import { palettesFor } from "@shared/instance-colors.ts";
+import type { Spot } from "@shared/glb-spots.ts";
 import { createModelWireframeOverlay } from "./viewport-model-wireframe.ts";
 import { createModelRigOverlay, hasRig } from "./viewport-model-rig.ts";
 import { createViewportNavigation, type StandardView } from "./viewport-navigation.ts";
@@ -45,6 +46,8 @@ import { createViewportRenderScheduler } from "./viewport-render-scheduler.ts";
 import { createViewportFrame } from "./viewport-frame.ts";
 import {
   createClipPlayer,
+  holdPose,
+  type HeldPose,
   isGhost,
   playClipsThrough,
   clearExpressions,
@@ -217,6 +220,9 @@ interface Asset {
   content: THREE.Group;
   groundY: number;
   key: string;
+  /** The pose the scene holds it in, and which one that is. */
+  held?: HeldPose | undefined;
+  pose?: string | undefined;
 }
 
 interface Runtime {
@@ -652,21 +658,33 @@ export const StudioViewport = forwardRef<ViewportHandle, Props>(function StudioV
       };
       const motionDuration = (spatial = true) => (reduceMotion.matches ? (spatial ? 0 : 120) : 220);
 
+      /** The model's spots in its own space, where the pose it is held in has them. */
+      const spotsOn = ({ content, held }: Asset): readonly Spot[] => {
+        const spots = assetLoader.spots(content);
+        if (!held) return spots;
+        content.updateWorldMatrix(true, true);
+        const inverse = content.matrixWorld.clone().invert();
+        return spots.map((spot) => {
+          const node = content.getObjectByName(spot.name);
+          if (!node) return spot;
+          const position = new THREE.Vector3();
+          const rotation = new THREE.Quaternion();
+          inverse
+            .clone()
+            .multiply(node.matrixWorld)
+            .decompose(position, rotation, new THREE.Vector3());
+          return { ...spot, position: position.toArray(), rotation: rotation.toArray() };
+        });
+      };
       const mounts = (o: SceneObject) => {
         const asset = placed.get(o.id);
-        return asset ? assetLoader.spots(asset.content) : [];
+        return asset ? spotsOn(asset) : [];
       };
       const editor = createViewportTransform({
         findSnap(id, moving) {
           const asset = placed.get(id);
           if (asset)
-            return nearestSpot(
-              requestedState.scene.objects,
-              mounts,
-              moving,
-              assetLoader.spots(asset.content),
-              id,
-            );
+            return nearestSpot(requestedState.scene.objects, mounts, moving, spotsOn(asset), id);
         },
         camera,
         canvas: renderer.domElement,
@@ -931,7 +949,7 @@ export const StudioViewport = forwardRef<ViewportHandle, Props>(function StudioV
             const helper = new THREE.BoxHelper(asset.root, 0xdf7a4e);
             world.add(helper);
             selectionHelpers.push(helper);
-            for (const spot of assetLoader.spots(asset.content)) {
+            for (const spot of spotsOn(asset)) {
               const marker = new THREE.Mesh(dot, blue);
               marker.renderOrder = 1000;
               updateMarkers.push(() => {
@@ -1253,6 +1271,14 @@ export const StudioViewport = forwardRef<ViewportHandle, Props>(function StudioV
           if (existing) {
             existing.root.visible = item.hidden !== true;
             animateTransform(existing, item);
+            if (repose(existing, item)) {
+              existing.groundY = setAppearanceGroundContact(
+                existing.root,
+                existing.appearance,
+                existing.offset,
+              );
+              invalidate();
+            }
             if (recolor(existing, item)) invalidate();
             continue;
           }
@@ -1317,9 +1343,19 @@ export const StudioViewport = forwardRef<ViewportHandle, Props>(function StudioV
           palettesFor(requestedState.pack.palettes, revision?.paletteId),
         );
       };
+      /** Holds the object in the scene's pose for it; true when that is another than before. */
+      const repose = (asset: Asset, { pose }: SceneObject) => {
+        const wanted = pose && JSON.stringify([pose.clip, pose.seconds]);
+        if (wanted === asset.pose) return false;
+        asset.held?.release();
+        asset.held = pose && holdPose(asset.content, pose);
+        asset.pose = wanted;
+        return true;
+      };
       const place = (id: string, asset: Asset, item: SceneObject) => {
         applyTransform(asset.root, item);
         recolor(asset, item);
+        repose(asset, item);
         asset.groundY = setAppearanceGroundContact(asset.root, asset.appearance, asset.offset);
         asset.root.visible = item.hidden !== true;
         placed.set(id, asset);

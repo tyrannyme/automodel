@@ -144,6 +144,15 @@ uses `acceptance.separateParts` in order, falling back to the named mesh nodes.
 Large batches return a count and the first eight pieces. Use `playground_context`
 with `objectQuery` to find objects by part, model or group name.
 
+## Figures in a pose
+
+A placed model stands in its rest pose until its object holds a moment of one of its clips:
+`arrange_playground { updates: [{ objectId, pose: { clip: "wave", seconds: 0.9 } }] }`, or
+`pose` in an addition. The scene, its captures and the release's showcase scene all draw it so. `pose: null` returns
+it to rest. Pieces on its named spots go along, such as a lantern in a hand. A film plays its own
+clip from rest instead, and the pose comes back after it. When a new version has lost the clip, the
+model stands at rest and the scene's fit warnings say so.
+
 ## Named spots
 
 Selecting a piece shows its spots as blue dots. With the magnet on or Ctrl held,

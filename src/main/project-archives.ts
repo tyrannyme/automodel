@@ -14,6 +14,7 @@ import { sceneEffectSchema, effectEditSchema, effectName } from "../shared/effec
 import { sceneParticlesSchema } from "../shared/scene-particles.ts";
 import { sceneLightsSchema } from "../shared/scene-lights.ts";
 import { sceneGroupsSchema } from "../shared/scene-groups.ts";
+import { poseSchema } from "../shared/glb-pose.ts";
 import { instanceColorsSchema } from "../shared/instance-colors.ts";
 import { holdsKeys, unusableName } from "../shared/portable-path.ts";
 import { CatkitError } from "../shared/errors.ts";
@@ -390,6 +391,7 @@ function validPack(value: unknown, available: Set<string>, missing: string[]): v
             Number.isFinite(object.scale) &&
             (object.colors === undefined ||
               instanceColorsSchema.safeParse(object.colors).success) &&
+            (object.pose === undefined || poseSchema.safeParse(object.pose).success) &&
             optional(object.groupId, isName),
         ) &&
         (scene.groups === undefined ||

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { HUMANOID_BONES } from "../shared/humanoid.ts";
+import type { ScenePose } from "../shared/glb-pose.ts";
 import type { ClipPlayback } from "../shared/playground-agent.ts";
 
 /** A clip that moves no part further than this, in metres and degrees, plays nothing. */
@@ -476,6 +477,38 @@ export function createClipPlayer(root: THREE.Object3D) {
     },
   };
 }
+
+/**
+ * Holds a placed model in one moment of a clip. `release` puts it back at rest, such as while
+ * a film plays it, and `hold` poses it again. Undefined when the model has no such clip.
+ */
+export function holdPose(root: THREE.Object3D, { clip, seconds }: ScenePose) {
+  if (!root.animations.some(({ name }) => name === clip)) return undefined;
+  const player = createClipPlayer(root);
+  // What three.js measured of a skinned mesh is of the pose before.
+  const settle = () => {
+    root.updateWorldMatrix(true, true);
+    root.traverse((object) => {
+      if (!(object instanceof THREE.SkinnedMesh)) return;
+      object.skeleton.update();
+      object.boundingBox = null as unknown as THREE.Box3;
+      object.boundingSphere = null as unknown as THREE.Sphere;
+    });
+  };
+  const held = {
+    hold(): void {
+      player.pose(clip, seconds);
+      settle();
+    },
+    release(): void {
+      player.dispose();
+      settle();
+    },
+  };
+  held.hold();
+  return held;
+}
+export type HeldPose = NonNullable<ReturnType<typeof holdPose>>;
 
 type Player = ReturnType<typeof createClipPlayer>;
 
