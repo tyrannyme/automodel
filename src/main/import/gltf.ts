@@ -44,7 +44,7 @@ export function importGltf(file: string) {
     if (image.uri === undefined) continue;
     const name = image.uri.startsWith("data:")
       ? undefined
-      : path.posix.basename(decodeURIComponent(image.uri));
+      : path.win32.basename(decodeURIComponent(image.uri)); // It takes both kinds of slash.
     const bytes = read(image.uri);
     const size = bytes && imageSize(bytes);
     delete image.uri;
