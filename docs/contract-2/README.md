@@ -1,7 +1,7 @@
 # What callers can rely on, version 2
 
 The next version of [the contract](../contract/README.md), to go with [library format 2](../format-2/library.md). CatKit doesn't follow it yet.
-This page has what changes. [The operations](operations.md) has every operation with its input and answer.
+This page has what changes. [The operations](operations.md) has every operation with its input and answer, and [operations.json](operations.json) has the same [for programs](#reading-operationsjson).
 
 **What stays:** everything in these pages that nothing here contradicts.
 
@@ -64,3 +64,19 @@ A library of format 1 is `bad_input`, with `next` naming the command that [conve
 ## Errors
 
 The codes and exit codes stay. `missing` no longer covers a library of a newer version: that is `damaged`, with a `message` that says it was saved by a newer version.
+
+## Reading operations.json
+
+`pnpm contract-2` writes it from `scripts/contract-2/`, and a test holds it to [operations.md](operations.md). It is read like [the first version's](../contract/README.md#reading-operationsjson), and these fields differ:
+
+| Field | What it says |
+| --- | --- |
+| `name` | The command's words with `_`. There is no `aliases` |
+| `pack` | Whether the operation takes `pack`: `required`, `optional` or `none` |
+| `job` | `true`, `false`, or the name of the field that makes a read a job: `picture` of `scene show`. `waitSeconds` counts then |
+| `cli.items` | The list [whose fields also work as words and flags](#one-or-many) |
+| `cli.positional` | The fields that words fill. With `cli.items`, each is a field of the item, or else one beside the list, such as `review` of `review submit` |
+| `limits` | As before. `null` there means that `null` takes the setting away |
+| `rules` | Also what a whole call is held to, such as one of two fields |
+
+In `definitions`, what the format has saved is as [its schema](../format-2/pack.schema.json) says, under the same name with a capital. `Running` is what any call answers whose job isn't done yet, and no `result` names it.
