@@ -90,7 +90,7 @@ Try a draft with `catkit pack release "Stackable cats" --wip --to out`. For a [f
 - [The interface](docs/interface.md) · [What a pack holds](docs/packs.md) · [The saved format](docs/format/library.md) · [Design](DESIGN.md)
 - [Modeling](docs/modeling.md) · [Flesh](docs/flesh.md) · [Animation](docs/animation.md) · [Agent skills](guide/skills/)
 - [Scenes and the playground](docs/scenes-and-playground.md) · [Rendering and lighting](docs/rendering-and-lighting.md) · [Poly Haven](docs/polyhaven.md)
-- [The `catkit` command](docs/cli.md) · [CatKit over MCP](docs/mcp.md) · [What a model script may use](docs/contract/scripts.md)
+- [The `catkit` command](docs/cli.md) · [CatKit over MCP](docs/mcp.md) · [What callers can rely on](docs/contract/README.md) · [What a model script may use](docs/contract/scripts.md)
 - [Review and checks](docs/review-and-checks.md) · [Releases and backups](docs/releases.md) · [Sources behind the skills](docs/skill-sources.md)
 
 [Contribute to CatKit](CONTRIBUTING.md) or [report a security issue](SECURITY.md).

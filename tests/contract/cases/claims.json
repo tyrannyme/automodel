@@ -1,0 +1,157 @@
+[
+  {
+    "name": "two agents",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "save": {
+          "pack": "packId",
+          "scene": "sceneId"
+        }
+      },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\": \"Crate\", \"brief\": \"A crate.\", \"folder\": \"Props\"}]"
+        ]
+      },
+      {
+        "run": ["claim", "take", "Crate", "--note", "New lid", "--as", "mia"],
+        "out": {
+          "claims": { "$count": 1 }
+        }
+      },
+      {
+        "run": ["claim", "list", "Market"],
+        "out": {
+          "claims": [
+            {
+              "owner": "mia",
+              "note": "New lid"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--brief", "Mine now.", "--as", "tom"],
+        "error": "claimed",
+        "says": "re:New lid"
+      },
+      {
+        "run": ["claim", "take", "Crate", "--as", "tom"],
+        "error": "claimed"
+      },
+      {
+        "run": ["model", "edit", "Crate", "--brief", "With a lid.", "--as", "mia"]
+      },
+      {
+        "run": ["claim", "take", "Crate"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["claim", "release", "--as", "mia"],
+        "out": {
+          "released": 1
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--brief", "Mine now.", "--as", "tom"]
+      }
+    ]
+  },
+  {
+    "name": "two callers at once",
+    "steps": [
+      {
+        "together": [
+          {
+            "run": ["pack", "create", "Market"],
+            "save": {
+              "pack": "packId"
+            }
+          },
+          {
+            "run": ["pack", "create", "Harbour"]
+          }
+        ]
+      },
+      {
+        "together": [
+          {
+            "run": ["pack", "note", "Note 0", "Text.", "--pack", "Market", "--as", "agent-0"]
+          },
+          {
+            "run": ["pack", "note", "Note 1", "Text.", "--pack", "Market", "--as", "agent-1"]
+          },
+          {
+            "run": ["pack", "note", "Note 2", "Text.", "--pack", "Market", "--as", "agent-2"]
+          },
+          {
+            "run": ["pack", "note", "Note 3", "Text.", "--pack", "Market", "--as", "agent-3"]
+          },
+          {
+            "run": ["pack", "note", "Note 4", "Text.", "--pack", "Market", "--as", "agent-4"]
+          },
+          {
+            "run": ["pack", "note", "Note 5", "Text.", "--pack", "Market", "--as", "agent-5"]
+          }
+        ]
+      },
+      {
+        "run": ["pack", "notes", "Market"],
+        "out": {
+          "notes": { "$count": 6 }
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "packs": { "$count": 2 }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a request sent again",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "save": {
+          "pack": "packId",
+          "scene": "sceneId"
+        }
+      },
+      {
+        "run": ["pack", "note", "Scale", "2 m.", "--input", "{\"requestId\": \"note-1\"}"],
+        "save": {
+          "note": "id"
+        }
+      },
+      {
+        "run": ["pack", "note", "Scale", "2 m.", "--input", "{\"requestId\": \"note-1\"}"],
+        "out": {
+          "id": "${note}",
+          "repeat": true
+        }
+      },
+      {
+        "run": ["pack", "note", "Scale", "3 m.", "--input", "{\"requestId\": \"note-1\"}"],
+        "error": "conflict"
+      },
+      {
+        "run": ["pack", "notes"],
+        "out": {
+          "notes": { "$count": 1 }
+        }
+      }
+    ]
+  }
+]

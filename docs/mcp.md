@@ -32,6 +32,8 @@ the client in claims, and `--all-tools` for a client that should see every tool 
 
 ## Tools
 
+[What callers can rely on](contract/mcp.md) has the handshake, results and errors in full.
+
 The list holds the two dozen tools that most work needs, about 7,000 tokens. `find_tools` searches
 the others by what they do, or describes them by name, several at once, and `call_tool` runs them. A
 field too big to show has a name of its own, such as `arrange_playground.environment`. It also finds

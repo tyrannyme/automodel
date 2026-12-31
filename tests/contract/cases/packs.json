@@ -1,0 +1,406 @@
+[
+  {
+    "name": "a pack from its first note to its backup and back",
+    "steps": [
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "packs": [],
+          "library": "path:${library}"
+        }
+      },
+      {
+        "run": [
+          "pack",
+          "create",
+          "Market",
+          "--style",
+          "Chunky and warm.",
+          "--triangle-budget",
+          "900"
+        ],
+        "out": {
+          "packId": "<id>",
+          "name": "Market"
+        },
+        "save": {
+          "pack": "packId",
+          "scene": "sceneId"
+        }
+      },
+      {
+        "run": ["pack", "create", "Harbour"]
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "packs": {
+            "$count": 2
+          }
+        }
+      },
+      {
+        "run": ["pack", "list", "mark"],
+        "out": {
+          "packs": [
+            {
+              "name": "Market"
+            }
+          ]
+        }
+      },
+      {
+        "run": [
+          "pack",
+          "edit",
+          "market",
+          "--license",
+          "CC0-1.0",
+          "--release-notes",
+          "First stalls.",
+          "--no-textures"
+        ],
+        "out": {
+          "packId": "${pack}",
+          "license": "re:CC0-1.0",
+          "noTextures": true,
+          "triangleBudget": 900
+        }
+      },
+      {
+        "run": ["pack", "note", "Scale", "A stall is 2 m wide.", "--pack", "Market"],
+        "out": {
+          "id": "<id>",
+          "title": "Scale"
+        },
+        "save": {
+          "note": "id"
+        }
+      },
+      {
+        "run": [
+          "pack",
+          "note",
+          "Scale",
+          "A stall is 2.4 m wide.",
+          "--pack",
+          "Market",
+          "--id",
+          "${note}"
+        ],
+        "out": {
+          "id": "${note}",
+          "text": "A stall is 2.4 m wide."
+        }
+      },
+      {
+        "run": ["pack", "notes", "Market"],
+        "out": {
+          "notes": [
+            {
+              "id": "${note}"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "forget", "${note}", "--pack", "Market"],
+        "out": {
+          "removed": "${note}"
+        }
+      },
+      {
+        "run": [
+          "pack",
+          "checkpoint",
+          "--pack",
+          "Market",
+          "--objective",
+          "Ten stalls",
+          "--completed",
+          "Style",
+          "--next",
+          "Awnings",
+          "Crates",
+          "--input",
+          "{\"issues\":[]}"
+        ],
+        "out": {
+          "objective": "Ten stalls",
+          "next": ["Awnings", "Crates"]
+        }
+      },
+      {
+        "run": ["pack", "show", "Market"],
+        "out": {
+          "id": "${pack}",
+          "name": "Market",
+          "styleNotes": "Chunky and warm.",
+          "workCheckpoint": {
+            "objective": "Ten stalls"
+          }
+        }
+      },
+      {
+        "run": ["pack", "status", "Market"],
+        "out": {
+          "packId": "${pack}",
+          "claims": [],
+          "openReviews": []
+        }
+      },
+      {
+        "run": ["pack", "backup", "market.catkit.zip", "--pack", "Market"],
+        "out": {
+          "file": "path:market.catkit.zip"
+        },
+        "files": {
+          "market.catkit.zip": {
+            "type": "zip"
+          }
+        }
+      },
+      {
+        "run": ["pack", "backup", "market.catkit.zip", "--pack", "Market"],
+        "error": "conflict"
+      },
+      {
+        "run": ["pack", "backup", "market.catkit.zip", "--pack", "Market", "--overwrite"]
+      },
+      {
+        "run": ["pack", "delete", "Market"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["pack", "delete", "Market", "--confirm", "Harbour"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["pack", "delete", "Market", "--confirm", "Market"],
+        "out": {
+          "packId": "${pack}",
+          "name": "Market"
+        }
+      },
+      {
+        "run": ["pack", "show", "Market"],
+        "error": "not_found"
+      },
+      {
+        "run": ["pack", "restore", "market.catkit.zip"],
+        "out": {
+          "name": "Market"
+        }
+      },
+      {
+        "run": ["pack", "show", "Market"],
+        "out": {
+          "styleNotes": "Chunky and warm."
+        }
+      }
+    ]
+  },
+  {
+    "name": "what comes out can go back in",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "save": {
+          "pack": "packId",
+          "scene": "sceneId"
+        }
+      },
+      {
+        "run": ["model", "sample", "cart.glb"],
+        "out": {
+          "id": "<id>",
+          "status": "ready"
+        },
+        "save": {
+          "cart": "id"
+        }
+      },
+      {
+        "run": ["scene", "manage", "create", "Dock"],
+        "out": {
+          "sceneId": "<id>",
+          "sceneName": "Dock"
+        },
+        "save": {
+          "dock": "sceneId"
+        }
+      },
+      {
+        "run": ["scene", "manage", "rename", "Quay", "--scene", "Dock"],
+        "out": {
+          "sceneId": "${dock}",
+          "sceneName": "Quay"
+        }
+      },
+      {
+        "run": ["scene", "manage", "duplicate", "Quay by night", "--scene", "Quay"],
+        "out": {
+          "scenes": {
+            "$count": 3
+          }
+        }
+      },
+      {
+        "run": [
+          "palette",
+          "save",
+          "--palette",
+          "{\"name\":\"Fruit\",\"colors\":[{\"name\":\"Plum\",\"color\":\"#5b2a86\"},{\"name\":\"Lime\",\"color\":\"#9bd13c\"}]}"
+        ],
+        "out": {
+          "palettes": {
+            "$has": [
+              {
+                "name": "Fruit"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["palette", "save"],
+        "out": {
+          "palettes": {
+            "$has": [
+              {
+                "name": "Fruit"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": [
+          "pack",
+          "remove",
+          "--models",
+          "Market cart",
+          "--scenes",
+          "Quay by night",
+          "--palettes",
+          "Fruit"
+        ],
+        "out": {
+          "undo": "<text>"
+        }
+      },
+      {
+        "run": ["model", "list"],
+        "out": {
+          "count": 0
+        }
+      },
+      {
+        "run": ["pack", "put-back"],
+        "out": {
+          "removalsLeft": 0
+        }
+      },
+      {
+        "run": ["model", "list"],
+        "out": {
+          "count": 1
+        }
+      },
+      {
+        "run": ["pack", "put-back"],
+        "error": "not_found"
+      }
+    ]
+  },
+  {
+    "name": "copies between packs",
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "save": {
+          "market": "packId"
+        }
+      },
+      {
+        "run": ["pack", "create", "Harbour"],
+        "save": {
+          "harbour": "packId"
+        }
+      },
+      {
+        "run": ["model", "sample", "lantern.glb", "--pack", "Market"],
+        "save": {
+          "lantern": "id"
+        }
+      },
+      {
+        "run": [
+          "palette",
+          "save",
+          "--pack",
+          "Market",
+          "--palette",
+          "{\"name\":\"Lamp light\",\"colors\":[{\"name\":\"Glow\",\"color\":\"#ffcc66\"},{\"name\":\"Soot\",\"color\":\"#2b2622\"}]}"
+        ]
+      },
+      {
+        "run": [
+          "module",
+          "save",
+          "posts",
+          "--pack",
+          "Market",
+          "--code",
+          "import { box } from \"flesh\";\nexport const post = () => box(0.1, 1, 0.1).stand();\n"
+        ],
+        "out": {
+          "name": "posts",
+          "created": true
+        },
+        "save": {
+          "version": "version"
+        }
+      },
+      {
+        "run": [
+          "pack",
+          "copy",
+          "Market",
+          "--pack",
+          "Harbour",
+          "--models",
+          "Street lantern",
+          "--modules",
+          "posts",
+          "--palettes",
+          "Lamp light"
+        ],
+        "out": {
+          "from": {
+            "packId": "${market}"
+          },
+          "models": {
+            "$count": 1
+          },
+          "alreadyHere": []
+        }
+      },
+      {
+        "run": ["pack", "copy", "Market", "--pack", "Harbour", "--modules", "posts"],
+        "out": {
+          "alreadyHere": {
+            "$count": 1
+          }
+        }
+      },
+      {
+        "run": ["pack", "copy", "Market", "--pack", "Harbour", "--models", "anchor"],
+        "error": "not_found"
+      }
+    ]
+  }
+]

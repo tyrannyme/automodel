@@ -399,6 +399,7 @@ function everyField(): void {
               rotation: [0, 0.5, 0],
               scale: 1,
               colors: { Paint: { color: "#4a7c59", shadow: "#2f5140", highlight: "#7fb08c" } },
+              pose: { clip: "open", seconds: 0.5 },
               groupId: group,
             },
             {
@@ -408,7 +409,8 @@ function everyField(): void {
               attached: { to: frame, spot: "socket_lamp", with: "socket_top" },
               hidden: true,
               position: [0, 1.975, 0],
-              rotation: [0, 0.5, 0],
+              // The door's own turn, and the eighth that its pose has it open.
+              rotation: [0, 0.5 + Math.PI / 4, 0],
               scale: 0.25,
             },
           ],

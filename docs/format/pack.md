@@ -429,12 +429,19 @@ IDs are unique among a scene's objects, groups, shots, lights and emitters, each
 | `part?` | text | Shows only the GLB node of this name and what is under it. The node's own offset from its parent is left out: `position` places the node's origin. Its rotation and scale stay |
 | `groupId?` | text | One of the scene's `groups`. A group has no place of its own |
 | `colors?` | object, up to 64 | This copy's colours: `color`, `shadow?` and `highlight?`, by the slot's name of 1–100 characters. A slot is a material's name, or a colour's name in a palette texture |
+| `pose?` | object | Holds the object in one moment of a clip: `clip`, the name of an animation in the model's GLB, and `seconds` from its start, 0 or more. Missing, it stands in its rest pose |
 | `attached?` | object | `to`, the ID of another object of the scene; `spot`, a node of that object's model; `with?`, a node of its own model that meets the spot, or its origin when missing |
 
 `position`, `rotation` and `scale` are always the object's own place in the scene, attached or not. The
 link only says what to do later: move or turn an object, and everything attached to it, directly or
 not, moves along by the same change. Move an attached object alone, and its `attached` goes. Links
 must name objects of the scene and never form a ring.
+
+A pose is the clip's own: every node, bone and morph target that the clip moves is where the animation has it at that
+time, by glTF's rules, and the rest is at rest. After the clip's last key it is the last key. A clip that the selected version doesn't
+have leaves the object at rest. It isn't an error, and the pose stays saved for a version that has it. `part` and `pose` don't go together. A
+spot is where the pose has it, so whoever changes the pose of an object also moves what is attached to it, so that
+each piece meets its spot again. The clip that a film gives an object replaces its pose while the film lasts.
 
 ### Environment
 

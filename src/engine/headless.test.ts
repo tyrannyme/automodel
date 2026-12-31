@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,6 +6,7 @@ import { before, test } from "node:test";
 import { decodePng } from "./lib/glb-palette.ts";
 import { findBrowsers } from "../headless/find-browser.ts";
 import { parseGlb, writeGlb } from "../shared/glb.ts";
+import { buildPage } from "../../tests/page.ts";
 import { children, gone } from "../../tests/shell.ts";
 import { createEngine } from "./engine.ts";
 import { processRuns } from "./library.ts";
@@ -45,14 +45,9 @@ exit $?
   return script;
 }
 
-before(() => {
+before(async () => {
   process.env.CATKIT_GRAPHICS = "software";
-  if (!skip)
-    execFileSync(
-      process.execPath,
-      [path.join(root, "node_modules/vite/bin/vite.js"), "build", "-c", "vite.headless.config.mts"],
-      { cwd: root, stdio: "pipe" },
-    );
+  if (!skip) await buildPage();
 });
 
 test("a headless browser captures, plays clips and draws a release", { skip }, async (t) => {
@@ -133,7 +128,7 @@ test("a headless browser captures, plays clips and draws a release", { skip }, a
   // A door held open by its clip takes other room than a shut one, and shuts again.
   const doorway = async (pose?: object | null) => {
     const { objects } = (await use("playground_context", { packId })).data;
-    const placed = objects.find(({ modelId }: { modelId: string }) => modelId === door);
+    const placed = objects.find(({ position }: { position: number[] }) => position[0] === 2);
     if (pose === undefined) return placed.bounds;
     await use("arrange_playground", { packId, updates: [{ objectId: placed.id, pose }] });
     return doorway();

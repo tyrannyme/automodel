@@ -625,6 +625,23 @@
           "maxProperties": 64,
           "description": "This copy's colours, by the slot's name."
         },
+        "pose": {
+          "type": "object",
+          "required": ["clip", "seconds"],
+          "description": "The moment of a clip it is held in; at rest when absent.",
+          "properties": {
+            "clip": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The name of an animation in the model's GLB."
+            },
+            "seconds": {
+              "type": "number",
+              "minimum": 0,
+              "description": "From the clip's start. Past its end, the end."
+            }
+          }
+        },
         "groupId": {
           "type": ["string", "null"],
           "pattern": "^[\\w-]{1,100}$",

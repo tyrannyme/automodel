@@ -1,0 +1,373 @@
+[
+  {
+    "name": "arranged, grouped, shot and seen",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "needs": ["browser"],
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "save": {
+          "pack": "packId",
+          "scene": "sceneId"
+        }
+      },
+      {
+        "run": ["model", "sample", "cart.glb"],
+        "save": {
+          "cart": "id"
+        }
+      },
+      {
+        "run": ["model", "sample", "lantern.glb"],
+        "save": {
+          "lantern": "id"
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "--additions",
+          "[{\"modelId\": \"Market cart\", \"position\": [0, 0, 0]}, {\"modelId\": \"Street lantern\", \"position\": [2, 0, 0]}]"
+        ],
+        "out": {
+          "objectCount": 2,
+          "createdObjectIds": {
+            "$count": 2
+          }
+        },
+        "save": {
+          "a": "createdObjectIds.0",
+          "b": "createdObjectIds.1"
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Playground",
+          "--arrays",
+          "[{\"shape\": \"row\", \"modelId\": \"Street lantern\", \"count\": 4, \"spacing\": 2, \"position\": [0, 0, -4], \"group\": \"Lamps\"}]",
+          "--sun-elevation",
+          "30"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Playground",
+          "--arrays",
+          "[{\"shape\": \"row\", \"modelId\": \"Street lantern\", \"count\": 4, \"spacing\": 2, \"position\": [0, 0, -4], \"group\": \"Lamps\"}]",
+          "--environment",
+          "{\"sunElevation\": 35}",
+          "--lights",
+          "[{\"type\": \"point\", \"name\": \"Lamp\", \"position\": [0, 2, 0], \"color\": \"#ffffff\", \"intensity\": 12, \"distance\": 6, \"decay\": 2, \"castShadow\": false}]"
+        ],
+        "out": {
+          "objectCount": 6,
+          "createdGroupIds": {
+            "$count": 1
+          }
+        },
+        "save": {
+          "lamps": "createdGroupIds.0"
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "--updates",
+          "[{\"objectId\": \"${a}\", \"position\": [0.5, 0, 1]}]",
+          "--groups",
+          "[{\"groupId\": \"${lamps}\", \"move\": [0, 0, -1]}]",
+          "--removals",
+          "${b}"
+        ],
+        "out": {
+          "objectCount": 5
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "--updates",
+          "[{\"objectId\": \"00000000-0000-4000-8000-000000000000\", \"position\": [0, 0, 0]}]"
+        ],
+        "error": "failed"
+      },
+      {
+        "run": ["scene", "show"],
+        "out": {
+          "objectCount": 5,
+          "name": "Playground",
+          "groups": {
+            "$count": 1
+          }
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["scene", "show", "--object-ids", "${a}", "--include", "scene", "modelColors"],
+        "out": {
+          "objects": [
+            {
+              "position": [0.5, 0, 1]
+            }
+          ],
+          "scene": "<any>",
+          "modelColors": "<any>"
+        }
+      },
+      {
+        "run": ["scene", "camera", "--frame-all", "--view", "front"],
+        "out": {
+          "camera": {
+            "projection": "orthographic"
+          }
+        },
+        "pictures": 1
+      },
+      {
+        "run": [
+          "scene",
+          "camera",
+          "--input",
+          "{\"position\": [4, 3, 6], \"target\": [0, 1, 0], \"shot\": {\"name\": \"Game\", \"width\": 640, \"height\": 360}}"
+        ],
+        "out": {
+          "shot": {
+            "name": "Game"
+          }
+        }
+      },
+      {
+        "run": ["scene", "camera"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["scene", "ground"],
+        "out": {
+          "bounds": "<any>",
+          "width": "<number>"
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["scene", "capture", "--shot", "Game", "--to", "game.png"],
+        "out": {
+          "width": 640,
+          "height": 360,
+          "file": "path:game.png"
+        },
+        "files": {
+          "game.png": {
+            "type": "png",
+            "width": 640,
+            "height": 360
+          }
+        },
+        "pictures": 1,
+        "save": {
+          "capture": "path"
+        }
+      },
+      {
+        "run": ["capture", "show", "${capture}", "--to", "again.png"],
+        "out": {
+          "file": "path:again.png"
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["capture", "edit", "${capture}", "--name", "The yard", "--cover"],
+        "out": {
+          "name": "The yard",
+          "cover": true
+        }
+      },
+      {
+        "run": ["reference", "keep", "${capture}", "Yard"],
+        "out": {
+          "referenceId": "<id>",
+          "name": "Yard"
+        }
+      },
+      {
+        "run": ["model", "game-camera", "Market cart", "--fov", "50", "--distances", "4", "9"],
+        "out": {
+          "distances": [4, 9]
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["pack", "remove", "--captures", "${capture}"]
+      }
+    ]
+  },
+  {
+    "name": "clips and a film",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "needs": ["browser"],
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "save": {
+          "pack": "packId",
+          "scene": "sceneId"
+        }
+      },
+      {
+        "write": {
+          "door.glb": {
+            "copy": "fixtures/hinged-door.glb"
+          }
+        }
+      },
+      {
+        "run": ["model", "import", "door.glb"],
+        "exit": 8
+      },
+      {
+        "run": ["model", "play", "door"],
+        "out": {
+          "clips": "<any>",
+          "framesPerClip": "<number>"
+        },
+        "pictures": 1
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "--additions",
+          "[{\"modelId\": \"door\", \"position\": [0, 0, 0]}]"
+        ]
+      },
+      {
+        "run": [
+          "scene",
+          "camera",
+          "--input",
+          "{\"position\": [3, 2, 4], \"target\": [0, 1, 0], \"shot\": {\"name\": \"Swing\", \"width\": 160, \"height\": 120, \"film\": {\"seconds\": 0.5}}}"
+        ],
+        "out": {
+          "film": "<any>"
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["scene", "capture", "--shot", "Swing", "--format", "webm", "--to", "swing.webm"],
+        "out": {
+          "file": "path:swing.webm"
+        },
+        "files": {
+          "swing.webm": {
+            "type": "webm"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "effects, previewed and reviewed",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "needs": ["browser"],
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "save": {
+          "pack": "packId",
+          "scene": "sceneId"
+        }
+      },
+      {
+        "run": ["effects", "save", "sparks", "--starter"],
+        "out": {
+          "set": "sparks",
+          "version": "<any>"
+        },
+        "save": {
+          "first": "version"
+        }
+      },
+      {
+        "run": [
+          "effects",
+          "save",
+          "sparks",
+          "--input",
+          "{\"kinds\": {\"dot\": {\"shape\": \"glow\", \"colors\": [\"FFFFFF\", \"888888\"], \"radius\": [60, 0], \"life\": [12, 24]}}, \"effects\": {\"flash\": {\"emit\": [{\"kind\": \"dot\", \"count\": 6}]}}}"
+        ],
+        "out": {
+          "previous": "${first}"
+        }
+      },
+      {
+        "run": ["effects", "read", "sparks"],
+        "out": {
+          "total": "<number>",
+          "rows": "<any>"
+        }
+      },
+      {
+        "run": ["effects", "read", "sparks", "--effect", "flash"],
+        "out": {
+          "rows": "<any>"
+        }
+      },
+      {
+        "run": ["effects", "preview", "sparks", "--effects", "flash"],
+        "out": {
+          "previews": [
+            {
+              "effect": "flash",
+              "light": false,
+              "clip": "<path>"
+            },
+            {
+              "effect": "flash",
+              "light": true
+            }
+          ]
+        },
+        "pictures": 2
+      },
+      {
+        "run": ["review", "start", "--set", "sparks", "--effects", "flash"],
+        "out": {
+          "reviewId": "re:^fx-"
+        },
+        "save": {
+          "review": "reviewId"
+        }
+      },
+      {
+        "run": [
+          "review",
+          "submit",
+          "${review}",
+          "--verdicts",
+          "[{\"model\": \"flash\", \"verdict\": \"ready\"}]"
+        ],
+        "out": {
+          "set": "sparks",
+          "reviewed": 1
+        }
+      },
+      {
+        "run": ["effects", "preview", "none", "--effects", "flash"],
+        "error": "failed"
+      }
+    ]
+  }
+]

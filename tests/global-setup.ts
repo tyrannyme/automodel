@@ -7,6 +7,7 @@ let folder: string;
 export function globalSetup(): void {
   sweepTemporary();
   folder = temporaryFolder("tests");
+  process.env.CATKIT_TEST_RUN = folder;
   for (const name of ["TMPDIR", "TEMP", "TMP"]) process.env[name] = folder;
 }
 

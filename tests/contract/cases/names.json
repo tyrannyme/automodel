@@ -1,0 +1,144 @@
+[
+  {
+    "name": "found, repeated and unknown",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "save": {
+          "pack": "packId",
+          "scene": "sceneId"
+        }
+      },
+      {
+        "run": ["pack", "create", "Harbour"],
+        "save": {
+          "harbour": "packId"
+        }
+      },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\": \"Crate\", \"folder\": \"Props\"}, {\"name\": \"Crate\", \"folder\": \"Dock\"}, {\"name\": \"Barrel\"}]"
+        ],
+        "out": {
+          "planned": {
+            "$count": 3
+          }
+        },
+        "save": {
+          "first": "planned.0.id",
+          "barrel": "planned.2.id"
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--tags", "x"],
+        "error": "ambiguous",
+        "details": {
+          "candidates": {
+            "$count": 2
+          }
+        }
+      },
+      {
+        "run": ["model", "edit", "props/crate", "--tags", "x"],
+        "out": {
+          "modelId": "${first}"
+        }
+      },
+      {
+        "run": ["model", "edit", "${barrel}", "--tags", "x"],
+        "out": {
+          "name": "Barrel"
+        }
+      },
+      {
+        "run": ["model", "edit", "BARREL", "--tags", "x"],
+        "out": {
+          "name": "Barrel"
+        }
+      },
+      {
+        "run": ["model", "edit", "Barel", "--tags", "x"],
+        "error": "not_found",
+        "details": {
+          "candidates": {
+            "$has": [
+              {
+                "name": "Barrel"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["pack", "show", "Markt"],
+        "error": "not_found",
+        "details": {
+          "candidates": {
+            "$has": [
+              {
+                "name": "Market",
+                "id": "${pack}"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["pack", "show", "${harbour}"],
+        "out": {
+          "name": "Harbour"
+        }
+      },
+      {
+        "run": ["model", "list", "--pack", "Nowhere"],
+        "error": "not_found"
+      }
+    ]
+  },
+  {
+    "name": "a file of the library is broken",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "save": {
+          "pack": "packId",
+          "scene": "sceneId"
+        }
+      },
+      {
+        "run": ["stop"]
+      },
+      {
+        "write": {
+          "${library}/packs/${pack}/pack.json": "{ not json"
+        }
+      },
+      {
+        "run": ["pack", "show", "Market"],
+        "error": "not_found"
+      },
+      {
+        "run": ["pack", "show", "${pack}"],
+        "error": "damaged"
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "packs": [],
+          "unreadable": {
+            "$count": 1
+          }
+        }
+      }
+    ]
+  }
+]

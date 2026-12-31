@@ -1,0 +1,336 @@
+[
+  {
+    "name": "a session",
+    "steps": [
+      {
+        "mcp": "agent",
+        "client": "tester",
+        "initialize": {
+          "protocolVersion": "2025-06-18",
+          "serverInfo": {
+            "name": "catkit",
+            "version": "<text>"
+          },
+          "capabilities": {
+            "tools": {}
+          },
+          "instructions": "<text>"
+        },
+        "method": "tools/list",
+        "out": {
+          "result": {
+            "tools": {
+              "$has": [
+                {
+                  "name": "guide"
+                },
+                {
+                  "name": "find_tools"
+                },
+                {
+                  "name": "call_tool"
+                },
+                {
+                  "name": "create_model"
+                },
+                {
+                  "name": "list_packs",
+                  "annotations": {
+                    "readOnlyHint": true
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "mcp": "agent",
+        "method": "ping",
+        "out": {
+          "result": {}
+        }
+      },
+      {
+        "mcp": "agent",
+        "method": "nothing/like/it",
+        "out": {
+          "error": {
+            "code": -32601
+          }
+        }
+      },
+      {
+        "mcp": "agent",
+        "call": "create_pack",
+        "input": {
+          "name": "Market"
+        },
+        "save": {
+          "pack": "packId",
+          "scene": "sceneId"
+        }
+      },
+      {
+        "mcp": "agent",
+        "call": "plan_models",
+        "input": {
+          "packId": "Market",
+          "models": [
+            {
+              "name": "Crate",
+              "brief": "A crate."
+            },
+            {
+              "name": "Chest"
+            }
+          ]
+        }
+      },
+      {
+        "mcp": "agent",
+        "call": "guide",
+        "text": "re:catkit|CatKit"
+      },
+      {
+        "mcp": "agent",
+        "call": "guide",
+        "input": {
+          "topic": "kits"
+        },
+        "text": "re:pivot"
+      },
+      {
+        "mcp": "agent",
+        "call": "find_tools",
+        "input": {
+          "query": "claim"
+        },
+        "out": {
+          "name": "claim",
+          "input": "<any>"
+        }
+      },
+      {
+        "mcp": "agent",
+        "call": "find_tools",
+        "input": {
+          "query": "save a backup of a pack"
+        },
+        "out": {
+          "tools": {
+            "$has": [
+              {
+                "name": "backup_pack"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "mcp": "agent",
+        "call": "find_tools",
+        "input": {
+          "query": "arrange_playground.arrays"
+        },
+        "out": {
+          "name": "arrange_playground.arrays"
+        }
+      },
+      {
+        "mcp": "agent",
+        "call": "claim",
+        "found": true,
+        "input": {
+          "packId": "Market",
+          "models": ["Crate"]
+        },
+        "out": {
+          "claims": {
+            "$count": 1
+          }
+        }
+      },
+      {
+        "mcp": "agent",
+        "call": "list_claims",
+        "found": true,
+        "input": {
+          "packId": "Market"
+        },
+        "out": {
+          "claims": [
+            {
+              "owner": "re:^tester-[0-9a-f]{4}$"
+            }
+          ]
+        }
+      },
+      {
+        "mcp": "other",
+        "args": ["--as", "mia"],
+        "call": "create_model",
+        "input": {
+          "packId": "Market",
+          "modelId": "Crate",
+          "note": "x",
+          "code": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n"
+        },
+        "error": "claimed"
+      },
+      {
+        "mcp": "agent",
+        "call": "create_model",
+        "input": {
+          "packId": "Market",
+          "modelId": "Crate",
+          "note": "First",
+          "code": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n"
+        },
+        "out": {
+          "modelId": "<id>",
+          "revisionCount": 1
+        }
+      },
+      {
+        "mcp": "agent",
+        "call": "inspect_model",
+        "input": {
+          "packId": "Market",
+          "modelId": "Crate",
+          "view": "review"
+        },
+        "pictures": 1
+      },
+      {
+        "mcp": "agent",
+        "call": "create_model",
+        "input": {
+          "packId": "Market",
+          "modelId": "Chest",
+          "note": "Slow",
+          "code": "import { box } from \"flesh\";\nwhile (true);\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n",
+          "waitSeconds": 0
+        },
+        "out": {
+          "jobId": "<job>",
+          "next": "re:^get_job"
+        },
+        "save": {
+          "job": "jobId"
+        }
+      },
+      {
+        "mcp": "agent",
+        "call": "get_job",
+        "input": {
+          "jobId": "${job}",
+          "waitSeconds": 1
+        },
+        "out": {
+          "state": "running"
+        }
+      },
+      {
+        "mcp": "agent",
+        "call": "cancel_job",
+        "found": true,
+        "input": {
+          "jobId": "${job}"
+        }
+      },
+      {
+        "mcp": "agent",
+        "call": "get_job",
+        "input": {
+          "jobId": "${job}"
+        },
+        "error": "cancelled"
+      },
+      {
+        "mcp": "agent",
+        "call": "pack_context",
+        "input": {
+          "packId": "Markt"
+        },
+        "error": "not_found",
+        "details": {
+          "candidates": [
+            {
+              "name": "Market"
+            }
+          ]
+        }
+      },
+      {
+        "mcp": "agent",
+        "call": "list_models",
+        "found": true,
+        "input": {
+          "packId": "Market",
+          "colour": "red"
+        },
+        "error": "bad_input",
+        "says": "re:colour"
+      },
+      {
+        "mcp": "agent",
+        "call": "no_such_tool",
+        "found": true,
+        "error": "bad_input"
+      },
+      {
+        "mcp": "agent",
+        "close": true
+      }
+    ]
+  },
+  {
+    "name": "every tool listed",
+    "steps": [
+      {
+        "mcp": "agent",
+        "args": ["--all-tools"],
+        "method": "tools/list",
+        "out": {
+          "result": {
+            "tools": {
+              "$has": [
+                {
+                  "name": "backup_pack"
+                },
+                {
+                  "name": "doctor"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the engine comes back",
+    "steps": [
+      {
+        "mcp": "agent",
+        "call": "create_pack",
+        "input": {
+          "name": "Market"
+        }
+      },
+      {
+        "run": ["stop", "--force"]
+      },
+      {
+        "mcp": "agent",
+        "call": "list_packs",
+        "out": {
+          "packs": {
+            "$count": 1
+          }
+        }
+      }
+    ]
+  }
+]

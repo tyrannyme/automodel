@@ -15,6 +15,9 @@ In a checkout, run `node bin/catkit.mjs`. It runs the sources, or the bundle in 
 `pnpm build:cli` has made one: delete `cli/` to go back to the sources. A checkout's command uses
 the checkout's `.catkit-data/`, as its app does, unless `CATKIT_USER_DATA` says otherwise.
 
+Writing a program that calls it? [What callers can rely on](contract/README.md) has every operation, field,
+error and exit code.
+
 ## From the installed app
 
 | System             | Run                                                                                   |

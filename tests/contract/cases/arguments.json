@@ -1,0 +1,258 @@
+[
+  {
+    "name": "ways to give the same input",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "save": {
+          "pack": "packId",
+          "scene": "sceneId"
+        }
+      },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\": \"Crate\", \"brief\": \"A crate.\", \"folder\": \"Props\"}]"
+        ]
+      },
+      {
+        "run": ["model", "edit", "Crate", "--tags", "a", "b"],
+        "out": {
+          "tags": ["a", "b"]
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--tags", "a", "--tags", "c"],
+        "out": {
+          "tags": ["a", "c"]
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--tags=[\"d\",\"e\"]"],
+        "out": {
+          "tags": ["d", "e"]
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--input", "{\"tags\":[\"f\"]}"],
+        "out": {
+          "tags": ["f"]
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--input", "-"],
+        "stdin": "{\"tags\":[\"g\"]}",
+        "out": {
+          "tags": ["g"]
+        }
+      },
+      {
+        "write": {
+          "in.json": "{\"tags\":[\"h\"],\"brief\":\"From the file.\"}",
+          "brief.txt": "From a text.\n"
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--input", "in.json", "--brief", "From the flag."],
+        "out": {
+          "tags": ["h"],
+          "brief": "From the flag."
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--brief", "@brief.txt"],
+        "out": {
+          "brief": "From a text.\n"
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--brief", "@-"],
+        "stdin": "Piped.",
+        "out": {
+          "brief": "Piped."
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--brief", "@@home"],
+        "out": {
+          "brief": "@home"
+        }
+      },
+      {
+        "run": ["model", "edit", "Crate", "--brief=--as"],
+        "out": {
+          "brief": "--as"
+        }
+      },
+      {
+        "run": ["pack", "note", "--", "--Scale", "2 m."]
+      },
+      {
+        "run": ["tool", "edit_model", "--model", "Crate", "--tags", "i"],
+        "out": {
+          "tags": ["i"]
+        }
+      },
+      {
+        "run": ["pack", "edit", "Market", "--no-textures"],
+        "out": {
+          "noTextures": true
+        }
+      },
+      {
+        "run": ["pack", "edit", "Market", "--no-textures=false"],
+        "out": {
+          "noTextures": "<none>"
+        }
+      }
+    ]
+  },
+  {
+    "name": "mistakes",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "save": {
+          "pack": "packId",
+          "scene": "sceneId"
+        }
+      },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\": \"Crate\", \"brief\": \"A crate.\", \"folder\": \"Props\"}]"
+        ]
+      },
+      {
+        "run": ["model", "edit", "Crate", "--colour", "red"],
+        "error": "bad_input",
+        "says": "re:--colour"
+      },
+      {
+        "run": ["model", "edit", "Crate", "--triangle-budget", "many"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "edit", "Crate", "--status", "done"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "edit", "Crate", "--brief", "--tags", "a"],
+        "error": "bad_input",
+        "next": "re:--brief="
+      },
+      {
+        "run": ["model", "edit", "Crate", "--input", "{\"tagz\":[]}"],
+        "error": "bad_input",
+        "says": "re:tagz"
+      },
+      {
+        "run": ["model", "edit", "Crate", "--input", "[1]"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "edit", "Crate", "--input", "nothing.json"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "edit"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "edit", "Crate", "Barrel"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["--as", "mia", "model", "list"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "lisst"],
+        "error": "bad_input",
+        "says": "re:model list"
+      },
+      {
+        "run": ["list_models"],
+        "error": "bad_input",
+        "next": "re:catkit model list|re"
+      },
+      {
+        "run": ["pack", "show", "Market", "--pack", "Harbour"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["tool", "no_such_tool"],
+        "error": "bad_input"
+      }
+    ]
+  },
+  {
+    "name": "no pack is named",
+    "steps": [
+      {
+        "run": ["model", "list"],
+        "error": "bad_input",
+        "says": "re:--pack"
+      }
+    ]
+  },
+  {
+    "name": "text for a person",
+    "env": {
+      "CATKIT_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "save": {
+          "pack": "packId",
+          "scene": "sceneId"
+        }
+      },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\": \"Crate\", \"brief\": \"A crate.\", \"folder\": \"Props\"}]"
+        ]
+      },
+      {
+        "run": ["model", "list", "--text"],
+        "text": "re:Crate"
+      },
+      {
+        "run": ["pack", "show", "Nowhere", "--text"],
+        "exit": 3,
+        "text": "",
+        "err": "re:Nowhere.*Next:"
+      },
+      {
+        "run": ["help"],
+        "text": "re:catkit"
+      },
+      {
+        "run": ["model"],
+        "text": "re:model build"
+      },
+      {
+        "run": ["model", "build", "--help"],
+        "text": "re:--code"
+      },
+      {
+        "run": ["--version"],
+        "text": "re:^\\S+\\n$"
+      }
+    ]
+  }
+]

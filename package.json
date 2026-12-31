@@ -35,6 +35,7 @@
     "build:page": "vite build -c vite.headless.config.mts --logLevel warn",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "node --test --test-global-setup=tests/global-setup.ts tests/*.test.ts src/main/*.test.ts src/engine/*.test.ts src/cli/*.test.ts",
+    "contract": "node scripts/write-contract.ts",
     "ui-bench": "node scripts/ui-bench.mjs",
     "render-bench": "node scripts/render-bench.ts",
     "lint": "oxlint --deny-warnings --ignore-pattern site --ignore-pattern fixtures/format .",
