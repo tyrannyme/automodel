@@ -239,8 +239,8 @@ await scenario("orbit-camera", async () => {
   }
   await mouse("mouseReleased", canvas);
 });
-await scenario("composer-typing", async () => {
-  await click(await point("textarea"));
+await scenario("remark-typing", async () => {
+  await click(await point('textarea[aria-label="Remark"]'));
   await type("make the golem bigger please ");
   await erase(29);
 });
@@ -320,17 +320,6 @@ if (page.url.startsWith("http")) {
   await scenario("reload-unchanged", async () => {
     for (let round = 0; round < 5; round++) {
       await run(packChanged);
-      await sleep(400);
-    }
-  });
-  // What an agent's step does: its usage is saved to the thread and the pack read again.
-  await scenario("reload-thread-saved", async () => {
-    for (let round = 0; round < 5; round++) {
-      await run(`(async () => {
-        const thread = ${readPack}.threads[0];
-        await window.catkit.updateThread(${JSON.stringify(packId)}, thread.id, { title: thread.title });
-        await ${packChanged};
-      })()`);
       await sleep(400);
     }
   });
