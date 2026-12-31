@@ -294,7 +294,7 @@ A job that still runs is `{ job, state, elapsed, progress?, ahead?, next }`.
 | --- | --- |
 | `tools [WORDS]`, `guide [TOPIC] [FILE]`, `open [PACK]`, `setup CLIENT`, `mcp`, `stop [--force]`, `version` | [As before](../contract/command.md#commands-that-arent-operations) |
 | `status` | `{"running":bool,"library","version"?,"pid"?,"callers"?:int,"jobs"?:{"running":int,"latest":[Job]}}` |
-| `doctor` | As before. The checks are `CatKit`, `Library`, `Settings`, `Engine`, `Renderer`, which can it draw with, and `Godot` |
+| `doctor` | As before. The checks are `CatKit`, `Library`, `Settings`, `Engine`, `Renderer` (whether it can draw) and `Godot` |
 | `engine` | Runs the engine here until it is stopped |
 | `library convert FOLDER [--to FOLDER]` | [Converts](../format-2/conversion.md) a library of format 1: `{"library","packs":int,"leftOut":[{"id","name","leftOut":[text]}],"failed":[{"id","problem"}],"bytes":int}`, as in [its report](../format-2/conversion.md#the-report). Exit code 8 when a pack failed; one that does without something is no failure. The old one is only read: `FOLDER` is the folder with `packs/` in it, and `settings.json` and `profile.json` are taken from the folder above it, if they are there. The new one is `--to`, or else [the library](README.md#folders), and must not be there or be empty. `bytes` is the size of the new files together, also of those that share their contents with old ones |
 
