@@ -5,7 +5,7 @@ Every operation: its command, its input and its answer. [What callers can rely o
 **Reading the shapes.** `name?` can be left out. `a|b` is one of these texts. `text`, `int`, `number`, `bool`, `[item]` a list, `[x, y, z]` a position or angles. `= 3` is what counts when it is left out. `null` in an input takes a setting away.
 The words of a command fill the fields marked with `¹`, `²` in that order. **Items** names the list whose fields [work as flags](README.md#one-or-many).
 
-Every operation takes `pack`, but for those that say *no pack*. Renders, builds and releases are [jobs](../contract/engine.md#jobs) and also take `waitSeconds?`. Those that run scripts take `timeoutSeconds?`. *Listed* ones are in an MCP client's list, the others are found with `find_tools`.
+Every operation takes `pack`, but for those that say *no pack*. Renders, builds and releases are [jobs](../contract/engine.md#jobs) and also take `waitSeconds?`. Those that run scripts take `timeoutSeconds?`. Both stand beside the other fields and have nothing to do with each other: the first is how long this call waits before it answers with where the job stands, at most 45, and the second is how long a script may run, 180 unless given and 600 at most. A job that a call stopped waiting for goes on. *Listed* ones are in an MCP client's list, the others are found with `find_tools`.
 An operation that writes a file outside the library takes `overwrite?: bool`.
 
 Shapes used below:
@@ -29,15 +29,16 @@ Page<X>    { total: int, items: [X], next?: text }
 pack list ¹query? from?                                       listed, no pack, read
   → Page<{ id, name, models: int, ready: int, planned: int, favorite?, updatedAt }>
     and { library: file, damaged?: [{ id, problem, next? }] }
+  Counts of models here and in `pack status` and `pack check` leave out those that are only for scenes. `model list` has them, with their `role`.
 
-pack show ¹pack query?                                        listed, read
+pack show ¹pack query? fullStyle?                                        listed, read
   → { id, name, style, triangleBudget: Budget, noTextures?, release: { license?, notes?, keepPartNames?, fbx?, scene?: Named },
       world?: { scene: Named, shot: Named, at }, checkpoint?, palettes: [Named], modules: [{ name, summary, importers: int, outdated?: int }],
       effectSets: [{ name, effects: int }], skies: [Named], references: Page<{ id, name, note, model?: Named }>, documents: Page<{ id, name, note, type, pages }>,
       models: Page<{ id, name, status, folder?, role?, brief? }>, scenes: Page<{ id, name, objects: int }>, captures: Page<Named>, notes: int,
       colourStarts?, profile? }
   Each page has what fits: at most 40 of a kind, and the whole answer is at most 60,000 characters. `query` keeps what has that text in its name, tags or folder, and
-  shows a model's brief and a reference's note. `style` is cut at 4,000 characters, with `next` for the rest.
+  shows a model's brief and a reference's note. `style` is cut at 4,000 characters, unless `fullStyle` is given; `next` says so when it was cut.
 
 pack create ¹name style? triangleBudget? noTextures? license?       listed, no pack, write
   → as pack show. A new pack has no scene.
@@ -90,7 +91,7 @@ model show ¹models history?: bool from?                                        
   → { items: [{ id, name, brief, tags, status, folder?, role?, collision?, provenance?, triangleBudget: Budget, acceptance?, references: [Named], current?: Version,
       versions: int, geometry?, reviews: [{ mode, version: Version, verdict, defects, reviewer, at }],
       script?: { version: Version, base: empty|parent, type, code, over?: [{ version: Version, code }] }, history?: Page<{ id, number, note, source, createdAt, ready?, parent?: int }> }] }
-  `script` is there for one model: the script of the current version, and in `over`, oldest first, those that it builds on.
+  `from` goes with `history`, which is for one model. `script` is there for one model: the script of the current version, and in `over`, oldest first, those that it builds on.
 
 model plan ¹name brief? folder? tags? role? triangleBudget? acceptance?          listed, write, all or nothing. Items: models
   → { items: [{ id, name, folder?, exportsAs? }] }     `exportsAs` when the name in a release will be another.
@@ -113,7 +114,7 @@ model refine ¹model edits?: [{ old, new }] code? note? expected?: Version's id 
 model edit ¹models name? brief? folder?|null tags? addTags? removeTags? role?: deliverable|scene-support collision?: auto|box|convex|trimesh|none provenance?|null
            triangleBudget?|null acceptance?|null current?: Version's id or number ready?: bool        write, all or nothing. Items: edits
   → { total: int, items: [as model list, with what was changed] }     At most 50 items are shown.
-  `name`, `brief`, `acceptance` and `current` are for a single model.
+  `name`, `brief`, `acceptance` and `current` are for a single model. An item is `{ models, … }`, so in a shell `--models`, or words, start the one item, and none of them go with `--edits`.
 
 model inspect ¹model view? node? clip? seconds? to?                              listed, job
   → { id, name, version: Version, view, node?, clip?, seconds?, checks: Checks, geometry, layout?, world?, file? }
@@ -261,6 +262,7 @@ review list ¹pack?                                                            p
 claim take ¹models scenes? modules? note?                                       write → { total, items: [{ kind: pack|model|scene|module, id?, name, note?, until }] }
 claim release ¹models scenes? modules?                                          pack may be left out, write → { released: int }
 claim list ¹pack?                                                             pack may be left out, read → { total, items: [Claim] }
+  Without anything named, `claim take` takes the whole pack, and `claim release` ends all of the caller's claims in the pack, or everywhere without a pack.
     Claim { owner, pack: Named, wholePack?: true, models?: [text], scenes?: [text], modules?: [text], note?, until }
 job wait ¹job                                                                 listed, no pack, read → what the job's operation answers
 job show ¹job                                                                 no pack, read → the same, or where it stands
@@ -280,7 +282,7 @@ A job that still runs is `{ job, state, elapsed, progress?, ahead?, next }`.
 | `tools [WORDS]`, `guide [TOPIC] [FILE]`, `doctor`, `open [PACK]`, `setup CLIENT`, `mcp`, `stop [--force]`, `version` | [As before](../contract/command.md#commands-that-arent-operations) |
 | `status` | `{"running":bool,"library","version"?,"pid"?,"callers"?:int,"jobs"?:{"running":int,"latest":[Job]}}` |
 | `engine` | Runs the engine here until it is stopped |
-| `library convert FOLDER [--to FOLDER]` | [Converts](../format-2/conversion.md) a library of format 1: `{"library","packs":int,"leftOut":[…],"failed":[…],"bytes":int}`. The old one is only read. The new one must not be there |
+| `library convert FOLDER [--to FOLDER]` | [Converts](../format-2/conversion.md) a library of format 1: `{"library","packs":int,"leftOut":[…],"failed":[…],"bytes":int}`. The old one is only read: `FOLDER` is the folder with `packs/` in it, and `settings.json` and `profile.json` are taken from the folder above it, if they are there. The new one is `--to`, or else [the library](README.md#folders), and must not be there or be empty. `bytes` is the size of the new files together, also of those that share their contents with old ones |
 
 ## Where everything went
 

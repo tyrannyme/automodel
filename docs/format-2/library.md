@@ -78,8 +78,8 @@ not to a file's contents, so it goes when the engine ends, however it ends:
 | Linux, macOS | `flock(LOCK_EX \| LOCK_NB)`, on a file opened with `O_CLOEXEC`, so that no program the engine starts keeps the lock |
 | Windows | `LockFileEx`, exclusive and failing at once, on the first byte, with a handle that isn't inherited |
 
-Open the file, making it if it isn't there, and take the lock before reading anything else. If somebody else has it, this library has an
-engine: talk to that one. Never delete `engine.lock`.
+First look at [`library.json`](#libraryjson): in a folder that isn't a library of format 2, or a new one, nothing is made, not even this file. Then open
+the file, making it if it isn't there, take the lock, and read everything else, `library.json` again too, only once you have it. If somebody else has it, this library has an engine: talk to that one. Never delete `engine.lock`.
 
 `engine.json` is written once the engine can answer, readable by its owner only, and deleted when it stops. After a crash it stays, so
 what counts is whether somebody holds the lock.
