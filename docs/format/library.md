@@ -11,7 +11,8 @@ In all of these files:
 - Text is UTF-8 without a byte order mark. JSON is standard JSON, with no comments.
 - A time is ISO 8601 in UTC with exactly three decimals and a `Z`: `2026-01-02T03:04:05.678Z`.
   Times are compared as text.
-- A new ID is a random UUID (version 4) in lower case.
+- A new ID is a random UUID (version 4) in lower case. Where a schema says `"format": "uuid"`, an ID has the form
+  8-4-4-4-12 in hex, with a version digit from 1 to 8 and a variant digit of 8, 9, a or b.
 - A path inside a pack is relative to the pack's folder and uses `/` on every system. It is never
   absolute and has no `..`.
 - A hash is SHA-256, in lower-case hex, of a file's bytes unless it says otherwise. Shortened
@@ -86,7 +87,7 @@ Check it again for every change, after taking the pack's lock.
 ## Packs
 
 A pack is a folder of `packs/` whose name matches `^[a-f0-9-]{36}$`. Ignore every other name. The
-folder's name is the pack's `id`. There is no list of packs: read the folders.
+folder's name is the pack's `id`, whatever the file in it says. There is no list of packs: read the folders.
 
 | The folder has | It is |
 | --- | --- |

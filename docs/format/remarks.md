@@ -137,7 +137,7 @@ Keep the fields you don't know, in the remark and in everything in it. CatKit do
 
 Take the files of `remarks/` whose name is an ID and `.json`. Skip one that isn't JSON, doesn't have
 the shape of the schema, or has another `id` than its name. CatKit leaves such a file where it is and
-doesn't show it. No lock is needed. Without a `remarks/` folder there are none. Sort by `createdAt`.
+doesn't show it. No lock is needed. Without a `remarks/` folder there are none. Lists have the oldest first, by `createdAt`.
 
 If `picture` is `true` and there is no PNG, show the remark without one.
 
