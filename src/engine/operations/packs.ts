@@ -350,7 +350,6 @@ export const packOperations = [
     description:
       "See what is going on: recent jobs, who claimed what, models built with an older version of a module, reviews waiting for a verdict, and what blocks a release.",
     kind: "read",
-    listed: true,
     cli: { path: "pack status", positional: ["packId"] },
     input: z.object({ packId }),
     run: ({ packId }, { services }) => {

@@ -68,6 +68,28 @@ In the studio, choose **Pack → Delete pack…**.
 
 `catkit pack forget` removes only a note.
 
+## Take things out of a pack
+
+```sh
+catkit pack remove Market --model-ids Crate Barrel --reference-ids Moodboard
+catkit pack put-back Market
+```
+
+`pack remove` takes models with their copies in every scene, scenes, palettes, references,
+documents, skies and captures. Their files stay in the pack's folder, and `pack put-back` undoes the
+latest removal, or the one whose ID you give it. `catkit reference edit` and `catkit capture edit`
+rename.
+
+## Remarks
+
+What the person writes and draws in the app waits for whoever works on the pack:
+
+```sh
+catkit remark wait Market          # until there is a new one
+catkit remark show REMARK          # with the marked view as a picture
+catkit remark answer REMARK "Rounded the lid."
+```
+
 ## Input
 
 - Packs, models, scenes, palettes and references go by name, `folder/name`, ID or the start of an

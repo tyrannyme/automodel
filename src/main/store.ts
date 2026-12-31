@@ -454,6 +454,16 @@ export function updatePack(packId: string, patch: PackPatch): Pack {
   });
 }
 
+/** One change to a pack across several kinds of items: read, edited and saved under its lock. */
+export function editPack<T>(packId: string, edit: (pack: Pack) => T): T {
+  return mutatePack(packId, () => {
+    const pack = getPack(packId);
+    const result = edit(pack);
+    writePack(pack);
+    return result;
+  });
+}
+
 /** Favoriting is a view preference, so it does not count as editing the pack. */
 export function setPackFavorite(packId: string, favorite: boolean): Pack {
   return mutatePack(packId, () => {
@@ -1697,7 +1707,7 @@ export function addPdfDocument(
 export function updateDocument(
   packId: string,
   documentId: string,
-  patch: { name?: string; note?: string },
+  patch: { name?: string | undefined; note?: string | undefined },
 ): Pack {
   return mutatePack(packId, () => {
     const pack = getPack(packId);
@@ -1915,7 +1925,7 @@ export function addModelReference(
 export function updateReference(
   packId: string,
   referenceId: string,
-  patch: { name?: string; note?: string },
+  patch: { name?: string | undefined; note?: string | undefined },
 ): Pack {
   return mutatePack(packId, () => {
     const pack = getPack(packId);
@@ -1931,7 +1941,7 @@ export function updateModelReference(
   packId: string,
   modelId: string,
   referenceId: string,
-  patch: { name?: string; note?: string },
+  patch: { name?: string | undefined; note?: string | undefined },
 ): Pack {
   return mutatePack(packId, () => {
     const pack = getPack(packId);

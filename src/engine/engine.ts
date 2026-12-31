@@ -48,6 +48,7 @@ import {
   tellStudio,
   type Renderer,
 } from "./renderer.ts";
+import { remarksWaiting } from "./operations/remarks.ts";
 import { createReviews } from "./reviews.ts";
 import { createScheduler, type Scheduler, type Turn } from "./scheduler.ts";
 import { readSettings, rolesFor } from "./settings.ts";
@@ -424,9 +425,18 @@ export function createEngine(options: EngineOptions) {
       console.error(`[catkit] Could not save the pictures of ${operation.name}:`, error);
       shown = { warning: notSaved("Its pictures") };
     }
+    // An agent that doesn't wait for remarks still hears of them, with whatever it does next.
+    const remarks =
+      !conversation && typeof input.packId === "string" && !operation.name.endsWith("_remark")
+        ? remarksWaiting(input.packId)
+        : undefined;
+    const more = {
+      ...(plain ? { pictures: plainPictures } : {}),
+      ...(remarks !== undefined && { remarks }),
+    };
     return {
       ...output,
-      ...(plain && isObject(data) ? { data: { ...data, pictures: plainPictures } } : {}),
+      ...(isObject(data) && Object.keys(more).length ? { data: { ...more, ...data } } : {}),
       ...shown,
     };
   }

@@ -58,6 +58,11 @@ For portable particles, trails and smoke, read `guide { topic: "effects" }`.
   unless they tell you to.
 - `save_pack_note` keeps what the next agent should know about a pack, such as a technique that
   worked. Read the notes there are with `pack_notes`.
+- The person can answer in the app: they draw on a view, pick models and write. `list_remarks` has what
+  waits for you, and any answer about a pack says so in `remarks`. Deal with those first:
+  `guide { topic: "together" }`.
+- `remove_from_pack` takes models, scenes, references and more out of a pack, many in one call.
+  `restore_removed` puts them back.
 - Others may work in the same library. `guide { topic: "together" }` says how to stay out of
   each other's way.
 

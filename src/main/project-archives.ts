@@ -118,7 +118,7 @@ const portableJson = (value: unknown) =>
   JSON.stringify(value, (_key, item) => (typeof item === "string" ? withoutFolders(item) : item));
 
 /** Records whose text can name this computer's folders: check reports and conversations. */
-const recordName = /^(?:checks|chat-memory)\/.+\.jsonl?$/;
+const recordName = /^(?:checks|chat-memory|remarks|removed)\/.+\.jsonl?$/;
 
 function portableRecord(file: string): Buffer {
   const lines = fs.readFileSync(file, "utf8").split("\n");

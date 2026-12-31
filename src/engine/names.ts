@@ -28,12 +28,14 @@ const fields: Record<string, keyof typeof collections> = {
   modelIds: "model",
   only: "model",
   sceneId: "scene",
+  sceneIds: "scene",
   showcaseSceneId: "scene",
   paletteId: "palette",
   paletteIds: "palette",
   referenceId: "reference",
   referenceIds: "reference",
   documentId: "document",
+  documentIds: "document",
 };
 
 // One letter can be written as one character or as several, depending on where it was typed.

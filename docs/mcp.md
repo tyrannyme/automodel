@@ -48,6 +48,8 @@ work and holds the skills; the server's instructions send the agent there first.
   and `get_job` waits for what the call would have returned. `job_state` says at once how it stands.
 - A call with a `requestId` in its input is done once, whichever client sends it again: see
   [Working together](../guide/together.md).
+- What you say in the app reaches the client: `list_remarks` and `read_remark` show your words and
+  marks, `answer_remark` replies beside them, and `wait_for_remark` waits for the next one.
 - The tools carry annotations: what only reads, what reaches the internet, what may overwrite.
 
 ## What stays with you

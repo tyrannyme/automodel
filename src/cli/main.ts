@@ -174,6 +174,21 @@ async function runOperation(
         : `${jobId} started. If this command is cut off, the job goes on: catkit job wait ${jobId}`,
     );
   }
+  // Each call waits a while; the command waits until there is one, or as long as it was told.
+  const none = ({ data }: Result) => (data as { remarks: unknown[] }).remarks.length === 0;
+  while (
+    operation.name === "wait_for_remark" &&
+    reply.ok &&
+    "result" in reply &&
+    none(reply.result)
+  ) {
+    if (left() === 0) {
+      print({ remarks: [] }, flags);
+      return stillRunning;
+    }
+    const waitSeconds = Math.min(45, left());
+    reply = await client.call(operation, { ...ask, input: { ...input, waitSeconds } });
+  }
   const repeated = reply.repeat && { repeat: reply.repeat };
   let said = "";
   while (reply.ok && "running" in reply) {
