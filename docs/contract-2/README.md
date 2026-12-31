@@ -1,7 +1,7 @@
 # What callers can rely on, version 2
 
 The next version of [the contract](../contract/README.md), to go with [library format 2](../format-2/library.md). CatKit doesn't follow it yet.
-This page has what changes. [The operations](operations.md) has every operation with its input and answer, and [operations.json](operations.json) has the same [for programs](#reading-operationsjson).
+This page has what changes. [The automatic checks](checks.md) has what fails a model. [The operations](operations.md) has every operation with its input and answer, and [operations.json](operations.json) has the same [for programs](#reading-operationsjson).
 
 **What stays:** everything in these pages that nothing here contradicts.
 
@@ -32,7 +32,7 @@ An operation that works on things of a kind takes a list, and answers a list. Th
   `{"models":[{"model":"Crate","code":"…","note":"First"}]}`. With the list itself given too, by its flag or `--input`, such a flag is `bad_input`. `--input` holds the whole input as a tool takes it, so an item's fields are only in its list there. [The operations](operations.md) says which list that is.
 - Each item is done or fails by itself, in the order given, and has an `error` with `code`, `message` and `next?` if it failed. The answer has the same order. When there was only one item and it
   failed, the whole call fails with that error instead. An operation marked **all or nothing** changes nothing if one item is wrong.
-- Exit code 8 when an item failed or doesn't pass its checks, and others did.
+- Exit code 8 when an item failed and another didn't, or when one doesn't pass [its checks](checks.md), also a single one.
 
 ## Lists
 

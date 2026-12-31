@@ -102,7 +102,7 @@ model plan models: [{ ¹name, brief?, folder?, tags?, role?, triangleBudget?, ac
 
 model build models: [{ ¹model, code, note?, palette?, references? }] preview? = true world?          listed, job. Items: models
   → { built: int, failed: int, checksFailed: int, items: [Built], sheets?: [text], next? }
-  A model's whole new script, for one that is planned or has versions.
+  A model's whole new script, for one that is planned or has versions. [What the checks look for](checks.md).
 
 model refine models?: [{ ¹model, edits?: [{ old, new }], code?, note?, expected?: a version's id or number, palette?, references? }]       listed, job. Items: models
              module? only?: [model] preview? = true world?
