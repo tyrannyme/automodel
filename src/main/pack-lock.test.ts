@@ -394,7 +394,7 @@ function hasMachineId(): boolean {
 
 test(
   "a lock from before this machine started again is dead, and one of its namesake isn't",
-  { skip: hasMachineId() ? false : "Linux with a machine ID only" },
+  { skip: hasMachineId() ? false : "Linux only, with a machine ID" },
   (t) => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "catkit-boot-lock-"));
     t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
