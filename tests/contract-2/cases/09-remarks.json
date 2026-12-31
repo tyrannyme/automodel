@@ -1,9 +1,6 @@
 [
   {
     "name": "taken by one of two agents",
-    "env": {
-      "CATKIT_PACK": "Every field"
-    },
     "steps": [
       {
         "write": {
@@ -112,9 +109,6 @@
   },
   {
     "name": "reading one takes it",
-    "env": {
-      "CATKIT_PACK": "Every field"
-    },
     "steps": [
       {
         "write": {
@@ -139,9 +133,6 @@
   },
   {
     "name": "free again when its agent is long gone",
-    "env": {
-      "CATKIT_PACK": "Every field"
-    },
     "steps": [
       {
         "write": {
@@ -163,9 +154,6 @@
   },
   {
     "name": "answered and settled",
-    "env": {
-      "CATKIT_PACK": "Every field"
-    },
     "steps": [
       {
         "write": {

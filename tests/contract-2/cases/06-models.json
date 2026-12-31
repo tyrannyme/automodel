@@ -374,8 +374,91 @@
         "out": {
           "models": {
             "total": 300,
-            "next": "<text>"
+            "next": "re:^catkit model list"
           }
+        },
+        "save": {
+          "all": "models.next"
+        }
+      },
+      {
+        "run": "${all}",
+        "out": {
+          "total": 300
+        }
+      }
+    ]
+  },
+  {
+    "name": "a pack that is shown in part, and the calls for the rest",
+    "env": {
+      "CATKIT_PACK": "Long market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Long market"]
+      },
+      {
+        "write": {
+          "sign.png": {
+            "copy": "tests/contract/files/sign.png"
+          },
+          "signs.json": {
+            "times": 50,
+            "json": "sign.png"
+          },
+          "style.txt": {
+            "times": 500,
+            "json": "Chunky and warm"
+          }
+        }
+      },
+      {
+        "run": ["reference", "add", "--files", "@signs.json"],
+        "out": {
+          "items": {
+            "$count": 50
+          }
+        }
+      },
+      {
+        "run": ["pack", "show"],
+        "out": {
+          "references": {
+            "total": 50,
+            "next": "re:^catkit reference list .*--from \\d+"
+          },
+          "next": "<none>"
+        },
+        "save": {
+          "more": "references.next"
+        }
+      },
+      {
+        "run": "${more}",
+        "out": {
+          "total": 50,
+          "next": "<none>"
+        }
+      },
+      {
+        "run": ["pack", "edit", "--style", "@style.txt"]
+      },
+      {
+        "run": ["pack", "show"],
+        "out": {
+          "style": "re:^.{3000,4100}$",
+          "next": "re:^catkit pack show"
+        },
+        "save": {
+          "whole": "next"
+        }
+      },
+      {
+        "run": "${whole}",
+        "out": {
+          "style": "re:^.{8000,}$",
+          "next": "<none>"
         }
       }
     ]

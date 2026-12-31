@@ -65,7 +65,9 @@ test("each command is in docs/contract-2/operations.md", () => {
   const known = new Set([...nouns, "help", "--version"]);
   const tools = new Set([
     ...operationCommands.map((command) => command.replaceAll(/[ -]/g, "_")),
-    ...["guide", "find_tools", "call_tool"],
+    "guide",
+    "find_tools",
+    "call_tool",
   ]);
   assert.deepEqual(
     wrongs(({ run, call, error, text }) => {

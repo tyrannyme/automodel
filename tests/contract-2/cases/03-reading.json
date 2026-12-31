@@ -802,6 +802,12 @@
             "fog": {
               "density": 0.02
             },
+            "sky": {
+              "id": "<id>",
+              "rotation": -45,
+              "intensity": 0.8,
+              "lightsModels": true
+            },
             "sun": {
               "azimuth": 135,
               "elevation": 30
@@ -1094,6 +1100,184 @@
       {
         "run": ["capture", "show", "Nothing"],
         "error": "not_found"
+      }
+    ]
+  },
+  {
+    "name": "everything of a kind",
+    "env": {
+      "CATKIT_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["scene", "list"],
+        "out": {
+          "total": 2,
+          "items": [
+            {
+              "id": "00000001-0003-4000-8000-000000000001",
+              "name": "Garden",
+              "objects": 2
+            },
+            {
+              "name": "Playground",
+              "objects": 0
+            }
+          ],
+          "next": "<none>"
+        }
+      },
+      {
+        "run": ["scene", "list", "play"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "name": "Playground"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["scene", "list", "--from", "1"],
+        "out": {
+          "total": 2,
+          "items": [
+            {
+              "name": "Playground"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["capture", "list"],
+        "out": {
+          "total": 3,
+          "items": [
+            {
+              "id": "00000001-0012-4000-8000-000000000001",
+              "name": "Front of the gate",
+              "type": "png",
+              "scene": {
+                "name": "Garden"
+              }
+            },
+            {
+              "id": "00000001-0012-4000-8000-000000000002",
+              "name": "<none>",
+              "type": "png"
+            },
+            {
+              "id": "00000001-0013-4000-8000-000000000001",
+              "name": "Opening",
+              "type": "gif",
+              "shot": {
+                "name": "Opening"
+              },
+              "seconds": 2
+            }
+          ]
+        }
+      },
+      {
+        "run": ["capture", "list", "garden"],
+        "out": {
+          "total": 2,
+          "items": {
+            "$count": 2
+          }
+        }
+      },
+      {
+        "run": ["capture", "list", "--from", "2"],
+        "out": {
+          "total": 3,
+          "items": [
+            {
+              "type": "gif"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["reference", "list"],
+        "out": {
+          "total": 4,
+          "items": [
+            {
+              "id": "00000001-0006-4000-8000-000000000001",
+              "name": "Planks",
+              "note": "The grain to copy.",
+              "type": "png",
+              "model": "<none>"
+            },
+            {
+              "name": "Hinge",
+              "type": "webp",
+              "model": {
+                "name": "Door"
+              }
+            },
+            {
+              "name": "style.md",
+              "type": "md",
+              "pages": 1
+            },
+            {
+              "name": "manual.pdf",
+              "type": "pdf",
+              "pages": 1
+            }
+          ]
+        }
+      },
+      {
+        "run": ["reference", "list", "--model", "Door"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "name": "Hinge"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["reference", "list", "grain"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "name": "Planks"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["reference", "list", "--from", "3"],
+        "out": {
+          "total": 4,
+          "items": [
+            {
+              "name": "manual.pdf"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["reference", "list", "--from", "4"],
+        "out": {
+          "total": 4,
+          "items": [],
+          "next": "<none>"
+        }
       }
     ]
   },

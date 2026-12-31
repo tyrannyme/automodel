@@ -153,7 +153,7 @@
         }
       },
       {
-        "run": ["review", "submit", "${review}", "--item", "1", "--verdict", "ready"],
+        "run": ["review", "submit", "${review}", "--item", "Lantern", "--verdict", "ready"],
         "out": {
           "items": [
             {

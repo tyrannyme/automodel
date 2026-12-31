@@ -1036,7 +1036,7 @@
           "arrange",
           "Yard",
           "--look",
-          "{\"sky\":{\"sky\":\"Clear sky\",\"rotation\":90,\"visible\":true}}"
+          "{\"sky\":{\"id\":\"Clear sky\",\"rotation\":90,\"visible\":true}}"
         ]
       },
       {
@@ -1044,6 +1044,7 @@
         "out": {
           "look": {
             "sky": {
+              "id": "${sky}",
               "rotation": 90,
               "visible": true
             }
@@ -1070,7 +1071,7 @@
         }
       },
       {
-        "run": ["scene", "arrange", "Yard", "--look", "{\"sky\":{\"sky\":\"Clear sky\"}}"],
+        "run": ["scene", "arrange", "Yard", "--look", "{\"sky\":{\"id\":\"Clear sky\"}}"],
         "error": "not_found"
       }
     ]

@@ -40,26 +40,31 @@
               },
               "status": "in-progress",
               "triangles": 12,
-              "size": [
-                {
-                  "$about": 0.5,
-                  "$within": 0.001
-                },
-                {
-                  "$about": 0.5,
-                  "$within": 0.001
-                },
-                {
-                  "$about": 0.5,
-                  "$within": 0.001
-                }
-              ],
+              "size": "<none>",
               "materials": "<number>",
               "checks": {
                 "status": "pass",
                 "errors": []
               },
-              "geometry": "<any>"
+              "geometry": {
+                "triangles": 12,
+                "bounds": {
+                  "size": [
+                    {
+                      "$about": 0.5,
+                      "$within": 0.001
+                    },
+                    {
+                      "$about": 0.5,
+                      "$within": 0.001
+                    },
+                    {
+                      "$about": 0.5,
+                      "$within": 0.001
+                    }
+                  ]
+                }
+              }
             }
           ]
         },
@@ -85,20 +90,18 @@
               "version": {
                 "number": 2
               },
-              "size": [
-                {
-                  "$about": 0.5,
-                  "$within": 0.001
-                },
-                {
-                  "$about": 0.7,
-                  "$within": 0.001
-                },
-                {
-                  "$about": 0.5,
-                  "$within": 0.001
+              "geometry": {
+                "bounds": {
+                  "size": {
+                    "$has": [
+                      {
+                        "$about": 0.7,
+                        "$within": 0.001
+                      }
+                    ]
+                  }
                 }
-              ]
+              }
             }
           ]
         }
@@ -151,20 +154,26 @@
               "version": {
                 "number": 3
               },
-              "size": [
-                {
-                  "$about": 0.6,
-                  "$within": 0.001
-                },
-                {
-                  "$about": 0.8,
-                  "$within": 0.001
-                },
-                {
-                  "$about": 0.5,
-                  "$within": 0.001
+              "geometry": {
+                "bounds": {
+                  "size": {
+                    "$has": [
+                      {
+                        "$about": 0.6,
+                        "$within": 0.001
+                      },
+                      {
+                        "$about": 0.8,
+                        "$within": 0.001
+                      },
+                      {
+                        "$about": 0.5,
+                        "$within": 0.001
+                      }
+                    ]
+                  }
                 }
-              ]
+              }
             }
           ]
         }
@@ -402,7 +411,22 @@
               "name": "Crate",
               "version": {
                 "number": 1
-              }
+              },
+              "size": [
+                {
+                  "$about": 0.5,
+                  "$within": 0.001
+                },
+                {
+                  "$about": 0.5,
+                  "$within": 0.001
+                },
+                {
+                  "$about": 0.5,
+                  "$within": 0.001
+                }
+              ],
+              "geometry": "<none>"
             },
             {
               "name": "Bin",
@@ -559,20 +583,18 @@
               "version": {
                 "number": 2
               },
-              "size": [
-                {
-                  "$about": 0.5,
-                  "$within": 0.001
-                },
-                {
-                  "$about": 0.8,
-                  "$within": 0.001
-                },
-                {
-                  "$about": 0.5,
-                  "$within": 0.001
+              "geometry": {
+                "bounds": {
+                  "size": {
+                    "$has": [
+                      {
+                        "$about": 0.8,
+                        "$within": 0.001
+                      }
+                    ]
+                  }
                 }
-              ]
+              }
             }
           ]
         }
