@@ -1,6 +1,7 @@
 /** Compares an answer with what a case expects of it. tests/contract/README.md explains the patterns. */
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const kinds: Record<string, (value: any) => boolean> = {
@@ -94,4 +95,28 @@ export function zipNames(bytes: Buffer): string[] {
     at += 46 + name! + extra! + comment!;
   }
   return names;
+}
+
+/** What differs between two folders. JSON goes by what it says, and a WebP only has to be one. */
+export function folderDifferences(folder: string, wanted: string, at: string): string[] {
+  const filesOf = (place: string) =>
+    fs
+      .readdirSync(place, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => path.relative(place, path.join(entry.parentPath, entry.name)));
+  const found = new Set(filesOf(folder));
+  const there = filesOf(wanted);
+  const same = (file: string) => {
+    const [is, should] = [folder, wanted].map((place) => fs.readFileSync(path.join(place, file)));
+    if (file.endsWith(".webp")) return sniff(is!).type === "webp";
+    if (!file.endsWith(".json") || file.endsWith(".fx.json")) return is!.equals(should!);
+    return isDeepStrictEqual(JSON.parse(is!.toString()), JSON.parse(should!.toString()));
+  };
+  return [
+    ...there.flatMap((file) => {
+      if (!found.delete(file)) return [`${at} has no ${file}`];
+      return same(file) ? [] : [`${at}/${file} isn't what it should be`];
+    }),
+    ...[...found].map((file) => `${at} has ${file} too`),
+  ];
 }

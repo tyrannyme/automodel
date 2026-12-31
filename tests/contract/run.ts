@@ -1,6 +1,7 @@
 /**
  * Holds a program to docs/contract: `node tests/contract/run.ts --command PATH` runs every case
  * in cases/ on it, each in a folder and a library of its own. README.md says how a case is written.
+ * tests/contract-2 runs its cases with it too: a Contract is what the two versions differ in.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -9,15 +10,16 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { differences, sniff, zipNames } from "./match.ts";
+import { differences, folderDifferences, sniff, zipNames } from "./match.ts";
 import { resultMisfits, type Schema } from "./schema.ts";
 
 type Json = Record<string, any>;
 
 interface Case {
   name: string;
-  /** What this computer must have, else the case is left out: `browser`. */
+  /** What this computer must have, else the case is left out, such as `browser`. */
   needs?: string[];
   env?: Record<string, string>;
   steps: Json[];
@@ -26,11 +28,37 @@ interface Case {
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const here = fileURLToPath(new URL(".", import.meta.url));
 const readJson = (file: string): any => JSON.parse(fs.readFileSync(file, "utf8"));
-const contract = readJson(path.join(root, "docs/contract/operations.json"));
-const operations: Schema[] = contract.operations;
-const byName = new Map(
-  operations.flatMap((item) => [item.name, ...(item.aliases ?? [])].map((name) => [name, item])),
-);
+
+type Say = (what: string) => void;
+
+export interface Contract {
+  /** The folder that has the cases. */
+  folder: string;
+  /** The program that is run when none is named. */
+  command?: string;
+  operations: Schema[];
+  definitions: Schema;
+  /** Where the library is, in the folder that CATKIT_USER_DATA names. */
+  library: string;
+  /** The field of an answer that names a job. */
+  job: string;
+  /** The operation that a command line runs, by its words. */
+  operationOf(words: string[]): Schema | undefined;
+  /** The operation that a tool runs. */
+  toolOf(name: string): Schema | undefined;
+  /** What to call a command line in a list. */
+  commandOf(words: string[]): string;
+  /** Why this computer hasn't what a case needs, by what `doctor` said. */
+  lacks(need: string, checks: Json[]): string | undefined;
+  /** What else holds for every answer. */
+  check?(answer: any, say: Say): void;
+  /** The processes that a case started and that still live, or undefined if this system can't tell. */
+  left?(place: string): number[] | undefined;
+  /** Whether the cases run in the order they are written, instead of the longest first. */
+  inOrder?: boolean;
+  /** What to say after the run. */
+  notes?(): string[];
+}
 
 /** The exit code of each error, as docs/contract/command.md lists them; the others' is 1. */
 const exitCodes: Record<string, number> = {
@@ -47,7 +75,7 @@ const exitCodes: Record<string, number> = {
   busy: 6,
   checks_failed: 8,
 };
-const errorCodes = [
+export const errorCodes = [
   ...Object.keys(exitCodes),
   "failed",
   "script_timeout",
@@ -57,13 +85,52 @@ const errorCodes = [
 
 const longest = 180_000;
 
-/** The operation a command line runs, by its words. */
-function operationOf([first, second, third]: string[]): Schema | undefined {
-  if (first === "tool") return byName.get(second!);
-  const words = [first, second, third].join(" ");
-  return operations
-    .filter(({ cli }) => `${words} `.startsWith(`${cli.path} `))
-    .sort((a, b) => b.cli.path.length - a.cli.path.length)[0];
+/** Finds the operation that a command line runs: the longest command that its words start with. */
+export const operationFinder =
+  (operations: Schema[]) =>
+  (words: string[]): Schema | undefined => {
+    const line = `${words.slice(0, 3).join(" ")} `;
+    return operations
+      .filter(({ cli }) => line.startsWith(`${cli.path} `))
+      .sort((a, b) => b.cli.path.length - a.cli.path.length)[0];
+  };
+
+function firstContract(): Contract {
+  const { operations, definitions } = readJson(path.join(root, "docs/contract/operations.json"));
+  const byName = new Map<string, Schema>(
+    operations.flatMap((item: Schema) =>
+      [item.name, ...(item.aliases ?? [])].map((name) => [name, item]),
+    ),
+  );
+  const byWords = operationFinder(operations);
+  const operationOf = (words: string[]) =>
+    words[0] === "tool" ? byName.get(words[1]!) : byWords(words);
+  return {
+    folder: here,
+    command: path.join(root, "bin/catkit.mjs"),
+    operations,
+    definitions,
+    library: "packs-data",
+    job: "jobId",
+    operationOf,
+    toolOf: (name) => byName.get(name),
+    commandOf: (words) => operationOf(words)?.cli.path ?? words[0]!,
+    lacks: (_need, checks) => {
+      const browser = checks.find(({ name }) => name === "Browser");
+      return browser?.ok ? undefined : `${browser?.detail} ${browser?.next ?? ""}`.trim();
+    },
+  };
+}
+
+/** The words of a command line as an answer writes it, without the program's name. */
+function wordsOf(line: string): string[] {
+  const words = [...line.matchAll(/(?:"(?:\\.|[^"\\])*"|'[^']*'|[^\s"'])+/g)].map(([word]) =>
+    word.replace(/"((?:\\.|[^"\\])*)"|'([^']*)'/g, (_all, double?: string, single?: string) =>
+      double === undefined ? single! : double.replace(/\\(.)/g, "$1"),
+    ),
+  );
+  if (words[0] !== "catkit") throw new Error(`This is no command of catkit: ${line}`);
+  return words.slice(1);
 }
 
 /** A web server with what Poly Haven would say, so that no case needs the network. */
@@ -92,14 +159,24 @@ async function polyHaven(): Promise<http.Server> {
 
 /** An MCP client of one `catkit mcp`, on its stdin and stdout. */
 function mcpClient(child: ChildProcess) {
-  const waiting = new Map<unknown, (message: Json) => void>();
+  const waiting = new Map<unknown, (message: Json | Error) => void>();
   let text = "";
   let last = 0;
+  const giveUp = (why: string) => {
+    for (const settle of waiting.values()) settle(new Error(why));
+    waiting.clear();
+  };
   child.stdout!.setEncoding("utf8").on("data", (chunk: string) => {
     text += chunk;
     for (let end = text.indexOf("\n"); end >= 0; end = text.indexOf("\n")) {
-      const message = JSON.parse(text.slice(0, end)) as Json;
+      const line = text.slice(0, end);
       text = text.slice(end + 1);
+      let message: Json;
+      try {
+        message = JSON.parse(line);
+      } catch {
+        return giveUp(`stdout has a line that is no message: ${line.slice(0, 300)}`);
+      }
       waiting.get(message.id)?.(message);
       waiting.delete(message.id);
     }
@@ -110,10 +187,15 @@ function mcpClient(child: ChildProcess) {
     new Promise<Json>((resolve, reject) => {
       const id = (last += 1);
       const late = setTimeout(() => reject(new Error(`${method} got no answer.`)), longest);
-      waiting.set(id, (message) => (clearTimeout(late), resolve(message)));
+      waiting.set(id, (message) => {
+        clearTimeout(late);
+        if (message instanceof Error) reject(message);
+        else resolve(message);
+      });
       child.stdin!.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
     });
   const ended = new Promise<number | null>((resolve) => child.once("close", resolve));
+  void ended.then((code) => giveUp(`The server ended with ${code} before it answered.`));
   return { notify, ask, ended, close: () => (child.stdin!.end(), ended) };
 }
 
@@ -121,6 +203,10 @@ export interface Outcome {
   name: string;
   wrong: string[];
   ms: number;
+  steps: number;
+  /** How many steps went right before the first that didn't, and the command of that one. */
+  passed: number;
+  stoppedAt?: string;
 }
 
 export interface Report {
@@ -133,6 +219,8 @@ export interface Report {
 }
 
 interface Options {
+  /** What the program is held to: version 1, if nothing else is given. */
+  contract?: Contract;
   /** The program, instead of this checkout's. */
   command?: string | undefined;
   /** Only cases whose name matches this pattern. */
@@ -147,13 +235,15 @@ interface Options {
 }
 
 export async function runCases({
-  command = path.join(root, "bin/catkit.mjs"),
+  contract = firstContract(),
+  command = contract.command,
   only = "",
   jobs = Math.max(2, Math.min(6, os.availableParallelism())),
   keep = false,
   show = false,
   told,
 }: Options = {}): Promise<Report> {
+  if (!command || !fs.existsSync(command)) throw new Error(`There is no program ${command ?? ""}`);
   const program = path.resolve(command);
   const start = /\.[cm]?[jt]s$/.test(program) ? [process.execPath, program] : [program];
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "catkit contract "));
@@ -183,10 +273,12 @@ export async function runCases({
     const place = fs.mkdtempSync(path.join(temporary, "case "));
     const folder = path.join(place, "work");
     fs.mkdirSync(folder);
+    const library = path.join(place, "user data", contract.library);
+    fs.mkdirSync(library, { recursive: true });
     const base = environment(place);
     const known: Record<string, string> = {
       folder,
-      library: path.join(place, "user data", "packs-data"),
+      library,
       userData: path.join(place, "user data"),
       tomorrow: new Date(Date.now() + 86_400_000).toISOString(),
     };
@@ -206,6 +298,8 @@ export async function runCases({
     const children = new Set<ChildProcess>();
     const clients = new Map<string, ReturnType<typeof mcpClient>>();
     const later = new Map<string, Promise<void>>();
+    /** Jobs that nobody has seen the end of. */
+    const unfinished = new Set<string>();
 
     const launch = (args: string[], more: NodeJS.ProcessEnv, cwd = folder) => {
       const child = spawn(start[0]!, [...start.slice(1), ...args], {
@@ -215,6 +309,7 @@ export async function runCases({
       });
       children.add(child);
       child.once("close", () => children.delete(child));
+      child.on("error", () => children.delete(child));
       child.stdin.on("error", () => undefined);
       return child;
     };
@@ -241,17 +336,35 @@ export async function runCases({
         else if (typeof content === "string") fs.writeFileSync(target, content);
         else if (content.merge)
           fs.writeFileSync(target, JSON.stringify({ ...readJson(target), ...content.merge }));
-        else if (content.copy) fs.copyFileSync(path.join(root, content.copy), target);
+        else if (content.set) {
+          const whole = readJson(target);
+          for (const [at, value] of Object.entries(content.set)) {
+            const names = at.split(".");
+            names.slice(0, -1).reduce((from, name) => from[name], whole)[names.at(-1)!] = value;
+          }
+          fs.writeFileSync(target, JSON.stringify(whole));
+        } else if (content.times) {
+          const item = JSON.stringify(content.json);
+          const items = Array.from({ length: content.times }, (_, index) =>
+            item.replaceAll("$n", String(index + 1)),
+          );
+          fs.writeFileSync(target, `[${items.join(",")}]`);
+        } else if (content.copy)
+          fs.cpSync(path.join(root, content.copy), target, { recursive: true });
         else fs.writeFileSync(target, JSON.stringify(content.json));
       }
     };
-    const checkFile = (file: string, wanted: any, say: (what: string) => void) => {
+    const checkFile = (file: string, wanted: any, say: Say) => {
       const target = path.resolve(folder, file);
       const exists = fs.existsSync(target);
       if (wanted === null || !exists) {
         if (exists !== (wanted !== null)) say(`${file} is ${exists ? "there" : "missing"}`);
         return;
       }
+      if (wanted.like)
+        return folderDifferences(target, path.join(root, wanted.like), file).forEach(say);
+      if (wanted.names)
+        return differences(fs.readdirSync(target).sort(), wanted.names, folder, file).forEach(say);
       const bytes = fs.readFileSync(target);
       const { holds, json, text, ...is } = wanted;
       const found = { ...sniff(bytes), bytes: bytes.length };
@@ -270,12 +383,7 @@ export async function runCases({
     };
 
     /** What the contract says of every answer, and then what this step says of it. */
-    const judge = (
-      step: Json,
-      answer: any,
-      operation: Schema | undefined,
-      say: (w: string) => void,
-    ) => {
+    const judge = (step: Json, answer: any, operation: Schema | undefined, say: Say) => {
       if (show) console.log(JSON.stringify(answer));
       const { error } = answer ?? {};
       const failed = error && typeof error === "object";
@@ -284,7 +392,7 @@ export async function runCases({
         if (!errorCodes.includes(error.code)) say(`the error code ${error.code} isn't one`);
         if (typeof error.message !== "string" || !error.message) say("the error has no message");
         const extra = Object.keys(answer).filter(
-          (key) => !["error", "jobId", "repeat"].includes(key),
+          (key) => !["error", contract.job, "repeat"].includes(key),
         );
         if (extra.length) say(`beside the error there is ${extra.join(", ")}`);
       }
@@ -295,7 +403,14 @@ export async function runCases({
       if (step.next) differences(error?.next, step.next, folder, "next").forEach(say);
       if (step.says) differences(error?.message, step.says, folder, "message").forEach(say);
       if (step.details) differences(error?.details, step.details, folder, "details").forEach(say);
-      const running = answer?.jobId && ["queued", "running"].includes(answer.state);
+      const job = answer?.[contract.job];
+      const running = job && ["queued", "running"].includes(answer.state);
+      if (running) unfinished.add(job);
+      else {
+        const asked = JSON.stringify(step);
+        for (const id of unfinished) if (asked.includes(id)) unfinished.delete(id);
+      }
+      contract.check?.(answer, say);
       if (operation && !failed && !running && step.misses !== true) {
         answered.add(operation.name);
         if (operation.result !== "job")
@@ -316,8 +431,19 @@ export async function runCases({
       save(answer, step.save);
     };
 
-    const runStep = async (step: Json, say: (what: string) => void): Promise<void> => {
-      const { run, mcp, together } = step;
+    /** Waits until the case has no process left, and names those that stay. */
+    const left = async (seconds: number): Promise<number[]> => {
+      const end = performance.now() + seconds * 1000;
+      for (;;) {
+        const found = contract.left?.(place) ?? [];
+        if (!found.length || performance.now() > end) return found;
+        await sleep(200);
+      }
+    };
+
+    const runStep = async (step: Json, say: Say): Promise<void> => {
+      const { mcp, together } = step;
+      const run: string[] | undefined = typeof step.run === "string" ? wordsOf(step.run) : step.run;
       if (step.write) write(step.write);
       if (together)
         return void (await Promise.all(
@@ -326,6 +452,18 @@ export async function runCases({
           ),
         ));
       if (step.finish) return later.get(step.finish);
+      if (step.gone) {
+        const found = await left(step.gone);
+        if (found.length) return say(`after ${step.gone} s process ${found.join(", ")} still runs`);
+        unfinished.clear();
+      }
+      if (step.kill) {
+        const pid = Number(step.kill);
+        if (!contract.left?.(place)?.includes(pid))
+          return say(`${step.kill} is no process of this case`);
+        process.kill(pid, "SIGKILL");
+        unfinished.clear();
+      }
       if (run) {
         const { code, out, err } = await ended(
           run,
@@ -349,9 +487,12 @@ export async function runCases({
         }
         if (out.trimEnd().includes("\n") || !out.endsWith("\n"))
           say("the JSON isn't one line with a line end");
-        const wanted = step.exit ?? (step.error ? (exitCodes[step.error] ?? 1) : 0);
-        if (code !== wanted) say(`it ended with ${code}, not ${wanted} ${told}`);
-        return judge(step, answer, operationOf(run), say);
+        const wanted = [step.exit ?? (step.error ? (exitCodes[step.error] ?? 1) : 0)].flat();
+        if (!wanted.includes(code))
+          say(`it ended with ${code}, not ${wanted.join(" or ")} ${told}`);
+        judge(step, answer, contract.operationOf(run), say);
+        if (answer?.stopped) unfinished.clear();
+        return;
       }
       if (!mcp) return;
       let client = clients.get(mcp);
@@ -399,11 +540,13 @@ export async function runCases({
           );
         if (!same) say("the pictures aren't the files in images");
       }
-      judge(step, answer, byName.get(step.call), say);
+      judge(step, answer, contract.toolOf(step.call), say);
     };
 
+    let passed: number | undefined;
     for (const [index, raw] of steps.entries()) {
-      const about = raw.run?.join(" ") ?? raw.call ?? raw.method ?? Object.keys(raw)[0];
+      const about =
+        (raw.run && [raw.run].flat().join(" ")) ?? raw.call ?? raw.method ?? Object.keys(raw)[0];
       const say = (what: string) => void wrong.push(`step ${index + 1}, ${about}: ${what}`);
       try {
         const step = fill(raw);
@@ -415,23 +558,51 @@ export async function runCases({
       } catch (error) {
         say(error instanceof Error ? error.message : String(error));
       }
+      if (wrong.length) passed ??= index;
       // Later steps stand on this one.
       if (wrong.length && !show) break;
     }
     await Promise.allSettled(later.values());
     for (const client of clients.values()) await client.close();
-    await ended(["stop", "--force"], {}).catch(() => undefined);
+    if (contract.left && !wrong.length && !unfinished.size) {
+      const found = await left(5);
+      if (found.length)
+        wrong.push(`at the end: process ${found.join(", ")} still runs 5 s after the last caller`);
+    }
+    if (!contract.left || contract.left(place)?.length !== 0)
+      await ended(["stop", "--force"], {}).catch(() => undefined);
     for (const child of children) child.kill();
-    return { name, wrong, ms: Math.round(performance.now() - started) };
+    for (const pid of contract.left?.(place) ?? [])
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // It ended by itself in the meantime.
+      }
+    const at = passed === undefined ? undefined : steps[passed]!;
+    const first = at?.together?.[0] ?? at;
+    return {
+      name,
+      wrong,
+      ms: Math.round(performance.now() - started),
+      steps: steps.length,
+      passed: passed ?? steps.length,
+      ...(first && {
+        stoppedAt: first.run
+          ? typeof first.run === "string"
+            ? first.run
+            : contract.commandOf(first.run)
+          : (first.call ?? first.method ?? Object.keys(first)[0]),
+      }),
+    };
   }
 
   const wanted = new RegExp(only);
   const all = fs
-    .readdirSync(path.join(here, "cases"))
+    .readdirSync(path.join(contract.folder, "cases"))
     .filter((file) => file.endsWith(".json"))
     .sort()
     .flatMap((file) =>
-      (readJson(path.join(here, "cases", file)) as Case[]).map((item) => ({
+      (readJson(path.join(contract.folder, "cases", file)) as Case[]).map((item) => ({
         ...item,
         name: `${path.parse(file).name}: ${item.name}`,
       })),
@@ -440,8 +611,8 @@ export async function runCases({
   const skipped: Report["skipped"] = [];
   const outcomes: Outcome[] = [];
   try {
-    let missing: string | undefined;
-    if (all.some(({ needs }) => needs?.includes("browser"))) {
+    let checks: Json[] = [];
+    if (all.some(({ needs }) => needs)) {
       const place = fs.mkdtempSync(path.join(temporary, "doctor "));
       const child = spawn(start[0]!, [...start.slice(1), "doctor", "--json"], {
         cwd: place,
@@ -450,18 +621,21 @@ export async function runCases({
       });
       let out = "";
       child.stdout.setEncoding("utf8").on("data", (chunk) => (out += chunk));
-      await new Promise((resolve) => child.once("close", resolve));
-      const { checks } = JSON.parse(out) as { checks: Json[] };
-      const browser = checks.find(({ name }) => name === "Browser");
-      if (!browser?.ok) missing = `${browser?.detail} ${browser?.next ?? ""}`.trim();
+      await new Promise((resolve, reject) => child.once("close", resolve).once("error", reject));
+      try {
+        checks = JSON.parse(out).checks ?? [];
+      } catch {
+        // A program without `doctor` yet: the cases that need something are left out.
+      }
     }
     const queue = all.filter(({ name, needs }) => {
-      if (missing === undefined || !needs?.includes("browser")) return true;
-      skipped.push({ name, why: missing });
-      return false;
+      const why = needs?.map((need) => contract.lacks(need, checks)).find(Boolean);
+      if (why) skipped.push({ name, why });
+      return !why;
     });
     // The longest first, so that none of them is left to run alone at the end.
-    queue.sort((a, b) => Number(Boolean(b.needs)) - Number(Boolean(a.needs)));
+    if (!contract.inOrder)
+      queue.sort((a, b) => Number(Boolean(b.needs)) - Number(Boolean(a.needs)));
     const next = queue.values();
     await Promise.all(
       Array.from({ length: jobs }, async () => {
@@ -480,35 +654,62 @@ export async function runCases({
   return {
     outcomes,
     skipped,
-    unanswered: operations.map(({ name }) => name).filter((name) => !answered.has(name)),
+    unanswered: contract.operations.map(({ name }) => name).filter((name) => !answered.has(name)),
     unseen: errorCodes.filter((code) => !codes.has(code)),
   };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** Runs the cases with the words of the command line, and prints how each went. */
+export async function runFromShell(contract: Contract = firstContract()): Promise<void> {
   const words = process.argv.slice(2);
   const after = (flag: string) =>
     words.includes(flag) ? words[words.indexOf(flag) + 1] : undefined;
+  const command = after("--command") ?? contract.command;
+  if (!command) {
+    console.error("Name the program to run: --command PROGRAM");
+    process.exitCode = 2;
+    return;
+  }
   const started = performance.now();
+  const summary = words.includes("--summary");
   const { outcomes, skipped, unanswered, unseen } = await runCases({
-    command: after("--command"),
+    contract,
+    command,
     only: after("--only"),
     ...(after("--jobs") && { jobs: Number(after("--jobs")) }),
     keep: words.includes("--keep"),
     show: words.includes("--show"),
-    told: ({ name, wrong, ms }) =>
-      console.log(
-        `${wrong.length ? "✗" : "✓"} ${name} (${ms} ms)${wrong.map((w) => `\n    ${w}`).join("")}`,
-      ),
+    told: ({ name, wrong, ms }) => {
+      if (!summary)
+        console.log(
+          `${wrong.length ? "✗" : "✓"} ${name} (${ms} ms)${wrong.map((w) => `\n    ${w}`).join("")}`,
+        );
+    },
   });
+  if (summary) {
+    const stops = new Map<string, number>();
+    for (const { name, wrong, passed, steps, stoppedAt } of outcomes.sort((a, b) =>
+      a.name.localeCompare(b.name, "en", { numeric: true }),
+    )) {
+      const where = stoppedAt ?? (wrong.length ? "a process that stays" : undefined);
+      console.log(`${name}: ${passed} of ${steps}${where ? `, then ${where}` : ""}`);
+      if (where) stops.set(where, (stops.get(where) ?? 0) + 1);
+    }
+    for (const [where, count] of [...stops].sort((a, b) => b[1] - a[1]))
+      console.log(`${count} stopped at ${where}`);
+  }
   for (const { name, why } of skipped) console.log(`- ${name}: left out. ${why}`);
   const failed = outcomes.filter(({ wrong }) => wrong.length).length;
-  if (!after("--only")) {
+  if (!after("--only") && !summary) {
     if (unanswered.length) console.log(`No good call of ${unanswered.join(", ")}.`);
     if (unseen.length) console.log(`No case saw the errors ${unseen.join(", ")}.`);
   }
+  for (const note of contract.notes?.() ?? []) console.log(note);
   console.log(
     `${outcomes.length - failed} of ${outcomes.length} cases passed in ${((performance.now() - started) / 1000).toFixed(1)} s.`,
   );
   process.exitCode = failed ? 1 : 0;
 }
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+  await runFromShell();
