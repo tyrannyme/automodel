@@ -119,9 +119,10 @@ If a step fails, delete the temporary file. On Windows a rename or a read can fa
 because another program has the file open: try again up to 10 times on `EPERM`, `EACCES` or `EBUSY`,
 waiting 10 ms after the first failure, 20 ms after the second and so on.
 
-CatKit flushes `library.json`, the `pack.json` of a pack it restores, and a backup's zip to the disk (`fsync`)
-between steps 2 and 3. It doesn't flush other files, so on some disks a power cut soon after a save can leave an
-empty file at the place. A program may flush any of them.
+Between steps 2 and 3, flush the file to the disk (`fsync`), and an item's files before the `pack.json` that names
+them. Otherwise a power cut soon after a save can leave an empty file at the place. CatKit leaves this out for what
+can be lost without harm: `engine.json`, `claims.json`, `jobs/`, and the other files of a pack while it
+restores a backup.
 
 The temporary name is `<name>.<pid>-<place>-<random>.tmp`, such as `pack.json.4821-1f0c9a3e-77b2d410.tmp`:
 

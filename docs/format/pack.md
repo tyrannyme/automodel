@@ -111,7 +111,8 @@ models, versions, scenes, references and documents, which always match `^[a-f0-9
 - Files that the pack stops naming stay, except [a removed document's and sky's](#removals).
 
 Each save checks two things and fails if they don't hold: `films` has the shape in the schema, and
-`world` names a shot that its scene has.
+`world` names a shot that its scene has. Saving a scene also checks the scene. A `spot` that an effect is newly hung
+from must be there. When a later version of the model lacks it, the effect stays saved and isn't shown.
 
 ### Fields you don't know
 

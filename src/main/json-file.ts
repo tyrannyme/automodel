@@ -46,9 +46,10 @@ export function readDisposable<T>(file: string): T | undefined {
 
 /**
  * Whole or not at all, and only this user may read it: these files hold tokens and approvals.
- * `flush` puts it on the disk first, for a file that must outlive a power cut.
+ * It is on the disk before it takes its place, so a power cut leaves the old file or the new one.
+ * Without `flush` it can leave an empty one, which is fine for work under way.
  */
-export function writeJson(file: string, value: unknown, flush = false): void {
+export function writeJson(file: string, value: unknown, flush = true): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const staged = stagedName(file);
   try {

@@ -41,7 +41,7 @@ export function openLibrary(library: string): void {
   if (checkLibrary(library)) return;
   withFileLock(path.join(locks(library), "library.lock"), () => {
     if (!checkLibrary(library))
-      writeJson(path.join(library, "library.json"), { format: libraryFormat }, true);
+      writeJson(path.join(library, "library.json"), { format: libraryFormat });
   });
 }
 

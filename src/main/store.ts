@@ -1,6 +1,7 @@
 import { validateBytes } from "gltf-validator";
 import {
   sceneEffectSchema,
+  type SceneEffect,
   effectEditSchema,
   EFFECTS_FORMAT,
   effectSetSchema,
@@ -1476,12 +1477,19 @@ function writeScene(packId: string, scene: PlaygroundScene, pack = getPack(packI
   if (scene.effects?.length) {
     const spots = modelSpots(pack);
     const objects = new Map(scene.objects.map((o) => [o.id, o]));
+    const mount = ({ attach }: SceneEffect) => attach && `${attach.to}/${attach.spot}`;
+    // A new version of the model can lack a mount that was there when the effect was hung on it.
+    const hung = new Set(pack.scenes.find(({ id }) => id === scene.id)?.effects?.map(mount));
     for (const row of stored(sceneEffectSchema.array()).parse(scene.effects)) {
       if (!pack.effectSets?.some((s) => s.name === row.set && s.effects.includes(row.effect)))
         throw new Error("Unknown effect " + row.effect);
       if (row.attach) {
         const parent = objects.get(row.attach.to);
-        if (!parent || !spots(parent.modelId, parent.part).some((s) => s.name === row.attach!.spot))
+        if (
+          !parent ||
+          (!hung.has(mount(row)) &&
+            !spots(parent.modelId, parent.part).some((s) => s.name === row.attach!.spot))
+        )
           throw new Error("Missing effect mount " + row.attach.spot);
       }
     }
@@ -2484,6 +2492,14 @@ export function sceneFit(pack: Pack, scene: PlaygroundScene, spots: Spots = mode
     if (!glbClips(readAssetBytes(pack.id, revision.path)).some(({ name }) => name === pose.clip))
       errors.push(
         `${model.name} is posed by its clip ${pose.clip}, which this version doesn't have: it stands at rest.`,
+      );
+  }
+  // Or the mount that an effect hangs from.
+  for (const { effect, attach } of scene.effects ?? []) {
+    const parent = attach && scene.objects.find(({ id }) => id === attach.to);
+    if (parent && !spots(parent.modelId, parent.part).some(({ name }) => name === attach.spot))
+      errors.push(
+        `The effect ${effect} hangs from ${attach.spot}, which this version of ${pack.models.find(({ id }) => id === parent.modelId)?.name} doesn't have: it isn't shown.`,
       );
   }
   return { count: fit.count + errors.length, issues: [...fit.issues, ...errors].slice(0, 12) };

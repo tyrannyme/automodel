@@ -117,7 +117,7 @@ export function createJobs(options: {
   /** The work goes on without its record, and whoever waits for it gets the result all the same. */
   const save = (record: JobRecord) => {
     try {
-      writeJson(fileOf(record.id), record);
+      writeJson(fileOf(record.id), record, false);
     } catch (error) {
       console.error(`[catkit] Could not save the record of ${record.id}:`, error);
       if (finished(record)) unsaved.set(record.id, record);
@@ -127,7 +127,7 @@ export function createJobs(options: {
   const saveAgain = () => {
     for (const [id, record] of unsaved)
       try {
-        writeJson(fileOf(id), record);
+        writeJson(fileOf(id), record, false);
         unsaved.delete(id);
       } catch {
         // Said when it ended.
@@ -236,7 +236,7 @@ export function createJobs(options: {
         createdAt: new Date().toISOString(),
       };
       // Work that can't be put on record at all doesn't start.
-      writeJson(fileOf(id), record);
+      writeJson(fileOf(id), record, false);
       // A request tried again replaces its earlier outcome, which may never have been saved.
       unsaved.delete(id);
       keep(record);

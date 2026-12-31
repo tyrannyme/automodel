@@ -381,6 +381,11 @@ test("scene effects follow a named mount, reject unknown spots and leave with th
   await attach("socket_top");
   await edit({ updates: [{ objectId: to, position: [1, 2, 3] }] });
   assert.equal(scene().effects?.[0]?.attach?.to, to);
+  // A rebuild without the mount must not make the scene unsavable.
+  addRevision(packId, modelId, Buffer.from(writeGlb({ nodes: [{ name: "body" }] })), "sample", "");
+  const moved = await edit({ updates: [{ objectId: to, position: [2, 2, 3] }] });
+  assert.match(JSON.stringify(moved), /pulse hangs from socket_top, which this version of Chimney/);
+  assert.equal(scene().effects?.length, 1);
   await edit({ removals: [to] });
   assert.deepEqual(scene().effects, []);
 });

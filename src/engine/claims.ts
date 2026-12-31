@@ -31,7 +31,7 @@ export function createClaims(library: string) {
   const change = <T>(edit: (claims: Claim[]) => { claims: Claim[]; result: T }): T =>
     withFileLock(`${file}.lock`, () => {
       const { claims, result } = edit(current());
-      writeJson(file, claims);
+      writeJson(file, claims, false);
       return result;
     });
   const held = (claims: Claim[], owner: string, packId: string, targets: Target[]) => {

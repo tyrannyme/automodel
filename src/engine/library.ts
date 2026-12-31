@@ -76,7 +76,7 @@ const discoveryFile = (library: string) => path.join(library, "engine.json");
 export const readDiscovery = (library: string) => readDisposable<Discovery>(discoveryFile(library));
 
 export const publishDiscovery = (library: string, discovery: Discovery): void =>
-  writeJson(discoveryFile(library), discovery);
+  writeJson(discoveryFile(library), discovery, false);
 
 /** Removes the record only while it is still this engine's. */
 export function withdrawDiscovery(library: string, token: string): void {

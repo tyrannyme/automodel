@@ -37,12 +37,15 @@ export const alreadyThere = (file: string) =>
     "Pass overwrite: true to replace it, or choose another place.",
   );
 
-/** Writes a file beside its place, and returns where. */
-export function stageFile(target: string, contents: Uint8Array | string, flush = false): string {
+/**
+ * Writes a file beside its place, and returns where. It is on the disk by then: a power cut after
+ * the move could otherwise leave an empty file at the place.
+ */
+export function stageFile(target: string, contents: Uint8Array | string): string {
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const file = stagedName(target);
   try {
-    fs.writeFileSync(file, contents, { flag: "wx", flush });
+    fs.writeFileSync(file, contents, { flag: "wx", flush: true });
     return file;
   } catch (cause) {
     discard(file);
@@ -84,9 +87,9 @@ function copyNew(file: string, target: string): void {
 export function writeWhole(
   target: string,
   contents: Uint8Array | string,
-  { overwrite = true, flush = false } = {},
+  { overwrite = true } = {},
 ): void {
-  const file = stageFile(target, contents, flush);
+  const file = stageFile(target, contents);
   try {
     placeFile(file, target, overwrite);
   } catch (cause) {
