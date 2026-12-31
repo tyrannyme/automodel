@@ -1,0 +1,5 @@
+{"format":"particle-effects","version":1,
+"kinds":{
+"spark":{"shape":"streak","colors":["FFFAD0","tint"],"life":[10,20],"radius":[30,4]}},
+"effects":{
+"burst":{"emit":[{"kind":"spark","count":12}]}}}

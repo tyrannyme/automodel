@@ -3,6 +3,10 @@
 Beside models and scenes, a pack keeps what an agent needs to carry on where another stopped.
 Everything here is in `pack.json` and the pack's folder, so backups include it.
 
+Another program can read and write packs beside CatKit. The format is written down exactly:
+[the library, its files and locks](format/library.md), [a pack](format/pack.md) with its
+[JSON Schema](format/pack.schema.json), [remarks](format/remarks.md) and [backups](format/backup.md).
+
 ## Notes
 
 The Pack inspector's **Notes** section keeps research and guidance for the whole pack: findings with
@@ -28,8 +32,8 @@ The window reads a PDF when it is added, using [PDF.js](https://mozilla.github.i
 long side. The command and MCP clients read those files, so they need no PDF
 renderer, native dependency or open CatKit window, and adding a PDF takes a moment per
 page. Files live in `documents/<id>/`: the original, `text.json` with one string per
-page, and for a PDF `pages/<n>.webp`. Markdown is cut into pages
-of about 8,000 characters at headings or blank lines, so it can be read in parts too.
+page, and for a PDF `pages/<n>.webp`. Markdown is cut into pages too, so it can be read in
+parts.
 
 Markdown can be up to 5 MB. A PDF can be up to 200 MB and 500 pages, and one with a
 password has to be unlocked first. PDF.js's bundled fonts and character maps aren't
@@ -59,7 +63,7 @@ White Pawn v8".
 ## Work of others
 
 Any number of agents can work in one pack at once, beside you. [Claims, conflicts and
-jobs](../guide/together.md) say who does what. Every edit of `pack.json` takes the pack's lock and reads
+jobs](../guide/together.md) say who does what. Every edit of `pack.json` takes [the pack's lock](format/library.md#locks) and reads
 the file inside it, so two saves don't lose each other's writes. Scene tools read and write the scene
 inside the lock, and grounding, which reads a scene, inspects it in the viewport and saves it whole,
 checks there that the scene is still the one it inspected.

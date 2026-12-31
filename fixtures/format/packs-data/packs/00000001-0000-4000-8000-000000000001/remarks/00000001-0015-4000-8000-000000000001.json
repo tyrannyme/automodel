@@ -1,0 +1,110 @@
+{
+ "text": "The door is too low, and this lamp hides the hinge.",
+ "view": {
+  "kind": "scene",
+  "sceneId": "00000001-0003-4000-8000-000000000001",
+  "scene": "Garden",
+  "camera": {
+   "position": [
+    3,
+    2,
+    4
+   ],
+   "target": [
+    0,
+    1,
+    0
+   ],
+   "projection": "orthographic",
+   "fov": 40,
+   "viewHeight": 6
+  }
+ },
+ "marks": [
+  {
+   "mark": 1,
+   "kind": "box",
+   "color": "red",
+   "text": "Too low",
+   "box": [
+    30,
+    20.5,
+    60,
+    80
+   ],
+   "pointsAt": [
+    {
+     "instanceId": "00000001-0004-4000-8000-000000000001",
+     "name": "Door",
+     "parts": [
+      "Leaf"
+     ]
+    }
+   ]
+  },
+  {
+   "mark": 2,
+   "kind": "circle",
+   "color": "yellow",
+   "box": [
+    40,
+    10,
+    50,
+    20
+   ]
+  },
+  {
+   "mark": 3,
+   "kind": "arrow",
+   "color": "blue",
+   "from": [
+    10,
+    10
+   ],
+   "to": [
+    45,
+    15
+   ]
+  },
+  {
+   "mark": 4,
+   "kind": "note",
+   "color": "white",
+   "text": "Hinge",
+   "at": [
+    32,
+    50
+   ]
+  }
+ ],
+ "picks": [
+  {
+   "modelId": "00000001-0001-4000-8000-000000000001",
+   "model": "Door",
+   "objectId": "00000001-0004-4000-8000-000000000001"
+  }
+ ],
+ "id": "00000001-0015-4000-8000-000000000001",
+ "createdAt": "2026-01-02T03:20:00.000Z",
+ "updatedAt": "2026-01-02T03:22:00.000Z",
+ "state": "answered",
+ "picture": true,
+ "readBy": "agent",
+ "answers": [
+  {
+   "by": "agent",
+   "at": "2026-01-02T03:21:00.000Z",
+   "text": "Which lamp do you mean?"
+  },
+  {
+   "by": "person",
+   "at": "2026-01-02T03:21:00.000Z",
+   "text": "The one on the socket."
+  },
+  {
+   "by": "agent",
+   "at": "2026-01-02T03:22:00.000Z",
+   "text": "I hid it, and the door is 10 cm taller."
+  }
+ ]
+}

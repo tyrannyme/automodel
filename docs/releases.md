@@ -289,21 +289,11 @@ seconds at most), then reports an error rather than overwrite another writer. Th
 (exit code 6), and it says whether the writer still runs. Retry the edit when the other operation
 finishes.
 
-A crash can leave a lock behind. The lock file names its writer's process ID and
-machine and, on Linux, when that process started, its PID namespace, its time
-namespace and the boot; its last line, `end=1`, shows it was written in full (a
-filesystem without hard links, such as exFAT or some network shares, writes it in
-place, and a lock cut short is never judged). A save that has waited the full five
-seconds clears the lock itself when that writer is certainly gone: the process no
-longer exists, or (Linux) the ID now belongs to a process that started at another
-time. A lock from another machine, or on Linux from another PID or time namespace
-(a container) or an earlier boot, is never judged, since its ID means nothing here,
-and neither is a lock that records namespaces when the reader isn't on Linux. After a
-save takes the pack it also removes temporary files and clearing guards that dead
-writers left beside the lock. Two saves waiting on the same dead writer's lock
-clear it one at a time, so neither removes a lock the other has just taken. Locks are
-never stolen by age, and a lock whose writer might still be alive stays: a paused
-writer might still resume. On Windows and macOS a lock also stays while another process
+A crash can leave a lock behind. The lock file says which process wrote it, and a save that
+has waited the full five seconds clears the lock itself when that process is certainly gone. A
+lock whose writer might still be alive, or that can't be judged from here, stays: a paused writer might
+still resume. [The library on disk](format/library.md#locks) has the exact rules. On
+Windows and macOS a lock also stays while another process
 has the crashed writer's ID. If retries keep reporting **Pack is busy**, close every CatKit
 window that uses that library and run `catkit stop`. Then remove only the
 `.lock` file named in the error and restart. Do not remove a lock while any writer
@@ -313,6 +303,8 @@ recovery removes the lock, not any saved pack data; an edit interrupted before i
 manifest was saved must be retried.
 
 ## File formats
+
+The whole format, for programs that read or write packs, is in [the library on disk](format/library.md).
 
 `library.json` names the library's format and `schemaVersion` each pack's. CatKit refuses a newer
 one it doesn't know and leaves every byte as it is. Every process that opens a library checks, and
@@ -351,7 +343,7 @@ the pack's own file, that everything the pack needs is there, and that your disk
 It checks each file against the backup's checksums as it unpacks it, and each GLB for
 [files outside itself](modeling.md#importing-models), and for parts that hang from
 themselves or draw more than 50 million vertices and triangle corners, which would take too
-long to open. The pack joins your library once all of it is there. A backup made by a newer CatKit says so. Restoring runs no code.
+long to open. The pack joins your library once all of it is there. A backup made by a newer CatKit says so. [A backup](format/backup.md) lists every check. Restoring runs no code.
 Rebuilding runs its scripts [apart from your files](flesh.md#what-a-script-can-reach).
 
 Both work a file at a time on a thread of their own, so the window stays usable, and only
