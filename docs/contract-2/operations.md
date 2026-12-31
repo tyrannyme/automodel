@@ -37,11 +37,12 @@ pack show ¹pack query? fullStyle?                                        listed
   → { id, name, style, triangleBudget: Budget, noTextures?, release: { license?, notes?, keepPartNames?, fbx?, scene?: Named },
       world?: { scene: Named, shot: Named, at }, checkpoint?, palettes: [Named], modules: [{ name, summary, importers: int, outdated?: int }],
       effectSets: [{ name, effects: int }], skies: [Named], references: Page<{ id, name, note, model?: Named }>, documents: Page<{ id, name, note, type, pages }>,
-      models: Page<{ id, name, status, folder?, role?, brief? }>, scenes: Page<{ id, name, objects: int }>, captures: Page<Named>, notes: int,
-      colourStarts?, profile? }
-  Each page has what fits: at most 40 of a kind, and the whole answer is at most 60,000 characters. A page's `next` is `model list` for models, and `pack show`
-  with a `query` for the others. `query` keeps what has that text in its name, tags or folder, and
-  shows a model's brief and a reference's note. `style` is cut at 4,000 characters, unless `fullStyle` is given; `next` says so when it was cut.
+      models: Page<{ id, name, status, folder?, role?, brief? }>, scenes: Page<{ id, name, objects: int }>, captures: Page<{ id, name? }>, notes: int,
+      colourStarts?, profile?, next? }
+  Each page has what fits: at most 40 of a kind, and the whole answer is at most 60,000 characters. A page's `next` is the `list` of its kind, which goes on
+  where the page ended; documents are in `reference list`. For models, unfinished ones and the last changed come first here, and `next` is `model list` from its start.
+  `query` keeps what has that text in its name, tags or folder, and shows a model's brief and a reference's note.
+  `style` is cut at 4,000 characters, unless `fullStyle` is given. Then the answer's own `next` is the call for all of it.
 
 pack create ¹name style? triangleBudget? noTextures? license?       listed, no pack, write
   → as pack show. A new pack has no scene.
@@ -61,7 +62,7 @@ pack remove models? scenes? palettes? references? documents? skies? captures? fi
 pack put-back ¹removal?                                        write
   → { items: [{ kind, id?, name }], objects?: int, left: int }    The last removal, if none is named.
 
-pack notes                                                    read      → { total, items: [{ id, title, text, updatedAt }] }
+pack notes ¹pack                                              read      → { total, items: [{ id, title, text, updatedAt }] }
 pack note ¹title ²text note?                                  write     → { id, title, text, updatedAt }     `note` changes that one.
 pack checkpoint objective completed next issues                write     → { objective, completed, next, issues, updatedAt }
 
@@ -111,12 +112,12 @@ model refine models?: [{ ¹model, edits?: [{ old, new }], code?, note?, expected
 
     Built { id, name, version?: Version, status?, triangles?, size?: [x, y, z], materials?: int, checks?: Checks, clips?: [{ name, seconds, loop }], printed?, world?: { onScreen?: [w, h], copies: int, notes?: [text] },
             geometry?, validation?, warnings?: [text], error? }
-    One that failed has only `id`, `name` and `error`. `geometry` and `validation` are whole when it is the only one, and left out otherwise.
+    One that failed has only `id`, `name` and `error`. `geometry` and `validation` are whole when it is the only one. `size` is there when it isn't, as `geometry` has it.
 
 model edit edits: [{ ¹models, name?, brief?, folder?|null, tags?, addTags?, removeTags?, role?: deliverable|scene-support, collision?: auto|box|convex|trimesh|none, provenance?|null,
-           triangleBudget?|null, acceptance?|null, current?: a version's id or number, ready?: bool }]        write, all or nothing. Items: edits
+           triangleBudget?|null, acceptance?|null, current?: a version's id or number, ready?: false }]        write, all or nothing. Items: edits
   → { total: int, items: [as model list, with what was changed] }     At most 50 items are shown.
-  `name`, `brief`, `acceptance` and `current` are for a single model. `ready` can be taken away here, and only a review gives it. An item is `{ models, … }`, so in a shell `--models`, or words, start the one item, and none of them go with `--edits`.
+  `name`, `brief`, `acceptance` and `current` are for a single model. `ready` can only be taken away here (`--no-ready`): a review gives it. An item is `{ models, … }`, so in a shell `--models`, or words, start the one item, and none of them go with `--edits`.
 
 model inspect ¹model view? node? clip? seconds? to?                              listed, job
   → { id, name, version: Version, view, node?, clip?, seconds?, checks: Checks, geometry, layout?, world?, file? }
@@ -162,6 +163,7 @@ sky list                                                                      re
 scene create ¹name from?: scene                                                write → { id, name, objects: int }     `from` copies that one.
 scene edit ¹scene name                                                         write → { id, name, objects: int }
 
+scene list ¹query? from?                                                       read  → Page<{ id, name, objects: int }>
 scene show ¹scene? query? objects? include?: [look, colors] picture?: bool       listed, read, or a job with `picture`
   → { id, name, camera: Camera, bounds?: Bounds, fit: Fit, objects: Page<Object>, byModel?: Page<{ id, name, count, bounds? }>, groups: [{ id, name, objects: int }], shots: [{ id, name, width, height, film?: seconds }],
       look?, terrain?, water?, lights?, particles?, effects?, colors?: { MODEL: { SLOT: colour } } }
@@ -188,7 +190,7 @@ scene arrange ¹scene?                                                         l
   Rotations are degrees. The pack's first scene counts if none is named, and is made, as `Scene`, if the pack has none.
 
     Look { preset?: studio|day|warm|dusk|night, background?, gradient?|null, sky?|null, floor?, fog?, sun?, ambient?, exposure?, post?|null }
-    Each part merges into what the scene has. A preset sets everything but `sky` first. `sky` takes `{ sky: name or ID, rotation?, intensity?, visible?, blur?, lightsModels? }`. A new, turned or dimmed sky moves the sun with it
+    Each part merges into what the scene has. A preset sets everything but `sky` first. `sky` takes `{ id: name or ID, rotation?, intensity?, visible?, blur?, lightsModels? }`. A new, turned or dimmed sky moves the sun with it
     unless `sun` is in the same call. `post` starts from the defaults of the first version.
 
 scene camera ¹scene? position? target? projection? fov? viewHeight? frame?: [object]|all view?: front|back|right|left|top|bottom focus?: object save? = true       listed, job
@@ -220,9 +222,11 @@ A new scene has `studio`, and a perspective camera at `[5.5, 4.5, 7]` that looks
 ## Pictures, documents and studies
 
 ```text
+capture list ¹query? from?                                                     read  → Page<{ id, name?, type: png|webm|gif, scene?: Named, shot?: Named, seconds? }>     The pictures, then the films, each oldest first.
 capture show ¹capture to?                                                      read  → { id, name?, scene?: Named, file }     With the picture. A film's file.
 capture edit ¹capture name?|null cover?: bool                                  write → { id, name?, cover?: true }
 reference add ¹files? captures? model? name? note?                              listed, write → { items: [{ file?, id?, name?, type?, error? }] }     Pictures, Markdown and PDF. `captures` keeps some as references.
+reference list ¹query? model? from?                                            read  → Page<{ id, name, note, type: png|jpg|webp|md|pdf, model?: Named, pages?: int }>     The pictures, then the documents, each oldest first.
 reference show ¹reference                                                      read  → { id, name, note, model?: Named, file }     With the picture.
 reference read ¹document page? query? view?: bool                              read  → { id, name, note, type, pages: int, items: [{ page, text }], next? }     `view` adds the page's picture.
 reference edit ¹reference name? note?                                          write → { id, name, note }     A document too.
@@ -241,8 +245,8 @@ The answers of `polyhaven search` and `polyhaven download` stay as they are, wit
 remark list ¹pack? state?: waiting|answered|done|all = waiting from?             listed, pack may be left out, read
   → Page<{ id, pack: Named, state, createdAt, text, about?: Named, marks?: int, picks?: int, answers?: int, takenBy? }>
 remark wait ¹pack? waitSeconds? = 45                                          pack may be left out, read → { remark?: Remark }     The oldest free one, taken for the caller. None, and exit code 7, when time ran out.
-remark show ¹remark                                                           read → { remark: Remark }     Takes it, if it is free.
-remark answer ¹remark ²text done?: bool                                        write → { id, state }
+remark show ¹remark                                                           no pack, read → { remark: Remark }     Takes it, if it is free.
+remark answer ¹remark ²text done?: bool                                        no pack, write → { id, state }
     Remark { id, pack: Named, createdAt, updatedAt, state, text, view?, marks, picks, answers, takenBy?, next }     With its picture.
 ```
 
@@ -295,7 +299,7 @@ A job that still runs is `{ job, state, elapsed, progress?, ahead?, next }`.
 
 | Before | Now |
 | --- | --- |
-| `pack_context` | `pack show`, `model show`, `scene show`, `module show` |
+| `pack_context` | `pack show`, `model show`, `scene show`, `module show`, and `scene list`, `capture list` and `reference list` for a long pack |
 | `model plan-one`, `model edit-many`, `model build-many` | `model plan`, `model edit`, `model build`. `build_models` with `module` is `model refine --module` |
 | `refine_model` with `code` and `rebuild` | `model build` |
 | `model edit --status`, `--selected-revision-id` | `--ready`, `--current` |

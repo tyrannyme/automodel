@@ -69,9 +69,9 @@ export const models: Operation[] = [
     kind: "read",
     summary: "List a pack's models with folder and status",
     description:
-      "List models with folder and status, by folder, filtered by folder, status or part of the name. model_show has their details.",
+      "List models with folder and status, by folder, filtered by folder, status or words. model_show has their details.",
     input: {
-      "query?": text({ maxLength: 80 }, "Part of the name."),
+      "query?": text({ maxLength: 80 }, "Part of a name, tag or folder."),
       "folder?": text({ maxLength: 240 }),
       "status?": status,
       ...from,
@@ -312,14 +312,13 @@ export const models: Operation[] = [
             ),
           ),
           "current?": version("The version to use from now on."),
-          "ready?": bool("false takes back an approval."),
+          "ready?": bool({ const: false }, "Takes back an approval. Only a review gives one."),
         }),
         { minItems: 1 },
       ),
     },
     rules: [
       "name, brief, acceptance and current go with a single model.",
-      "ready: true is refused: only a review makes a model ready.",
       "tags doesn't go with addTags or removeTags.",
       acceptanceRule,
     ],

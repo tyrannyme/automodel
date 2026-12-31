@@ -6,6 +6,7 @@ import {
   effectName,
   either,
   file,
+  from,
   id,
   int,
   list,
@@ -121,7 +122,7 @@ const merged = (name: string, ...given: string[]): Schema =>
   given.reduce((schema, description) => ({ ...schema, description }), {
     ...partly(saved("look").properties[name]),
   });
-const { id: _sky, ...skyFields } = saved("look").properties.sky.properties;
+const { id: _id, ...skyFields } = saved("look").properties.sky.properties;
 const look = object(
   {
     "preset?": oneOf("studio|day|warm|dusk|night", "Sets everything but sky, before the rest."),
@@ -130,7 +131,7 @@ const look = object(
     "sky?": orNull(
       object(
         {
-          sky: named("One of sky_list."),
+          id: named("One of sky_list."),
           ...Object.fromEntries(
             Object.entries<Schema>(skyFields).map(([name, schema]) => [`${name}?`, schema]),
           ),
@@ -237,6 +238,15 @@ export const scenes: Operation[] = [
     input: { scene: named(), name: sceneName },
     rules: ["A scene's name is its own in the pack."],
     result: counted,
+  },
+  {
+    command: "scene list",
+    kind: "read",
+    words: ["query"],
+    summary: "List a pack's scenes",
+    description: "List a pack's scenes, with how many objects each has.",
+    input: { "query?": text({ minLength: 1, maxLength: 80 }, "Part of the name."), ...from },
+    result: page(counted),
   },
   {
     command: "scene show",

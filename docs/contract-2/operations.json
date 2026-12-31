@@ -179,7 +179,7 @@
     {
       "name": "pack_show",
       "summary": "Read a pack's index: its style and what it holds",
-      "description": "Read a pack's index: style, models, modules, palettes, references and scenes, in short. model_show, scene_show and module_show give those in full.",
+      "description": "Read a pack's index: style, models, modules, palettes, references and scenes, in short. model_show, scene_show and module_show give those in full. query searches all of it.",
       "kind": "read",
       "job": false,
       "annotations": {"readOnlyHint": true, "openWorldHint": false},
@@ -382,7 +382,7 @@
       "annotations": {"readOnlyHint": true, "openWorldHint": false},
       "listed": false,
       "pack": "required",
-      "cli": {"path": "pack notes", "positional": []},
+      "cli": {"path": "pack notes", "positional": ["pack"]},
       "input": {"type": "object", "properties": {"pack": {"type": "string"}}, "required": ["pack"]},
       "limits": {"pack": {"id": true}},
       "result": {
@@ -813,7 +813,7 @@
     {
       "name": "model_list",
       "summary": "List a pack's models with folder and status",
-      "description": "List models with folder and status, by folder, filtered by folder, status or part of the name. model_show has their details.",
+      "description": "List models with folder and status, by folder, filtered by folder, status or words. model_show has their details.",
       "kind": "read",
       "job": false,
       "annotations": {"readOnlyHint": true, "openWorldHint": false},
@@ -824,7 +824,7 @@
         "type": "object",
         "properties": {
           "pack": {"type": "string"},
-          "query": {"type": "string", "description": "Part of the name."},
+          "query": {"type": "string", "description": "Part of a name, tag or folder."},
           "folder": {"type": "string"},
           "status": {"type": "string", "enum": ["planned", "in-progress", "ready"]},
           "from": {"type": "integer", "default": 0, "minimum": 0, "description": "The first one's place."}
@@ -1515,7 +1515,11 @@
                   "anyOf": [{"type": "integer", "minimum": 1}, {"type": "string"}],
                   "description": "The version to use from now on."
                 },
-                "ready": {"type": "boolean", "description": "false takes back an approval."}
+                "ready": {
+                  "type": "boolean",
+                  "const": false,
+                  "description": "Takes back an approval. Only a review gives one."
+                }
               },
               "required": ["models"]
             },
@@ -1550,7 +1554,6 @@
       },
       "rules": [
         "name, brief, acceptance and current go with a single model.",
-        "ready: true is refused: only a review makes a model ready.",
         "tags doesn't go with addTags or removeTags.",
         "An empty list or object in acceptance counts as left out."
       ],
@@ -2690,7 +2693,7 @@
     {
       "name": "sky_add",
       "summary": "Add an environment map, to light scenes with",
-      "description": "Copy an environment map (.hdr or .exr, 64 MB at most) into the pack, from polyhaven_download or your own. scene_arrange lights a scene with it: look: { sky: { sky: NAME } }. A map that the pack has already isn't added again.",
+      "description": "Copy an environment map (.hdr or .exr, 64 MB at most) into the pack, from polyhaven_download or your own. scene_arrange lights a scene with it: look: { sky: { id: NAME } }. A map that the pack has already isn't added again.",
       "kind": "write",
       "job": false,
       "annotations": {"readOnlyHint": false, "openWorldHint": false, "destructiveHint": false},
@@ -2803,6 +2806,47 @@
           "objects": {"type": "integer"}
         },
         "required": ["id", "name", "objects"]
+      }
+    },
+    {
+      "name": "scene_list",
+      "summary": "List a pack's scenes",
+      "description": "List a pack's scenes, with how many objects each has.",
+      "kind": "read",
+      "job": false,
+      "annotations": {"readOnlyHint": true, "openWorldHint": false},
+      "listed": false,
+      "pack": "required",
+      "cli": {"path": "scene list", "positional": ["query"]},
+      "input": {
+        "type": "object",
+        "properties": {
+          "pack": {"type": "string"},
+          "query": {"type": "string", "description": "Part of the name."},
+          "from": {"type": "integer", "default": 0, "minimum": 0, "description": "The first one's place."}
+        },
+        "required": ["pack"]
+      },
+      "limits": {"pack": {"id": true}, "query": {"minLength": 1, "maxLength": 80}},
+      "result": {
+        "type": "object",
+        "properties": {
+          "total": {"type": "integer"},
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"$ref": "#/definitions/Id"},
+                "name": {"type": "string"},
+                "objects": {"type": "integer"}
+              },
+              "required": ["id", "name", "objects"]
+            }
+          },
+          "next": {"type": "string"}
+        },
+        "required": ["total", "items"]
       }
     },
     {
@@ -3303,7 +3347,7 @@
               "sky": {
                 "type": "object",
                 "properties": {
-                  "sky": {"type": "string", "description": "One of sky_list."},
+                  "id": {"type": "string", "description": "One of sky_list."},
                   "rotation": {
                     "type": "number",
                     "minimum": -180,
@@ -3318,7 +3362,7 @@
                     "description": "Whether it also lights the view of one model."
                   }
                 },
-                "required": ["sky"],
+                "required": ["id"],
                 "description": "The environment map that lights the scene. A new, turned or dimmed one moves the sun, unless sun is given too."
               },
               "floor": {
@@ -3642,7 +3686,7 @@
         "look.gradient.top": {"pattern": "^#[0-9a-fA-F]{6}$"},
         "look.gradient.horizon": {"pattern": "^#[0-9a-fA-F]{6}$"},
         "look.sky": {"null": true},
-        "look.sky.sky": {"id": true},
+        "look.sky.id": {"id": true},
         "look.floor.color": {"pattern": "^#[0-9a-fA-F]{6}$"},
         "look.fog.color": {"pattern": "^#[0-9a-fA-F]{6}$"},
         "look.sun.color": {"pattern": "^#[0-9a-fA-F]{6}$"},
@@ -4230,6 +4274,50 @@
       "images": "one, a quick look"
     },
     {
+      "name": "capture_list",
+      "summary": "List a pack's saved pictures and films",
+      "description": "List what scene_capture saved in a pack, the pictures and then the films, each oldest first. capture_show shows one.",
+      "kind": "read",
+      "job": false,
+      "annotations": {"readOnlyHint": true, "openWorldHint": false},
+      "listed": false,
+      "pack": "required",
+      "cli": {"path": "capture list", "positional": ["query"]},
+      "input": {
+        "type": "object",
+        "properties": {
+          "pack": {"type": "string"},
+          "query": {"type": "string", "description": "Part of its name or its scene's."},
+          "from": {"type": "integer", "default": 0, "minimum": 0, "description": "The first one's place."}
+        },
+        "required": ["pack"]
+      },
+      "limits": {"pack": {"id": true}, "query": {"minLength": 1, "maxLength": 80}},
+      "result": {
+        "type": "object",
+        "properties": {
+          "total": {"type": "integer"},
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"$ref": "#/definitions/Id"},
+                "name": {"type": "string"},
+                "type": {"type": "string", "enum": ["png", "webm", "gif"]},
+                "scene": {"$ref": "#/definitions/Named"},
+                "shot": {"$ref": "#/definitions/Named"},
+                "seconds": {"type": "number"}
+              },
+              "required": ["id", "type"]
+            }
+          },
+          "next": {"type": "string"}
+        },
+        "required": ["total", "items"]
+      }
+    },
+    {
       "name": "capture_show",
       "summary": "Look at a saved capture",
       "description": "View a picture or film that scene_capture saved. This reads the saved image without changing the scene.",
@@ -4352,6 +4440,51 @@
         "required": ["items"]
       },
       "notPassed": "one couldn't be added"
+    },
+    {
+      "name": "reference_list",
+      "summary": "List a pack's reference images and documents",
+      "description": "List the reference images of a pack and its models, then its documents, each oldest first. reference_show shows an image, reference_read reads a document.",
+      "kind": "read",
+      "job": false,
+      "annotations": {"readOnlyHint": true, "openWorldHint": false},
+      "listed": false,
+      "pack": "required",
+      "cli": {"path": "reference list", "positional": ["query"]},
+      "input": {
+        "type": "object",
+        "properties": {
+          "pack": {"type": "string"},
+          "query": {"type": "string", "description": "Part of the name or note."},
+          "model": {"type": "string", "description": "Only this model's."},
+          "from": {"type": "integer", "default": 0, "minimum": 0, "description": "The first one's place."}
+        },
+        "required": ["pack"]
+      },
+      "limits": {"pack": {"id": true}, "query": {"minLength": 1, "maxLength": 80}, "model": {"id": true}},
+      "result": {
+        "type": "object",
+        "properties": {
+          "total": {"type": "integer"},
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"$ref": "#/definitions/Id"},
+                "name": {"type": "string"},
+                "note": {"type": "string"},
+                "type": {"type": "string", "enum": ["png", "jpg", "webp", "md", "pdf"]},
+                "model": {"$ref": "#/definitions/Named"},
+                "pages": {"type": "integer", "description": "Of a document."}
+              },
+              "required": ["id", "name", "note", "type"]
+            }
+          },
+          "next": {"type": "string"}
+        },
+        "required": ["total", "items"]
+      }
     },
     {
       "name": "reference_show",
@@ -4768,7 +4901,7 @@
           "polyhaven": {"type": "array", "items": {"$ref": "#/definitions/PolyhavenUse"}}
         },
         "required": ["id", "name", "cached", "polyhaven"],
-        "description": "Only id, name and error for one that saved nothing. geometry and validation when it is the only one."
+        "description": "Only id, name and error for one that saved nothing. geometry and validation when it is the only one, and size when it isn't."
       },
       "images": "the preview",
       "notPassed": "the version is saved and fails its automatic checks"
@@ -4831,17 +4964,14 @@
       "job": false,
       "annotations": {"readOnlyHint": true, "openWorldHint": false},
       "listed": false,
-      "pack": "required",
+      "pack": "none",
       "cli": {"path": "remark show", "positional": ["remark"]},
       "input": {
         "type": "object",
-        "properties": {
-          "pack": {"type": "string"},
-          "remark": {"type": "string", "description": "Its ID, or the start of it."}
-        },
-        "required": ["pack", "remark"]
+        "properties": {"remark": {"type": "string", "description": "Its ID, or the start of it."}},
+        "required": ["remark"]
       },
-      "limits": {"pack": {"id": true}, "remark": {"id": true}},
+      "limits": {"remark": {"id": true}},
       "result": {
         "type": "object",
         "properties": {"remark": {"$ref": "#/definitions/Remark"}},
@@ -4857,19 +4987,18 @@
       "job": false,
       "annotations": {"readOnlyHint": false, "openWorldHint": false, "destructiveHint": false},
       "listed": false,
-      "pack": "required",
+      "pack": "none",
       "cli": {"path": "remark answer", "positional": ["remark", "text"]},
       "input": {
         "type": "object",
         "properties": {
-          "pack": {"type": "string"},
           "remark": {"type": "string", "description": "Its ID, or the start of it."},
           "text": {"type": "string", "description": "Short, in plain words."},
           "done": {"type": "boolean"}
         },
-        "required": ["pack", "remark", "text"]
+        "required": ["remark", "text"]
       },
-      "limits": {"pack": {"id": true}, "remark": {"id": true}, "text": {"minLength": 1, "maxLength": 4000}},
+      "limits": {"remark": {"id": true}, "text": {"minLength": 1, "maxLength": 4000}},
       "result": {
         "type": "object",
         "properties": {
@@ -5765,7 +5894,7 @@
         "error": {"$ref": "#/definitions/Error"}
       },
       "required": ["id", "name"],
-      "description": "Only id, name and error for one that saved nothing. geometry and validation when it is the only one."
+      "description": "Only id, name and error for one that saved nothing. geometry and validation when it is the only one, and size when it isn't."
     },
     "Camera": {
       "type": "object",
@@ -6442,7 +6571,14 @@
           "type": "object",
           "properties": {
             "total": {"type": "integer"},
-            "items": {"type": "array", "items": {"$ref": "#/definitions/Named"}},
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {"id": {"$ref": "#/definitions/Id"}, "name": {"type": "string"}},
+                "required": ["id"]
+              }
+            },
             "next": {"type": "string"}
           },
           "required": ["total", "items"]
@@ -6465,7 +6601,8 @@
           },
           "description": "While it has no style."
         },
-        "profile": {"$ref": "#/definitions/Profile"}
+        "profile": {"$ref": "#/definitions/Profile"},
+        "next": {"type": "string", "description": "The call for the whole style, when it was cut."}
       },
       "required": [
         "id",

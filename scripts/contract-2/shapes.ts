@@ -183,7 +183,7 @@ export const shared: Record<string, Schema> = {
       "Unfinished ones first, then the last changed.",
     ),
     scenes: page(object({ id, name: text(), objects: int() })),
-    captures: page(thing),
+    captures: page(object({ id, "name?": text() })),
     notes: int(),
     "colourStarts?": list(
       object({
@@ -195,6 +195,7 @@ export const shared: Record<string, Schema> = {
       "While it has no style.",
     ),
     "profile?": ref("Profile"),
+    "next?": text("The call for the whole style, when it was cut."),
   }),
   Model: object({
     id,
@@ -285,7 +286,7 @@ export const shared: Record<string, Schema> = {
       "warnings?": list(text(), "What went wrong after it was saved, such as a picture."),
       "error?": ref("Error"),
     },
-    "Only id, name and error for one that saved nothing. geometry and validation when it is the only one.",
+    "Only id, name and error for one that saved nothing. geometry and validation when it is the only one, and size when it isn't.",
   ),
   Builds: object({
     built: int(),

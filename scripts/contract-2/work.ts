@@ -46,7 +46,31 @@ const polyhavenAsset = {
   "polycount?": int(),
 };
 
+const search = text({ minLength: 1, maxLength: 80 }, "Part of the name or note.");
+
 export const pictures: Operation[] = [
+  {
+    command: "capture list",
+    kind: "read",
+    words: ["query"],
+    summary: "List a pack's saved pictures and films",
+    description:
+      "List what scene_capture saved in a pack, the pictures and then the films, each oldest first. capture_show shows one.",
+    input: {
+      "query?": text({ minLength: 1, maxLength: 80 }, "Part of its name or its scene's."),
+      ...from,
+    },
+    result: page(
+      object({
+        id,
+        "name?": text(),
+        type: oneOf("png|webm|gif"),
+        "scene?": thing,
+        "shot?": thing,
+        "seconds?": number(),
+      }),
+    ),
+  },
   {
     command: "capture show",
     kind: "read",
@@ -102,6 +126,25 @@ export const pictures: Operation[] = [
       ),
     }),
     notPassed: "one couldn't be added",
+  },
+  {
+    command: "reference list",
+    kind: "read",
+    words: ["query"],
+    summary: "List a pack's reference images and documents",
+    description:
+      "List the reference images of a pack and its models, then its documents, each oldest first. reference_show shows an image, reference_read reads a document.",
+    input: { "query?": search, "model?": named("Only this model's."), ...from },
+    result: page(
+      object({
+        id,
+        name: text(),
+        note: text(),
+        type: oneOf("png|jpg|webp|md|pdf"),
+        "model?": thing,
+        "pages?": int("Of a document."),
+      }),
+    ),
   },
   {
     command: "reference show",
@@ -340,6 +383,7 @@ export const talk: Operation[] = [
   {
     command: "remark show",
     kind: "read",
+    pack: "none",
     words: ["remark"],
     summary: "Read one of the person's remarks, with the view they drew on",
     description:
@@ -351,6 +395,7 @@ export const talk: Operation[] = [
   {
     command: "remark answer",
     kind: "write",
+    pack: "none",
     words: ["remark", "text"],
     changes: "adds",
     summary: "Answer a remark of the person's in the app",
