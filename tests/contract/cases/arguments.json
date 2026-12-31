@@ -162,7 +162,12 @@
       },
       {
         "run": ["model", "edit", "Crate", "--input", "nothing.json"],
-        "error": "bad_input"
+        "error": "not_found"
+      },
+      {
+        "run": ["model", "edit", "Crate", "--brief", "@nothing.txt"],
+        "error": "not_found",
+        "says": "re:nothing.txt"
       },
       {
         "run": ["model", "edit"],

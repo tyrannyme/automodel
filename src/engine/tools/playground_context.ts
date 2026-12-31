@@ -4,6 +4,7 @@ import { getPack, sceneFit, modelSpots } from "../../main/store.ts";
 import { callPlayground, quickLook, selection } from "../lib/playground.ts";
 import { listShots } from "../../shared/scene-shots.ts";
 import { colorSlots } from "./arrange_playground.ts";
+import { notFound } from "../../shared/errors.ts";
 
 const smallScene = 80;
 const detailLimit = 150;
@@ -38,7 +39,7 @@ export default defineTool({
   async execute({ packId, sceneId, objectQuery, objectIds }, ctx) {
     const pack = getPack(packId);
     const scene = sceneId ? pack.scenes.find((scene) => scene.id === sceneId) : pack.scenes[0];
-    if (!scene) throw new Error("Playground scene not found in this pack.");
+    if (!scene) throw notFound("Playground scene not found in this pack.");
     const inspection = await callPlayground(packId, scene.id, { type: "inspect" }, ctx.abortSignal);
     const { objects: placed, shots, ...sceneOnly } = inspection.scene;
     const sceneRest = { ...sceneOnly, ...listShots(shots) };

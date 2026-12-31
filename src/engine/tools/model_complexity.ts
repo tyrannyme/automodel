@@ -5,6 +5,7 @@ import { budgetSourceLabel, effectiveTriangleBudget } from "../../shared/triangl
 import { selectedRevision, type ModelRevision } from "../../shared/pack.ts";
 import { comparisonRevision } from "../../shared/model-comparison.ts";
 import { inspectGlbComplexity } from "../../shared/glb-complexity.ts";
+import { notFound } from "../../shared/errors.ts";
 
 export default defineTool({
   description:
@@ -30,16 +31,16 @@ export default defineTool({
   }),
   execute({ packId, modelId, revisionId, compareToRevisionId, partLimit }) {
     const model = getPack(packId).models.find((item) => item.id === modelId);
-    if (!model) throw new Error("Model not found in this pack.");
+    if (!model) throw notFound("Model not found in this pack.");
     const revision = revisionId
       ? model.revisions.find((item) => item.id === revisionId)
       : selectedRevision(model);
-    if (!revision) throw new Error("Model revision not found. Create or import its GLB first.");
+    if (!revision) throw notFound("Model revision not found. Create or import its GLB first.");
     const previous = compareToRevisionId
       ? model.revisions.find((item) => item.id === compareToRevisionId)
       : comparisonRevision(model, revision);
     if (compareToRevisionId && !previous)
-      throw new Error("Comparison revision not found in this model.");
+      throw notFound("Comparison revision not found in this model.");
     const read = (item: ModelRevision) => {
       const encoded = readAsset(packId, item.path);
       return inspectGlbComplexity(Buffer.from(encoded.slice(encoded.indexOf(",") + 1), "base64"));

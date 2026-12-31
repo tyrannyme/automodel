@@ -93,6 +93,9 @@ immutable file, `modules/<name>/<version>.ts`, named by a hash of its text, and
 the pack records the current one. A script imports the pack's current modules by name, and they may
 import each other. Errors name the lines of the script and the module.
 
+Before it saves a module, `pack_module` compiles it with the ones it imports, without running any. A mistake
+there is refused in the words a build would use, and nothing is saved.
+
 Each revision records the module versions its script imported, so it can be
 reproduced, and backups carry every version. Saving a module rebuilds nothing:
 `pack_module` and the `pack_context` index list the models whose selected revision

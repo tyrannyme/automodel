@@ -1,6 +1,7 @@
 import { Euler, Quaternion, Vector3 } from "three";
 import { z } from "zod";
 import type { PlaygroundScene, SceneGroup, SceneObject } from "./pack.ts";
+import { badInput, notFound } from "./errors.ts";
 
 /**
  * Groups are one level deep: a named list on the scene, and `groupId` on each member.
@@ -58,7 +59,7 @@ export function groupObjects(
 ): { scene: PlaygroundScene; groupId: string } {
   const members = new Set(ids);
   if (!scene.objects.some((object) => members.has(object.id)))
-    throw new Error("Select objects to group.");
+    throw badInput("Select objects to group.");
   const next = tidyGroups({
     ...scene,
     groups: [
@@ -79,7 +80,7 @@ export function addToGroup(
   ids: readonly string[],
 ): PlaygroundScene {
   if (!scene.groups?.some((group) => group.id === groupId))
-    throw new Error(`Unknown group: ${groupId}`);
+    throw notFound(`Unknown group: ${groupId}`);
   const members = new Set(ids);
   return tidyGroups({
     ...scene,
@@ -108,9 +109,9 @@ export function renameGroup(
   name: string,
 ): PlaygroundScene {
   const trimmed = name.trim();
-  if (!trimmed) throw new Error("A group needs a name.");
+  if (!trimmed) throw badInput("A group needs a name.");
   if (!scene.groups?.some((group) => group.id === groupId))
-    throw new Error(`Unknown group: ${groupId}`);
+    throw notFound(`Unknown group: ${groupId}`);
   return {
     ...scene,
     groups: scene.groups.map((group) =>

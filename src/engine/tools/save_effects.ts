@@ -1,7 +1,9 @@
 import { starterTable } from "../../shared/starter-effects.ts";
 import { z } from "zod";
 import { defineTool } from "../lib/define-tool.ts";
-import { saveEffects } from "../../main/store.ts";
+import { getPack, saveEffects } from "../../main/store.ts";
+import { savedEffects } from "../lib/saved-effects.ts";
+import { badInput, notFound } from "../../shared/errors.ts";
 import { effectEditSchema } from "../../shared/effects.ts";
 import { sentAs } from "../../shared/schema-json.ts";
 
@@ -30,6 +32,17 @@ effects: name to {emit: [{kind, at?, for?, every?, count?, offset?, area?, dir?,
       edit.kinds = { ...starterTable.kinds, ...edit.kinds };
       edit.effects = { ...starterTable.effects, ...edit.effects };
     }
-    return saveEffects(packId, edit);
+    const exists = getPack(packId).effectSets?.some(({ name }) => name === edit.set);
+    const saved = exists || edit.restore ? savedEffects(packId, edit.set, edit.restore) : undefined;
+    for (const key of ["effects", "kinds"] as const)
+      for (const name of edit.remove?.[key] ?? [])
+        if (!Object.hasOwn(saved?.[key] ?? {}, name))
+          throw notFound(`Unknown row ${name} in the ${key} of ${edit.set}.`);
+    try {
+      return saveEffects(packId, edit);
+    } catch (error) {
+      // The rows are right by themselves, and wrong together.
+      throw error instanceof z.ZodError ? badInput(z.prettifyError(error)) : error;
+    }
   },
 });

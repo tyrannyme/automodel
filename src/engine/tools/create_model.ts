@@ -8,6 +8,7 @@ import { buildPalette } from "../lib/build-palette.ts";
 import { requireWorld } from "../lib/world-picture.ts";
 import { FleshTimeoutError, runFleshJob } from "../lib/flesh-job.ts";
 import { importedModules, moduleVersions } from "../lib/pack-modules.ts";
+import { badInput, notFound } from "../../shared/errors.ts";
 
 /** What a script that builds or changes a model comes with. */
 export const buildFields = {
@@ -30,9 +31,9 @@ export default defineTool({
     const pack = getPack(packId);
     const palette = buildPalette(pack, paletteId);
     const model = pack.models.find((item) => item.id === modelId);
-    if (!model) throw new Error("Model not found. Create a planned model with plan_model first.");
+    if (!model) throw notFound("Model not found. Create a planned model with plan_model first.");
     if (model.revisions.length) {
-      throw new Error(
+      throw badInput(
         "This model already has revisions. Use refine_model: edits to change its script, or code with rebuild: true to replace it.",
       );
     }

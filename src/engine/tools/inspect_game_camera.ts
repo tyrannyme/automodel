@@ -5,6 +5,7 @@ import { gameCameraSchema } from "../../shared/playground-agent.ts";
 import { uuid } from "../../shared/schema-json.ts";
 import { defineTool } from "../lib/define-tool.ts";
 import { gameCameraSheet } from "../lib/playground.ts";
+import { notFound } from "../../shared/errors.ts";
 
 export default defineTool({
   description:
@@ -20,7 +21,7 @@ export default defineTool({
       const model = models.find((item) => item.id === modelId);
       const revision = model && selectedRevision(model);
       if (!model || !revision)
-        throw new Error(`${model?.name ?? modelId} needs a selected GLB to inspect.`);
+        throw notFound(`${model?.name ?? modelId} needs a selected GLB to inspect.`);
       paths.push(revision.path);
       return { modelId, name: model.name, revisionId: revision.id };
     });

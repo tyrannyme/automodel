@@ -35,7 +35,7 @@ import { sceneParticlesSchema } from "../shared/scene-particles.ts";
 import { sceneGroupsSchema, tidyGroups } from "../shared/scene-groups.ts";
 import crypto from "node:crypto";
 import { currentInvocation } from "../engine/context.ts";
-import { CatkitError, errorInfo } from "../shared/errors.ts";
+import { badInput, CatkitError, errorInfo, notFound } from "../shared/errors.ts";
 import { damagedFile, readJson } from "./json-file.ts";
 import {
   changePack,
@@ -159,7 +159,7 @@ const packDir = (packId: string) => path.join(packsPath(), safeId(packId));
 const manifestPath = (packId: string) => path.join(packDir(packId), "pack.json");
 
 function safeId(value: string): string {
-  if (!/^[a-f0-9-]{36}$/.test(value)) throw new Error("Invalid pack or item ID.");
+  if (!/^[a-f0-9-]{36}$/.test(value)) throw badInput("Invalid pack or item ID.");
   return value;
 }
 
@@ -197,7 +197,7 @@ function writePack(pack: Pack, touch = true): Pack {
   if (pack.world) {
     const { sceneId, shotId } = worldSchema.parse(pack.world);
     if (!pack.scenes.find((s) => s.id === sceneId)?.shots?.some((s) => s.id === shotId))
-      throw new Error("Choose a saved shot for the pack world.");
+      throw badInput("Choose a saved shot for the pack world.");
   }
   if (touch) pack.updatedAt = now();
   // Compact: pretty-printing a large manifest costs three times as long on the thread
@@ -357,7 +357,7 @@ export function updatePack(packId: string, patch: PackPatch): Pack {
     if (patch.noTextures === false) delete pack.noTextures;
     if (patch.styleNotes !== undefined) pack.styleNotes = patch.styleNotes;
     if (patch.license !== undefined) {
-      if (patch.license.length > 100_000) throw new Error("The license text is too long.");
+      if (patch.license.length > 100_000) throw badInput("The license text is too long.");
       if (patch.license.trim()) pack.license = patch.license;
       else delete pack.license;
     }
@@ -368,13 +368,13 @@ export function updatePack(packId: string, patch: PackPatch): Pack {
     if (patch.keepPartNames === true) pack.keepPartNames = true;
     if (patch.keepPartNames === false) delete pack.keepPartNames;
     if (patch.releaseNotes !== undefined) {
-      if (patch.releaseNotes.length > 20_000) throw new Error("The release notes are too long.");
+      if (patch.releaseNotes.length > 20_000) throw badInput("The release notes are too long.");
       if (patch.releaseNotes.trim()) pack.releaseNotes = patch.releaseNotes;
       else delete pack.releaseNotes;
     }
     if (patch.showcaseSceneId !== undefined) {
       if (!pack.scenes.some((scene) => scene.id === patch.showcaseSceneId))
-        throw new Error("Scene not found.");
+        throw notFound("Scene not found.");
       pack.showcaseSceneId = patch.showcaseSceneId;
     }
     return writePack(pack);
@@ -406,7 +406,7 @@ export function setPackCover(packId: string, capture: string | null): Pack {
   return mutatePack(packId, () => {
     const pack = getPack(packId);
     if (capture === null) delete pack.coverCapture;
-    else if (!pack.captures.includes(capture)) throw new Error("Capture not found.");
+    else if (!pack.captures.includes(capture)) throw notFound("Capture not found.");
     else pack.coverCapture = capture;
     return writePack(pack, false);
   });
@@ -433,7 +433,7 @@ export function savePalette(packId: string, palette: ProjectPalette): Pack {
     const index = palettes.findIndex((item) => item.id === saved.id);
     if (index >= 0) palettes[index] = saved;
     else {
-      if (palettes.length >= 16) throw new Error("A project can contain up to 16 palettes.");
+      if (palettes.length >= 16) throw badInput("A project can contain up to 16 palettes.");
       palettes.push(saved);
     }
     pack.palettes = palettes;
@@ -459,9 +459,9 @@ export function savePackNote(
     const pack = getPack(packId);
     const notes = pack.notes ?? [];
     const index = noteId ? notes.findIndex((item) => item.id === noteId) : -1;
-    if (noteId && index < 0) throw new Error("Note ID not found in this pack.");
+    if (noteId && index < 0) throw notFound("Note ID not found in this pack.");
     if (index < 0 && notes.length >= maxPackNotes)
-      throw new Error(`A pack can keep up to ${maxPackNotes} notes. Update or remove one first.`);
+      throw badInput(`A pack can keep up to ${maxPackNotes} notes. Update or remove one first.`);
     const saved = { ...packNoteInputSchema.parse(note), id: noteId ?? id(), updatedAt: now() };
     if (index >= 0) notes[index] = saved;
     else notes.push(saved);
@@ -526,13 +526,13 @@ function applyModelPatch(model: PackModel, patch: ModelPatch): void {
   if (patch.folder !== undefined) model.folder = normalizeModelFolder(patch.folder);
   if (patch.role !== undefined) {
     if (patch.role !== "deliverable" && patch.role !== "scene-support")
-      throw new Error("Invalid model role.");
+      throw badInput("Invalid model role.");
     model.role = patch.role;
   }
   if (patch.collision === null) delete model.collision;
   else if (patch.collision !== undefined) {
     if (!Object.hasOwn(COLLISION_LABELS, patch.collision))
-      throw new Error("Invalid collision shape.");
+      throw badInput("Invalid collision shape.");
     model.collision = patch.collision;
   }
   if (patch.provenance !== undefined) {
@@ -549,7 +549,7 @@ function applyModelPatch(model: PackModel, patch: ModelPatch): void {
       patch.selectedRevisionId !== null &&
       !model.revisions.some((item) => item.id === patch.selectedRevisionId)
     )
-      throw new Error("Revision not found.");
+      throw notFound("Revision not found.");
     // Ready describes one revision: another stays ready only if a review approved it.
     const verdict = model.reviews?.findLast(
       (item) => item.mode === "ready" && item.revisionId === patch.selectedRevisionId,
@@ -569,7 +569,7 @@ export function updateModel(packId: string, modelId: string, patch: ModelPatch):
   return mutatePack(packId, () => {
     const pack = getPack(packId);
     const model = pack.models.find((item) => item.id === safeId(modelId));
-    if (!model) throw new Error("Model not found.");
+    if (!model) throw notFound("Model not found.");
     applyModelPatch(model, patch);
     return writePack(pack);
   });
@@ -592,7 +592,7 @@ export function editModels(packId: string, edits: readonly BulkModelEdit[]): Pac
     for (const { modelIds, addTags, removeTags, ...patch } of edits)
       for (const modelId of modelIds) {
         const model = byId.get(modelId);
-        if (!model) throw new Error(`Model not found: ${modelId}.`);
+        if (!model) throw notFound(`Model not found: ${modelId}.`);
         const removed = new Set(removeTags?.map((tag) => tag.trim().toLowerCase()));
         const tags = [...model.tags, ...(addTags ?? [])].filter(
           (tag) => !removed.has(tag.trim().toLowerCase()),
@@ -671,7 +671,7 @@ export function updateModelReviews(
   return mutatePack(packId, () => {
     const pack = getPack(packId);
     const model = pack.models.find((item) => item.id === safeId(modelId));
-    if (!model) throw new Error("Model not found.");
+    if (!model) throw notFound("Model not found.");
     if (patch.acceptance) {
       if (Object.keys(patch.acceptance).length) model.acceptance = patch.acceptance;
       else delete model.acceptance;
@@ -687,7 +687,7 @@ export function deleteModel(packId: string, modelId: string): Pack {
   return mutatePack(packId, () => {
     const pack = getPack(packId);
     const index = pack.models.findIndex((item) => item.id === safeId(modelId));
-    if (index < 0) throw new Error("Model not found.");
+    if (index < 0) throw notFound("Model not found.");
     pack.models.splice(index, 1);
     // A group whose only members were this model's copies goes with them.
     pack.scenes = pack.scenes.map((scene) =>
@@ -735,7 +735,7 @@ function saveWithFiles<T>(
   change: typeof mutatePack = mutatePack,
 ): T {
   // A missing pack, or a newer CatKit's, is refused up front: nothing is written beside it.
-  if (!fs.existsSync(manifestPath(packId))) throw new Error("Pack not found.");
+  if (!fs.existsSync(manifestPath(packId))) throw notFound("Pack not found.");
   checkPackFormat(manifestPath(packId));
   const staged: Array<[relative: string, file: string]> = [];
   const written: string[] = [];
@@ -780,9 +780,9 @@ export function addReference(
   note = "",
   polyhaven?: PolyHavenUse,
 ): Pack {
-  if (!/^image\/(png|jpeg|webp)$/.test(mime)) throw new Error("Use a PNG, JPEG, or WebP image.");
+  if (!/^image\/(png|jpeg|webp)$/.test(mime)) throw badInput("Use a PNG, JPEG, or WebP image.");
   const bytes = Buffer.from(base64, "base64");
-  if (bytes.length > 15 * 1024 * 1024) throw new Error("Reference images must be under 15 MB.");
+  if (bytes.length > 15 * 1024 * 1024) throw badInput("Reference images must be under 15 MB.");
   const extension = mime === "image/jpeg" ? "jpg" : mime.slice(6);
   const refId = id();
   const relative = `references/${refId}.${extension}`;
@@ -836,8 +836,8 @@ function storeDocument(
 export function addMarkdownDocument(packId: string, name: string, text: string): Pack {
   const source = Buffer.from(text);
   if (source.length > maxMarkdownBytes)
-    throw new Error(`Markdown documents must be under ${megabytes(maxMarkdownBytes)}.`);
-  if (!text.trim()) throw new Error(`${name} is empty.`);
+    throw badInput(`Markdown documents must be under ${megabytes(maxMarkdownBytes)}.`);
+  if (!text.trim()) throw badInput(`${name} is empty.`);
   return storeDocument(packId, name, "markdown", source, splitMarkdown(text));
 }
 
@@ -849,9 +849,9 @@ export function addPdfDocument(
   pages: { text: string; image: Uint8Array }[],
 ): Pack {
   if (source.length > maxPdfBytes)
-    throw new Error(`PDF documents must be under ${megabytes(maxPdfBytes)}.`);
+    throw badInput(`PDF documents must be under ${megabytes(maxPdfBytes)}.`);
   if (!pages.length || pages.length > maxPdfPages)
-    throw new Error(`A PDF document needs 1 to ${maxPdfPages} pages.`);
+    throw badInput(`A PDF document needs 1 to ${maxPdfPages} pages.`);
   return storeDocument(
     packId,
     name,
@@ -870,7 +870,7 @@ export function updateDocument(
   return mutatePack(packId, () => {
     const pack = getPack(packId);
     const document = pack.documents?.find((item) => item.id === safeId(documentId));
-    if (!document) throw new Error("Document not found.");
+    if (!document) throw notFound("Document not found.");
     if (patch.name !== undefined) document.name = patch.name.trim() || document.name;
     if (patch.note !== undefined) document.note = patch.note;
     return writePack(pack);
@@ -883,7 +883,7 @@ export function removeDocument(packId: string, documentId: string): Pack {
     const pack = getPack(packId);
     const documents = pack.documents ?? [];
     const index = documents.findIndex((item) => item.id === safeId(documentId));
-    if (index < 0) throw new Error("Document not found.");
+    if (index < 0) throw notFound("Document not found.");
     documents.splice(index, 1);
     const written = writePack(pack);
     fs.rmSync(fileInPack(packId, `documents/${safeId(documentId)}`), {
@@ -951,16 +951,16 @@ export function importHdri(
   try {
     stat = fs.statSync(source);
   } catch {
-    throw new Error(`No HDRI file at ${source}.`);
+    throw notFound(`No HDRI file at ${source}.`);
   }
-  if (!stat.isFile()) throw new Error(`${source} is not a file.`);
+  if (!stat.isFile()) throw badInput(`${source} is not a file.`);
   if (stat.size > maxHdriBytes)
-    throw new Error(
+    throw badInput(
       `HDRIs must be ${megabytes(maxHdriBytes)} or smaller; this one is ${megabytes(stat.size)}. Use its 2K or 4K version.`,
     );
   const bytes = fs.readFileSync(source);
   const kind = hdriKind(bytes);
-  if (!kind) throw new Error("Use a Radiance .hdr or OpenEXR .exr file.");
+  if (!kind) throw badInput("Use a Radiance .hdr or OpenEXR .exr file.");
   const hash = crypto.createHash("sha256").update(bytes).digest("hex").slice(0, 8);
   const name = (options.name ?? polyhaven?.name ?? path.basename(source).replace(/\.[^.]+$/, ""))
     .trim()
@@ -1043,9 +1043,13 @@ export function removeHdri(packId: string, hdriPath: string): Pack {
   return mutatePack(packId, () => {
     const pack = getPack(packId);
     const hdri = pack.hdris?.find((item) => item.path === hdriPath);
-    if (!hdri) throw new Error(`The pack has no HDRI ${hdriPath}.`);
+    if (!hdri) throw notFound(`The pack has no HDRI ${hdriPath}.`);
     const user = pack.scenes.find((scene) => scene.environment?.hdri?.path === hdriPath);
-    if (user) throw new Error(`${user.name} is lit by this HDRI. Choose another there first.`);
+    if (user)
+      throw new CatkitError(
+        "conflict",
+        `${user.name} is lit by this HDRI. Choose another there first.`,
+      );
     pack.hdris = pack.hdris!.filter((item) => item !== hdri);
     if (!pack.hdris.length) delete pack.hdris;
     const written = writePack(pack);
@@ -1064,16 +1068,16 @@ export function addModelReference(
   note = "",
   polyhaven?: PolyHavenUse,
 ): Pack {
-  if (!/^image\/(png|jpeg|webp)$/.test(mime)) throw new Error("Use a PNG, JPEG, or WebP image.");
+  if (!/^image\/(png|jpeg|webp)$/.test(mime)) throw badInput("Use a PNG, JPEG, or WebP image.");
   const bytes = Buffer.from(base64, "base64");
-  if (bytes.length > 15 * 1024 * 1024) throw new Error("Reference images must be under 15 MB.");
+  if (bytes.length > 15 * 1024 * 1024) throw badInput("Reference images must be under 15 MB.");
   const extension = mime === "image/jpeg" ? "jpg" : mime.slice(6);
   const refId = id();
   const relative = `models/${safeId(modelId)}/references/${refId}.${extension}`;
   return saveWithFiles(packId, [[relative, bytes]], () => {
     const pack = getPack(packId);
     const model = pack.models.find((item) => item.id === safeId(modelId));
-    if (!model) throw new Error("Model not found.");
+    if (!model) throw notFound("Model not found.");
     model.references.push({
       id: refId,
       name: name.slice(0, 120),
@@ -1094,7 +1098,7 @@ export function updateReference(
   return mutatePack(packId, () => {
     const pack = getPack(packId);
     const reference = pack.references.find((item) => item.id === safeId(referenceId));
-    if (!reference) throw new Error("Reference not found.");
+    if (!reference) throw notFound("Reference not found.");
     if (patch.name !== undefined) reference.name = patch.name.trim() || reference.name;
     if (patch.note !== undefined) reference.note = patch.note;
     return writePack(pack);
@@ -1110,9 +1114,9 @@ export function updateModelReference(
   return mutatePack(packId, () => {
     const pack = getPack(packId);
     const model = pack.models.find((item) => item.id === safeId(modelId));
-    if (!model) throw new Error("Model not found.");
+    if (!model) throw notFound("Model not found.");
     const reference = model.references.find((item) => item.id === safeId(referenceId));
-    if (!reference) throw new Error("Reference not found.");
+    if (!reference) throw notFound("Reference not found.");
     if (patch.name !== undefined) reference.name = patch.name.trim() || reference.name;
     if (patch.note !== undefined) reference.note = patch.note;
     return writePack(pack);
@@ -1127,9 +1131,9 @@ export function removeReference(packId: string, referenceId: string, modelId?: s
   return mutatePack(packId, () => {
     const pack = getPack(packId);
     const owner = modelId ? pack.models.find((item) => item.id === safeId(modelId)) : pack;
-    if (!owner) throw new Error("Model not found.");
+    if (!owner) throw notFound("Model not found.");
     const index = owner.references.findIndex((item) => item.id === safeId(referenceId));
-    if (index < 0) throw new Error("Reference not found.");
+    if (index < 0) throw notFound("Reference not found.");
     owner.references.splice(index, 1);
     return writePack(pack);
   });
@@ -1187,7 +1191,7 @@ function cleanTripoProvenance(value: TripoProvenance): TripoProvenance {
     typeof item === "number" && Number.isFinite(item) && item >= 0 ? item : undefined;
   const taskId = text(value.taskId, 80);
   const type = text(value.type, 40);
-  if (!taskId || !type) throw new Error("Tripo provenance needs a task ID and type.");
+  if (!taskId || !type) throw badInput("Tripo provenance needs a task ID and type.");
   const inputs = value.inputs ?? {};
   const prompt = text(inputs.prompt, 1100);
   const negativePrompt = text(inputs.negativePrompt, 300);
@@ -1234,12 +1238,12 @@ function cleanTripoProvenance(value: TripoProvenance): TripoProvenance {
 /** Throws for files a revision can't hold, before anything is written. */
 function checkRevisionFiles(bytes: Buffer, artifacts: RevisionArtifacts): void {
   if (artifacts.script !== undefined && Buffer.byteLength(artifacts.script, "utf8") > 1024 * 1024)
-    throw new Error("Model scripts must be under 1 MB.");
+    throw badInput("Model scripts must be under 1 MB.");
   if (artifacts.vox !== undefined && artifacts.vox.length > 64 * 1024 * 1024)
-    throw new Error("MagicaVoxel files must be under 64 MB.");
+    throw badInput("MagicaVoxel files must be under 64 MB.");
   if (artifacts.vox !== undefined && artifacts.vox.toString("ascii", 0, 4) !== "VOX ")
-    throw new Error("Only MagicaVoxel .vox files are supported.");
-  if (bytes.length > maxModelBytes) throw new Error("Model must be under 80 MB.");
+    throw badInput("Only MagicaVoxel .vox files are supported.");
+  if (bytes.length > maxModelBytes) throw badInput("Model must be under 80 MB.");
   if (
     bytes.length < 20 ||
     bytes.toString("utf8", 0, 4) !== "glTF" ||
@@ -1247,7 +1251,7 @@ function checkRevisionFiles(bytes: Buffer, artifacts: RevisionArtifacts): void {
     bytes.readUInt32LE(8) !== bytes.length ||
     bytes.toString("utf8", 16, 20) !== "JSON"
   )
-    throw new Error("Only valid binary GLB models are supported.");
+    throw badInput("Only valid binary GLB models are supported.");
   requireWholeGlb(bytes, "This GLB");
 }
 
@@ -1274,7 +1278,7 @@ export function addRevision(
   return saveWithFiles(packId, files, () => {
     const pack = getPack(packId);
     const model = pack.models.find((item) => item.id === safeId(modelId));
-    if (!model) throw new Error("Model not found.");
+    if (!model) throw notFound("Model not found.");
     const { expectedSelectedRevisionId: expected } = artifacts;
     if (expected !== undefined && model.selectedRevisionId !== expected)
       throw new CatkitError(
@@ -1338,7 +1342,7 @@ export function importModel(
   const model = modelId
     ? getPack(packId).models.find((item) => item.id === modelId)
     : addModel(packId, name);
-  if (!model) throw new Error("Model not found.");
+  if (!model) throw notFound("Model not found.");
   // A model CatKit exported gets its rig back, so its clips can be changed.
   bytes = Buffer.from(restoreGlbRig(bytes));
   return addRevision(packId, model.id, bytes, "import", "Imported GLB");
@@ -1356,12 +1360,12 @@ export async function importConverted(
   const stats = fs.statSync(filePath);
   const kind = path.extname(filePath).slice(1).toLowerCase();
   const names: Record<string, string> = { fbx: "FBX", gltf: "glTF", vox: "VOX" };
-  if (!names[kind] || !stats.isFile()) throw new Error("Choose an FBX, glTF or VOX file.");
+  if (!names[kind] || !stats.isFile()) throw badInput("Choose an FBX, glTF or VOX file.");
   const mostMb = kind === "vox" ? 64 : 256;
   if (stats.size > mostMb * 1024 * 1024)
-    throw new Error(`${names[kind]} must be under ${mostMb} MB.`);
+    throw badInput(`${names[kind]} must be under ${mostMb} MB.`);
   if (modelId && !getPack(packId).models.some((item) => item.id === modelId))
-    throw new Error("Model not found.");
+    throw notFound("Model not found.");
   const directory = temporaryFolder("import");
   try {
     const output = path.join(directory, "model.glb");
@@ -1388,7 +1392,7 @@ export async function importConverted(
 export function addFixture(packId: string, fixtureFile: string, fixtureRoot: string): Pack {
   return mutatePack(packId, () => {
     const fixture = sampleFixtures.find((item) => item.file === fixtureFile);
-    if (!fixture) throw new Error("Unknown sample model.");
+    if (!fixture) throw notFound("Unknown sample model.");
     const model = addModel(
       packId,
       fixture.name,
@@ -1457,10 +1461,16 @@ export function replaceScene(
       const selected = new Map(pack.models.map((model) => [model.id, model.selectedRevisionId]));
       for (const [id, revision] of Object.entries(revisions))
         if (selected.get(id) !== revision)
-          throw new Error("A model version changed while grounding. Inspect it again.");
+          throw new CatkitError(
+            "conflict",
+            "A model version changed while grounding. Inspect it again.",
+          );
     }
     if (!current || JSON.stringify(current) !== JSON.stringify(expected))
-      throw new Error("The playground changed while grounding. Inspect it again.");
+      throw new CatkitError(
+        "conflict",
+        "The playground changed while grounding. Inspect it again.",
+      );
     return { scene: next, result: undefined };
   }).pack;
 }
@@ -1482,7 +1492,7 @@ function writeScene(packId: string, scene: PlaygroundScene, pack = getPack(packI
     const hung = new Set(pack.scenes.find(({ id }) => id === scene.id)?.effects?.map(mount));
     for (const row of stored(sceneEffectSchema.array()).parse(scene.effects)) {
       if (!pack.effectSets?.some((s) => s.name === row.set && s.effects.includes(row.effect)))
-        throw new Error("Unknown effect " + row.effect);
+        throw notFound("Unknown effect " + row.effect);
       if (row.attach) {
         const parent = objects.get(row.attach.to);
         if (
@@ -1490,7 +1500,7 @@ function writeScene(packId: string, scene: PlaygroundScene, pack = getPack(packI
           (!hung.has(mount(row)) &&
             !spots(parent.modelId, parent.part).some((s) => s.name === row.attach!.spot))
         )
-          throw new Error("Missing effect mount " + row.attach.spot);
+          throw notFound("Missing effect mount " + row.attach.spot);
       }
     }
   }
@@ -1499,10 +1509,10 @@ function writeScene(packId: string, scene: PlaygroundScene, pack = getPack(packI
   validateAttachments(scene.objects);
   if (scene.groups !== undefined) sceneGroupsSchema.parse(scene.groups);
   if (hdri && !pack.hdris?.some((item) => item.path === hdri.path))
-    throw new Error(`The pack has no HDRI ${hdri.path}. Import it first.`);
+    throw notFound(`The pack has no HDRI ${hdri.path}. Import it first.`);
   for (const object of scene.objects) {
     if (!pack.models.some((model) => model.id === object.modelId))
-      throw new Error("Scene references a missing model.");
+      throw notFound("Scene references a missing model.");
     if (object.colors !== undefined) stored(instanceColorsSchema).parse(object.colors);
     if (object.pose !== undefined) stored(poseSchema).parse(object.pose);
   }
@@ -1523,9 +1533,9 @@ function writeScene(packId: string, scene: PlaygroundScene, pack = getPack(packI
 export function deleteScene(packId: string, sceneId: string): Pack {
   return mutatePack(packId, () => {
     const pack = getPack(packId);
-    if (pack.scenes.length <= 1) throw new Error("Keep at least one scene in the pack.");
+    if (pack.scenes.length <= 1) throw badInput("Keep at least one scene in the pack.");
     const index = pack.scenes.findIndex((scene) => scene.id === safeId(sceneId));
-    if (index < 0) throw new Error("Scene not found.");
+    if (index < 0) throw notFound("Scene not found.");
     pack.scenes.splice(index, 1);
     if (pack.world?.sceneId === sceneId) delete pack.world;
     if (pack.showcaseSceneId === sceneId) delete pack.showcaseSceneId;
@@ -1598,24 +1608,8 @@ export function readModelBytes(packId: string, modelId: string, revisionId?: str
   const revision = revisionId
     ? model?.revisions.find((item) => item.id === safeId(revisionId))
     : model && selectedRevision(model);
-  if (!revision) throw new Error("Model has no selected GLB revision.");
+  if (!revision) throw notFound("Model has no selected GLB revision.");
   return fs.readFileSync(fileInPack(packId, revision.path));
-}
-
-export function readRevisionBlendBytes(
-  packId: string,
-  modelId: string,
-  revisionId?: string,
-): Buffer {
-  const pack = getPack(packId);
-  const model = pack.models.find((item) => item.id === safeId(modelId));
-  if (!model) throw new Error("Model not found.");
-  const revision = revisionId
-    ? model.revisions.find((item) => item.id === safeId(revisionId))
-    : selectedRevision(model);
-  if (!revision) throw new Error("Model revision not found.");
-  if (!revision.blendPath) throw new Error("This revision has no Blender source file.");
-  return fs.readFileSync(fileInPack(packId, revision.blendPath));
 }
 
 /** The revision's MagicaVoxel file, or undefined when it was not built from voxels. */
@@ -1626,7 +1620,7 @@ export function readRevisionVoxBytes(
 ): Buffer | undefined {
   const model = getPack(packId).models.find((item) => item.id === safeId(modelId));
   const revision = model?.revisions.find((item) => item.id === safeId(revisionId));
-  if (!revision) throw new Error("Model revision not found.");
+  if (!revision) throw notFound("Model revision not found.");
   return revision.voxPath ? fs.readFileSync(fileInPack(packId, revision.voxPath)) : undefined;
 }
 
@@ -1720,14 +1714,14 @@ export function savePackModule(
 ): PackModule {
   return mutatePack(packId, () => {
     checkModuleName(name);
-    if (!code.trim()) throw new Error("A module needs code.");
+    if (!code.trim()) throw badInput("A module needs code.");
     if (isPython(code)) throw pythonRefused("This module");
     if (ownImports.includes(name))
-      throw new Error(
+      throw badInput(
         `A module can't be called ${name}: that import is ${name === "flesh" ? "Flesh itself" : "CatKit's own"}. Choose another name, such as ${name}_parts.`,
       );
     if (code.length > maxPackModuleLength)
-      throw new Error(
+      throw badInput(
         `The module would be ${code.length} characters, over the ${maxPackModuleLength} limit. Split it into smaller modules.`,
       );
     const pack = getPack(packId);
@@ -1739,7 +1733,7 @@ export function savePackModule(
     const index = modules.findIndex((item) => item.name === name);
     const version = modules[index] ? moduleVersion(modules[index].path) : null;
     if (modules[index] && isPythonFile(modules[index].path))
-      throw new Error(
+      throw badInput(
         `Module ${name} is Python, which models made with it keep. Save the TypeScript one under another name.`,
       );
     if (expectedVersion !== undefined && version !== expectedVersion)
@@ -1749,9 +1743,9 @@ export function savePackModule(
         `Read it again with pack_context { module: ${JSON.stringify(name)} } and repeat the change on that version.`,
         { version, expectedVersion },
       );
-    if (whole && modules[index]?.path === relative) throw new Error(`Module ${name} is unchanged.`);
+    if (whole && modules[index]?.path === relative) throw badInput(`Module ${name} is unchanged.`);
     if (index < 0 && modules.length >= maxPackModules)
-      throw new Error(
+      throw badInput(
         `A pack can keep up to ${maxPackModules} modules. Extend or remove one first.`,
       );
     if (!whole) writeAsset(packId, relative, bytes);
@@ -1769,7 +1763,7 @@ export function removePackModule(packId: string, name: string): Pack {
   return mutatePack(packId, () => {
     const pack = getPack(packId);
     if (!pack.modules?.some((item) => item.name === name))
-      throw new Error(`Module ${name} not found.`);
+      throw notFound(`Module ${name} not found.`);
     pack.modules = pack.modules.filter((item) => item.name !== name);
     return writePack(pack);
   });
@@ -1820,7 +1814,7 @@ function copyIntoPack(
 ): PackCopyResult {
   return mutatePack(packId, () => {
     if (safeId(packId) === safeId(sourceId))
-      throw new Error("Copy from another pack; this pack already has its own items.");
+      throw badInput("Copy from another pack; this pack already has its own items.");
     const source = getPack(sourceId);
     const pack = getPack(packId);
     const result: PackCopyResult = { modules: [], palettes: [], models: [], alreadyHere: [] };
@@ -1853,12 +1847,13 @@ function copyIntoPack(
       }
       if (own) {
         if (!requested) return;
-        throw new Error(
+        throw new CatkitError(
+          "conflict",
           `This pack already has a different module named ${name}. Merge the other version into it with pack_module edits, or remove this pack's module first.`,
         );
       }
       if (modules.length >= maxPackModules)
-        throw new Error(`A pack can keep up to ${maxPackModules} modules. Remove one first.`);
+        throw badInput(`A pack can keep up to ${maxPackModules} modules. Remove one first.`);
       copyVersion(name, version);
       const copiedFrom = origin(`${name} ${moduleVersion(version)}`);
       modules.push({ name, path: version, updatedAt: now(), copiedFrom });
@@ -1867,7 +1862,7 @@ function copyIntoPack(
     for (const name of request.modules ?? []) {
       const module = source.modules?.find((item) => item.name === name);
       if (!module)
-        throw new Error(
+        throw notFound(
           `${source.name} has no module ${name}. Its modules: ${source.modules?.map((item) => item.name).join(", ") || "none"}.`,
         );
       copyModule(name, module.path, true);
@@ -1877,14 +1872,14 @@ function copyIntoPack(
     const copyPalette = (paletteId: string, requested: boolean) => {
       const palette = source.palettes?.find((item) => item.id === paletteId);
       if (!palette) {
-        if (requested) throw new Error(`${source.name} has no palette ${paletteId}.`);
+        if (requested) throw notFound(`${source.name} has no palette ${paletteId}.`);
         return;
       }
       if (palettes.some((item) => item.id === paletteId)) {
         if (requested) result.alreadyHere.push(`palette ${palette.name}`);
         return;
       }
-      if (palettes.length >= 16) throw new Error("A project can contain up to 16 palettes.");
+      if (palettes.length >= 16) throw badInput("A project can contain up to 16 palettes.");
       const copiedFrom = origin(palette.name);
       palettes.push({ ...palette, copiedFrom });
       result.palettes.push({ id: palette.id, name: palette.name, copiedFrom });
@@ -1894,11 +1889,11 @@ function copyIntoPack(
     for (const modelId of request.modelIds ?? []) {
       const model = source.models.find((item) => item.id === modelId);
       const revision = model && selectedRevision(model);
-      if (!model) throw new Error(`${source.name} has no model ${modelId}.`);
-      if (!revision) throw new Error(`${model.name} in ${source.name} has no version to copy.`);
+      if (!model) throw notFound(`${source.name} has no model ${modelId}.`);
+      if (!revision) throw notFound(`${model.name} in ${source.name} has no version to copy.`);
       const name = model.name.trim().toLowerCase();
       if (pack.models.some((item) => item.name.trim().toLowerCase() === name))
-        throw new Error(`This pack already has a model named ${model.name}.`);
+        throw new CatkitError("conflict", `This pack already has a model named ${model.name}.`);
       for (const [name, used] of Object.entries(revision.modules ?? {})) {
         // The revision keeps the version it ran; this pack gets the module's latest.
         copyVersion(name, used);
@@ -1974,7 +1969,7 @@ function turnaroundPath(packId: string, modelId: string, revisionId: string): st
   // Read-only, and asked each time a model opens.
   const model = packView(packId).pack.models.find((item) => item.id === safeId(modelId));
   const revision = model?.revisions.find((item) => item.id === safeId(revisionId));
-  if (!revision) throw new Error("Model revision not found.");
+  if (!revision) throw notFound("Model revision not found.");
   return revision.path.replace(/\.glb$/i, ".turnaround.png");
 }
 
@@ -2006,7 +2001,7 @@ export function saveCapture(packId: string, base64: string, sceneId?: string): P
   return saveWithFiles(packId, [[relative, bytes]], () => {
     const pack = getPack(packId);
     if (sceneId && !pack.scenes.some((scene) => scene.id === sceneId))
-      throw new Error("Capture scene not found in this pack.");
+      throw notFound("Capture scene not found in this pack.");
     pack.captures.push(relative);
     if (sceneId) (pack.captureScenes ??= {})[relative] = sceneId;
     return writePack(pack);
@@ -2025,7 +2020,7 @@ export function saveFilm(
   return saveWithFiles(packId, [[relative, Buffer.from(bytes)]], () => {
     const pack = getPack(packId);
     if (!pack.scenes.some((scene) => scene.id === film.sceneId))
-      throw new Error("The filmed scene is no longer in this pack.");
+      throw notFound("The filmed scene is no longer in this pack.");
     (pack.films ??= []).push({ path: relative, ...film, createdAt: new Date().toISOString() });
     writePack(pack);
     return { path: relative, file: filmFile(packId, relative) };
@@ -2035,7 +2030,7 @@ export function saveFilm(
 /** A film's file on disk. */
 export function filmFile(packId: string, relative: string): string {
   if (!getPack(packId).films?.some((film) => film.path === relative))
-    throw new Error("Film not found.");
+    throw notFound("Film not found.");
   return fileInPack(packId, relative);
 }
 
@@ -2058,7 +2053,7 @@ export function saveReviewImage(
 }
 
 const viewName = (view: string) => {
-  if (!/^[a-z]{1,24}$/.test(view)) throw new Error("Invalid view name.");
+  if (!/^[a-z]{1,24}$/.test(view)) throw badInput("Invalid view name.");
   return view;
 };
 
@@ -2096,9 +2091,9 @@ export function saveReviewRender(
 export function renameCapture(packId: string, relative: string, name: string): Pack {
   return mutatePack(packId, () => {
     const pack = getPack(packId);
-    if (!pack.captures.includes(relative)) throw new Error("Capture not found.");
+    if (!pack.captures.includes(relative)) throw notFound("Capture not found.");
     const trimmed = name.trim().slice(0, 120);
-    if (!trimmed) throw new Error("Enter a capture name.");
+    if (!trimmed) throw badInput("Enter a capture name.");
     (pack.captureNames ??= {})[relative] = trimmed;
     return writePack(pack);
   });
@@ -2106,7 +2101,7 @@ export function renameCapture(packId: string, relative: string, name: string): P
 
 /** A library capture's image on disk, for copying, revealing or saving it elsewhere. */
 export function captureFile(packId: string, relative: string): string {
-  if (!getPack(packId).captures.includes(relative)) throw new Error("Capture not found.");
+  if (!getPack(packId).captures.includes(relative)) throw notFound("Capture not found.");
   const file = fileInPack(packId, relative);
   if (!fs.existsSync(file)) throw new Error("The capture's image file is missing.");
   return file;
@@ -2117,7 +2112,7 @@ export function removeCapture(packId: string, relative: string): Pack {
   return mutatePack(packId, () => {
     const pack = getPack(packId);
     const index = pack.captures.indexOf(relative);
-    if (index < 0) throw new Error("Capture not found.");
+    if (index < 0) throw notFound("Capture not found.");
     pack.captures.splice(index, 1);
     if (pack.captureScenes) delete pack.captureScenes[relative];
     if (pack.captureNames) delete pack.captureNames[relative];
@@ -2413,7 +2408,7 @@ export function modelSpots(pack: Pack) {
   function kit(id: string) {
     const model = models.get(id);
     const revision = model && selectedRevision(model);
-    if (!revision) throw new Error("No selected GLB for " + id);
+    if (!revision) throw notFound("No selected GLB for " + id);
     if (!kits.has(id))
       kits.set(
         id,
@@ -2751,7 +2746,7 @@ async function checkShowcase({ glb, picture }: Showcase): Promise<void> {
 /** What a build of this version holds; throws every problem at once. */
 export function planBuild(pack: Pack, version: string, choice: BuildChoice) {
   if (!validReleaseVersion(version))
-    throw new Error("Use a version of dotted numbers, such as 1.0 or 1.2.1.");
+    throw badInput("Use a version of dotted numbers, such as 1.0 or 1.2.1.");
   const { errors, ...plan } = planStorePack(pack, choice);
   if (errors.length || !(plan.scene || choice.only)) throw new Error(errors.join("\n"));
   return plan;
@@ -2919,7 +2914,7 @@ export function ensureSamplePack(fixtureRoot: string): void {
 export function readEffects(packId: string, set: string, version?: string): EffectSet {
   const { set: name } = effectEditSchema.parse({ set, restore: version });
   const v = version ?? getPack(packId).effectSets?.find((s) => s.name === name)?.version;
-  if (!v || !/^[a-f0-9]{16}$/.test(v)) throw new Error("Unknown effect set " + name);
+  if (!v || !/^[a-f0-9]{16}$/.test(v)) throw notFound("Unknown effect set " + name);
   return effectSetSchema.parse(
     JSON.parse(
       fs.readFileSync(fileInPack(packId, `effects/versions/${name}/${v}.fx.json`), "utf8"),
@@ -2940,7 +2935,7 @@ export function saveEffects(packId: string, input: unknown) {
         : { format: EFFECTS_FORMAT, version: 1, kinds: {}, effects: {} };
     for (const key of ["effects", "kinds"] as const) {
       for (const name of edit.remove?.[key] ?? []) {
-        if (!Object.hasOwn(table[key], name)) throw new Error("Unknown row " + name);
+        if (!Object.hasOwn(table[key], name)) throw notFound("Unknown row " + name);
         delete table[key][name];
       }
       Object.assign(table[key], edit[key]);
@@ -2948,7 +2943,7 @@ export function saveEffects(packId: string, input: unknown) {
     for (const scene of pack.scenes)
       for (const row of scene.effects ?? [])
         if (row.set === edit.set && !Object.hasOwn(table.effects, row.effect))
-          throw new Error(row.effect + " is used in " + scene.name);
+          throw new CatkitError("conflict", row.effect + " is used in " + scene.name);
     const bytes = Buffer.from(effectText(effectSetSchema.parse(table)));
     const version = crypto.createHash("sha256").update(bytes).digest("hex").slice(0, 16);
     const saved = { name: edit.set, version, effects: Object.keys(table.effects) };
@@ -2981,11 +2976,11 @@ export function recordEffectReview(
     const pack = getPack(packId),
       entry = pack.effectSets?.find((s) => s.name === set);
     if (!entry || entry.version !== version)
-      throw new Error("The effect set changed. Review it again.");
+      throw new CatkitError("conflict", "The effect set changed. Review it again.");
     for (const v of verdicts) {
-      if (!entry.effects.includes(v.model)) throw new Error("Unknown effect " + v.model);
+      if (!entry.effects.includes(v.model)) throw notFound("Unknown effect " + v.model);
       if ((v.verdict === "ready") === !!v.defects.length)
-        throw new Error("Give defects for revise only.");
+        throw badInput("Give defects for revise only.");
       (entry.reviews ??= {})[v.model] = { verdict: v.verdict, defects: v.defects };
     }
     writePack(pack);

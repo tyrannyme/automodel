@@ -2,6 +2,7 @@ import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { getPack } from "../../main/store.ts";
 import { callPlayground, playgroundView, quickLook } from "../lib/playground.ts";
+import { notFound } from "../../shared/errors.ts";
 
 export const groundInputSchema = z
   .object({
@@ -22,10 +23,10 @@ export default defineTool({
   async execute({ packId, sceneId, objectIds }, ctx) {
     const pack = getPack(packId);
     const scene = sceneId ? pack.scenes.find((item) => item.id === sceneId) : pack.scenes[0];
-    if (!scene) throw new Error("Playground scene not found in this pack.");
+    if (!scene) throw notFound("Playground scene not found in this pack.");
     for (const id of objectIds ?? []) {
       if (!scene.objects.some((object) => object.id === id))
-        throw new Error(`Unknown scene object: ${id}`);
+        throw notFound(`Unknown scene object: ${id}`);
     }
     return await callPlayground(packId, scene.id, { type: "ground", objectIds }, ctx.abortSignal);
   },

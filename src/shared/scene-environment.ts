@@ -6,6 +6,7 @@ import type { PackHdri, PlaygroundScene } from "./pack.ts";
 import { hdriPathPattern, hdriSunSettings } from "./hdri.ts";
 import { vector2 } from "./schema-json.ts";
 import { stored } from "./stored.ts";
+import { badInput } from "./errors.ts";
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a six-digit hex color, such as #87a66b.");
 
@@ -340,7 +341,7 @@ export function applySceneEnvironment(
     if (hdri === null) delete next.hdri;
     else if (hdri) {
       const merged = { ...next.hdri, ...hdri };
-      if (!merged.path) throw new Error("Choose an HDRI file: hdri.path is required.");
+      if (!merged.path) throw badInput("Choose an HDRI file: hdri.path is required.");
       next.hdri = stored(hdriSchema).parse(merged);
     }
     if (Object.keys(next).length) scene.environment = next;

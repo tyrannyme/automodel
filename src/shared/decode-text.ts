@@ -1,6 +1,6 @@
 /**
- * A text file's contents. PowerShell writes UTF-16, and Notepad can put a mark before UTF-8;
- * Python takes neither. A file without a mark is UTF-8.
+ * A text file's contents. PowerShell writes UTF-16, and Notepad can put a mark before UTF-8.
+ * A file without a mark is UTF-8.
  */
 export function decodeText(bytes: Uint8Array): string {
   const [first, second] = bytes;

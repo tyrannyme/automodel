@@ -13,7 +13,13 @@ import {
   type Client,
   type Place,
 } from "../engine/client.ts";
-import { notWritable, processRuns, readDiscovery, type Discovery } from "../engine/library.ts";
+import {
+  makeLibrary,
+  notWritable,
+  processRuns,
+  readDiscovery,
+  type Discovery,
+} from "../engine/library.ts";
 import { protocol, type Health } from "../engine/protocol.ts";
 import { runningAppImage } from "../main/app-image.ts";
 import { CatkitError, type ErrorInfo } from "../shared/errors.ts";
@@ -56,9 +62,9 @@ function launch({ library }: Place) {
   if (appImage) delete env.ELECTRON_RUN_AS_NODE;
   else if (process.versions.electron) env.ELECTRON_RUN_AS_NODE = "1";
   const log = path.join(library, logName);
+  makeLibrary(library);
   let output: number;
   try {
-    fs.mkdirSync(library, { recursive: true });
     if ((fs.statSync(log, { throwIfNoEntry: false })?.size ?? 0) > 5 * 1024 * 1024)
       fs.rmSync(log, { force: true });
     output = fs.openSync(log, "a");

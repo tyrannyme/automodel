@@ -4,7 +4,7 @@
     {
       "name": "list_packs",
       "summary": "List the library's packs",
-      "description": "List the packs in this library, newest first, with their model counts.",
+      "description": "List the packs in this library, newest first, with how many models each has, and how many of those are ready or only planned. Scene support isn't counted.",
       "kind": "read",
       "annotations": {"readOnlyHint": true, "openWorldHint": false},
       "listed": true,
@@ -26,9 +26,12 @@
               "properties": {
                 "packId": {"$ref": "#/definitions/Id"},
                 "name": {"type": "string"},
-                "models": {"type": "integer", "description": "Every model."},
-                "ready": {"type": "integer", "description": "Of the deliverables alone."},
-                "planned": {"type": "integer", "description": "Of the deliverables alone."},
+                "models": {
+                  "type": "integer",
+                  "description": "Its deliverables: scene support isn't counted."
+                },
+                "ready": {"type": "integer", "description": "Of those."},
+                "planned": {"type": "integer", "description": "Of those."},
                 "updatedAt": {"$ref": "#/definitions/Time"}
               },
               "required": ["packId", "name", "models", "ready", "planned", "updatedAt"],
@@ -569,7 +572,9 @@
         }
       },
       "limits": {"packId": {"id": true}},
-      "rules": ["Without packId it ends all of the owner's claims, whatever else is named."],
+      "rules": [
+        "Without packId it ends all of the owner's claims, and takes no models, scenes or modules."
+      ],
       "result": {
         "type": "object",
         "properties": {"released": {"type": "integer"}},
@@ -1761,7 +1766,6 @@
     },
     {
       "name": "create_model",
-      "aliases": ["blender_create_model"],
       "summary": "Build a planned model's first version with a TypeScript script",
       "description": "Build a planned model's first version from a TypeScript script. Saves the script and GLB, and returns geometry, automatic checks and a preview. If it fails nothing is saved: correct the code and call again. To change a model that has a version, use refine_model.",
       "kind": "model",
@@ -1898,7 +1902,6 @@
     },
     {
       "name": "refine_model",
-      "aliases": ["blender_refine_model"],
       "summary": "Change a model with edits to its script",
       "description": "Save a new version of a model. Send one of: edits, exact replacements in the selected version's script ([] reruns it on changed modules), or code with rebuild: true, a whole new script. A finished file, such as an import or a model made with Python, takes code alone: import model from \"model\", import { moving } from \"flesh\", export default moving(model, { parts }) with the parts that change; the rest stays. Code sent again replaces that script and starts from the same file. Fails with `conflict` if someone else changed the model since.",
       "kind": "model",
@@ -2071,7 +2074,6 @@
     },
     {
       "name": "inspect_model",
-      "aliases": ["blender_inspect_model"],
       "summary": "Draw a model from one view, or as a review or close-up sheet",
       "description": "Draw a model's selected GLB. review is a sheet of five views; contacts are close-ups of the places the checks named, and where parts cross or leave a slit; portrait is a character's head; world is the pack's world. wireframe shows the exported triangles as dark lines on grey clay.",
       "kind": "model",
@@ -2309,7 +2311,6 @@
     },
     {
       "name": "query_model",
-      "aliases": ["blender_query_model"],
       "summary": "Run a TypeScript script on a saved model and read what it prints, saving nothing",
       "description": "Ask about a saved model with TypeScript that prints: import model, { parts, clips, bones, sockets } from \"model\"; console.log(parts, model.lid.bounds). model has the shape of every part by name. Returns what console.log said, and saves nothing.",
       "kind": "model",
@@ -3074,7 +3075,10 @@
         "expectedVersion": {"null": true},
         "remove": {"null": true}
       },
-      "rules": ["One of code, edits and remove. edits needs a module that exists."],
+      "rules": [
+        "One of code, edits and remove. edits needs a module that exists.",
+        "The code is compiled with the modules it imports, and not run. A mistake there is bad_input, in a build's words, and nothing is saved."
+      ],
       "examples": {"edits": [{"oldText": "ball(0.3)", "newText": "ball(0.35)"}]},
       "result": {
         "type": "object",
@@ -4963,18 +4967,13 @@
           "limit": {"default": 15, "type": "integer", "minimum": 1, "maximum": 30}
         }
       },
+      "rules": ["missing while the library isn't installed."],
       "result": {
         "type": "object",
         "properties": {
           "total": {"type": "integer"},
           "packs": {"type": "array", "items": {"type": "object", "additionalProperties": {}}},
-          "results": {"type": "array", "items": {"type": "object", "additionalProperties": {}}},
-          "error": {
-            "type": "string",
-            "description": "The library isn't installed. The call still succeeds."
-          },
-          "expectedPath": {"$ref": "#/definitions/File"},
-          "sharedAcrossWorktrees": {"type": "boolean", "const": true}
+          "results": {"type": "array", "items": {"type": "object", "additionalProperties": {}}}
         },
         "additionalProperties": false
       }
@@ -5471,8 +5470,8 @@
     },
     {
       "name": "export_models",
-      "summary": "Write models to GLB or FBX files, or the Blender or VOX file a version has",
-      "description": "Write models' selected versions to files in a folder. A file is named after its model in lower case with hyphens: Market stall becomes market-stall.glb. blend and vox write the file a version has, if it has one. for: unreal writes an FBX per clip, such as market-stall-open.fbx. A release is build_release.",
+      "summary": "Write models to GLB or FBX files, or the VOX file a version has",
+      "description": "Write models' selected versions to files in a folder. A file is named after its model in lower case with hyphens: Market stall becomes market-stall.glb. vox writes the file a version has, if it has one. for: unreal writes an FBX per clip, such as market-stall-open.fbx. A release is build_release.",
       "kind": "model",
       "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
       "listed": true,
@@ -5488,7 +5487,7 @@
             "type": "string",
             "description": "Folder, or for one model a file with the format's ending."
           },
-          "format": {"default": "glb", "type": "string", "enum": ["glb", "fbx", "blend", "vox"]},
+          "format": {"default": "glb", "type": "string", "enum": ["glb", "fbx", "vox"]},
           "for": {
             "description": "With fbx: a file per clip, as Unreal reads only a file's first.",
             "type": "string",
@@ -6648,7 +6647,7 @@
     {
       "name": "build_release",
       "summary": "Build the pack's release ZIP",
-      "description": "Build a release ZIP with GLB, FBX and a preview per deliverable, the Blend files of versions that have one, the showcase scene and licence. wip: true builds a draft without recording a release. Use models or folder for a partial draft.",
+      "description": "Build a release ZIP with GLB, FBX and a preview per deliverable, the showcase scene and licence. wip: true builds a draft without recording a release. Use models or folder for a partial draft.",
       "kind": "build",
       "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
       "listed": true,

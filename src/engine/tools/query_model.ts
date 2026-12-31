@@ -6,6 +6,7 @@ import { isPython, pythonRefused } from "../../shared/script-language.ts";
 import { compactReport } from "../lib/model-preview.ts";
 import { runFleshJob } from "../lib/flesh-job.ts";
 import { scriptCode } from "./create_model.ts";
+import { notFound } from "../../shared/errors.ts";
 
 export default defineTool({
   inputSchema: z.object({
@@ -16,7 +17,7 @@ export default defineTool({
   async execute({ packId, modelId, code }, ctx) {
     const model = getPack(packId).models.find((item) => item.id === modelId);
     const revision = model && selectedRevision(model);
-    if (!revision) throw new Error("This model needs a selected revision to read.");
+    if (!revision) throw notFound("This model needs a selected revision to read.");
     if (isPython(code)) throw pythonRefused();
     const started = performance.now();
     const { report } = await runFleshJob({

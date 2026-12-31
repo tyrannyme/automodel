@@ -1,4 +1,5 @@
 import type { Pack } from "../../shared/pack.ts";
+import { notFound } from "../../shared/errors.ts";
 
 /**
  * The palette a script gets as `palette`: the one asked for, else the one the model was
@@ -10,6 +11,6 @@ export function buildPalette(
   previous?: string,
 ) {
   const find = (id?: string | null) => palettes.find((item) => item.id === id);
-  if (asked && !find(asked)) throw new Error("Project palette not found.");
+  if (asked && !find(asked)) throw notFound("Project palette not found.");
   return find(asked) ?? find(previous) ?? (palettes.length === 1 ? palettes[0] : undefined);
 }

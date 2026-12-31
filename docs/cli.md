@@ -44,7 +44,7 @@ the branch, so older commits may disappear. Source tags don’t include the bund
 export CATKIT_PACK=Market
 catkit pack create Market --style @style.md
 catkit model plan --models '[{"name":"Crate","brief":"A wooden crate, 0.6 m wide"}]'
-catkit model build Crate --code @crate.py --note "First build"
+catkit model build Crate --code @crate.ts --note "First build"
 catkit review start Crate
 catkit review submit review-1a2b3c4d --verdicts '[{"model":"Crate","verdict":"ready"}]'
 catkit model export Crate --to out --format fbx
@@ -58,7 +58,7 @@ $env:CATKIT_PACK = "Market"
 catkit.cmd pack create Market
 '[{"name":"Crate","brief":"A wooden crate, 0.6 m wide"}]' > plan.json
 catkit.cmd model plan --models "@plan.json"
-catkit.cmd model build Crate --code "@crate.py" --note "First build"
+catkit.cmd model build Crate --code "@crate.ts" --note "First build"
 ```
 
 ## Delete a pack
@@ -102,7 +102,7 @@ catkit remark answer REMARK "Rounded the lid."
   follow one flag: `--position 3.6 2.9 6.6`.
 - `--help` shows the shape of every JSON flag, with an example. An ID inside one can be left out:
   CatKit makes it.
-- `@file` is a file's text, for any flag: `--code @crate.py`. `@-` reads stdin, and `@@` starts a
+- `@file` is a file's text, for any flag: `--code @crate.ts`. `@-` reads stdin, and `@@` starts a
   value with a real @.
 - Files are UTF-8, or UTF-16 with a byte order mark, as Windows' own PowerShell writes.
 - `--input FILE` reads the whole input as JSON, with or without an `@` before the file, or

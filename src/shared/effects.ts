@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { vector2, vector3 } from "./schema-json.ts";
+import { notFound } from "./errors.ts";
 
 export const effectName = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/);
 export const rgb = z.string().regex(/^[0-9a-fA-F]{6}$/);
@@ -188,7 +189,7 @@ export type PreviewResult = {
 };
 export function effectRows(table: EffectSet, name: string): EffectSet {
   const effect = table.effects[name];
-  if (!effect?.emit) throw new Error("Unknown effect " + name);
+  if (!effect?.emit) throw notFound("Unknown effect " + name);
   const names = new Set(effect.emit.map((e) => e.kind));
   for (const key of names) {
     const k = table.kinds[key]!;

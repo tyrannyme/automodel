@@ -8,6 +8,7 @@ import { compactReport, measureChecks, renderPreview, verification } from "../li
 import { worldPicture } from "../lib/world-picture.ts";
 import { evaluateChecks, knownCheckFacts, type Finding } from "../lib/model-checks.ts";
 import type { GeometryReport } from "../lib/geometry-report.ts";
+import { badInput, notFound } from "../../shared/errors.ts";
 
 /** The most meshes a plain view's report lists, heaviest first. */
 const objectsShown = 15;
@@ -61,12 +62,12 @@ export default defineTool({
   async execute({ packId, modelId, view, node, clip, seconds }, ctx) {
     const model = getPack(packId).models.find((item) => item.id === modelId);
     const revision = model && selectedRevision(model);
-    if (!revision) throw new Error("This model needs a selected GLB to inspect.");
+    if (!revision) throw notFound("This model needs a selected GLB to inspect.");
     const bytes = readModelBytes(packId, modelId);
-    if (seconds != null && !clip) throw new Error("Give the clip to inspect at that time.");
+    if (seconds != null && !clip) throw badInput("Give the clip to inspect at that time.");
     const focused = node || clip;
     if (focused && ["world", "contacts", "expressions"].includes(view))
-      throw new Error("Use a single angle, review, portrait or wireframe with node or clip.");
+      throw badInput("Use a single angle, review, portrait or wireframe with node or clip.");
     if (view === "world") {
       const { world, worldBase64 } = await worldPicture(packId, modelId, bytes, ctx.abortSignal);
       return { modelId, revisionId: revision.id, view, world, base64: worldBase64 };

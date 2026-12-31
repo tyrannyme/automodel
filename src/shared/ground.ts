@@ -2,6 +2,7 @@ import { Euler, Quaternion, Vector3 } from "three";
 import type { SceneObject } from "./pack.ts";
 import type { Tile } from "./glb-edges.ts";
 import { GRID_TOLERANCE } from "./model-review.ts";
+import { badInput } from "./errors.ts";
 
 export function mapCells(rows: string[], legend: Record<string, string>) {
   let width: number | undefined;
@@ -9,12 +10,12 @@ export function mapCells(rows: string[], legend: Record<string, string>) {
     const cells = line.trim().split(/\s+/);
     width ??= cells.length;
     if (!line.trim() || cells.length !== width)
-      throw new Error("Map row " + (row + 1) + " needs " + width + " cells.");
+      throw badInput("Map row " + (row + 1) + " needs " + width + " cells.");
     return cells.flatMap((cell, column) => {
       if (cell === ".") return [];
       const key = cell.replace(/[0-3]$/, "");
       const id = Object.hasOwn(legend, key) && legend[key];
-      if (!id) throw new Error(`Unknown tile '${cell}' at row ${row + 1}, column ${column + 1}.`);
+      if (!id) throw badInput(`Unknown tile '${cell}' at row ${row + 1}, column ${column + 1}.`);
       return [{ row, column, id, turn: Number(cell.slice(key.length)) }];
     });
   });

@@ -1,3 +1,5 @@
+import { badInput } from "./errors.ts";
+
 /** What the user tells CatKit about themselves; the agent credits their work from it. */
 export interface UserProfile {
   name?: string;
@@ -20,10 +22,10 @@ export function cleanUserProfile(input: UserProfile): UserProfile {
     const value = input[field];
     if (typeof value !== "string" || !value.trim()) continue;
     if (value.trim().length > limits[field])
-      throw new Error(`Keep ${field} under ${limits[field]} characters.`);
+      throw badInput(`Keep ${field} under ${limits[field]} characters.`);
     profile[field] = value.trim();
   }
   if (profile.website && !/^https?:\/\/\S+$/i.test(profile.website))
-    throw new Error("Enter the website as an http:// or https:// address.");
+    throw badInput("Enter the website as an http:// or https:// address.");
   return profile;
 }

@@ -1,6 +1,7 @@
 import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { addModelReference, addReference, getPack, readAsset } from "../../main/store.ts";
+import { badInput, notFound } from "../../shared/errors.ts";
 
 export default defineTool({
   description:
@@ -19,11 +20,11 @@ export default defineTool({
   execute({ packId, path, name, note, modelId }) {
     const pack = getPack(packId);
     if (![...(pack.chatImages ?? []), ...pack.captures, ...(pack.annotations ?? [])].includes(path))
-      throw new Error(
+      throw notFound(
         "Image not found among this pack's pasted images, captures or annotated views.",
       );
     const match = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/s.exec(readAsset(packId, path));
-    if (!match) throw new Error("The image is not a PNG, JPEG or WebP.");
+    if (!match) throw badInput("The image is not a PNG, JPEG or WebP.");
     const [, mime, base64] = match as unknown as [string, string, string];
     const text = note?.trim() ?? "";
     const updated = modelId

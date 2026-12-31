@@ -21,7 +21,6 @@ import {
   importHdri,
   importModel,
   listPacks,
-  readRevisionBlendBytes,
   readRevisionScripts,
   readRevisionVoxBytes,
   readAsset,
@@ -87,7 +86,6 @@ test("editable sources survive revisions and pack export", async () => {
   assert.equal(Buffer.from(archive[refined.scriptPath]!).toString("utf8"), next);
   assert.deepEqual(Buffer.from(archive[original.path]!), fixture);
   assert.deepEqual(Buffer.from(archive[refined.path]!), fixture);
-  assert.deepEqual(readRevisionBlendBytes(pack.id, model.id, original.id), blend);
   assert.deepEqual(Buffer.from(archive[original.voxPath!]!), vox);
   assert.deepEqual(readRevisionVoxBytes(pack.id, model.id, original.id), vox);
   assert.equal(readRevisionVoxBytes(pack.id, model.id, refined.id), undefined);
@@ -98,7 +96,6 @@ test("editable sources survive revisions and pack export", async () => {
       }),
     /Only MagicaVoxel/,
   );
-  assert.throws(() => readRevisionBlendBytes(pack.id, model.id), /no Blender source file/);
 });
 
 test("revision ancestry records the source revision", () => {

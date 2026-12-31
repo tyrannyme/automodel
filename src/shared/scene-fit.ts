@@ -7,6 +7,7 @@ import type { Spot } from "./glb-spots.ts";
 import type { PlaygroundScene, SceneObject, SceneAttachment } from "./pack.ts";
 import { GRID_TOLERANCE } from "./model-review.ts";
 import { validateAttachments } from "./scene-shots.ts";
+import { notFound } from "./errors.ts";
 
 /** A model's spots, where a pose holds them if it has one. */
 export type Spots = (modelId: string, part?: string, pose?: ScenePose) => readonly Spot[];
@@ -41,7 +42,7 @@ const has = (spots: Spots | undefined, { modelId, part, pose }: SceneObject, nam
   !!spots?.(modelId, part, pose).some((spot) => spot.name === name);
 function required(spots: Spots, { modelId: id, part, pose }: SceneObject, name: string) {
   const found = spots(id, part, pose).find((s) => s.name === name);
-  if (!found) throw new Error("Missing spot " + name + " on model " + id);
+  if (!found) throw notFound("Missing spot " + name + " on model " + id);
   return found;
 }
 export function seat(parent: SceneObject, child: SceneObject, link: SceneAttachment, spots: Spots) {

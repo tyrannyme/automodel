@@ -17,6 +17,7 @@ import {
 } from "./model-checks.ts";
 import { downloadPolyHavenModel, type DownloadedModel } from "./polyhaven.ts";
 import { temporaryFolder } from "../../main/temporary.ts";
+import { badInput, notFound } from "../../shared/errors.ts";
 
 export interface PolyHavenImport {
   packId: string;
@@ -110,7 +111,7 @@ export async function inspectImport(options: {
 export async function importPolyHavenModel(input: PolyHavenImport) {
   const pack = getPack(input.packId);
   if (input.modelId && !pack.models.some((item) => item.id === input.modelId))
-    throw new Error("Model not found in this pack. Pass null to create a new model.");
+    throw notFound("Model not found in this pack. Pass null to create a new model.");
   const downloaded = await downloadPolyHavenModel(input.id, input.resolution, input.signal);
 
   const directory = temporaryFolder("polyhaven");
@@ -125,7 +126,7 @@ export async function importPolyHavenModel(input: PolyHavenImport) {
   }
   // Checked before a new model is added, so a scan too big to save leaves nothing behind.
   if (bytes.length > maxModelBytes)
-    throw new Error(
+    throw badInput(
       `${downloaded.name} at ${downloaded.resolution} converts to a ${(bytes.length / 1024 / 1024).toFixed(0)} MB GLB; models must be under 80 MB. Try a lower resolution.`,
     );
 

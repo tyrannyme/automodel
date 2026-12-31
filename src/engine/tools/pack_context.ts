@@ -14,6 +14,7 @@ import { listShots, packWorld } from "../../shared/scene-shots.ts";
 import { effectiveTriangleBudget } from "../../shared/triangle-budget.ts";
 import { modelDetails } from "../lib/model-details.ts";
 import { moduleImporters, moduleIndex } from "../lib/pack-modules.ts";
+import { notFound } from "../../shared/errors.ts";
 
 export const packContextInputSchema = z.object({
   packId: z.string().uuid(),
@@ -141,16 +142,16 @@ export default defineTool({
     const model = modelId ? pack.models.find((item) => item.id === modelId) : undefined;
     const scene = sceneId ? pack.scenes.find((item) => item.id === sceneId) : undefined;
     if (modelId && !model)
-      throw new Error(
+      throw notFound(
         "Model ID not found in this pack. Set modelId to null when unused; scene details use sceneId.",
       );
     if (sceneId && !scene)
-      throw new Error(
+      throw notFound(
         "Scene ID not found in this pack. Set sceneId to null when unused; do not pass a model ID as sceneId.",
       );
     const source = module ? readPackModules(packId)[module] : undefined;
     if (module && !source)
-      throw new Error(
+      throw notFound(
         `Pack module ${module} not found. Modules: ${(pack.modules ?? []).map((item) => item.name).join(", ") || "none"}.`,
       );
     const match = (name: string) => !query || name.toLowerCase().includes(query.toLowerCase());

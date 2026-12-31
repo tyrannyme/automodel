@@ -18,6 +18,7 @@ import type { TripoProvenance } from "./tripo.ts";
 import type { PolyHavenUse } from "./polyhaven.ts";
 import type { HdriSun } from "./hdri.ts";
 import { unusableName } from "./portable-path.ts";
+import { badInput } from "./errors.ts";
 
 export type ModelSource = "sample" | "import" | "tripo" | "meshy" | "blender" | "flesh";
 
@@ -116,12 +117,12 @@ export const isModuleName = (name: string) => packModuleName.test(name) && !unus
 
 export function checkModuleName(name: string): void {
   if (!packModuleName.test(name))
-    throw new Error(
+    throw badInput(
       `${name} is not a usable module name. Use lowercase letters, digits and underscores, starting with a letter.`,
     );
   const problem = unusableName(name);
   if (problem)
-    throw new Error(
+    throw badInput(
       `A module can't be called ${name}: ${problem}. Choose another name, such as ${name}_parts.`,
     );
 }

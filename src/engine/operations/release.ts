@@ -225,7 +225,7 @@ export const releaseOperations = [
     name: "build_release",
     summary: "Build the pack's release ZIP",
     description:
-      "Build a release ZIP with GLB, FBX and a preview per deliverable, the Blend files of versions that have one, the showcase scene and licence. wip: true builds a draft without recording a release. Use models or folder for a partial draft.",
+      "Build a release ZIP with GLB, FBX and a preview per deliverable, the showcase scene and licence. wip: true builds a draft without recording a release. Use models or folder for a partial draft.",
     kind: "build",
     listed: true,
     cli: { path: "pack release", positional: ["packId"] },

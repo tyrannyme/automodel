@@ -134,7 +134,7 @@ test("edit_model saves acceptance criteria only with an edit that succeeds", asy
     editModel.execute!({ packId: pack.id, modelId: model.id, ...input } as never, {} as never);
   await assert.rejects(
     async () => edit({ acceptance: { maxMaterials: 2 }, selectedRevisionId: crypto.randomUUID() }),
-    /Revision not found/,
+    /has no version/,
   );
   assert.equal(getPack(pack.id).models[0]!.acceptance, undefined);
   const saved = (await edit({ acceptance: { maxMaterials: 2 }, name: "Crate box" })) as {

@@ -121,8 +121,25 @@
       },
       {
         "run": ["study", "search", "barrel"],
+        "error": "missing",
+        "next": "re:pnpm assets"
+      },
+      {
+        "write": {
+          "../data/catkit/reference-library/8ccc5cd845de2ee299708ca00ff3eb89dd761ea215fe1ac4e40eaa49ccc4b809/catalog.json": "{\"packs\":[{\"id\":\"harbour\",\"title\":\"Harbour\",\"creator\":\"Mia\",\"description\":\"\",\"catalog\":\"harbour/catalog.json\",\"source_url\":null}]}",
+          "../data/catkit/reference-library/8ccc5cd845de2ee299708ca00ff3eb89dd761ea215fe1ac4e40eaa49ccc4b809/harbour/catalog.json": "{\"assets\":[{\"id\":\"barrel\",\"title\":\"Barrel\",\"description\":\"\",\"tags\":[],\"models\":[\"barrel.glb\"],\"metadata\":{}}]}"
+        }
+      },
+      {
+        "run": ["study", "search", "barrel"],
         "out": {
-          "error": "<text>"
+          "total": 1,
+          "results": [
+            {
+              "title": "Barrel",
+              "models": ["re:harbour.barrel\\.glb$"]
+            }
+          ]
         }
       }
     ]
@@ -198,7 +215,7 @@
           "--resolution",
           "4k"
         ],
-        "error": "failed"
+        "error": "not_found"
       },
       {
         "run": ["polyhaven", "download", "clear_sky", "--type", "hdris", "--resolution", "1k"],

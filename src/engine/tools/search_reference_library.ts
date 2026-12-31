@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { CatkitError } from "../../shared/errors.ts";
 import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 
@@ -43,13 +44,12 @@ export default defineTool({
         "catkit/reference-library",
       );
     const root = path.join(home, manifest.sha256);
-    if (!fs.existsSync(path.join(root, "catalog.json"))) {
-      return {
-        error: "Reference library is not installed. From a repository checkout, run: pnpm assets",
-        expectedPath: root,
-        sharedAcrossWorktrees: true,
-      };
-    }
+    if (!fs.existsSync(path.join(root, "catalog.json")))
+      throw new CatkitError(
+        "missing",
+        `The reference library is not installed: ${root} isn't there.`,
+        "From a repository checkout, run: pnpm assets",
+      );
     const { packs } = JSON.parse(fs.readFileSync(path.join(root, "catalog.json"), "utf8")) as {
       packs: Pack[];
     };

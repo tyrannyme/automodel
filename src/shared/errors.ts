@@ -53,6 +53,14 @@ export class CatkitError extends Error {
   }
 }
 
+/** The caller sent something that can't be right. */
+export const badInput = (message: string, next?: string) =>
+  new CatkitError("bad_input", message, next);
+
+/** The caller named something that isn't there. */
+export const notFound = (message: string, next?: string) =>
+  new CatkitError("not_found", message, next);
+
 /** Tools wrap a cause to add what it means for them, so the code may sit deeper. */
 function coded(error: unknown): CatkitError | undefined {
   for (let at = error, depth = 0; at instanceof Error && depth < 5; at = at.cause, depth += 1)

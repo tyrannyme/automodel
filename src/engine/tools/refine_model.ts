@@ -13,7 +13,7 @@ import {
   type PackModel,
   type ScriptBase,
 } from "../../shared/pack.ts";
-import { CatkitError } from "../../shared/errors.ts";
+import { badInput, notFound, CatkitError } from "../../shared/errors.ts";
 import { isPython, isPythonFile, pythonRefused } from "../../shared/script-language.ts";
 import { polyHavenUses, referenceImages } from "../lib/pack-references.ts";
 import { previewSavedRevision, revisionOutput } from "../lib/model-preview.ts";
@@ -44,7 +44,7 @@ function editJob(
 ): RefineJob {
   const base = selected.scriptBase;
   if (!base || !selected.scriptPath)
-    throw new Error(
+    throw badInput(
       "The selected revision has no editable script: it was imported or saved without a script. Send code to change its GLB, or code with rebuild: true to replace it with a complete script that later edits can change.",
     );
   if (isPythonFile(selected.scriptPath)) throw pythonRefused(`The script of ${model.name}`);
@@ -59,7 +59,7 @@ function editJob(
 function startOf(model: PackModel, selected: ModelRevision): ModelRevision {
   const start = model.revisions.find((item) => item.id === selected.parentRevisionId);
   if (!start)
-    throw new Error(
+    throw notFound(
       "The version whose GLB the selected version's script changes is gone, so nothing can run on it. Send code with rebuild: true, or select another version first.",
     );
   return start;
@@ -83,7 +83,7 @@ function codeJob(
     return { script: code, base: "parent", changes, parent: changes };
   }
   if (selected.scriptPath && !isPythonFile(selected.scriptPath))
-    throw new Error(
+    throw badInput(
       `${model.name} has a script, and the script is the model: there is nothing else to run more code on. Send edits with what changes in it, or code with rebuild: true and the whole new script. Nothing was run or saved.`,
     );
   return { script: code, base: "parent", changes: selected, parent: selected };
@@ -118,7 +118,7 @@ export default defineTool({
     const model = pack.models.find((item) => item.id === modelId);
     const previous = model && selectedRevision(model);
     if (!model || !previous)
-      throw new Error(
+      throw notFound(
         "This model has no selected revision to refine. If its first creation failed, correct the reported issue and use create_model for the same planned model. Otherwise select an existing revision first.",
       );
     const expected = expectedSelectedRevisionId ?? previous.id;
@@ -138,11 +138,11 @@ export default defineTool({
       ? referenceIds
       : (previous.referenceIds ?? []).filter((id) => existing.has(id));
     if ((code == null) === (edits == null))
-      throw new Error(
+      throw badInput(
         "Send exactly one of edits or code: edits change the selected revision's saved script, code is a new one.",
       );
     if (rebuild && !code)
-      throw new Error("rebuild applies to code; edits already rerun the script.");
+      throw badInput("rebuild applies to code; edits already rerun the script.");
     const modules = readPackModules(packId);
     const job = code
       ? codeJob(model, previous, code, rebuild === true)

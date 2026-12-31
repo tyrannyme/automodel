@@ -1,6 +1,7 @@
 import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { getPack, readAsset } from "../../main/store.ts";
+import { notFound } from "../../shared/errors.ts";
 
 export default defineTool({
   description:
@@ -15,7 +16,7 @@ export default defineTool({
   execute({ packId, path }) {
     const pack = getPack(packId);
     if (![...pack.captures, ...(pack.annotations ?? []), ...(pack.chatImages ?? [])].includes(path))
-      throw new Error("Capture not found in this pack.");
+      throw notFound("Capture not found in this pack.");
     const match = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/s.exec(readAsset(packId, path));
     if (!match) throw new Error("Capture is not a PNG, JPEG or WebP image.");
     return { packId, path, mediaType: match[1]!, base64: match[2]! };

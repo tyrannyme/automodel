@@ -2,6 +2,7 @@ import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { getPack, readAssetBytes, readDocumentPages } from "../../main/store.ts";
 import { documentPagePath, searchPages } from "../../shared/documents.ts";
+import { badInput, notFound } from "../../shared/errors.ts";
 
 /** How much text one call returns; `nextPage` continues from there. */
 const maxCharacters = 24_000;
@@ -19,7 +20,7 @@ export default defineTool({
   }),
   execute({ packId, documentId, page, query, view }) {
     const document = getPack(packId).documents?.find((item) => item.id === documentId);
-    if (!document) throw new Error("Document not found in this pack.");
+    if (!document) throw notFound("Document not found in this pack.");
     const pages = readDocumentPages(packId, documentId);
     const about = { documentId, name: document.name, kind: document.kind, note: document.note };
     const pageCount = pages.length;
@@ -34,9 +35,9 @@ export default defineTool({
       };
     }
     const start = page ?? 1;
-    if (start > pageCount) throw new Error(`${document.name} has ${pageCount} pages.`);
+    if (start > pageCount) throw badInput(`${document.name} has ${pageCount} pages.`);
     if (view) {
-      if (document.kind !== "pdf") throw new Error("Only a PDF has page images.");
+      if (document.kind !== "pdf") throw badInput("Only a PDF has page images.");
       return {
         ...about,
         pageCount,

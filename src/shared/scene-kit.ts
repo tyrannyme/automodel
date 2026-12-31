@@ -1,5 +1,6 @@
 import { localMatrix, type GlbDocument } from "./glb-complexity.ts";
 import { documentSpots } from "./glb-spots.ts";
+import { badInput, notFound } from "./errors.ts";
 
 /** A placed part starts at its own pivot, without its offset on the kit's display. */
 export function sceneKit(doc: GlbDocument) {
@@ -22,9 +23,9 @@ export function sceneKit(doc: GlbDocument) {
       mesh.primitives?.some((p) => (p as { targets?: unknown[] }).targets?.length),
     );
   function part(name: string) {
-    if (dynamic) throw new Error("Place animated, skinned or instanced models whole.");
+    if (dynamic) throw badInput("Place animated, skinned or instanced models whole.");
     const root = byName.get(name);
-    if (root === undefined || root < 0) throw new Error("Missing or ambiguous kit part: " + name);
+    if (root === undefined || root < 0) throw notFound("Missing or ambiguous kit part: " + name);
     const indices = new Map([[root, 0]]);
     let mesh = false;
     for (const index of indices.keys()) {
@@ -35,7 +36,7 @@ export function sceneKit(doc: GlbDocument) {
         indices.set(child, indices.size);
       }
     }
-    if (!mesh) throw new Error("No mesh in kit part: " + name);
+    if (!mesh) throw notFound("No mesh in kit part: " + name);
     const branch = Array.from(indices.keys(), (i) => {
       const node = { ...nodes[i]! };
       if (node.children) node.children = node.children.map((child) => indices.get(child)!);
@@ -56,7 +57,7 @@ export function sceneKit(doc: GlbDocument) {
     for (const i of reachable) {
       const node = nodes[i]!;
       if (node.mesh === undefined) continue;
-      if (!node.name) throw new Error("Give each mesh node a name to lay out the whole kit.");
+      if (!node.name) throw badInput("Give each mesh node a name to lay out the whole kit.");
       names.push(node.name);
     }
     return names;

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { JsonSchema, OperationInfo } from "../engine/protocol.ts";
-import { CatkitError } from "../shared/errors.ts";
+import { badInput as wrong, notFound } from "../shared/errors.ts";
 import { decodeText } from "../shared/decode-text.ts";
 import { nearest } from "../shared/nearest.ts";
 
@@ -32,7 +32,6 @@ export interface Parsed {
   input: Record<string, unknown>;
 }
 
-const wrong = (message: string, next?: string) => new CatkitError("bad_input", message, next);
 export const flagOf = (field: string) =>
   field.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 
@@ -55,7 +54,8 @@ function textOf(value: string): string {
   if (value === "@-") return decodeText(fs.readFileSync(0));
   if (!value.startsWith("@")) return value;
   const file = path.resolve(value.slice(1));
-  if (!fs.existsSync(file)) throw wrong(`There is no file ${file}.`);
+  if (!fs.existsSync(file))
+    throw notFound(`There is no file ${file}.`, "Check the path after the @.");
   return decodeText(fs.readFileSync(file));
 }
 

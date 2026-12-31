@@ -2,11 +2,12 @@ import { FloatType } from "three";
 import { EXRLoader } from "three/examples/jsm/loaders/EXRLoader.js";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import { hdriKind, maxDecodedPixels, type HdriImage } from "./hdri.ts";
+import { badInput } from "./errors.ts";
 
 /** Decodes a Radiance .hdr or OpenEXR file into linear RGBA rows, bottom row first. */
 export function decodeHdri(bytes: Uint8Array): HdriImage {
   const kind = hdriKind(bytes);
-  if (!kind) throw new Error("Use a Radiance .hdr or OpenEXR .exr file.");
+  if (!kind) throw badInput("Use a Radiance .hdr or OpenEXR .exr file.");
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
   let decoded: {
     width?: number | undefined;
@@ -19,14 +20,14 @@ export function decodeHdri(bytes: Uint8Array): HdriImage {
         ? new HDRLoader().setDataType(FloatType).parse(buffer as ArrayBuffer)
         : new EXRLoader().setDataType(FloatType).parse(buffer as ArrayBuffer);
   } catch (cause) {
-    throw new Error(
+    throw badInput(
       `CatKit couldn't read this ${kind.toUpperCase()} file: ${cause instanceof Error ? cause.message : String(cause)}`,
     );
   }
   const { width = 0, height = 0, data: pixels } = decoded;
   if (!(width > 0 && height > 0 && width * height <= maxDecodedPixels))
-    throw new Error("Use an HDRI of at most 8192 × 4096 pixels.");
-  if (pixels?.length !== width * height * 4) throw new Error("Use an RGB or RGBA HDRI.");
+    throw badInput("Use an HDRI of at most 8192 × 4096 pixels.");
+  if (pixels?.length !== width * height * 4) throw badInput("Use an RGB or RGBA HDRI.");
   const data = new Float32Array(width * height * 4);
   // Radiance files list the top row first; EXRLoader already returns the bottom row first.
   for (let y = 0; y < height; y++) {

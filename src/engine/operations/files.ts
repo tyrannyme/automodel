@@ -13,10 +13,9 @@ import {
   importModel,
   polyHavenRecord,
   readModelBytes,
-  readRevisionBlendBytes,
   readRevisionVoxBytes,
 } from "../../main/store.ts";
-import { CatkitError } from "../../shared/errors.ts";
+import { CatkitError, notFound } from "../../shared/errors.ts";
 import { releaseGlb } from "../../main/glb-compact.ts";
 import { glbClips } from "../../shared/glb-clips.ts";
 import { inspectGlbComplexity } from "../../shared/glb-complexity.ts";
@@ -146,9 +145,9 @@ export const fileOperations = [
   }),
   operation({
     name: "export_models",
-    summary: "Write models to GLB or FBX files, or the Blender or VOX file a version has",
+    summary: "Write models to GLB or FBX files, or the VOX file a version has",
     description:
-      "Write models' selected versions to files in a folder. A file is named after its model in lower case with hyphens: Market stall becomes market-stall.glb. blend and vox write the file a version has, if it has one. for: unreal writes an FBX per clip, such as market-stall-open.fbx. A release is build_release.",
+      "Write models' selected versions to files in a folder. A file is named after its model in lower case with hyphens: Market stall becomes market-stall.glb. vox writes the file a version has, if it has one. for: unreal writes an FBX per clip, such as market-stall-open.fbx. A release is build_release.",
     kind: "model",
     listed: true,
     annotations: { readOnlyHint: false },
@@ -157,7 +156,7 @@ export const fileOperations = [
       packId,
       models: z.array(z.string().uuid()).min(1).max(500),
       to: z.string().min(1).describe("Folder, or for one model a file with the format's ending."),
-      format: z.enum(["glb", "fbx", "blend", "vox"]).default("glb"),
+      format: z.enum(["glb", "fbx", "vox"]).default("glb"),
       for: z
         .enum(["unreal"])
         .optional()
@@ -257,11 +256,8 @@ export const fileOperations = [
             ({ leftOut } = await exportFbx(glb, model.name, file, { overwrite, unreal }));
             await new Promise(setImmediate);
           } else {
-            const bytes =
-              format === "blend"
-                ? revision.blendPath && readRevisionBlendBytes(packId, id, revision.id)
-                : readRevisionVoxBytes(packId, id, revision.id);
-            if (!bytes) throw new Error(`This version has no ${format} file.`);
+            const bytes = readRevisionVoxBytes(packId, id, revision.id);
+            if (!bytes) throw notFound(`${model.name} has no VOX file.`);
             writeWhole(file, bytes, { overwrite });
           }
           files.push({ model: model.name, file, ...(leftOut.length && { leftOut }) });

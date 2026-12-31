@@ -46,7 +46,7 @@ inside JSON.
 A flag's or a word's text becomes its field's type:
 
 1. `@FILE` is the file's text. `@-` is stdin, read once. `@@` at the start is one real `@`. A file
-   that isn't there is `bad_input`. Text is UTF-8, or UTF-16 with a byte order mark. The text is
+   that isn't there is `not_found`. Text is UTF-8, or UTF-16 with a byte order mark. The text is
    kept whole, with a line end at its end.
 2. A number field takes a number. If it takes nothing else, other text is `bad_input`.
 3. `true` and `false` are values where the field takes them.
@@ -185,8 +185,8 @@ A reader that closes stdout early, such as `head`, is no error.
 
 | Code                   | Meaning                                                                | In `details`                           |
 | ---------------------- | ---------------------------------------------------------------------- | -------------------------------------- |
-| `failed`               | It went wrong in a way that has no code of its own. Many wrong inputs that only the work itself notices are this too | |
-| `bad_input`            | The input isn't what the operation takes                               |                                        |
+| `failed`               | The work went wrong: a script with a mistake, a file that can't be read, a full disk | |
+| `bad_input`            | The input isn't what the operation takes, or can't be done as asked |                                        |
 | `not_found`            | No item, file, job or topic by that name                               | `candidates`: up to five `{id,name}`, nearest first |
 | `ambiguous`            | The name fits several                                                  | `candidates`                           |
 | `needs_person`         | A person decides this review                                           |                                        |

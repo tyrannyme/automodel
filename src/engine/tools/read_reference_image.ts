@@ -1,6 +1,7 @@
 import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { getPack, readAsset } from "../../main/store.ts";
+import { badInput, notFound } from "../../shared/errors.ts";
 
 export default defineTool({
   description:
@@ -17,10 +18,10 @@ export default defineTool({
     const reference = [...pack.references, ...(owner?.references ?? [])].find(
       (item) => item.id === referenceId,
     );
-    if (!reference) throw new Error("Reference not found in this pack.");
+    if (!reference) throw notFound("Reference not found in this pack.");
     const dataUrl = readAsset(packId, reference.path);
     const match = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/s.exec(dataUrl);
-    if (!match) throw new Error("Reference is not a supported image.");
+    if (!match) throw badInput("Reference is not a supported image.");
     return {
       referenceId,
       name: reference.name,

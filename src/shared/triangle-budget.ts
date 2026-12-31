@@ -1,4 +1,5 @@
 import type { Pack, PackModel } from "./pack.ts";
+import { badInput } from "./errors.ts";
 
 /**
  * The limit for a pack that sets none: about what the most detailed
@@ -44,7 +45,7 @@ export function parseTriangleBudget(value: unknown): number | null {
     value < TRIANGLE_BUDGET_RANGE[0] ||
     value > TRIANGLE_BUDGET_RANGE[1]
   )
-    throw new Error(
+    throw badInput(
       `A triangle budget is a whole number from ${TRIANGLE_BUDGET_RANGE[0]} to ${TRIANGLE_BUDGET_RANGE[1].toLocaleString("en-US")}.`,
     );
   return value;

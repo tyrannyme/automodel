@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getPack } from "../../main/store.ts";
 import { selectedRevision } from "../../shared/pack.ts";
 import { playModelClips } from "../lib/playground.ts";
+import { notFound } from "../../shared/errors.ts";
 
 export default defineTool({
   description:
@@ -14,7 +15,7 @@ export default defineTool({
   async execute({ packId, modelId }, ctx) {
     const model = getPack(packId).models.find((item) => item.id === modelId);
     const revision = model && selectedRevision(model);
-    if (!revision) throw new Error("The model has no selected version.");
+    if (!revision) throw notFound("The model has no selected version.");
     return playModelClips(packId, modelId, revision.id, ctx.abortSignal);
   },
   show: ({ base64, ...playback }) => ({

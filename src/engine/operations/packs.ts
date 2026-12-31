@@ -15,7 +15,7 @@ import {
   updatePack,
 } from "../../main/store.ts";
 import { backupHelp, restoreHelp } from "../../shared/backup-help.ts";
-import { CatkitError } from "../../shared/errors.ts";
+import { badInput, CatkitError, notFound } from "../../shared/errors.ts";
 import { describeLicense, knownLicenses } from "../../shared/licenses.ts";
 import { packWorld } from "../../shared/scene-shots.ts";
 import { packNoteInputSchema } from "../../shared/pack-notes.ts";
@@ -101,11 +101,17 @@ function claimed(input: {
   return targets.length ? targets : [{ kind: "pack", id: input.packId }];
 }
 
+function requireNote(packId: string, id: string): void {
+  if (!getPack(packId).notes?.some((note) => note.id === id))
+    throw notFound(`This pack has no note ${id}.`, "pack_notes lists them.");
+}
+
 export const packOperations = [
   operation({
     name: "list_packs",
     summary: "List the library's packs",
-    description: "List the packs in this library, newest first, with their model counts.",
+    description:
+      "List the packs in this library, newest first, with how many models each has, and how many of those are ready or only planned. Scene support isn't counted.",
     kind: "read",
     listed: true,
     cli: { path: "pack list", positional: ["query"] },
@@ -121,7 +127,7 @@ export const packOperations = [
           packs: packs.slice(0, 100).map((pack) => ({
             packId: pack.id,
             name: pack.name,
-            models: pack.modelCount,
+            models: pack.deliverableCount,
             ready: pack.readyCount,
             planned: pack.plannedCount,
             updatedAt: pack.updatedAt,
@@ -252,7 +258,10 @@ export const packOperations = [
     annotations: adds,
     cli: { path: "pack note", positional: ["title", "text"] },
     input: packNoteInputSchema.extend({ packId, id: z.string().uuid().optional() }),
-    run: ({ packId, id, ...note }) => ({ data: savePackNote(packId, note, id) }),
+    run: ({ packId, id, ...note }) => {
+      if (id) requireNote(packId, id);
+      return { data: savePackNote(packId, note, id) };
+    },
   }),
   operation({
     name: "remove_pack_note",
@@ -262,6 +271,7 @@ export const packOperations = [
     cli: { path: "pack forget", positional: ["id"] },
     input: z.object({ packId, id: z.string().uuid() }),
     run: ({ packId, id }) => {
+      requireNote(packId, id);
       deletePackNote(packId, id);
       return { data: { removed: id } };
     },
@@ -443,11 +453,16 @@ export const packOperations = [
     input: z.object({ ...claimFields, packId: packId.optional() }),
     targets: () => [],
     run: ({ packId, ...items }, { services, owner }) => {
-      const named = items.models ?? items.scenes ?? items.modules;
+      const named = [items.models, items.scenes, items.modules].some((ids) => ids?.length);
+      if (named && !packId)
+        throw badInput(
+          "Say which pack these claims are in, with packId.",
+          "Leave out models, scenes and modules to end every claim of yours.",
+        );
       const ended = services.claims.release(
         owner,
         packId,
-        packId && named?.length ? claimed({ ...items, packId }) : undefined,
+        packId && named ? claimed({ ...items, packId }) : undefined,
       );
       return { data: { released: ended.length } };
     },

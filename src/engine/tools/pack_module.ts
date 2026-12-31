@@ -7,9 +7,12 @@ import {
   removePackModule,
   savePackModule,
 } from "../../main/store.ts";
-import { moduleVersion, packModuleName } from "../../shared/pack.ts";
+import { checkModuleName, moduleVersion, packModuleName } from "../../shared/pack.ts";
 import { importerList, lineCount, moduleImporters, moduleSummary } from "../lib/pack-modules.ts";
+import { compileModule } from "../lib/flesh-job.ts";
+import { isPython, isPythonFile, pythonRefused } from "../../shared/script-language.ts";
 import { applyScriptEdits, packModuleTarget, scriptEditSchema } from "../lib/script-edits.ts";
+import { badInput, notFound } from "../../shared/errors.ts";
 
 export default defineTool({
   inputSchema: z.object({
@@ -47,11 +50,12 @@ export default defineTool({
         "True to remove the module from the pack. Revisions built with it keep their copy.",
       ),
   }),
-  execute({ packId, name, code, edits, remove, expectedVersion }) {
+  async execute({ packId, name, code, edits, remove, expectedVersion }, { abortSignal }) {
     if ([code, edits, remove || null].filter((value) => value != null).length !== 1)
-      throw new Error("Send exactly one of code, edits or remove: true.");
+      throw badInput("Send exactly one of code, edits or remove: true.");
     const exists = getPack(packId).modules?.some((item) => item.name === name);
     if (remove) {
+      if (!exists) throw notFound(`Module ${name} not found.`);
       const importers = moduleImporters(getPack(packId), name);
       removePackModule(packId, name);
       return {
@@ -66,9 +70,21 @@ export default defineTool({
       };
     }
     if (edits && !exists)
-      throw new Error(`Module ${name} does not exist yet. Send code to create it.`);
-    const current = edits && readPackModules(packId)[name]!;
+      throw notFound(`Module ${name} does not exist yet. Send code to create it.`);
+    const modules = readPackModules(packId);
+    const current = edits && modules[name]!;
     const source = edits ? applyScriptEdits(current!.code, edits, packModuleTarget(name)) : code!;
+    if (isPython(source)) throw pythonRefused("This module");
+    checkModuleName(name);
+    if (modules[name] && isPythonFile(modules[name].path))
+      throw badInput(
+        `Module ${name} is Python, which models made with it keep. Save the TypeScript one under another name.`,
+      );
+    await compileModule(
+      name,
+      { ...modules, [name]: { path: `${name}.ts`, code: source } },
+      abortSignal,
+    );
     const saved = savePackModule(
       packId,
       name,

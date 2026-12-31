@@ -275,7 +275,7 @@ const buildFields = {
 
 const buildModel = agentTool(createModel, {
   name: "create_model",
-  aliases: ["blender_create_model"],
+
   summary: "Build a planned model's first version with a TypeScript script",
   description:
     "Build a planned model's first version from a TypeScript script. Saves the script and GLB, and returns geometry, automatic checks and a preview. If it fails nothing is saved: correct the code and call again. To change a model that has a version, use refine_model.",
@@ -294,7 +294,7 @@ const buildModel = agentTool(createModel, {
 
 const changeModel = agentTool(refineModel, {
   name: "refine_model",
-  aliases: ["blender_refine_model"],
+
   summary: "Change a model with edits to its script",
   description: `Save a new version of a model. Send one of: edits, exact replacements in the selected version's script ([] reruns it on changed modules), or code with rebuild: true, a whole new script. A finished file, such as an import or a model made with Python, takes code alone: import model from "model", import { moving } from "flesh", export default moving(model, { parts }) with the parts that change; the rest stays. Code sent again replaces that script and starts from the same file. Fails with \`conflict\` if someone else changed the model since.`,
   kind: "model",
@@ -451,7 +451,7 @@ export const toolOperations: Operation[] = [
   savesPicture(
     agentTool(inspectModel, {
       name: "inspect_model",
-      aliases: ["blender_inspect_model"],
+
       summary: "Draw a model from one view, or as a review or close-up sheet",
       description:
         "Draw a model's selected GLB. review is a sheet of five views; contacts are close-ups of the places the checks named, and where parts cross or leave a slit; portrait is a character's head; world is the pack's world. wireframe shows the exported triangles as dark lines on grey clay.",
@@ -472,7 +472,7 @@ export const toolOperations: Operation[] = [
   ),
   agentTool(queryModel, {
     name: "query_model",
-    aliases: ["blender_query_model"],
+
     summary: "Run a TypeScript script on a saved model and read what it prints, saving nothing",
     description:
       'Ask about a saved model with TypeScript that prints: import model, { parts, clips, bones, sockets } from "model"; console.log(parts, model.lid.bounds). model has the shape of every part by name. Returns what console.log said, and saves nothing.',

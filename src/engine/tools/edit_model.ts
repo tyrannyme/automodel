@@ -2,7 +2,7 @@ import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { getPack, updateModel, updateModelReviews } from "../../main/store.ts";
 import { acceptanceSchema, cleanAcceptance } from "../../shared/model-review.ts";
-import { CatkitError } from "../../shared/errors.ts";
+import { CatkitError, notFound } from "../../shared/errors.ts";
 import { TRIANGLE_BUDGET_RANGE } from "../../shared/triangle-budget.ts";
 import { modelDetails } from "../lib/model-details.ts";
 
@@ -78,6 +78,14 @@ export default defineTool({
         "A model becomes ready through a review.",
         "Call review { models }, with mode: blockout for a blockout.",
       );
+    const { selectedRevisionId } = defined;
+    if (
+      selectedRevisionId &&
+      !getPack(packId)
+        .models.find((model) => model.id === modelId)
+        ?.revisions.some(({ id }) => id === selectedRevisionId)
+    )
+      throw notFound(`This model has no version ${selectedRevisionId}.`);
     const criteria = acceptance && cleanAcceptance(acceptance);
     updateModel(packId, modelId, defined);
     // Saved once the edit has succeeded: an unknown revision fails it.

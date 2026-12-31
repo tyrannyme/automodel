@@ -369,9 +369,8 @@ test("a model made with Python keeps what it has, and changes with a script for 
   assert.equal((await ok("pack_context", { packId, module: "parts" })).module.code, modules.parts);
   await inspect("review");
   const to = path.join(userData, "out");
-  for (const format of ["glb", "blend", "fbx"])
+  for (const format of ["glb", "fbx"])
     await ok("export_models", { packId, models: [model.modelId], to, format });
-  assert.equal(fs.readFileSync(path.join(to, "lantern.blend"), "utf8"), "BLENDER scene");
 
   const input = { ...model, note: "x", edits: [{ oldText: "size=1", newText: "size=2" }] };
   assert.match((await fails("refine_model", input)).message, /The script of Lantern is Python/);

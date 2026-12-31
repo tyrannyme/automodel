@@ -54,6 +54,14 @@
         "error": "bad_input"
       },
       {
+        "run": ["claim", "release", "Crate", "--as", "mia"],
+        "env": {
+          "CATKIT_PACK": ""
+        },
+        "error": "bad_input",
+        "says": "re:which pack"
+      },
+      {
         "run": ["claim", "release", "--as", "mia"],
         "out": {
           "released": 1

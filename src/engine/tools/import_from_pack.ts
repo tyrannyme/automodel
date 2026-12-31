@@ -2,6 +2,7 @@ import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { copyFromPack, getPack } from "../../main/store.ts";
 import { packModuleName } from "../../shared/pack.ts";
+import { badInput, notFound } from "../../shared/errors.ts";
 
 export default defineTool({
   inputSchema: z.object({
@@ -25,14 +26,26 @@ export default defineTool({
   }),
   execute({ packId, fromPackId, modules, paletteIds, modelIds }) {
     if (!modules?.length && !paletteIds?.length && !modelIds?.length)
-      throw new Error("Name at least one module, palette or model to copy.");
+      throw badInput("Name at least one module, palette or model to copy.");
+    if (packId === fromPackId)
+      throw badInput("Copy from another pack; this pack already has its own items.");
+    const source = getPack(fromPackId);
+    const items = [
+      ["module", modules, source.modules?.map(({ name }) => name)],
+      ["palette", paletteIds, source.palettes?.map(({ id }) => id)],
+      ["model", modelIds, source.models.map(({ id }) => id)],
+    ] as const;
+    for (const [kind, wanted, there] of items) {
+      const missing = wanted?.find((item) => !there?.includes(item));
+      if (missing !== undefined) throw notFound(`${source.name} has no ${kind} ${missing}.`);
+    }
     const copied = copyFromPack(packId, fromPackId, {
       ...(modules && { modules }),
       ...(paletteIds && { paletteIds }),
       ...(modelIds && { modelIds }),
     });
     return {
-      from: { packId: fromPackId, name: getPack(fromPackId).name },
+      from: { packId: fromPackId, name: source.name },
       ...copied,
       ...(copied.models.length && {
         next: "The copies belong to this pack now: change them with refine_model, which runs their scripts on this pack's modules.",

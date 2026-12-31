@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { PlaygroundScene } from "./pack.ts";
 import { uuid, vector3 } from "./schema-json.ts";
+import { badInput } from "./errors.ts";
 
 export const playgroundTimeoutMs = 25_000;
 /** How long a request may wait for the viewport while other agents use it. */
@@ -100,7 +101,7 @@ export function gameSheetSize({ paths, command }: GameCameraInput) {
   const width = command.width * command.distances.length;
   const height = command.height * paths.length;
   if (width > 4096 || height > 4096 || width * height > 4_194_304)
-    throw new Error(
+    throw badInput(
       "The sheet exceeds 4096 pixels per side or 4 megapixels. Ask for fewer models or distances.",
     );
   return { width, height };

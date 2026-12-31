@@ -1,7 +1,7 @@
 import { gzipSync } from "node:zlib";
 import { defineTool } from "../lib/define-tool.ts";
 import { currentInvocation } from "../context.ts";
-import { readEffects } from "../../main/store.ts";
+import { savedEffects } from "../lib/saved-effects.ts";
 import { effectRows, effectText, previewSchema } from "../../shared/effects.ts";
 
 export default defineTool({
@@ -9,7 +9,7 @@ export default defineTool({
     "Play saved effects on dark and light at 640×360. Return frame strips, video paths, counts, coverage and warnings. Use a moving mount for trails, or speed for a fast one.",
   inputSchema: previewSchema,
   async execute({ packId, set, effects, ...options }) {
-    const source = readEffects(packId, set);
+    const source = savedEffects(packId, set);
     const invocation = currentInvocation();
     if (!invocation?.effects) throw new Error("Preview needs a running renderer");
     const previews = [];

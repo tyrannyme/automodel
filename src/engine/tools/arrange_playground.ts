@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { carryPieces, occupied, seat } from "../../shared/scene-fit.ts";
 import { attachmentSchema } from "../../shared/scene-shots.ts";
 import { mapCells } from "../../shared/ground.ts";
@@ -57,6 +58,7 @@ import {
   transformObjects,
   ungroupObjects,
 } from "../../shared/scene-groups.ts";
+import { badInput, notFound } from "../../shared/errors.ts";
 
 /** The most objects one arrange_playground call may add, arrays included. */
 export const maxCreatedObjects = 1000;
@@ -420,7 +422,16 @@ export default defineTool({
     // Imported before the scene's lock is taken, since the import takes the pack's own.
     // A new HDRI is removed again if the batch then fails, so the pack only gains
     // HDRIs its scenes use.
-    const known = new Set((getPack(input.packId).hdris ?? []).map((item) => item.path));
+    const pack = getPack(input.packId);
+    const known = new Set((pack.hdris ?? []).map((item) => item.path));
+    if (input.hdriFile && !fs.statSync(input.hdriFile.path, { throwIfNoEntry: false })?.isFile())
+      throw notFound(`There is no file ${input.hdriFile.path}.`, "Check the path.");
+    const hdri = !input.hdriFile && input.environment?.hdri?.path;
+    if (hdri && !known.has(hdri))
+      throw notFound(`The pack has no HDRI ${hdri}.`, "Copy one into the pack with hdriFile.");
+    for (const { set, effect } of input.effects ?? [])
+      if (!pack.effectSets?.some(({ name, effects }) => name === set && effects.includes(effect)))
+        throw notFound(`Unknown effect ${effect} in set ${set}.`, "read_effects lists them.");
     const imported = input.hdriFile
       ? importHdri(input.packId, input.hdriFile.path, {
           ...(input.hdriFile.name ? { name: input.hdriFile.name } : {}),
@@ -527,26 +538,26 @@ function arrangeScene(
       0,
     );
   if (creating > maxCreatedObjects)
-    throw new Error(
+    throw badInput(
       `This call would add ${creating} objects; one call adds at most ${maxCreatedObjects}. Split it, or use fewer or smaller arrays.`,
     );
   return updateScene(input.packId, input.sceneId, (source, pack) => {
-    if (!source) throw new Error("Playground scene not found in this pack.");
+    if (!source) throw notFound("Playground scene not found in this pack.");
     let scene = structuredClone(source);
     const spots = modelSpots(pack);
     const joining = new Set<string>();
     const original = new Map(source.objects.map((object) => [object.id, object]));
     const touched = new Set<string>();
     if (input.clear && input.removals)
-      throw new Error("clear removes every object: leave removals out.");
+      throw badInput("clear removes every object: leave removals out.");
     const removals = input.clear ? [...original.keys()] : (input.removals ?? []);
     for (const objectId of [
       ...removals,
       ...(input.updates ?? []).map((update) => update.objectId),
     ]) {
-      if (!original.has(objectId)) throw new Error(`Unknown scene object: ${objectId}`);
+      if (!original.has(objectId)) throw notFound(`Unknown scene object: ${objectId}`);
       if (touched.has(objectId))
-        throw new Error(`Duplicate or conflicting operation for scene object: ${objectId}`);
+        throw badInput(`Duplicate or conflicting operation for scene object: ${objectId}`);
       touched.add(objectId);
     }
     const slots = colorSlots(pack);
@@ -563,7 +574,7 @@ function arrangeScene(
         const known = slots(object.modelId);
         for (const [slot, value] of Object.entries(update.colors ?? {}))
           if (value !== null && !known.some((item) => item.name === slot))
-            throw new Error(
+            throw notFound(
               `Model ${object.modelId} has no colour slot "${slot}". Its slots: ${
                 known.map((item) => item.name).join(", ") || "none"
               }.`,
@@ -600,7 +611,7 @@ function arrangeScene(
     const copyIds = new Map(copies.map(({ id, duplicate }) => [duplicate.objectId, id]));
     for (const { duplicate, id } of copies) {
       const sourceObject = original.get(duplicate.objectId);
-      if (!sourceObject) throw new Error(`Unknown scene object: ${duplicate.objectId}`);
+      if (!sourceObject) throw notFound(`Unknown scene object: ${duplicate.objectId}`);
       const copy = structuredClone(sourceObject);
       copy.id = id;
       if (copy.attached) {
@@ -617,7 +628,7 @@ function arrangeScene(
     for (const addition of input.additions ?? []) {
       const model = pack.models.find((item) => item.id === addition.modelId);
       if (!model || !selectedRevision(model))
-        throw new Error(`Model ${addition.modelId} has no selected GLB revision.`);
+        throw notFound(`Model ${addition.modelId} has no selected GLB revision.`);
       const object: SceneObject = {
         id: crypto.randomUUID(),
         modelId: addition.modelId,
@@ -645,8 +656,8 @@ function arrangeScene(
         const ids: string[] = [];
         const add = (modelId: string, parent?: SceneObject, spot = array.spot!) => {
           if (array.shape === "spots" && --remaining < 0)
-            throw new Error("One call adds at most 1,000 objects.");
-          if (!available.has(modelId)) throw new Error("No selected GLB for " + modelId);
+            throw badInput("One call adds at most 1,000 objects.");
+          if (!available.has(modelId)) throw notFound("No selected GLB for " + modelId);
           let object: SceneObject = {
             id: crypto.randomUUID(),
             modelId,
@@ -679,7 +690,7 @@ function arrangeScene(
           for (const cell of mapCells(array.rows!, array.legend!)) {
             const acceptance = models.get(cell.id)?.acceptance;
             if (!acceptance?.edges)
-              throw new Error(
+              throw badInput(
                 "Map tiles need acceptance.edges at row " +
                   (cell.row + 1) +
                   ", column " +
@@ -688,7 +699,7 @@ function arrangeScene(
               );
             size ??= tileSize(acceptance);
             if (size !== tileSize(acceptance))
-              throw new Error("Use the same cell size throughout a map.");
+              throw badInput("Use the same cell size throughout a map.");
             const object = add(cell.id);
             object.position = [x + size * cell.column, y, z + size * cell.row];
             object.rotation = [0, (cell.turn * Math.PI) / 2, 0];
@@ -711,7 +722,7 @@ function arrangeScene(
               if (!taken.has(parent.id + "/" + mount.name)) add(array.modelId!, parent, mount.name);
             }
           if (!found && !matches().length)
-            throw new Error("Missing spot " + pattern + " on " + array.onto);
+            throw notFound("Missing spot " + pattern + " on " + array.onto);
         }
         if (array.group && ids.length) {
           const result = groupObjects(scene, ids, array.group === true ? array.shape : array.group);
@@ -723,21 +734,21 @@ function arrangeScene(
 
       const sources = (array.objectIds ?? []).map((id) => {
         const source = scene.objects.find((object) => object.id === id);
-        if (!source) throw new Error(`Unknown scene object: ${id}`);
+        if (!source) throw notFound(`Unknown scene object: ${id}`);
         return source;
       });
       const modelId = sources[0]?.modelId ?? array.modelId!;
       const model = pack.models.find((item) => item.id === modelId);
-      if (!model) throw new Error(`Unknown model: ${modelId}`);
+      if (!model) throw notFound(`Unknown model: ${modelId}`);
       const parts =
         array.part === "*"
           ? model.acceptance?.separateParts?.length
             ? model.acceptance.separateParts
             : spots.kit(modelId).all()
           : undefined;
-      if (parts && !parts.length) throw new Error("No named mesh nodes in " + model.name);
+      if (parts && !parts.length) throw notFound("No named mesh nodes in " + model.name);
       if (parts && (remaining -= parts.length) < 0)
-        throw new Error("One call adds at most 1,000 objects.");
+        throw badInput("One call adds at most 1,000 objects.");
       const layout = { ...array, shape: array.shape, count: parts?.length ?? array.count! };
       const shape = { row: "row", grid: "grid", circle: "ring" }[array.shape];
       const groupName =
@@ -758,7 +769,7 @@ function arrangeScene(
         continue;
       }
       if (!selectedRevision(model))
-        throw new Error(`Model ${modelId} has no selected GLB revision.`);
+        throw notFound(`Model ${modelId} has no selected GLB revision.`);
       const template: SceneObject = {
         id: "",
         modelId,
@@ -789,14 +800,14 @@ function arrangeScene(
     for (const change of input.groups ?? []) {
       for (const id of change.objectIds ?? [])
         if (!scene.objects.some((object) => object.id === id))
-          throw new Error(`Unknown scene object: ${id}`);
+          throw notFound(`Unknown scene object: ${id}`);
       let groupId = change.groupId;
       if (groupId === undefined) {
         ({ scene, groupId } = groupObjects(scene, change.objectIds!, change.name));
         createdGroupIds.push(groupId);
       } else {
         if (!scene.groups?.some((group) => group.id === groupId))
-          throw new Error(`Unknown group: ${groupId}`);
+          throw notFound(`Unknown group: ${groupId}`);
         if (change.ungroup) {
           const members = groupMembers(scene, groupId).map((object) => object.id);
           scene = ungroupObjects(scene, members);
@@ -837,7 +848,7 @@ function arrangeScene(
       const known = (ids: string[]) => {
         for (const id of ids)
           if (!scene.objects.some((object) => object.id === id))
-            throw new Error(`Unknown scene object: ${id}`);
+            throw notFound(`Unknown scene object: ${id}`);
       };
       for (const { objectIds, axis, to } of input.align ?? []) {
         known(objectIds);
@@ -856,7 +867,7 @@ function arrangeScene(
     if (input.camera) {
       const target = scene.cameraTarget ?? [0, 0.7, 0];
       if (input.camera.every((value, axis) => value === target[axis]))
-        throw new Error("Camera position must differ from its target.");
+        throw badInput("Camera position must differ from its target.");
       scene.camera = input.camera;
     }
     // A removal can leave a group empty; it goes with its last member.
@@ -931,10 +942,10 @@ function heldPose(
   asked: { clip: string; seconds?: number | undefined },
   clips: GlbClip[],
 ): ScenePose {
-  if (part) throw new Error("A kit part has no clips to hold. Pose a whole model.");
+  if (part) throw badInput("A kit part has no clips to hold. Pose a whole model.");
   const clip = clips.find(({ name }) => name.toLowerCase() === asked.clip.toLowerCase());
   if (!clip)
-    throw new Error(
+    throw notFound(
       `Model ${modelId} has no clip "${asked.clip}". Its clips: ${
         clips.map(({ name, seconds }) => `${name} (${seconds} s)`).join(", ") || "none"
       }.`,

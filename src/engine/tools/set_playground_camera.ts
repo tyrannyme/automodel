@@ -21,6 +21,7 @@ import {
 } from "../lib/playground.ts";
 import { sentAs, uuid, vector3 } from "../../shared/schema-json.ts";
 import { cameraFocusDistance } from "../../shared/camera-focus.ts";
+import { badInput, CatkitError, notFound } from "../../shared/errors.ts";
 
 const side = z.number().int().min(64).max(4096);
 const shotInputSchema = z
@@ -95,7 +96,7 @@ type Framing = Omit<
 >;
 
 const sceneOf = (scene: PlaygroundScene | undefined): PlaygroundScene => {
-  if (!scene) throw new Error("Playground scene was removed while setting the camera.");
+  if (!scene) throw notFound("Playground scene was removed while setting the camera.");
   return scene;
 };
 
@@ -143,7 +144,7 @@ async function saveShot(
   const { base64, width, height } = drawn;
   const film = wanted.film === undefined ? found?.film : wanted.film;
   if (film && (width > 1920 || height > 1080))
-    throw new Error("A shot with a film can be up to 1920 × 1080.");
+    throw badInput("A shot with a film can be up to 1920 × 1080.");
   // Drawn before it is saved, so that a film that can't be made isn't kept.
   const filmed = film
     ? await callFilm(
@@ -186,19 +187,19 @@ export default defineTool({
   async execute({ packId, sceneId, focusObjectId, shot, ...camera }, ctx) {
     const pack = getPack(packId);
     const scene = sceneId ? pack.scenes.find((scene) => scene.id === sceneId) : pack.scenes[0];
-    if (!scene) throw new Error("Playground scene not found in this pack.");
+    if (!scene) throw notFound("Playground scene not found in this pack.");
     if (focusObjectId && !scene.objects.some((object) => object.id === focusObjectId))
-      throw new Error(`Unknown focus object: ${focusObjectId}`);
+      throw notFound(`Unknown focus object: ${focusObjectId}`);
     if (
       focusObjectId &&
       scene.objects.find((object) => object.id === focusObjectId)?.hidden === true
     )
-      throw new Error(`Focus object ${focusObjectId} is hidden.`);
+      throw badInput(`Focus object ${focusObjectId} is hidden.`);
     for (const id of camera.frameObjectIds ?? []) {
       const object = scene.objects.find((object) => object.id === id);
-      if (!object) throw new Error(`Unknown scene object: ${id}`);
+      if (!object) throw notFound(`Unknown scene object: ${id}`);
       if (object.hidden === true)
-        throw new Error(`Scene object ${id} is hidden and cannot be framed.`);
+        throw badInput(`Scene object ${id} is hidden and cannot be framed.`);
     }
     if (shot) return saveShot(pack, scene, shot, camera, ctx.abortSignal);
     const result = await callPlayground(
@@ -211,10 +212,13 @@ export default defineTool({
     // Saved from the scene as it is now, inside the pack's lock, so a change another
     // agent made while the viewport moved is kept.
     updateScene(packId, scene.id, (latest) => {
-      if (!latest) throw new Error("Playground scene was removed while setting the camera.");
+      if (!latest) throw notFound("Playground scene was removed while setting the camera.");
       if (focusObjectId) {
         if (JSON.stringify(latest) !== JSON.stringify(scene))
-          throw new Error("The playground changed while focusing. Inspect it again.");
+          throw new CatkitError(
+            "conflict",
+            "The playground changed while focusing. Inspect it again.",
+          );
         const subject = result.objects.find((object) => object.id === focusObjectId);
         if (!subject?.bounds) throw new Error("The focus object has no loaded bounds.");
         latest.postprocessing = {

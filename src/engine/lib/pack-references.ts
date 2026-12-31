@@ -1,5 +1,6 @@
 import { getPack, readAsset } from "../../main/store.ts";
 import type { PolyHavenUse } from "../../shared/polyhaven.ts";
+import { badInput, notFound } from "../../shared/errors.ts";
 
 /** An image a script gets, by the ID of its reference. */
 export interface ScriptImage {
@@ -26,11 +27,11 @@ export function referenceImages(packId: string, referenceIds: string[]) {
   const result: Record<string, ScriptImage> = {};
   for (const id of referenceIds) {
     const reference = available.find((item) => item.id === id);
-    if (!reference) throw new Error(`Reference ${id} does not belong to this pack.`);
+    if (!reference) throw notFound(`Reference ${id} does not belong to this pack.`);
     const match = /^data:image\/(png|jpeg|webp);base64,(.+)$/s.exec(
       readAsset(packId, reference.path),
     );
-    if (!match) throw new Error(`Reference ${id} is not a supported image.`);
+    if (!match) throw badInput(`Reference ${id} is not a supported image.`);
     result[id] = {
       name: reference.name,
       bytes: Buffer.from(match[2]!, "base64"),

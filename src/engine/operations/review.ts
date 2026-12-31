@@ -12,7 +12,7 @@ import {
   type ReviewImage,
 } from "../lib/ready-review.ts";
 import { packFile } from "../../main/store.ts";
-import { CatkitError } from "../../shared/errors.ts";
+import { badInput, notFound, CatkitError } from "../../shared/errors.ts";
 import { faceFeatures } from "../../shared/model-review.ts";
 import { findNamed } from "../names.ts";
 import { replyPictureBytes } from "../protocol.ts";
@@ -226,10 +226,10 @@ export const reviewOperations = [
     async run({ by: chosen, set, effects, mount, models, ...rest }, run) {
       if (set || effects) {
         if (!set || !effects || models)
-          throw new Error("Give set and effects together, without models.");
-        if (chosen && chosen !== "agent") throw new Error("Effect reviews use an agent verdict.");
+          throw badInput("Give set and effects together, without models.");
+        if (chosen && chosen !== "agent") throw badInput("Effect reviews use an agent verdict.");
         const version = getPack(rest.packId).effectSets?.find((s) => s.name === set)?.version;
-        if (!version) throw new Error("Unknown effect set");
+        if (!version) throw notFound(`Unknown effect set ${set}.`);
         const output = await run.perform("preview_effects", {
           packId: rest.packId,
           set,
@@ -253,7 +253,7 @@ export const reviewOperations = [
           },
         };
       }
-      if (!models) throw new Error("Give models or set and effects.");
+      if (!models) throw badInput("Give models or set and effects.");
       const { packId, mode, scope, stills } = rest;
       const { services, owner, signal } = run;
       const by = chosen ?? services.settings().review.by;
@@ -339,7 +339,12 @@ export const reviewOperations = [
           verdicts.length !== pending.effects.length ||
           !pending.effects.every((name) => verdicts.some((v) => v.model === name))
         )
-          throw new Error("Submit each reviewed effect once.");
+          throw badInput("Submit each reviewed effect once.");
+        if (verdicts.some((v) => (v.verdict === "ready") === !!v.defects.length))
+          throw badInput("Give defects for revise only.");
+        const current = getPack(pending.packId).effectSets?.find((s) => s.name === pending.set);
+        if (current?.version !== pending.version)
+          throw new CatkitError("conflict", "The effect set changed. Review it again.");
         const data = recordEffectReview(pending.packId, pending.set, pending.version, verdicts);
         fs.rmSync(file, { force: true });
         return { data, passed: verdicts.every((v) => v.verdict === "ready") };

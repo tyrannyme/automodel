@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { heldLibrary, runningEngine, type Place } from "../engine/client.ts";
-import { libraryFolder, notWritable } from "../engine/library.ts";
+import { existingAbove, libraryFolder, notWritable } from "../engine/library.ts";
 import { goesBy, type JsonSchema, type OperationInfo } from "../engine/protocol.ts";
 import { CatkitError, errorInfo } from "../shared/errors.ts";
 import { nearest } from "../shared/nearest.ts";
@@ -141,8 +141,7 @@ export async function doctor({
     }),
     check("Library", () => {
       // The library isn't created here: the first call does that, in the nearest folder there is.
-      let there = library;
-      while (!fs.existsSync(there)) there = path.dirname(there);
+      const there = existingAbove(library);
       checkLibrary(library);
       const probe = path.join(there, `.catkit-doctor-${process.pid}`);
       try {

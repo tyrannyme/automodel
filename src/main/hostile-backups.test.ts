@@ -585,7 +585,7 @@ test("what a killed CatKit was writing stays out of a backup, also from an older
   assert.deepEqual(names.sort(), ["catkit-backup.json", "pack.json"]);
 });
 
-test("library.json and a restored pack.json are on the disk before they take their places", async (t) => {
+test("a saved pack, the files it names and a restored one are on the disk before they take their places", async (t) => {
   const { writeFileSync } = fs;
   const flushed: string[] = [];
   t.mock.method(
@@ -597,7 +597,10 @@ test("library.json and a restored pack.json are on the disk before they take the
     },
   );
   await goodBackup();
-  assert.deepEqual(flushed, ["library"]);
+  const model = flushed.findIndex((name) => name.includes(".glb."));
+  assert.equal(flushed[0], "library");
+  assert.ok(model > 0 && flushed.lastIndexOf("pack") > model, flushed.join());
+  flushed.length = 0;
   await restoreBackup(archive());
-  assert.deepEqual(flushed, ["library", "pack"]);
+  assert.deepEqual(flushed, ["pack"]);
 });

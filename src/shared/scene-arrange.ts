@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { PlaygroundScene, SceneObject } from "./pack.ts";
 import { vector2 } from "./schema-json.ts";
 import { duplicateObjects, groupObjects, selectionCenter } from "./scene-groups.ts";
+import { badInput } from "./errors.ts";
 
 /**
  * Arrays, align and distribute for playground objects. An array makes plain objects
@@ -224,7 +225,7 @@ export function arrayObjects(
 ): { scene: PlaygroundScene; ids: string[]; groupId?: string } {
   const chosen = new Set(ids);
   const members = scene.objects.filter((object) => chosen.has(object.id));
-  if (!members.length) throw new Error("Select objects to repeat.");
+  if (!members.length) throw badInput("Select objects to repeat.");
   const center = selectionCenter(members);
   // The slots turn the set about its centre from no turn at all; a lone object's own
   // heading only decides which side of it a ring lies, so that it faces as asked.

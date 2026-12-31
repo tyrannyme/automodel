@@ -1,4 +1,5 @@
 import { isPortablePathPart, unusableName } from "./portable-path.ts";
+import { badInput } from "./errors.ts";
 
 export type ModelRole = "deliverable" | "scene-support";
 export type ModelProvenance = { author?: string; license?: string; sourceUrl?: string };
@@ -13,15 +14,15 @@ export function normalizeModelFolder(folder: string): string {
   for (const part of parts) {
     const problem = unusableName(part);
     if (problem)
-      throw new Error(
+      throw badInput(
         `A folder can't be called ${JSON.stringify(part)}: ${problem}. Choose another name, such as ${JSON.stringify(`${part.replace(/[^\p{L}\p{N} _-]/gu, "").trim() || "Models"} 2`)}.`,
       );
     if (!/^[\p{L}\p{N} _.-]{1,80}$/u.test(part))
-      throw new Error(
+      throw badInput(
         "Use folder names of up to 80 letters, digits, spaces, hyphens, dots and underscores.",
       );
   }
-  if (value.length > 240) throw new Error("Model folder path is too long.");
+  if (value.length > 240) throw badInput("Model folder path is too long.");
   return parts.join("/");
 }
 

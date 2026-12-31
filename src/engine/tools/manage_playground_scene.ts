@@ -2,6 +2,7 @@ import { defineTool } from "../lib/define-tool.ts";
 import { z } from "zod";
 import { updateScene } from "../../main/store.ts";
 import { createEmptyScene, duplicateScene } from "../../shared/scene-management.ts";
+import { badInput, CatkitError, notFound } from "../../shared/errors.ts";
 
 const name = z.string().trim().min(1).max(80);
 const sceneId = z
@@ -36,9 +37,9 @@ export default defineTool({
       (found, pack) => {
         const source = input.action === "create" ? undefined : found;
         if (input.action !== "create" && !source)
-          throw new Error("Playground scene not found in this pack.");
+          throw notFound("Playground scene not found in this pack.");
         if (input.action !== "create" && !input.sceneId && pack.scenes.length > 1)
-          throw new Error(
+          throw badInput(
             `Say which scene to ${input.action} with sceneId: the pack has ${pack.scenes.length}.`,
           );
         if (
@@ -48,7 +49,7 @@ export default defineTool({
               !(input.action === "rename" && scene.id === source?.id),
           )
         )
-          throw new Error("A scene with this name already exists in the pack.");
+          throw new CatkitError("conflict", "A scene with this name already exists in the pack.");
         const scene =
           input.action === "create"
             ? createEmptyScene(input.name)

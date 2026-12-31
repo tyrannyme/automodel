@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { testEngine } from "../../tests/test-engine.ts";
-import { readDiscovery } from "./library.ts";
+import { makeLibrary, readDiscovery } from "./library.ts";
 
 // What CatKit keeps beside the packs: settings and jobs.
 
@@ -136,4 +136,28 @@ test("a file Windows is replacing or deleting is asked for again, not called unr
   fs.writeFileSync(file, '{"pid": 7}');
   refusals = 3;
   assert.equal(readDiscovery(library)?.pid, 7);
+});
+
+test("a library that can't be there is refused at once", (t) => {
+  const { library } = testEngine(t);
+  const file = path.join(library, "notes.txt");
+  fs.writeFileSync(file, "");
+  for (const place of [file, path.join(file, "library")]) {
+    assert.throws(() => makeLibrary(place), {
+      code: "bad_input",
+      message: /notes\.txt.* is a file/,
+    });
+    if (process.platform !== "win32")
+      assert.throws(() => readDiscovery(place), { code: "bad_input" });
+  }
+  // Node's own recursive mkdir never returns from this one.
+  if (process.platform === "linux")
+    assert.throws(() => makeLibrary("/proc/nope/library"), {
+      code: "failed",
+      message: /can't write/,
+    });
+  const deep = path.join(library, "a", "b");
+  makeLibrary(deep);
+  makeLibrary(deep);
+  assert.ok(fs.statSync(deep).isDirectory());
 });

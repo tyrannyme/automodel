@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { PolyHavenUse } from "../../shared/polyhaven.ts";
+import { badInput, notFound } from "../../shared/errors.ts";
 
 /**
  * A small client for Poly Haven's public API (https://api.polyhaven.com): CC0 textures, HDRIs
@@ -74,7 +75,7 @@ const idPattern = /^[A-Za-z0-9_]{1,80}$/;
 const resolutionPattern = /^[124]k$/;
 
 export function polyHavenId(id: string): string {
-  if (!idPattern.test(id)) throw new Error(`"${id}" is not a Poly Haven asset id.`);
+  if (!idPattern.test(id)) throw badInput(`"${id}" is not a Poly Haven asset id.`);
   return id;
 }
 
@@ -105,6 +106,11 @@ async function request(
     });
     return request(url, signal, timeout, true);
   }
+  if (response.status === 404)
+    throw notFound(
+      `Poly Haven has nothing at ${url}.`,
+      "polyhaven_search finds the IDs there are.",
+    );
   if (!response.ok) throw new Error(`Poly Haven answered ${response.status} for ${url}.`);
   return response;
 }
@@ -268,13 +274,13 @@ async function download(entry: FileEntry, target: string, signal?: AbortSignal):
 }
 
 function pickResolution(tree: FilesTree, maps: string[], wanted: string): string {
-  if (!resolutionPattern.test(wanted)) throw new Error('Resolution is like "1k", "2k" or "4k".');
+  if (!resolutionPattern.test(wanted)) throw badInput('Resolution is like "1k", "2k" or "4k".');
   const available = (map: string) => Object.keys(tree[map] ?? {});
   const common = available(maps[0]!).filter((resolution) =>
     maps.every((map) => available(map).includes(resolution)),
   );
   if (!common.includes(wanted))
-    throw new Error(
+    throw notFound(
       `${wanted} is not available for this asset. Available: ${common.sort((a, b) => parseInt(a) - parseInt(b)).join(", ")}.`,
     );
   return wanted;
@@ -341,8 +347,7 @@ export async function downloadPolyHavenTexture(
   signal?: AbortSignal,
 ): Promise<DownloadedTexture & { cached: boolean }> {
   const id = polyHavenId(rawId);
-  if (!resolutionPattern.test(resolution))
-    throw new Error('Resolution is like "1k", "2k" or "4k".');
+  if (!resolutionPattern.test(resolution)) throw badInput('Resolution is like "1k", "2k" or "4k".');
   const folder = path.join(polyHavenRoot(), "textures", id, resolution);
   const cached = readMeta<DownloadedTexture>(folder);
   if (cached && Object.values(cached.maps).every((name) => fs.existsSync(path.join(folder, name))))
@@ -352,7 +357,7 @@ export async function downloadPolyHavenTexture(
     info(id, signal),
     getJson<FilesTree>(`${api()}/files/${id}`, signal),
   ]);
-  if (asset.type !== 1) throw new Error(`${id} is not a texture.`);
+  if (asset.type !== 1) throw badInput(`${id} is not a texture.`);
   const normalMap = tree.nor_gl ? "nor_gl" : "nor_dx";
   const packed = Boolean(tree.arm);
   const needed = [
@@ -360,13 +365,13 @@ export async function downloadPolyHavenTexture(
     normalMap,
     ...(packed ? ["arm"] : ["Rough", ...(tree.AO ? ["AO"] : []), ...(tree.Metal ? ["Metal"] : [])]),
   ];
-  for (const map of needed) if (!tree[map]) throw new Error(`${id} has no ${map} map.`);
+  for (const map of needed) if (!tree[map]) throw notFound(`${id} has no ${map} map.`);
   pickResolution(tree, needed, resolution);
 
   const maps: Record<string, string> = {};
   for (const map of needed) {
     const file = fileFor(tree, map, resolution, ["jpg", "png"]);
-    if (!file) throw new Error(`${id} has no jpg or png ${map} at ${resolution}.`);
+    if (!file) throw notFound(`${id} has no jpg or png ${map} at ${resolution}.`);
     const key =
       map === "nor_gl" || map === "nor_dx"
         ? "normal"
@@ -404,8 +409,7 @@ export async function downloadPolyHavenHdri(
   signal?: AbortSignal,
 ): Promise<DownloadedHdri & { cached: boolean }> {
   const id = polyHavenId(rawId);
-  if (!resolutionPattern.test(resolution))
-    throw new Error('Resolution is like "1k", "2k" or "4k".');
+  if (!resolutionPattern.test(resolution)) throw badInput('Resolution is like "1k", "2k" or "4k".');
   const folder = path.join(polyHavenRoot(), "hdris", id, resolution);
   const cached = readMeta<DownloadedHdri>(folder);
   if (cached && fs.existsSync(cached.path)) return { ...cached, cached: true };
@@ -414,7 +418,7 @@ export async function downloadPolyHavenHdri(
     info(id, signal),
     getJson<FilesTree>(`${api()}/files/${id}`, signal),
   ]);
-  if (asset.type !== 0) throw new Error(`${id} is not an HDRI.`);
+  if (asset.type !== 0) throw badInput(`${id} is not an HDRI.`);
   pickResolution(tree, ["hdri"], resolution);
   const file = fileFor(tree, "hdri", resolution, ["hdr", "exr"])!;
   const target = path.join(folder, `${id}_${resolution}.${file.format}`);
@@ -479,8 +483,7 @@ export async function downloadPolyHavenModel(
   signal?: AbortSignal,
 ): Promise<DownloadedModel & { cached: boolean }> {
   const id = polyHavenId(rawId);
-  if (!resolutionPattern.test(resolution))
-    throw new Error('Resolution is like "1k", "2k" or "4k".');
+  if (!resolutionPattern.test(resolution)) throw badInput('Resolution is like "1k", "2k" or "4k".');
   const folder = path.join(polyHavenRoot(), "models", id, resolution);
   const cached = readMeta<DownloadedModel>(folder);
   if (cached && cached.files.every((name) => fs.existsSync(path.join(folder, name))))
@@ -490,18 +493,18 @@ export async function downloadPolyHavenModel(
     info(id, signal),
     getJson<FilesTree>(`${api()}/files/${id}`, signal),
   ]);
-  if (asset.type !== 2) throw new Error(`${id} is not a model.`);
+  if (asset.type !== 2) throw badInput(`${id} is not a model.`);
   pickResolution(tree, ["gltf"], resolution);
   const listed = tree.gltf?.[resolution]?.gltf as
     | (FileEntry & { include?: Record<string, FileEntry> })
     | undefined;
-  if (!listed?.url || !listed.include) throw new Error(`${id} has no glTF at ${resolution}.`);
+  if (!listed?.url || !listed.include) throw notFound(`${id} has no glTF at ${resolution}.`);
   const include = Object.entries(listed.include);
   if (!include.some(([name]) => name.endsWith(".bin")))
     throw new Error(`${id}'s glTF lists no .bin file.`);
   const total = listed.size + include.reduce((sum, [, entry]) => sum + entry.size, 0);
   if (total > maxModelBytes)
-    throw new Error(
+    throw badInput(
       `${id} at ${resolution} is ${Math.round(total / 1048576)} MB; choose a lower resolution.`,
     );
 

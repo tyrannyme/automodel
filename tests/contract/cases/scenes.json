@@ -99,7 +99,20 @@
           "--updates",
           "[{\"objectId\": \"00000000-0000-4000-8000-000000000000\", \"position\": [0, 0, 0]}]"
         ],
-        "error": "failed"
+        "error": "not_found"
+      },
+      {
+        "run": ["scene", "arrange", "--hdri-file", "{\"path\": \"none.hdr\"}"],
+        "error": "not_found"
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "--effects",
+          "[{\"set\": \"none\", \"effect\": \"flash\", \"position\": [0, 0, 0]}]"
+        ],
+        "error": "not_found"
       },
       {
         "run": ["scene", "show"],
@@ -366,7 +379,15 @@
       },
       {
         "run": ["effects", "preview", "none", "--effects", "flash"],
-        "error": "failed"
+        "error": "not_found"
+      },
+      {
+        "run": ["effects", "read", "sparks", "--effect", "none"],
+        "error": "not_found"
+      },
+      {
+        "run": ["effects", "save", "sparks", "--remove", "{\"effects\": [\"none\"]}"],
+        "error": "not_found"
       }
     ]
   }

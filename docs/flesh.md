@@ -80,8 +80,7 @@ released, and a version's .blend stays in the pack and ships in `Blend/`. `src/s
 script apart: none runs, and sending one is an error that says how to go on. To change such a model, start from its GLB
 as above, or write it anew. `guide { topic: "moving" }` is a dictionary from Blender's Python to Flesh.
 
-Saved data keeps its spelling: `source: "blender"`, `blendPath` and `.py` files. The tools answer to
-the names they had, such as `blender_create_model`, without being listed.
+Saved data keeps its spelling: `source: "blender"`, `blendPath` and `.py` files.
 
 ## Another Flesh
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { badInput } from "../../shared/errors.ts";
 
 export interface ScriptEdit {
   oldText: string;
@@ -76,12 +77,12 @@ export function applyScriptEdits(
     for (let at = result.indexOf(oldText); at >= 0; at = result.indexOf(oldText, at + 1))
       matches.push(at);
     if (!matches.length)
-      throw new Error(
+      throw badInput(
         `${label}: oldText was not found${index ? " after the earlier edits" : ""}. Copy it exactly from the current ${target.noun}, including indentation.${nearest(result, oldText, target)} Nothing was run or saved.`,
       );
     if (matches.length > 1) {
       const lines = matches.slice(0, 6).map((at) => lineAt(result, at));
-      throw new Error(
+      throw badInput(
         `${label}: oldText matches ${matches.length} places, at lines ${lines.join(", ")}. Include more surrounding lines so it matches once. Nothing was run or saved.`,
       );
     }
@@ -89,9 +90,9 @@ export function applyScriptEdits(
     result = result.slice(0, at) + newText + result.slice(at + oldText.length);
   }
   if (result === script)
-    throw new Error(`The edits leave the ${target.noun} unchanged. Nothing was run or saved.`);
+    throw badInput(`The edits leave the ${target.noun} unchanged. Nothing was run or saved.`);
   if (result.length > maxEditedScriptLength)
-    throw new Error(
+    throw badInput(
       `The edited ${target.noun} would be ${result.length} characters, over the ${maxEditedScriptLength} limit. ${target.tooLong}`,
     );
   return result;

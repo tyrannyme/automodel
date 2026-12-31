@@ -4,6 +4,7 @@ import { getPack, saveCapture, saveFilm } from "../../main/store.ts";
 import { findNamed } from "../names.ts";
 import { callFilm, callPlayground, callShot, filmView, playgroundView } from "../lib/playground.ts";
 import { uuid } from "../../shared/schema-json.ts";
+import { badInput, notFound } from "../../shared/errors.ts";
 
 export default defineTool({
   inputSchema: z.object({
@@ -24,16 +25,16 @@ export default defineTool({
   async execute({ packId, sceneId, shot: wanted, format = "png", ...size }, ctx) {
     const pack = getPack(packId);
     const scene = sceneId ? pack.scenes.find((scene) => scene.id === sceneId) : pack.scenes[0];
-    if (!scene) throw new Error("Playground scene not found in this pack.");
+    if (!scene) throw notFound("Playground scene not found in this pack.");
     const shot = wanted === undefined ? undefined : findNamed(wanted, scene.shots ?? [], "shot");
     const width = size.width ?? shot?.width ?? 1280;
     const height = size.height ?? shot?.height ?? 960;
     if (format !== "png") {
       if (!shot?.film)
-        throw new Error(
+        throw badInput(
           `${shot ? `${shot.name} has no film` : "Name the shot to film"}: set one with set_playground_camera's shot.film.`,
         );
-      if (width > 1920 || height > 1080) throw new Error("Films can be up to 1920 × 1080.");
+      if (width > 1920 || height > 1080) throw badInput("Films can be up to 1920 × 1080.");
       const { bytes, ...film } = await callFilm(
         { packId, sceneId: scene.id, shot: { ...shot, width, height, film: shot.film }, format },
         ctx.abortSignal,

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { readDisposable, writeJson } from "../main/json-file.ts";
-import { CatkitError } from "../shared/errors.ts";
+import { badInput, CatkitError } from "../shared/errors.ts";
 
 /** The app's own folder: settings and, unless told otherwise, the library. */
 export function userDataFolder(env: NodeJS.ProcessEnv = process.env): string {
@@ -30,15 +30,50 @@ export const notWritable = (library: string, cause: unknown) =>
     "Check that the folder is yours to write and that its disk isn't full.",
   );
 
+/** The folder itself, or the nearest one above it that exists. */
+export function existingAbove(folder: string): string {
+  let there = folder;
+  while (!fs.existsSync(there) && path.dirname(there) !== there) there = path.dirname(there);
+  return there;
+}
+
+const notFolder = (library: string, file: string) =>
+  badInput(
+    `The library can't be at ${library}: ${file === library ? "that" : file} is a file.`,
+    "Give a folder with --library or CATKIT_LIBRARY. A new one is made.",
+  );
+
+/** Makes the library's folder. */
+export function makeLibrary(library: string): void {
+  const there = existingAbove(library);
+  if (fs.statSync(there, { throwIfNoEntry: false })?.isDirectory() === false)
+    throw notFolder(library, there);
+  try {
+    // One at a time: Node's recursive mkdir never returns where a folder can't be made, as in /proc.
+    let folder = there;
+    for (const name of path.relative(there, library).split(path.sep).filter(Boolean)) {
+      folder = path.join(folder, name);
+      try {
+        fs.mkdirSync(folder);
+      } catch (error) {
+        // Another process made it meanwhile.
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      }
+    }
+  } catch (error) {
+    throw notWritable(library, error);
+  }
+}
+
 /**
  * Takes the library for one engine, or returns undefined when another has it. The
  * system holds the lock on SQLite's file and frees it however the process ends, so
  * there is no dead owner to recognise, on Windows either.
  */
 export function ownLibrary(library: string): { release(): void } | undefined {
+  makeLibrary(library);
   let database: DatabaseSync | undefined;
   try {
-    fs.mkdirSync(library, { recursive: true });
     const opened = (database = new DatabaseSync(path.join(library, "engine.lock")));
     opened.exec("PRAGMA busy_timeout = 0; BEGIN EXCLUSIVE");
     return { release: () => opened.close() };
@@ -73,7 +108,15 @@ export function processRuns(pid: number): boolean {
 
 const discoveryFile = (library: string) => path.join(library, "engine.json");
 
-export const readDiscovery = (library: string) => readDisposable<Discovery>(discoveryFile(library));
+export function readDiscovery(library: string): Discovery | undefined {
+  try {
+    return readDisposable<Discovery>(discoveryFile(library));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOTDIR")
+      throw notFolder(library, existingAbove(library));
+    throw notWritable(library, error);
+  }
+}
 
 export const publishDiscovery = (library: string, discovery: Discovery): void =>
   writeJson(discoveryFile(library), discovery, false);

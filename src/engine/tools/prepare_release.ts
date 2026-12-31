@@ -7,7 +7,7 @@ const pieceLimit = 12;
 
 export default defineTool({
   description:
-    "Check whether the pack is ready to release, without building anything. Every deliverable must be Ready. A GLB import can ship without a Blend file. The ZIP includes each selected version as GLB and FBX with a preview, plus its Blend file when it has one. It also includes palette atlases, the showcase scene with its picture, the license in full and a README. Returns what the license, the notes, the showcase scene and each model's collision will be, the suggested version, the pieces (counted by status and change when there are many), the blocking problems and the warnings (pack rules, the Godot check), each problem once with the pieces it applies to, and the releases built so far. Fix what you can; the user builds the ZIP from Releases in the app.",
+    "Check whether the pack is ready to release, without building anything. Every deliverable must be Ready. The ZIP includes each selected version as GLB and FBX with a preview. It also includes palette atlases, the showcase scene with its picture, the license in full and a README. Returns what the license, the notes, the showcase scene and each model's collision will be, the suggested version, the pieces (counted by status and change when there are many), the blocking problems and the warnings (pack rules, the Godot check), each problem once with the pieces it applies to, and the releases built so far. Fix what you can; the user builds the ZIP from Releases in the app.",
   inputSchema: z.object({ packId: z.string().uuid() }),
   async execute({ packId }) {
     const { check, summary } = await reviewRelease(packId);

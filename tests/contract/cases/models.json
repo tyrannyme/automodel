@@ -134,11 +134,21 @@
           "--note",
           "Nothing like it"
         ],
-        "error": "failed"
+        "error": "bad_input"
       },
       {
         "run": ["model", "refine", "Crate", "--note", "Nothing"],
-        "error": "failed"
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "model",
+          "edit",
+          "Crate",
+          "--selected-revision-id",
+          "00000000-0000-4000-8000-000000000000"
+        ],
+        "error": "not_found"
       },
       {
         "run": [
@@ -385,6 +395,36 @@
         }
       },
       {
+        "run": ["module", "save", "parts", "--code", "export const (;"],
+        "error": "bad_input",
+        "says": "re:^Module parts, line 1: "
+      },
+      {
+        "run": [
+          "module",
+          "save",
+          "lids",
+          "--code",
+          "import { lid } from \"parts\";\nexport const two = [lid, lid];\n"
+        ],
+        "error": "bad_input",
+        "says": "re:^Module lids, line 1: There is no lid"
+      },
+      {
+        "run": ["module", "save", "endless", "--code", "while (true);\nexport const a = 1;\n"],
+        "out": {
+          "created": true
+        }
+      },
+      {
+        "run": ["module", "save", "none", "--remove"],
+        "error": "not_found"
+      },
+      {
+        "run": ["pack", "show", "Market", "--module", "lids"],
+        "error": "not_found"
+      },
+      {
         "run": ["module", "save", "parts", "--remove"],
         "out": {
           "removed": true
@@ -452,7 +492,7 @@
       },
       {
         "run": ["model", "build", "Crate", "--code", "@none.ts", "--note", "x"],
-        "error": "bad_input"
+        "error": "not_found"
       },
       {
         "run": ["model", "build", "Crate", "--note", "x"],
@@ -552,7 +592,7 @@
         }
       },
       {
-        "run": ["model", "export", "lantern", "--to", "lantern.blend", "--format", "blend"],
+        "run": ["model", "export", "lantern", "--to", "lantern.vox", "--format", "vox"],
         "exit": 8,
         "out": {
           "files": [

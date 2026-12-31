@@ -539,9 +539,9 @@ export const answers: Record<string, Answer> = {
           object({
             packId: id,
             name: text,
-            models: some("Every model.", whole),
-            ready: some("Of the deliverables alone.", whole),
-            planned: some("Of the deliverables alone.", whole),
+            models: some("Its deliverables: scene support isn't counted.", whole),
+            ready: some("Of those.", whole),
+            planned: some("Of those.", whole),
             updatedAt: time,
           }),
         ),
@@ -637,7 +637,9 @@ export const answers: Record<string, Answer> = {
   },
   release_claims: {
     result: object({ released: whole }),
-    rules: ["Without packId it ends all of the owner's claims, whatever else is named."],
+    rules: [
+      "Without packId it ends all of the owner's claims, and takes no models, scenes or modules.",
+    ],
   },
   list_claims: { result: object({ claims }) },
   save_effects: {
@@ -1080,7 +1082,10 @@ export const answers: Record<string, Answer> = {
       allImporters: text.optional(),
       next: text.optional(),
     }),
-    rules: ["One of code, edits and remove. edits needs a module that exists."],
+    rules: [
+      "One of code, edits and remove. edits needs a module that exists.",
+      "The code is compiled with the modules it imports, and not run. A mistake there is bad_input, in a build's words, and nothing is saved.",
+    ],
   },
   project_palette: { result: object({ palettes: array(palette) }) },
   manage_playground_scene: {
@@ -1287,10 +1292,8 @@ export const answers: Record<string, Answer> = {
       total: whole.optional(),
       packs: array(record(text, z.unknown())).optional(),
       results: array(record(text, z.unknown())).optional(),
-      error: some("The library isn't installed. The call still succeeds.").optional(),
-      expectedPath: file.optional(),
-      sharedAcrossWorktrees: literal(true).optional(),
     }),
+    rules: ["missing while the library isn't installed."],
   },
   save_work_checkpoint: { result: checkpoint },
   polyhaven_search: {

@@ -2,6 +2,7 @@ import { Matrix3, Matrix4, Vector3 } from "three";
 import { accessorView, localMatrix, type GlbDocument } from "./glb-complexity.ts";
 import { parseGlb } from "./glb.ts";
 import type { Acceptance } from "./model-review.ts";
+import { badInput } from "./errors.ts";
 
 export const sides = ["xMin", "xMax", "yMin", "yMax"] as const;
 export type Side = (typeof sides)[number];
@@ -133,7 +134,7 @@ function recover(faces: Face[], size: number, edges: Labels): TileGrid | string 
 export function tileSize(acceptance?: Acceptance) {
   const grid = acceptance?.grid;
   if (!grid?.x || grid.x !== grid.y)
-    throw new Error("Ground tiles need equal grid.x and grid.y in metres.");
+    throw badInput("Ground tiles need equal grid.x and grid.y in metres.");
   return grid.x;
 }
 

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { PlaygroundScene } from "./pack.ts";
 import type { PlaygroundCamera } from "./playground-agent.ts";
 import { sentAs, vector3 } from "./schema-json.ts";
+import { badInput, notFound } from "./errors.ts";
 
 const name = z.string().trim().min(1);
 const vector = vector3(z.number());
@@ -141,8 +142,8 @@ export function validateAttachments(objects: PlaygroundScene["objects"]) {
     const path = new Set<string>();
     let id: string | undefined = start;
     while (id !== undefined && !checked.has(id)) {
-      if (!ids.has(id)) throw new Error("Attachment references a missing object.");
-      if (path.has(id)) throw new Error("Attachments cannot form a cycle.");
+      if (!ids.has(id)) throw notFound("Attachment references a missing object.");
+      if (path.has(id)) throw badInput("Attachments cannot form a cycle.");
       path.add(id);
       id = parents.get(id);
     }

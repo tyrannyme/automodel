@@ -41,7 +41,7 @@ skills and guide pages. `guide` explains how to
 work and holds the skills; the server's instructions send the agent there first.
 
 - Wherever a tool asks for an ID, a name does.
-- Wherever a tool takes a script in `code`, `@crate.py` is a file: by its whole path, or from the
+- Wherever a tool takes a script in `code`, `@crate.ts` is a file: by its whole path, or from the
   folder the client started CatKit in.
 - A build's result carries its render as an image, and its path under `images`. Pictures that
   would take a result past 6 MB stay files, and `warning` says which.

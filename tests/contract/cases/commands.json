@@ -135,5 +135,30 @@
         "next": "<any>"
       }
     ]
+  },
+  {
+    "name": "a library that can't be made",
+    "steps": [
+      {
+        "write": {
+          "file": "Not a folder."
+        }
+      },
+      {
+        "run": ["pack", "list", "--library", "file"],
+        "error": "bad_input",
+        "says": "re:is a file"
+      },
+      {
+        "run": ["pack", "list", "--library", "file/library"],
+        "error": "bad_input",
+        "says": "re:is a file"
+      },
+      {
+        "run": ["pack", "list", "--library", "file", "--standalone"],
+        "error": "bad_input",
+        "says": "re:is a file"
+      }
+    ]
   }
 ]

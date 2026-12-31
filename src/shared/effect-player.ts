@@ -1,6 +1,7 @@
 import { effectSize, continuousStrip } from "./effects.ts";
 import { Vector3, Quaternion } from "three";
 import type { EffectSet, Kind } from "./effects.ts";
+import { notFound } from "./errors.ts";
 
 export interface Mount {
   position?: Vector3;
@@ -70,7 +71,7 @@ export function playEffect(
   options: { size?: number; seed?: number; repeatSamples?: boolean; limit?: number } = {},
 ) {
   const effect = table.effects[name];
-  if (!effect?.emit) throw new Error("Unknown effect " + name);
+  if (!effect?.emit) throw notFound("Unknown effect " + name);
   const size = effectSize.parse(options.size) / 1000,
     seed = mix(effect.seed ?? 1, options.seed ?? 0);
   const loop = effect.loop ?? 0,

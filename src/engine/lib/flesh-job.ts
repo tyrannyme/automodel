@@ -1,4 +1,5 @@
 import { fork } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { decodeJpeg, encodePng } from "./image-limits.ts";
@@ -6,7 +7,8 @@ import { currentInvocation } from "../context.ts";
 import { fleshHome, fleshProgram } from "../flesh/home.ts";
 import { orderTextureSets } from "../../main/glb-texture-sets.ts";
 import { requireWholeGlb } from "../../main/glb-check.ts";
-import { CatkitError } from "../../shared/errors.ts";
+import { badInput, CatkitError } from "../../shared/errors.ts";
+import { writeGlb } from "../../shared/glb.ts";
 import { isPythonFile } from "../../shared/script-language.ts";
 import type { ProjectPalette } from "../../shared/project-palette.ts";
 import type { GeometryReport } from "./geometry-report.ts";
@@ -36,6 +38,81 @@ interface Answer {
   modules: string[];
   /** What is wrong with the script, and where. */
   wrong?: string;
+}
+
+/** What a script may import, by name. Its Python modules can't run. */
+const importable = (modules: [string, { path: string; code: string }][]) =>
+  Object.fromEntries(
+    modules.flatMap(([name, { path, code }]) => (isPythonFile(path) ? [] : [[name, code]])),
+  );
+
+/** What to do about an import that names a module written in Python. */
+function pythonAdvice(wrong: string, modules: [string, { path: string }][]): string {
+  const wanted = /can't import "([^"]+)"/.exec(wrong)?.[1]?.replace(/^\.\/|\.[jt]s$/g, "");
+  return wanted && modules.some(([name, { path }]) => name === wanted && isPythonFile(path))
+    ? `\nThe pack's module ${wanted} is Python. Write what you need of it as a TypeScript module with another name.`
+    : "";
+}
+
+/** The smallest saved model. */
+const triangle = () =>
+  writeGlb(
+    {
+      asset: { version: "2.0" },
+      scene: 0,
+      scenes: [{ nodes: [0] }],
+      nodes: [{ name: "Triangle", mesh: 0 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+      accessors: [
+        {
+          bufferView: 0,
+          componentType: 5126,
+          count: 3,
+          type: "VEC3",
+          min: [0, 0, 0],
+          max: [1, 1, 0],
+        },
+      ],
+      bufferViews: [{ buffer: 0, byteLength: 36 }],
+      buffers: [{ byteLength: 36 }],
+    },
+    new Uint8Array(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer),
+  );
+
+/** A name no module of a pack can have. */
+const stop = "not-run";
+
+/**
+ * Compiles a module with the ones it imports, and runs none of them: the script's first import
+ * throws, and by then every other one has been compiled and linked. Throws what a build would say.
+ */
+export async function compileModule(
+  name: string,
+  modules: Record<string, { path: string; code: string }>,
+  abortSignal?: AbortSignal,
+): Promise<void> {
+  const every = Object.entries(modules);
+  const compiled = randomUUID();
+  const { wrong } = await inProcess(
+    {
+      folder: fleshHome(),
+      limitMs: 60_000,
+      names: {},
+      job: {
+        name,
+        script: `import "${stop}"; import * as made from "${name}"; export default made;`,
+        modules: { ...importable(every), [stop]: `throw new Error("${compiled}");` },
+        // Some modules are for changing a saved model, and import "model".
+        change: triangle(),
+      },
+    },
+    abortSignal,
+  );
+  if (!wrong) throw new Error("Flesh did not check the module.");
+  if (wrong.includes(compiled)) return;
+  throw badInput(
+    `${wrong.replace(`, "${stop}"`, "").replace(`"${stop}", `, "")}${pythonAdvice(wrong, every)}\nNothing was saved.`,
+  );
 }
 
 /** JavaScript may take this much, besides what Flesh holds. */
@@ -68,9 +145,7 @@ export async function runFleshJob(options: {
     name: options.name,
     script: options.code,
     // All of them, so that a name that is written wrong can be told from one that isn't there.
-    modules: Object.fromEntries(
-      modules.flatMap(([name, { path, code }]) => (isPythonFile(path) ? [] : [[name, code]])),
-    ),
+    modules: importable(modules),
     ...(options.palette && { palette: coloursOf(options.palette) }),
     references: Object.fromEntries(
       Object.entries(images).map(([id, image]) => [id, pngOf(id, image)]),
@@ -93,13 +168,8 @@ export async function runFleshJob(options: {
     ),
   );
   if (wrong) {
-    const wanted = /can't import "([^"]+)"/.exec(wrong)?.[1]?.replace(/^\.\/|\.[jt]s$/g, "");
-    const python =
-      wanted && modules.some(([name, { path }]) => name === wanted && isPythonFile(path))
-        ? `\nThe pack's module ${wanted} is Python. Write what you need of it as a TypeScript module with another name.`
-        : "";
     throw new Error(
-      `${wrong}${python}${printed && `\nBefore that it printed:\n${printed.slice(-2000)}`}`,
+      `${wrong}${pythonAdvice(wrong, modules)}${printed && `\nBefore that it printed:\n${printed.slice(-2000)}`}`,
     );
   }
   const model = options.model ?? (glb && Buffer.from(orderTextureSets(Buffer.from(glb))));
@@ -134,7 +204,7 @@ function pngOf(id: string, { bytes, extension }: { bytes: Buffer; extension: str
     const { data, width, height } = decodeJpeg(bytes);
     return encodePng(data, { width, height });
   }
-  throw new Error(
+  throw badInput(
     `Reference ${id} is a ${extension.slice(1).toUpperCase()} picture, which a script can't read. Add it to the pack as a PNG or JPEG file.`,
   );
 }
