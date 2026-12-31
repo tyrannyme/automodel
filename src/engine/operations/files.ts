@@ -2,13 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { previewSavedBlenderRevision } from "../lib/blender-preview.ts";
-import { runBlenderJob, type BlenderGeometryReport } from "../lib/blender-job.ts";
-import { convertModelFile, exportFbx } from "../../main/model-convert.ts";
+import type { BlenderGeometryReport } from "../lib/blender-job.ts";
+import { exportFbx } from "../../main/model-convert.ts";
 import {
-  addModel,
   addModelReference,
   addReference,
-  addRevision,
   editModels,
   getPack,
   importConverted,
@@ -23,7 +21,6 @@ import { inspectGlbComplexity } from "../../shared/glb-complexity.ts";
 import { selectedRevision } from "../../shared/pack.ts";
 import { releaseSlug } from "../../shared/project-exports.ts";
 import { existingFile, failsChecks, operation, type Output, refuseExisting } from "../operation.ts";
-import { temporaryFolder } from "../../main/temporary.ts";
 import { writeWhole } from "../../main/whole-file.ts";
 
 const packId = z.string().uuid();
@@ -54,53 +51,12 @@ const imageTypes: Record<string, string> = {
   ".webp": "image/webp",
 };
 
-/**
- * Saves a .blend as a model's version, keeping it as the editable source. Blender first
- * copies the file's open scene, with its textures packed, as the library scene builds use.
- */
-async function importBlend(
-  packId: string,
-  modelId: string | undefined,
-  name: string,
-  file: string,
-  signal: AbortSignal,
-): Promise<string> {
-  const folder = temporaryFolder("import");
-  try {
-    const scene = path.join(folder, "scene.blend");
-    const { missingTextures } = await convertModelFile(file, scene);
-    const { model, sourceBlend, report } = await runBlenderJob({
-      sourceBlend: fs.readFileSync(scene),
-      code: "pass",
-      userPrompt: `Import ${path.basename(file)}`,
-      subject: `${name} import`,
-      abortSignal: signal,
-    });
-    if (!model || !report.meshCount)
-      throw new Error(`${path.basename(file)} has no meshes in its scene.`);
-    const target = modelId ?? addModel(packId, name).id;
-    addRevision(
-      packId,
-      target,
-      model,
-      "import",
-      missingTextures.length
-        ? `Imported Blender file · missing textures: ${missingTextures.join(", ")}`
-        : "Imported Blender file",
-      sourceBlend ? { blend: sourceBlend } : {},
-    );
-    return target;
-  } finally {
-    fs.rmSync(folder, { recursive: true, force: true });
-  }
-}
-
 export const fileOperations = [
   operation({
     name: "import_models",
-    summary: "Import GLB, FBX, VOX or Blender files as models",
+    summary: "Import GLB, glTF, FBX or VOX files as models",
     description:
-      "Import GLB, FBX, VOX or .blend files, each as a new model, or one file as a new version of modelId. One file returns checks and a preview; several return one line each.",
+      "Import GLB, glTF, FBX or VOX files, each as a new model, or one file as a new version of modelId. One file returns checks and a preview; several return one line each.",
     kind: "blender",
     listed: true,
     cli: { path: "model import", positional: ["files"] },
@@ -120,8 +76,7 @@ export const fileOperations = [
         const kind = path.extname(file).toLowerCase();
         let model: string;
         const before = new Set(getPack(packId).models.map(({ id }) => id));
-        if (kind === ".blend") model = await importBlend(packId, modelId, called, file, signal);
-        else if (kind === ".glb") {
+        if (kind === ".glb") {
           const pack = importModel(
             packId,
             modelId ?? null,
@@ -129,14 +84,16 @@ export const fileOperations = [
             (await fs.promises.readFile(file)).toString("base64"),
           );
           model = modelId ?? pack.models.findLast(({ id }) => !before.has(id))!.id;
-        } else if (kind === ".fbx" || kind === ".vox") {
+        } else if ([".fbx", ".gltf", ".vox"].includes(kind)) {
           const { pack } = await importConverted(packId, modelId ?? null, called, file);
           model = modelId ?? pack.models.findLast(({ id }) => !before.has(id))!.id;
         } else
           throw new CatkitError(
             "bad_input",
             `CatKit can't import ${path.basename(file)}.`,
-            "Use a .glb, .fbx, .vox or .blend file.",
+            kind === ".blend"
+              ? "Open it in Blender and export a GLB: File > Export > glTF 2.0."
+              : "Use a .glb, .gltf, .fbx or .vox file.",
           );
         if (folder && !modelId) editModels(packId, [{ modelIds: [model], folder }]);
         const saved = getPack(packId).models.find(({ id }) => id === model)!;
@@ -260,7 +217,12 @@ export const fileOperations = [
           }
           let leftOut: string[] = [];
           if (format === "fbx") {
-            ({ leftOut } = exportFbx(readModelBytes(packId, id), model.name, file, overwrite));
+            ({ leftOut } = await exportFbx(
+              readModelBytes(packId, id),
+              model.name,
+              file,
+              overwrite,
+            ));
             await new Promise(setImmediate);
           } else {
             const bytes =

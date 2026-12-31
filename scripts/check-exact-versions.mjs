@@ -14,6 +14,13 @@ const SECTIONS = [
 
 function isExact(spec) {
   if (/^(workspace|link|file):/.test(spec)) return true;
+  // One file of one release, which the lockfile holds to its checksum.
+  if (
+    /^https:\/\/github\.com\/[\w-]+\/[\w-]+\/releases\/download\/v\d+\.\d+\.\d+\/[\w.-]+$/.test(
+      spec,
+    )
+  )
+    return true;
   return EXACT.test(spec.replace(/^npm:.+@(?=[^@]+$)/, ""));
 }
 

@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { unchosen } from "./lib/agent-roles.ts";
@@ -30,8 +29,6 @@ const settingsSchema = z.object({
     .prefault({}),
   /** What a new model is asked for in: Python for Blender, or TypeScript for Flesh. */
   models: z.object({ engine: z.enum(["blender", "flesh"]).default("blender") }).prefault({}),
-  /** Flesh's folder, to check and draw finished GLBs without Blender. Without one Blender does it all. */
-  flesh: z.object({ folder: z.string().min(1).nullable().default(null) }).prefault({}),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -51,21 +48,6 @@ function savedSettings(userData: string): Record<string, unknown> | undefined {
 /** The person's settings, shared by every library of theirs. */
 export const readSettings = (userData: string): Settings =>
   settingsSchema.parse(savedSettings(userData) ?? {});
-
-/** That the folder holds Flesh. CatKit's folder isn't the shell's, so it must be a full path. */
-export function checkFlesh(folder: string): string {
-  const needed = ["flesh.wasm", "docs/guide.md", "src/ts/job.ts"];
-  const gone = needed.filter((file) => !fs.existsSync(path.join(folder, file)));
-  if (!path.isAbsolute(folder) || gone.length)
-    throw new CatkitError(
-      "missing",
-      path.isAbsolute(folder)
-        ? `There is no Flesh in ${folder}, or it is too old: it has no ${gone.join(" and no ")}.`
-        : `${JSON.stringify(folder)} isn't a full path.`,
-      "Run `catkit settings set flesh.folder FOLDER` with the full path of the folder that holds flesh.wasm. Flesh is at https://github.com/tyrannyme/flesh#install.",
-    );
-  return folder;
-}
 
 /** The settings as the agent's tools read their roles. Outside reviewers take over in `openReview`. */
 export function rolesFor(settings: Settings, by = settings.review.by): MessageRoles {
@@ -121,18 +103,6 @@ function change(userData: string, name: string, given: unknown): Settings {
   const parsed = settingsSchema.safeParse(settings);
   if (!parsed.success)
     throw new CatkitError("bad_input", `${name}: ${parsed.error.issues[0]!.message}`);
-  if (parsed.data.models.engine === "flesh" && !parsed.data.flesh.folder)
-    throw new CatkitError(
-      "bad_input",
-      name === "flesh.folder"
-        ? "New models are made with Flesh, which needs its folder."
-        : "Flesh needs its folder to make models, and none is set.",
-      name === "flesh.folder"
-        ? "Run `catkit settings set models.engine blender` first."
-        : "Install it from https://github.com/tyrannyme/flesh#install, then run `catkit settings set flesh.folder FOLDER` with its folder.",
-    );
-  if (parsed.data.flesh.folder && (group === "flesh" || value === "flesh"))
-    checkFlesh(parsed.data.flesh.folder);
   if (parsed.data.paid.mode === "allow" && parsed.data.paid.dailyLimitUsd === null)
     throw new CatkitError(
       "bad_input",

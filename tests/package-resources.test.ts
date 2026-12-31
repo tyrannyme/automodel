@@ -61,10 +61,7 @@ test("a package holds what CatKit reads and no trace of the checkout", async (co
   for (const { file } of sampleFixtures)
     assert.ok(fs.existsSync(path.join(resources, "fixtures", file)), file);
   const scripts = fs.readdirSync(path.join(resources, "scripts"));
-  assert.deepEqual(scripts.filter((name) => !/\.(py|gd)$/.test(name)).sort(), [
-    "flesh_job.ts",
-    "flesh_looks.ts",
-  ]);
+  assert.deepEqual(scripts.filter((name) => !/\.(py|gd)$/.test(name)).sort(), []);
   // Scripts named in the app's source, which read them from the package.
   for (const folder of ["src/main", "src/engine/lib", "src/engine/tools"])
     for (const name of fs.readdirSync(folder))

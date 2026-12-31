@@ -6,7 +6,7 @@ import { checkProviderSettings } from "./lib/provider-settings.ts";
 import { describeOperation } from "./operation.ts";
 import { operations } from "./operations.ts";
 import { createPaidGate } from "./paid.ts";
-import { checkFlesh, readSettings } from "./settings.ts";
+import { readSettings } from "./settings.ts";
 
 export { checkBlender, serveBlender } from "./blender-pool.ts";
 export { openEngine, runDaemon } from "./daemon.ts";
@@ -17,12 +17,5 @@ export function checkSettings(userData: string): void {
   readSettings(userData);
   checkProviderSettings(userData);
   createPaidGate(userData).spentToday();
-}
-/** What Flesh does here and from which folder; undefined without one. */
-export function fleshInUse(userData: string): string | undefined {
-  const { flesh, models } = readSettings(userData);
-  if (!flesh.folder) return undefined;
-  const work = models.engine === "flesh" ? "Makes new models" : "Checks and draws finished models";
-  return `${work}, from ${checkFlesh(flesh.folder)}`;
 }
 export const describeOperations = () => operations.map(describeOperation);

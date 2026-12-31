@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fleshHome } from "./flesh/home.ts";
 import { userDataFolder } from "./library.ts";
 import type { JsonSchema, OperationInfo } from "./protocol.ts";
-import { CatkitError } from "../shared/errors.ts";
 import type { Engine } from "../shared/script-language.ts";
 
 /**
@@ -12,31 +12,21 @@ import type { Engine } from "../shared/script-language.ts";
  */
 export function newModels(userData = userDataFolder()): { engine: Engine; folder?: string } {
   try {
-    const { models, flesh } = JSON.parse(
+    const { models } = JSON.parse(
       fs.readFileSync(path.join(userData, "settings.json"), "utf8"),
-    ) as { models?: { engine?: string }; flesh?: { folder?: string } };
-    if (models?.engine === "flesh" && flesh?.folder)
-      return { engine: "flesh", folder: flesh.folder };
+    ) as { models?: { engine?: string } };
+    if (models?.engine === "flesh") return { engine: "flesh", folder: fleshHome() };
   } catch {
     // No settings yet: the defaults.
   }
   return { engine: "blender" };
 }
 
-/** Flesh's own guide, from its folder: CatKit has no copy. */
-export function fleshGuide(folder: string): string {
-  try {
-    const text = fs.readFileSync(path.join(folder, "docs", "guide.md"), "utf8");
-    // Its command prints more pages, which are topics here.
-    return text.replaceAll(/`flesh guide ([\w-]+)`/g, '`guide { topic: "$1" }`');
-  } catch {
-    throw new CatkitError(
-      "missing",
-      `New models are made with Flesh, and its guide isn't in ${folder}.`,
-      "Have the user set flesh.folder to a folder that has Flesh in it, or models.engine to blender.",
-    );
-  }
-}
+/** Flesh's own guide. Its command prints more pages, which are topics here. */
+export const fleshGuide = (folder: string): string =>
+  fs
+    .readFileSync(path.join(folder, "docs", "guide.md"), "utf8")
+    .replaceAll(/`flesh guide ([\w-]+)`/g, '`guide { topic: "$1" }`');
 
 /** One of its other pages, `moving`, or a whole script to learn from, such as `gardener`. */
 export function fleshPage(folder: string, name: string): string | undefined {
@@ -105,7 +95,7 @@ function wording(audience: Audience): Record<string, Words> {
     },
     blender_inspect_model: {
       summary: "Draw a model from one view, or as a review or close-up sheet",
-      description: `Draw a model's selected GLB. review is a sheet of five views; contacts are close-ups of the places the checks named, and where parts cross or leave a slit; portrait is a character's head; world is the pack's world.${chat ? " expressions shows each expression at full weight. node draws one part by itself, and clip with seconds one moment of a clip." : ""} wireframe is only for models made with Blender.`,
+      description: `Draw a model's selected GLB. review is a sheet of five views; contacts are close-ups of the places the checks named, and where parts cross or leave a slit; portrait is a character's head; world is the pack's world.${chat ? " expressions shows each expression at full weight. node draws one part by itself, and clip with seconds one moment of a clip." : ""} wireframe shows the exported triangles as dark lines on grey clay.`,
     },
     pack_module: {
       summary: "Save, edit or remove code that several models' scripts import",

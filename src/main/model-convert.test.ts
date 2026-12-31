@@ -155,7 +155,7 @@ test(
       const glb = path.join(directory, `${name}.glb`);
       const fbx = path.join(directory, `${name}.fbx`);
       const { leftOut } = await convertModelFile(glb, fbx);
-      assert.deepEqual(leftOut, name === "maps" ? ["Lamp: Metallic, Roughness"] : []);
+      assert.deepEqual(leftOut, name === "maps" ? ["Lamp: metallic, roughness"] : []);
       assert.ok(!fs.readFileSync(fbx).includes("catkit-convert-"), "It names its folder.");
       const back = path.join(directory, `${name}-back.glb`);
       await convertModelFile(fbx, back);
@@ -375,59 +375,40 @@ test("a file that appears while CatKit converts a model stays", async () => {
   assert.equal(fs.readFileSync(output, "utf8"), "yours");
 });
 
-test("a model brings in only files from its own folder or below", { skip }, async () => {
-  const script = fileURLToPath(new URL("../../tests/blender_outside_test.py", import.meta.url));
-  const options = ["--background", "--factory-startup", "--python-exit-code", "1"];
-  const made = spawnSync(blender, [...options, "--python", script, "--", directory], {
-    encoding: "utf8",
-  });
-  assert.equal(made.status, 0, `${made.stdout}\n${made.stderr}`);
-  const shop = path.join(directory, "shop");
-  const pack = createPack("FBX textures");
-  const imported = await importConverted(pack.id, null, "Cart", path.join(shop, "missing.fbx"));
-  assert.deepEqual(imported.missingTextures, ["colormap.png"]);
-  assert.equal(
-    imported.pack.models[0]!.revisions[0]!.note,
-    "Imported FBX · missing textures: colormap.png",
-  );
-  /** Converts a model as an import does, and returns which pictures the result holds. */
-  const convert = async (name: string) => {
-    const output = path.join(directory, name.endsWith(".fbx") ? "out.glb" : "out.blend");
-    const { missingTextures } = await convertModelFile(path.join(shop, name), output, true);
-    const bytes = fs.readFileSync(output);
-    const held = ["private/secret.png", "shop/beside.png", "shop/maps/below.png"].filter(
-      (picture) => bytes.includes(fs.readFileSync(path.join(directory, picture))),
-    );
-    return { missingTextures, held };
+test("a glTF brings its buffers and pictures, but none from outside its folder", async () => {
+  const { document, binary } = parseGlb(
+    fs.readFileSync(new URL("../../fixtures/cart.glb", import.meta.url)),
+  ) as { document: any; binary: Uint8Array };
+  const shop = path.join(directory, "gltf", "shop");
+  fs.mkdirSync(path.join(shop, "maps"), { recursive: true });
+  const view = document.bufferViews[document.images[0].bufferView];
+  const start = view.byteOffset ?? 0;
+  const picture = Buffer.from(binary.subarray(start, start + view.byteLength));
+  fs.writeFileSync(path.join(shop, "shop parts.bin"), binary);
+  fs.writeFileSync(path.join(shop, "maps", "wood.png"), picture);
+  fs.writeFileSync(path.join(shop, "..", "secret.png"), picture);
+  fs.symlinkSync(path.join(shop, "..", "secret.png"), path.join(shop, "link.png"));
+  document.buffers[0].uri = "shop%20parts.bin";
+  const convert = async (uri: string) => {
+    document.images[0] = { uri };
+    fs.writeFileSync(path.join(shop, "cart.gltf"), JSON.stringify(document));
+    const output = path.join(directory, "gltf.glb");
+    const { missingTextures } = await convertModelFile(path.join(shop, "cart.gltf"), output, true);
+    const made = parseGlb(fs.readFileSync(output)) as { document: any; binary: Uint8Array };
+    const held = made.document.bufferViews[made.document.images[0].bufferView];
+    return { missingTextures, bytes: held.byteLength };
   };
-  for (const name of [
-    "absolute.fbx",
-    "relative.fbx",
-    "absolute.blend",
-    "relative.blend",
-    "library-beside.blend",
-  ]) {
-    // Except on Windows, Blender looks for an FBX's absolute path below the model, where nothing is.
-    const missing = name === "absolute.fbx" && process.platform !== "win32";
-    const why = missing ? "" : " (outside the model's folder)";
-    const missingTextures = [`secret.png${why}`];
-    assert.deepEqual(await convert(name), { missingTextures, held: [] }, name);
+  assert.deepEqual(await convert("maps/wood.png"), { missingTextures: [], bytes: picture.length });
+  for (const uri of ["../secret.png", path.join(shop, "..", "secret.png"), "link.png"]) {
+    const { missingTextures, bytes } = await convert(uri);
+    assert.deepEqual(missingTextures, [path.basename(uri)]);
+    assert.ok(bytes < 100, uri);
   }
-  const held = ["shop/beside.png", "shop/maps/below.png"];
-  for (const name of ["beside.fbx", "beside.blend"])
-    assert.deepEqual(await convert(name), { missingTextures: [], held }, name);
-  // Nor does the copy say which folders the file and its pictures were in, not even the end of a
-  // path that a shorter one was written over.
-  const copy = fs.readFileSync(path.join(directory, "out.blend"), "latin1");
-  const folders = new RegExp(`.{0,80}(?:shop|${path.basename(directory)})[\\\\/].{0,40}`, "g");
-  assert.deepEqual(copy.match(folders) ?? [], []);
-  await assert.rejects(convert("outside-library.blend"), /reads library\.blend from outside/);
-  await assert.rejects(convert("cache.blend"), /reads shape\.mdd from outside/);
-  if (fs.existsSync(path.join(shop, "nodes.blend")))
-    await assert.rejects(convert("nodes.blend"), /geometry nodes \(Reads a file\) read a file/);
+  document.buffers[0].uri = "../gone.bin";
+  await assert.rejects(convert("maps/wood.png"), /gone\.bin isn't beside it/);
 });
 
-test("a GLB that points at another file is refused before Blender opens it", async () => {
+test("a GLB that points at another file is refused", async () => {
   const glb = path.join(directory, "cart.glb");
   fs.copyFileSync(externalTexture, glb);
   const old = process.env.CATKIT_BLENDER;

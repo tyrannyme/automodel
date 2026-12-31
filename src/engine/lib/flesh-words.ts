@@ -5,7 +5,7 @@ export const madeByFlesh = (model: Uint8Array): boolean =>
   (parseGlb(model).document as { asset?: { generator?: string } }).asset?.generator === "flesh";
 
 /** Words that only a script for Blender, or a skill about one, has a use for. */
-const blenderWords = /\bbpy\b|catkit_[a-z]|\bBlender\b|\b[Pp]ython\b|wireframe/;
+const blenderWords = /\bbpy\b|catkit_[a-z]|\bBlender\b|\b[Pp]ython\b/;
 
 /**
  * The parts of a text that hold for any engine: its paragraphs, list items and tables, less those

@@ -1,38 +1,54 @@
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { validateBytes } from "gltf-validator";
-import { importFbx } from "./import/fbx.ts";
+import { pictureBeside } from "./import/beside.ts";
+import { readFile } from "./import/glb.ts";
+import { importGltf } from "./import/gltf.ts";
 import { importVox } from "./import/vox.ts";
-import { writeFbx } from "./fbx/write.ts";
 import { currentInvocation } from "../engine/context.ts";
-import { requireWholeGlb } from "./glb-check.ts";
-import { blenderCommand, blenderScript, blenderStartError } from "./blender.ts";
-import { temporaryFolder } from "./temporary.ts";
+import { fleshFbx } from "../engine/flesh/home.ts";
+import { decodeJpeg } from "../engine/lib/image-limits.ts";
+import { maxModelBytes, requireWholeGlb } from "./glb-check.ts";
 import { writeWhole } from "./whole-file.ts";
-import { lowerPriority } from "./low-priority.ts";
 
 /** Textures the conversion could not find, and the clips written to an FBX. */
 export interface ConvertResult {
   missingTextures: string[];
   clips: string[];
-  /** Maps of the model's materials that an FBX has no place for, such as "Iron: Metallic, Roughness". */
+  /** Maps of the model's materials that an FBX has no place for, such as "Iron: metallic, roughness". */
   leftOut: string[];
-  /** The version of the Blender that converted it. */
-  blender?: string;
   /** For a .vox input: how many voxels, the extent in voxels (x, y, z) and colours. */
   voxels?: { count: number; size: number[]; colors: number };
 }
 
-function nativeImport(input: string, output: string) {
-  return /\.(vox|fbx)$/i.test(input) && /\.glb$/i.test(output);
+type Converted = ConvertResult & { bytes: Uint8Array };
+
+/** For Flesh, which reads PNGs itself. */
+const decode = (bytes: Uint8Array, mimeType: string) => {
+  if (mimeType !== "image/jpeg") throw new Error(`Save its ${mimeType} pictures as PNG or JPEG.`);
+  const { width, height, data } = decodeJpeg(bytes);
+  return { width, height, pixels: data };
+};
+
+async function importFbx(input: string) {
+  const { readFbx } = await fleshFbx();
+  return readFbx(readFile(input, maxModelBytes), {
+    file: (name) => pictureBeside(input, name),
+    decode,
+  });
 }
+
+const importers: Record<string, (input: string) => Converted | Promise<Converted>> = {
+  ".fbx": importFbx,
+  ".gltf": importGltf,
+  ".vox": importVox,
+};
 
 async function importFile(input: string, output: string, overwrite: boolean) {
   currentInvocation()?.signal?.throwIfAborted();
   let converted;
   try {
-    converted = /\.vox$/i.test(input) ? importVox(input) : importFbx(input);
+    converted = await importers[path.extname(input).toLowerCase()]!(input);
     const { issues } = await validateBytes(converted.bytes, { format: "glb", maxIssues: 256 });
     if (issues.numErrors) {
       const fault = issues.messages.find((issue) => issue.severity === 0);
@@ -51,119 +67,40 @@ async function importFile(input: string, output: string, overwrite: boolean) {
   return result;
 }
 
-/** Only a glTF with files beside it and copies of Blender scenes need a Blender process. */
-function runConverter(
-  input: string,
-  output: string,
-  signal = currentInvocation()?.signal,
-): Promise<ConvertResult> {
-  const [blender, ...before] = blenderCommand() as [string, ...string[]];
-  return new Promise((resolve, reject) => {
-    const child = spawn(
-      blender,
-      [
-        ...before,
-        "--background",
-        "--factory-startup",
-        "--python",
-        blenderScript("blender_convert.py"),
-        "--",
-        input,
-        output,
-      ],
-      {
-        windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
-        ...(signal && { signal, killSignal: "SIGKILL" }),
-      },
-    );
-    lowerPriority(child);
-    let log = "";
-    const keep = (chunk: Buffer) => {
-      log = (log + chunk.toString()).slice(-16_000);
-    };
-    child.stdout.on("data", keep);
-    child.stderr.on("data", keep);
-    const timeout = setTimeout(() => child.kill("SIGKILL"), 120_000);
-    child.on("error", (error) => {
-      clearTimeout(timeout);
-      reject(blenderStartError(error));
-    });
-    child.on("close", (code, signal) => {
-      clearTimeout(timeout);
-      const line = log.split("\n").findLast((item) => item.startsWith("CATKIT_RESULT "));
-      const result = line
-        ? (JSON.parse(line.slice("CATKIT_RESULT ".length)) as {
-            ok: boolean;
-            error?: string;
-            missingTextures?: string[];
-            blender?: string;
-          })
-        : null;
-      if (result?.ok && code === 0 && fs.existsSync(output))
-        resolve({
-          missingTextures: result.missingTextures ?? [],
-          clips: [],
-          leftOut: [],
-          ...(result.blender && { blender: result.blender }),
-        });
-      else if (signal === "SIGKILL") reject(new Error("Blender model conversion timed out."));
-      else
-        reject(
-          new Error(
-            `Blender could not convert ${path.basename(input)}: ${result?.error ?? log.slice(-2000)}`,
-          ),
-        );
-    });
-  });
-}
-
 /** Convert the same bytes that the release cache will hash. */
-function convertFbx(bytes: Uint8Array, name: string) {
+async function convertFbx(bytes: Uint8Array, name: string) {
   requireWholeGlb(bytes, name);
+  const { writeFbx } = await fleshFbx();
   try {
-    return writeFbx(bytes);
+    return writeFbx(bytes, { decode });
   } catch (error) {
     throw new Error(`${name}: ${(error as Error).message}`, { cause: error });
   }
 }
 
-export function exportFbx(
+export async function exportFbx(
   bytes: Uint8Array,
   name: string,
   output: string,
   overwrite = false,
-): ConvertResult {
-  const { fbx, clips, leftOut } = convertFbx(bytes, name);
+): Promise<ConvertResult> {
+  const { bytes: fbx, ...result } = await convertFbx(bytes, name);
   writeWhole(output, fbx, { overwrite });
-  return { missingTextures: [], clips, leftOut };
+  return result;
 }
 
-/** Publish only a complete file. A file that appeared meanwhile stays unless overwrite is set. */
+/**
+ * Makes a GLB of a .fbx, .gltf or .vox, or an FBX of a GLB. Publishes only a complete file; one that
+ * appeared meanwhile stays unless overwrite is set.
+ */
 export async function convertModelFile(
   input: string,
   output: string,
   overwrite = false,
 ): Promise<ConvertResult> {
-  if (nativeImport(input, output)) return importFile(input, output, overwrite);
-  if (/\.glb$/i.test(input)) {
-    const bytes = await fs.promises.readFile(input);
-    if (/\.fbx$/i.test(output)) return exportFbx(bytes, path.basename(input), output, overwrite);
-    requireWholeGlb(bytes, path.basename(input));
-  }
-  const directory = temporaryFolder("convert");
-  try {
-    const temporary = path.join(directory, path.basename(output));
-    const convert = () => runConverter(input, temporary);
-    const result = await (currentInvocation()?.blenderTurn(
-      `${path.basename(input)} conversion`,
-      convert,
-    ) ?? convert());
-    writeWhole(output, fs.readFileSync(temporary), { overwrite });
-    return result;
-  } finally {
-    fs.rmSync(directory, { recursive: true, force: true });
-  }
+  if (!/\.glb$/i.test(input)) return importFile(input, output, overwrite);
+  const bytes = await fs.promises.readFile(input);
+  return exportFbx(bytes, path.basename(input), output, overwrite);
 }
 
 /** Read one at a time, yielding to cancellation and other jobs between pieces. */
@@ -175,7 +112,7 @@ export async function convertFbxBatch(
   for (const [index, source] of sources.entries()) {
     signal?.throwIfAborted();
     const glb = await fs.promises.readFile(source, { signal });
-    const { fbx } = convertFbx(glb, path.basename(source));
-    save(index, glb, fbx);
+    const { bytes } = await convertFbx(glb, path.basename(source));
+    save(index, glb, Buffer.from(bytes));
   }
 }

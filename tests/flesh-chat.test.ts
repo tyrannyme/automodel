@@ -146,6 +146,8 @@ test("Flesh's guide comes from its folder, and only the skill about Blender spea
     .filter((name) => name.includes("_") && !chat.has(name));
   assert.ok(outside.includes("build_models"));
   assert.ok(flesh!.content.endsWith(guide));
+  assert.match(flesh!.content, /view: "wireframe"/);
+  assert.match(withoutBlender("Use wireframe to see the triangles."), /wireframe/);
   for (const [name, { content }] of Object.entries({ flesh: flesh!, ...others })) {
     assert.doesNotMatch(content, python, name);
     // Nor does it name a tool of the command line that a chat lacks.

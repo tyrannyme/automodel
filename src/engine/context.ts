@@ -55,12 +55,8 @@ export interface Invocation {
   providerTask(id: string): void;
   /** How long one script may run. */
   timeoutMs?: number;
-  /** The folder of Flesh, when it checks and draws finished GLBs in place of Blender. */
-  flesh?: string | undefined;
   /** What new models are made with, for a tool that shows how to make one. */
   newModels?: Engine;
-  /** Notes in the job's record that Blender did what Flesh was asked to, and why. */
-  blenderInstead?(why: string): void;
   /** Says how far work on several items is: `3 of 7: Daymark`. */
   progress(done: number, total: number, name: string): void;
   roles?: MessageRoles;

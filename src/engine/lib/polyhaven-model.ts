@@ -39,8 +39,8 @@ export function polyHavenModelUse(model: DownloadedModel): PolyHavenUse {
 }
 
 /**
- * Downloads a Poly Haven model, converts its glTF to one GLB in headless Blender (which reads
- * the .bin and textures beside it and embeds them), and saves it as the model's new selected
+ * Downloads a Poly Haven model, makes one GLB of its glTF with the
+ * .bin and textures beside it, and saves it as the model's new selected
  * revision with the asset's id, name, URL, authors and licence under `polyhaven`.
  */
 export async function importPolyHavenModel(input: PolyHavenImport) {
@@ -98,8 +98,8 @@ export async function importPolyHavenModel(input: PolyHavenImport) {
     ...(missingTextures.length ? { missingTextures } : {}),
     ...inspection,
     verification: input.preview
-      ? "Saved GLB reimported and rendered in Blender (Z-up); target engine not checked. A Poly Haven scan is realistic and high detail: check its triangle count, scale and pivot against the brief."
-      : "Saved from Poly Haven's glTF, converted in Blender. Not inspected; run blender_inspect_model to check it.",
+      ? "Saved GLB read and drawn by Flesh (places given Z-up); target engine not checked. A Poly Haven scan is realistic and high detail: check its triangle count, scale and pivot against the brief."
+      : "Saved from Poly Haven's glTF. Not inspected; run blender_inspect_model to check it.",
     source: `Poly Haven (${downloaded.url}), CC0. Name Poly Haven as the source when showing it.`,
   };
 }

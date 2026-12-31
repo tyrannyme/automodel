@@ -27,8 +27,6 @@ export interface JobRecord {
   finishedAt?: string;
   /** Paid tasks it started at a provider, which may finish there after the job has ended. */
   providerTasks?: string[];
-  /** Why Blender did what the Flesh setting asks of Flesh, once for each reason. */
-  blenderInstead?: string[];
   /** Revisions it saved. They stand even when the job then failed or its engine died. */
   saved?: SavedRevision[];
   result?: Result;
@@ -57,7 +55,6 @@ export interface RunningJob {
   /** Its first turn came: it is no longer only waiting in line. */
   started(): void;
   providerTask(id: string): void;
-  blenderInstead(why: string): void;
   progress(text: string): void;
 }
 
@@ -279,11 +276,6 @@ export function createJobs(options: {
         },
         providerTask(task) {
           record = { ...record, providerTasks: [...(record.providerTasks ?? []), task] };
-          save(record);
-        },
-        blenderInstead(why) {
-          if (record.blenderInstead?.includes(why)) return;
-          record = { ...record, blenderInstead: [...(record.blenderInstead ?? []), why] };
           save(record);
         },
       };

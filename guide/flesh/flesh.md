@@ -50,8 +50,8 @@ Only `notes` speak of places as your script does.
 - `blender_query_model` answers a question about any saved GLB:
   `import model, { parts, clips, bones, sockets } from "model"; console.log(parts, model.lid.bounds)`.
   `model` has the shape of every part by name, `"arm.hand"` for one inside another.
-- `blender_inspect_model { view: "contacts" }` shows the places that the checks named up close. It searches for
-  no others. There is no wireframe, and no `.blend` file.
+- `blender_inspect_model { view: "contacts" }` shows the places the checks named, then gaps and crossings.
+  Use `view: "wireframe"` to see where the triangles go. There is no `.blend` file.
 - `guide { topic: "character-animation" }` was written for Blender: its numbers for timing, weight and
   steps hold here, its functions and frame rates don't. A clip is `moving` below, and `loop: true` closes it.
 - Figures of one pack share a skeleton and clips through a module that exports a function of the

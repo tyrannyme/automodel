@@ -158,8 +158,8 @@ test("FBX reads embedded and neighbouring images but excludes paths through syml
   );
   assert.equal(document.images.length, 3);
   assert.deepEqual(result.missingTextures, [
-    ...(process.platform !== "win32" ? ["escape (outside the model's folder)"] : []),
-    "missing.png (outside the model's folder)",
+    ...(process.platform !== "win32" ? ["escape"] : []),
+    "missing.png",
   ]);
 });
 

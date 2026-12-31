@@ -2203,11 +2203,12 @@ export async function importConverted(
   filePath: string,
 ): Promise<{ pack: Pack; missingTextures: string[] }> {
   const stats = fs.statSync(filePath);
-  const vox = /\.vox$/i.test(filePath);
-  if (!(vox || /\.fbx$/i.test(filePath)) || !stats.isFile())
-    throw new Error("Choose an FBX or VOX file.");
-  if (stats.size > (vox ? 64 : 256) * 1024 * 1024)
-    throw new Error(vox ? "VOX must be under 64 MB." : "FBX must be under 256 MB.");
+  const kind = path.extname(filePath).slice(1).toLowerCase();
+  const names: Record<string, string> = { fbx: "FBX", gltf: "glTF", vox: "VOX" };
+  if (!names[kind] || !stats.isFile()) throw new Error("Choose an FBX, glTF or VOX file.");
+  const mostMb = kind === "vox" ? 64 : 256;
+  if (stats.size > mostMb * 1024 * 1024)
+    throw new Error(`${names[kind]} must be under ${mostMb} MB.`);
   if (modelId && !getPack(packId).models.some((item) => item.id === modelId))
     throw new Error("Model not found.");
   const directory = temporaryFolder("import");
@@ -2215,15 +2216,15 @@ export async function importConverted(
     const output = path.join(directory, "model.glb");
     const { missingTextures, voxels } = await convertModelFile(filePath, output);
     const bytes = fs.readFileSync(output);
-    const artifacts = vox ? { vox: fs.readFileSync(filePath) } : {};
+    const artifacts = kind === "vox" ? { vox: fs.readFileSync(filePath) } : {};
     // Before the model is added, so a file that fails leaves no empty model behind.
     checkRevisionFiles(bytes, artifacts);
     const target = modelId ?? addModel(packId, name).id;
     const note = voxels
       ? `Imported VOX · ${voxels.size.join("×")} voxels · ${voxels.colors} ${voxels.colors === 1 ? "colour" : "colours"}`
       : missingTextures.length
-        ? `Imported FBX · missing textures: ${missingTextures.join(", ")}`
-        : "Imported FBX";
+        ? `Imported ${names[kind]} · missing textures: ${missingTextures.join(", ")}`
+        : `Imported ${names[kind]}`;
     return {
       pack: addRevision(packId, target, bytes, "import", note, artifacts),
       missingTextures,

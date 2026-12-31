@@ -1,7 +1,5 @@
-import fs from "node:fs";
-import path from "node:path";
 import { toolOutput, toolOutputPart } from "eve/tools";
-import { runBlenderJob, type BlenderGeometryReport, type BlenderPaintView } from "./blender-job.ts";
+import type { BlenderGeometryReport, BlenderPaintView } from "./blender-job.ts";
 
 import { getPack, matchingTiles } from "../../main/store.ts";
 import { inspectGlbComplexity } from "../../shared/glb-complexity.ts";
@@ -96,19 +94,8 @@ export const blenderReviewLayout = {
   },
   groundPlane: "none; compare bounds.min[2] with Z=0 for ground clearance",
 } as const;
-export const blenderVerification =
-  "Saved GLB reimported and rendered in Blender (Z-up); target engine not checked. Read the image before deciding whether the revision is ready.";
-const fleshVerification =
-  "Saved GLB read and drawn by Flesh (places given Z-up, as Blender's); target engine not checked. Read the image before deciding whether the revision is ready.";
-/** What a preview shows, by what drew it. */
-export const verificationOf = (preview: { previewDevice?: string }) =>
-  preview.previewDevice === "Flesh" ? fleshVerification : blenderVerification;
-
-const inspectScript = () =>
-  fs.readFileSync(
-    path.join(process.env.CATKIT_APP_ROOT ?? process.cwd(), "scripts/blender_inspect.py"),
-    "utf8",
-  );
+export const verification =
+  "Saved GLB read and drawn by Flesh (places given Z-up); target engine not checked. Read the image before deciding whether the revision is ready.";
 
 interface PreviewOptions {
   model: Buffer;
@@ -131,60 +118,7 @@ export async function renderBlenderPreview(options: PreviewOptions) {
     !["contacts", "expressions", "portrait", "checks"].includes(options.view ?? "perspective")
       ? options.paintViews
       : undefined;
-  const drawn = await previewWithFlesh({ ...options, paintViews });
-  if (drawn) return drawn;
-  const result = await runBlenderJob({
-    input: options.model,
-    inspectAt: options.inspectAt,
-    code: `catkit_view = ${JSON.stringify(options.view ?? "perspective")}\ncatkit_checks = ${options.checks ? "True" : "False"}\n${paintViews ? `import json\ncatkit_paint_views = json.loads(${JSON.stringify(JSON.stringify(paintViews))})\n` : ""}${options.findings?.length ? `import json\ncatkit_findings = json.loads(${JSON.stringify(JSON.stringify(options.findings))})\n` : ""}${inspectScript()}`,
-    userPrompt: options.userPrompt,
-    exportModel: false,
-    artifacts: [
-      "preview.png",
-      ...(options.view === "contacts" ||
-      options.view === "expressions" ||
-      options.view === "portrait"
-        ? ["contacts.json"]
-        : []),
-      ...(options.checks ? ["checks.json"] : []),
-    ],
-    // A failed close-up render must not cost the preview itself.
-    ...(paintViews ? { optionalArtifacts: ["paint.png"] } : {}),
-    ...(options.abortSignal ? { abortSignal: options.abortSignal } : {}),
-  });
-  const facts =
-    result.artifacts["checks.json"] && withCutouts(result.artifacts["checks.json"], options.model);
-  if (facts) rememberCheckFacts(options.model, facts);
-  const preview = result.artifacts["preview.png"];
-  if (!preview) throw new Error("Blender did not produce the inspection image.");
-  const previewDevice = result.blenderResult.match(
-    /\[CatKit preview\] renderer=(OPTIX|METAL|HIP|ONEAPI|CUDA|CPU)/,
-  )?.[1];
-  return {
-    report: result.report,
-    previewBase64: preview.toString("base64"),
-    ...(result.artifacts["paint.png"]
-      ? {
-          paintBase64: result.artifacts["paint.png"].toString("base64"),
-          paintPanels: paintViews!.map((view) => view.label),
-        }
-      : {}),
-    ...(previewDevice ? { previewDevice } : {}),
-    ...(options.view === "review" ? { reviewLayout: blenderReviewLayout } : {}),
-    ...(facts ? { checkFacts: facts } : {}),
-    ...(result.artifacts["contacts.json"]
-      ? {
-          contactLayout: JSON.parse(
-            result.artifacts["contacts.json"].toString("utf8"),
-          ) as BlenderContactLayout,
-        }
-      : {}),
-  };
-}
-
-/** The same preview without Blender, when the settings say so and Flesh can draw this view of this model. */
-async function previewWithFlesh(options: PreviewOptions) {
-  const { model, view = "perspective", paintViews, findings } = options;
+  const { model, view = "perspective", findings } = options;
   const looked = await lookWithFlesh(
     {
       model,
@@ -196,17 +130,15 @@ async function previewWithFlesh(options: PreviewOptions) {
     },
     options.abortSignal,
   );
-  if (!looked?.preview) return undefined;
   const facts = looked.facts && cutoutsIn(looked.facts, model);
   if (facts) rememberCheckFacts(model, facts);
   return {
     report: fleshReport(model, looked, options.inspectAt !== undefined),
-    previewBase64: Buffer.from(looked.preview).toString("base64"),
+    previewBase64: Buffer.from(looked.preview!).toString("base64"),
     ...(looked.paint && {
       paintBase64: Buffer.from(looked.paint).toString("base64"),
       paintPanels: paintViews!.map(({ label }) => label),
     }),
-    previewDevice: "Flesh",
     ...(view === "review" && { reviewLayout: blenderReviewLayout }),
     ...(facts && { checkFacts: facts }),
     ...(looked.layout && { contactLayout: looked.layout as BlenderContactLayout }),
@@ -218,31 +150,15 @@ export async function measureBlenderChecks(
   model: Buffer,
   abortSignal?: AbortSignal,
 ): Promise<CheckFacts> {
-  const measured = (await lookWithFlesh({ model, checks: true }, abortSignal))?.facts;
-  if (measured) {
-    const facts = cutoutsIn(measured, model);
-    rememberCheckFacts(model, facts);
-    return facts;
-  }
-  const result = await runBlenderJob({
-    input: model,
-    code: `catkit_view = "checks"\n${inspectScript()}`,
-    userPrompt: "Measure the automatic checks",
-    exportModel: false,
-    artifacts: ["checks.json"],
-    ...(abortSignal ? { abortSignal } : {}),
-  });
-  const facts = withCutouts(result.artifacts["checks.json"]!, model);
+  const { facts: measured } = await lookWithFlesh({ model, checks: true }, abortSignal);
+  const facts = cutoutsIn(measured!, model);
   rememberCheckFacts(model, facts);
   return facts;
 }
 
-/** Blender's measurements, with the cutout materials read from the GLB beside them. */
-function withCutouts(json: Buffer, model: Buffer): CheckFacts {
-  return cutoutsIn(JSON.parse(json.toString("utf8")) as CheckFacts, model);
-}
-
 function cutoutsIn(facts: CheckFacts, model: Buffer): CheckFacts {
+  // Flesh has already read the pixels, including interlaced PNGs and data URIs.
+  if (facts.cutouts?.length) return facts;
   const cutouts = glbCutouts(model);
   return cutouts.length ? { ...facts, cutouts } : facts;
 }
@@ -374,7 +290,6 @@ async function previewRevision(options: SavedRevision): Promise<{
   paintBase64?: string;
   paintPanels?: string[];
   previewError?: string;
-  previewDevice?: string;
   verification: string;
   timingMs?: { render?: number; checks?: number; world?: number };
 }> {
@@ -437,8 +352,7 @@ async function previewRevision(options: SavedRevision): Promise<{
       ...(preview.paintBase64
         ? { paintBase64: preview.paintBase64, paintPanels: preview.paintPanels }
         : {}),
-      ...(preview.previewDevice ? { previewDevice: preview.previewDevice } : {}),
-      verification: verificationOf(preview),
+      verification,
       timingMs: { render: Math.round(performance.now() - started) },
     };
   } catch (error) {

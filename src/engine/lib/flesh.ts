@@ -1,14 +1,13 @@
-import fs from "node:fs";
-import path from "node:path";
+import { createHash } from "node:crypto";
 import { Worker } from "node:worker_threads";
-import { currentInvocation } from "../context.ts";
-import { blenderScript } from "../../main/blender.ts";
+import { fleshHome, fleshProgram } from "../flesh/home.ts";
 import { glbClips } from "../../shared/glb-clips.ts";
 import type { GlbDocument } from "../../shared/glb-complexity.ts";
 import { CatkitError } from "../../shared/errors.ts";
 import { parseGlb } from "../../shared/glb.ts";
 import type { BlenderGeometryReport, BlenderPaintView } from "./blender-job.ts";
 import { madeByFlesh } from "./flesh-words.ts";
+import { decodeJpeg } from "./image-limits.ts";
 import type { CheckFacts, Finding } from "./model-checks.ts";
 
 export interface FleshJob {
@@ -19,7 +18,7 @@ export interface FleshJob {
   /** The moment to draw of the GLB's one clip. */
   seconds?: number | undefined;
   paintViews?: BlenderPaintView[] | undefined;
-  /** Places the checks named, for close-ups of a model that Flesh made. */
+  /** Places the checks named, for close-ups. */
   findings?: Finding[] | undefined;
 }
 
@@ -32,7 +31,13 @@ interface Looked {
   expressions?: NonNullable<BlenderGeometryReport["expressions"]>;
 }
 
-/** Longer than its slowest models take. Blender gets the job after that. */
+interface Decoded {
+  width: number;
+  height: number;
+  pixels: Uint8Array;
+}
+
+/** Longer than its slowest models take. */
 const limitMs = 60_000;
 
 /** So many at once: each uses one core and some hundred megabytes. */
@@ -55,61 +60,41 @@ export async function fleshTurn<T>(work: () => Promise<T>, abortSignal?: AbortSi
   }
 }
 
-/** The folder of Flesh, for what only Flesh can do. */
-export function fleshFolder(): string {
-  const folder = currentInvocation()?.flesh;
-  const setIt =
-    "It is at https://github.com/tyrannyme/flesh#install, and `catkit settings set flesh.folder FOLDER` says where it is. Only the user installs it and changes settings.";
-  if (!folder)
-    throw new CatkitError(
-      "missing",
-      "This is TypeScript for Flesh, and CatKit has no folder of Flesh to run it with.",
-      setIt,
-    );
-  if (!fs.existsSync(path.join(folder, "src", "ts", "job.ts")))
-    throw new CatkitError(
-      "missing",
-      `There is no Flesh in ${folder}, or it is too old to build models.`,
-      setIt,
-    );
-  return fs.realpathSync(folder);
-}
-
-/**
- * Checks or draws a finished GLB with Flesh. Undefined when the setting is off or Flesh can't do
- * this one, which goes in the job's record: then it is Blender's.
- */
-export async function lookWithFlesh(
-  job: FleshJob,
-  abortSignal?: AbortSignal,
-): Promise<Looked | undefined> {
-  const invocation = currentInvocation();
-  const folder = invocation?.flesh;
-  if (!folder) return undefined;
-  const own = madeByFlesh(job.model);
+/** Checks or draws a finished GLB. */
+export async function lookWithFlesh(job: FleshJob, abortSignal?: AbortSignal): Promise<Looked> {
   try {
-    // Blender finds more places to look at up close, on any model it may take over.
-    const given = { ...job, findings: own ? (job.findings ?? []) : undefined };
-    return await fleshTurn(() => inWorker(folder, given, abortSignal), abortSignal);
+    return await fleshTurn(() => inWorker(job, abortSignal), abortSignal);
   } catch (cause) {
     abortSignal?.throwIfAborted();
     const why = cause instanceof Error ? cause.message : String(cause);
-    if (own)
-      throw new CatkitError(
-        "failed",
-        `Flesh made this model and can't ${job.view ? "draw this view of it" : "measure it"}: ${why}.`,
-        job.view &&
-          `Use view: "review" for five sides, one side by itself, "contacts" for close-ups, or node for one part.`,
-      );
-    invocation.blenderInstead?.(`${job.view ?? "checks"}: ${why.slice(0, 300)}`);
-    return undefined;
+    throw new CatkitError(
+      "failed",
+      `This model can't be ${job.view ? "drawn" : "measured"}: ${why.replace(/\.$/, "")}.`,
+    );
   }
 }
 
-function inWorker(folder: string, job: FleshJob, abortSignal?: AbortSignal): Promise<Looked> {
+/** The model's pictures that aren't PNGs, by the SHA-256 of their bytes. */
+function decodedPictures(model: Buffer): Record<string, Decoded> {
+  const { document, binary } = parseGlb(model) as { document: GlbDocument; binary?: Uint8Array };
+  const found: Record<string, Decoded> = {};
+  for (const { bufferView, uri } of document.images ?? []) {
+    const view = document.bufferViews?.[bufferView ?? -1];
+    const start = view?.byteOffset ?? 0;
+    const bytes = uri?.startsWith("data:")
+      ? Buffer.from(uri.slice(uri.indexOf(",") + 1), "base64")
+      : view && binary?.subarray(start, start + (view.byteLength ?? 0));
+    if (bytes?.[0] !== 0xff || bytes[1] !== 0xd8) continue;
+    const { width, height, data } = decodeJpeg(bytes);
+    found[createHash("sha256").update(bytes).digest("hex")] = { width, height, pixels: data };
+  }
+  return found;
+}
+
+function inWorker(job: FleshJob, abortSignal?: AbortSignal): Promise<Looked> {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(blenderScript("flesh_looks.ts"), {
-      workerData: { folder, ...job },
+    const worker = new Worker(fleshProgram("looks"), {
+      workerData: { folder: fleshHome(), decoded: decodedPictures(job.model), ...job },
       // A model that says something on the way must not write into an MCP client's pipe.
       stdout: true,
     });

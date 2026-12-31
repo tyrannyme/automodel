@@ -20,6 +20,8 @@ fs.rmSync(outDir, { recursive: true, force: true });
 for (const [name, entry] of [
   ["catkit", "src/cli/main.ts"],
   ["catkit-engine", "src/engine/index.ts"],
+  ["flesh-job", "src/engine/flesh/job.ts"],
+  ["flesh-looks", "src/engine/flesh/looks.ts"],
 ] as const)
   await build({
     root,
@@ -56,6 +58,11 @@ await build({
 });
 
 // Both the standalone command and the desktop resources include cli/.
+fs.cpSync(path.join(root, "node_modules", "flesh"), path.join(outDir, "flesh"), {
+  recursive: true,
+  dereference: true,
+  filter: (file) => !/flesh[\\/](?:node_modules|flesh\.cmd)$/.test(file),
+});
 for (const file of [
   "eve/LICENSE",
   "eve/NOTICE",

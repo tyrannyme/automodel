@@ -1145,8 +1145,8 @@ function Studio({
 
   async function importFiles(files: FileList | File[], intoSelected: boolean): Promise<void> {
     for (const file of Array.from(files)) {
-      if (/\.(fbx|vox)$/i.test(file.name)) {
-        setToast({ text: `Converting ${file.name} with Blender…`, busy: true });
+      if (/\.(fbx|gltf|vox)$/i.test(file.name)) {
+        setToast({ text: `Converting ${file.name}…`, busy: true });
         const { missingTextures } = await window.catkit.importConverted(
           packId,
           intoSelected ? selectedModelId : null,
@@ -1985,7 +1985,7 @@ function Studio({
         ref={modelInput}
         type="file"
         multiple
-        accept=".glb,.fbx,.vox"
+        accept=".glb,.gltf,.fbx,.vox"
         onChange={(event: ChangeEvent<HTMLInputElement>) => {
           if (event.target.files)
             void withError(() =>

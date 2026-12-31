@@ -110,11 +110,12 @@ Models are still built, changed and queried in Blender.
   waited for.
 - The checks get the same facts, the pictures the same frames, sizes and layouts. A preview that
   Flesh drew has the `previewDevice` `Flesh`.
-- What Flesh can't do, Blender does, and the job's record says why in `blenderInstead`: the
-  `contacts` and `wireframe` views, JPEG and WebP textures, textures moved on their material,
-  surfaces that blend by a picture, compressed meshes, and any error, such as a folder that is gone.
+- `wireframe` draws the exported triangles on grey clay from the front three-quarter view at 768 px.
+  `contacts` starts with the findings on any model, then shows gaps and crossings.
+- For an unsupported file, such as a compressed mesh or a WebP texture without a fallback, or an
+  error such as a missing folder, Blender takes over. The job records why in `blenderInstead`.
 - Light and shade differ a little: Flesh draws one sun and a soft sky, and no light bounces from
-  one surface to another. What is cut out by a picture casts no shadow.
+  one surface to another.
 
 ### New models
 
@@ -144,7 +145,7 @@ next step on. With `blender` it passes on what it got. With `flesh`:
   version's `scriptBase` is `parent`, so later edits run on the same file. A script that exports only
   shapes makes a still model, and `notes` say which clips, bones and sockets are missing.
 - A model Flesh made never goes to Blender for its checks, pictures or queries. What Flesh can't do
-  with it is an error that says so: a wireframe, a .blend file, a query in Python.
+  with it is an error that says so: a .blend file or a query in Python.
 - `contacts` shows up to nine places: what the checks named, then slits and crossings between parts. It
   doesn't look into open rims, or for seams between two shades of one colour.
 - One script gives the same file everywhere, byte for byte: Flesh brings its own mathematics and

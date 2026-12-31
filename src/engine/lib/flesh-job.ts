@@ -3,13 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { decodeJpeg, encodePng } from "./image-limits.ts";
 import { currentInvocation } from "../context.ts";
-import { blenderScript } from "../../main/blender.ts";
+import { fleshHome, fleshProgram } from "../flesh/home.ts";
 import { orderTextureSets } from "../../main/glb-texture-sets.ts";
 import { requireWholeGlb } from "../../main/glb-check.ts";
 import { CatkitError } from "../../shared/errors.ts";
 import type { ProjectPalette } from "../../shared/project-palette.ts";
 import type { BlenderGeometryReport } from "./blender-job.ts";
-import { fleshFolder, fleshReport, fleshTurn } from "./flesh.ts";
+import { fleshReport, fleshTurn } from "./flesh.ts";
 
 /** A script that ran past its time limit: it may be right, only slow. */
 export class FleshTimeoutError extends CatkitError {
@@ -57,7 +57,7 @@ export async function runFleshJob(options: {
   references?: Record<string, { bytes: Buffer; extension: string }>;
   abortSignal?: AbortSignal | undefined;
 }): Promise<{ model: Buffer; report: BlenderGeometryReport }> {
-  const folder = fleshFolder();
+  const folder = fleshHome();
   const saved = options.model ?? options.change;
   if (saved) requireWholeGlb(saved, "The selected revision's GLB");
   const limitMs = currentInvocation()?.timeoutMs ?? 180_000;
@@ -79,13 +79,6 @@ export async function runFleshJob(options: {
   );
   const { glb, printed, wrong } = answer;
   if (wrong) {
-    // What a Flesh from before `change` says of the import.
-    if (options.change && wrong.includes("Only a question about a saved model"))
-      throw new CatkitError(
-        "missing",
-        "The Flesh in flesh.folder is too old to change a finished file. Nothing was saved.",
-        "Have the user install a newer Flesh, or send code with rebuild: true to make the model anew from a whole script.",
-      );
     const wanted = /can't import "([^"]+)"/.exec(wrong)?.[1]?.replace(/^\.\/|\.[jt]s$/g, "");
     const python =
       wanted && options.foreign?.includes(wanted)
@@ -142,10 +135,12 @@ function inProcess(
   abortSignal?: AbortSignal,
 ): Promise<Answer> {
   return new Promise((resolve, reject) => {
-    const script = fs.realpathSync(blenderScript("flesh_job.ts"));
+    const script = fs.realpathSync(fleshProgram("job"));
     const reads = [
       script,
-      path.join(path.dirname(path.dirname(script)), "package.json"),
+      // What it imports in a checkout; the build puts both in one file.
+      path.join(path.dirname(script), "files.ts"),
+      path.join(path.dirname(script), "../../../package.json"),
       path.join(folder, "package.json"),
       path.join(folder, "flesh.wasm"),
       path.join(folder, "src", "*"),

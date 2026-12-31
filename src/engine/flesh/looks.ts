@@ -1,11 +1,10 @@
 /**
- * Measures and draws one finished GLB with Flesh, in a worker that ends with the job. Flesh is a
- * folder with `flesh.wasm` and `src/ts`, loaded here so that CatKit starts and works without it.
+ * Measures and draws one finished GLB with Flesh, in a worker that ends with the job.
  * Places in and out are in metres with Z up, as Blender's are; Flesh has Y up.
  */
-import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { createHash } from "node:crypto";
 import { parentPort, workerData } from "node:worker_threads";
+import { fleshFiles } from "./files.ts";
 
 type Point = [number, number, number];
 type Pixels = { width: number; height: number; rgb: Uint8Array };
@@ -20,24 +19,33 @@ type Stance = { clip?: number; at?: number; morph?: string };
 type Place = { kind: string; parts: string[]; at: Point; size?: number; finding?: string };
 type Spot = { location: Point; camera: Point; [key: string]: unknown };
 
-const { folder, model, view, checks, seconds, paintViews, findings } = workerData as {
+type Decoded = { width: number; height: number; pixels: Uint8Array };
+
+const {
+  folder,
+  model: given,
+  view,
+  checks,
+  seconds,
+  paintViews,
+  findings,
+  decoded,
+} = workerData as {
   folder: string;
   model: Uint8Array;
+  /** Its pictures that aren't PNGs, by the SHA-256 of their bytes: Flesh reads PNGs only. */
+  decoded: Record<string, Decoded>;
   /** Without one it only measures. */
   view?: string;
   checks?: boolean;
   /** The moment to draw of the GLB's one clip. */
   seconds?: number;
   paintViews?: Array<Spot & { label: string }>;
-  /** Places the checks named, on a model that Flesh made: contacts shows these first. */
+  /** Places the checks named, on the model: contacts shows these first. */
   findings?: Place[];
 };
 
-/** A thing Flesh can't do. Any error makes Blender do the job instead. */
-class Unable extends Error {}
-
-const load = (name: string) =>
-  import(pathToFileURL(path.join(folder, "src", "ts", `${name}.ts`)).href);
+const load = fleshFiles(folder);
 const { open, read, morphs } = (await load("read")) as {
   open(file: Uint8Array, stance?: Stance): { parts: Part[]; skeletons: Bones[] };
   read(file: Uint8Array, stance?: Stance): Part[];
@@ -52,38 +60,25 @@ const { open, read, morphs } = (await load("read")) as {
 };
 type Bones = { name: string; bones: string[] };
 
+const { prepareGlb } = (await load("prepare")) as {
+  prepareGlb(
+    file: Uint8Array,
+    options: { decode(bytes: Uint8Array, mimeType: string): Decoded },
+  ): Uint8Array;
+};
+/** With PNGs only, and every move of a texture put into its UVs. */
+const model = prepareGlb(given, {
+  decode(bytes, mimeType) {
+    const picture = decoded[createHash("sha256").update(bytes).digest("hex")];
+    if (!picture) throw new Error(`it has a picture of the type ${mimeType}`);
+    return picture;
+  },
+});
 const document = json(model);
 
 function json(file: Uint8Array): any {
   const size = new DataView(file.buffer, file.byteOffset).getUint32(12, true);
   return JSON.parse(new TextDecoder().decode(file.subarray(20, 20 + size)));
-}
-
-/** Refuses what Flesh would show or measure wrong. */
-function mustRead() {
-  const known = ["KHR_materials_emissive_strength", "KHR_texture_transform", "KHR_materials_unlit"];
-  const needed = (document.extensionsRequired ?? []).find((name: string) => !known.includes(name));
-  if (needed) throw new Unable(`it needs ${needed}`);
-  for (const material of document.materials ?? []) {
-    const pbr = material.pbrMetallicRoughness ?? {};
-    const all = [
-      pbr.baseColorTexture,
-      ...(view
-        ? [pbr.metallicRoughnessTexture, material.normalTexture, material.emissiveTexture]
-        : []),
-    ].filter(Boolean);
-    for (const { index, extensions } of all) {
-      const texture = document.textures[index];
-      const image = document.images[texture.source];
-      if (!image || image.bufferView === undefined || image.mimeType !== "image/png")
-        throw new Unable(
-          `it has a ${image?.mimeType ?? "texture"} that is not a PNG inside the file`,
-        );
-      const moved = extensions?.KHR_texture_transform;
-      if (moved && Object.keys(moved).some((key) => key !== "texCoord"))
-        throw new Unable("a texture is moved or scaled on its material");
-    }
-  }
 }
 
 /** Every part with a shape, beside the parts above it. */
@@ -134,21 +129,6 @@ async function look(name: string) {
     png(pixels: Pixels): Uint8Array;
     unpng(file: Uint8Array): { width: number; height: number; rgba: Uint8Array };
   };
-  for (const material of document.materials ?? []) {
-    const colour = material.pbrMetallicRoughness?.baseColorTexture;
-    if (!colour || !["MASK", "BLEND"].includes(material.alphaMode)) continue;
-    if (material.alphaMode === "MASK" && (material.alphaCutoff ?? 0.5) === 0.5) continue;
-    const image = document.images[document.textures[colour.index].source];
-    const { byteOffset = 0, byteLength } = document.bufferViews[image.bufferView];
-    const start = 28 + new DataView(model.buffer, model.byteOffset).getUint32(12, true);
-    const { rgba } = unpng(model.subarray(start + byteOffset, start + byteOffset + byteLength));
-    if (rgba.some((value, at) => at % 4 === 3 && value < 255))
-      throw new Unable(
-        material.alphaMode === "MASK"
-          ? "a surface is cut out at another share than half"
-          : "a surface blends into what is behind it by a picture",
-      );
-  }
   const stance: Stance =
     seconds === undefined || !document.animations?.length ? {} : { clip: 0, at: seconds };
   const parts = read(model, stance);
@@ -165,9 +145,9 @@ async function look(name: string) {
   if (!(radius > 0) || !Number.isFinite(radius))
     throw new Error("The selected GLB has invalid or zero-size bounds.");
 
-  const draw = (cameras: Camera[], size: number, of = parts) =>
+  const draw = (cameras: Camera[], size: number, of = parts, wireframe?: "triangles") =>
     // The backdrop and the missing backs are those of `render_inspection`.
-    picture(of, { size, cameras, ground: "#666666", bare: true, sides: true });
+    picture(of, { size, cameras, ground: "#666666", bare: true, sides: true, wireframe });
   /** Without perspective: from so far away that it doesn't show. */
   const flat = (from: Point, to: Point, scale: number): Camera => {
     const far = radius * 60;
@@ -360,8 +340,14 @@ async function look(name: string) {
       layout: { panels: [] },
     };
   }
-  if (name === "contacts" && findings) {
-    const places = await worthALook(findings);
+  if (name === "wireframe")
+    return {
+      ...shown,
+      preview: png(draw([angle("perspective")], 768, parts, "triangles")),
+      ...paint,
+    };
+  if (name === "contacts") {
+    const places = await worthALook(findings ?? []);
     if (!places.length)
       return {
         ...shown,
@@ -378,7 +364,7 @@ async function look(name: string) {
     const drawn = split(draw(spots.map(near), 512), spots.length);
     return { ...shown, preview: png(tiled(drawn, 3)), layout: laidOut(spots, 512, 3) };
   }
-  if (!directions[name]) throw new Unable(`it doesn't draw the ${name} view`);
+  if (!directions[name]) throw new Error(`it doesn't draw the ${name} view`);
   return { ...shown, preview: png(draw([angle(name)], 768)), ...paint };
 }
 
@@ -572,8 +558,6 @@ function magnified(
     }
   return { width: tile, height: tile, rgb };
 }
-
-mustRead();
 
 const facts = checks
   ? ((await load("facts")) as { facts(file: Uint8Array): object }).facts(model)

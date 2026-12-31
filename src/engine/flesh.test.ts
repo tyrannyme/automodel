@@ -2,15 +2,18 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import jpeg from "jpeg-js";
+import { glb, png } from "../../tests/glb-builder.ts";
+import { measureBlenderChecks } from "./lib/blender-preview.ts";
 import { testEngine } from "../../tests/fake-worker.ts";
 import { addModel, createPack, getPack } from "../main/store.ts";
-import type { JobRecord } from "./jobs.ts";
 
-// The engine beside a stand-in for Flesh: a folder with the modules `scripts/flesh_looks.ts` and
-// `scripts/flesh_job.ts` load. Its `job` does what a script's text says.
+// The engine with Flesh itself, or beside a stand-in for it: a folder with the modules that
+// `flesh/looks.ts` and `flesh/job.ts` load, whose `job` does what a script's text says.
 
 const box = { low: [-0.5, 0, -0.5], high: [0.5, 1, 0.5] };
 const modules = {
+  prepare: `export const prepareGlb = (file) => file;`,
   read: `const part = { name: "Body", parts: [], shape: { bounds: ${JSON.stringify(box)}, mesh: { co: [], corners: [], layers: [] } } };
 export const read = () => [part];
 export const open = () => ({ parts: [part], skeletons: [] });
@@ -22,7 +25,6 @@ export const unpng = () => { throw new Error("no picture"); };`,
   job: `import fs from "node:fs";
 const tries = (work) => { try { work(); return "open"; } catch (error) { return error.code; } };
 export async function job({ script, modules, palette, model, change }) {
-  if (script.includes("old")) throw new Error('Line 1: Only a question about a saved model can import "model".');
   if (script.includes("hang")) while (true);
   if (script.includes("wrong")) throw Object.assign(new Error("Line 3: There is no cylinder. Write drum(radius, height)."), { printed: "so far" });
   const printed = script.includes("reach")
@@ -48,7 +50,7 @@ function madeGlb(): Buffer {
   return Buffer.concat([head, Buffer.from(text), glb.subarray(end)]);
 }
 
-function fleshIn(folder: string, change: Partial<typeof modules> = {}) {
+function standIn(t: TestContext, folder: string, change: Partial<typeof modules> = {}) {
   const at = path.join(folder, "flesh");
   fs.mkdirSync(path.join(at, "src", "ts"), { recursive: true });
   for (const [name, text] of Object.entries({ ...modules, ...change }))
@@ -57,7 +59,8 @@ function fleshIn(folder: string, change: Partial<typeof modules> = {}) {
   fs.writeFileSync(path.join(at, "flesh.wasm"), "");
   fs.mkdirSync(path.join(at, "docs"), { recursive: true });
   fs.writeFileSync(path.join(at, "docs", "guide.md"), "# Making models");
-  return at;
+  process.env.CATKIT_FLESH = at;
+  t.after(() => delete process.env.CATKIT_FLESH);
 }
 
 function lantern(t: TestContext) {
@@ -66,74 +69,64 @@ function lantern(t: TestContext) {
   const modelId = addModel(packId, "Lantern").id;
   const build = () =>
     made.ok("blender_create_model", { packId, modelId, code: "box()", note: "First" });
-  const record = (operation: string) =>
-    fs
-      .readdirSync(path.join(made.library, "jobs"))
-      .filter((name) => name.endsWith(".json"))
-      .map((name) => JSON.parse(fs.readFileSync(path.join(made.library, "jobs", name), "utf8")))
-      .find((job: JobRecord) => job.operation === operation) as JobRecord;
   const inspect = (view: string) =>
     made.ok("blender_inspect_model", { packId, modelId, view, userPrompt: "Look" });
-  const drawnByBlender = () =>
-    made.blenders.jobs.filter(({ code }) => code.startsWith("catkit_view")).length;
-  return { ...made, packId, modelId, build, inspect, record, drawnByBlender };
+  return { ...made, packId, modelId, build, inspect };
 }
 
-test("with Flesh's folder set, a build is checked and drawn without Blender", async (t) => {
-  const { ok, build, inspect, library, drawnByBlender, record } = lantern(t);
-  await ok("change_setting", { name: "flesh.folder", value: fleshIn(library) });
+test("a build is checked and drawn by Flesh, every view of it", async (t) => {
+  const { build, inspect, blenders } = lantern(t);
   const built = await build();
-  assert.equal(built.previewDevice, "Flesh");
   assert.equal(built.checks.status, "pass");
+  const { length } = blenders.jobs;
   const review = await inspect("review");
   assert.equal(review.reviewLayout.panels.length, 5);
-  assert.match(review.verification, /drawn by Flesh/);
-  assert.equal(drawnByBlender(), 0);
-  assert.equal(record("blender_create_model").blenderInstead, undefined);
+  for (const view of ["wireframe", "contacts", "portrait", "front"])
+    assert.match((await inspect(view)).verification, /drawn by Flesh/);
+  assert.equal(blenders.jobs.length, length);
 });
 
-test("what Flesh can't do, Blender does, and the job says why", async (t) => {
-  const { ok, build, inspect, library, drawnByBlender, record } = lantern(t);
-  const facts = `export const facts = () => { throw new Error("a page is torn"); };`;
-  await ok("change_setting", { name: "flesh.folder", value: fleshIn(library, { facts }) });
-  assert.notEqual((await build()).previewDevice, "Flesh");
-  assert.deepEqual(record("blender_create_model").blenderInstead, ["perspective: a page is torn"]);
-  await inspect("wireframe");
-  assert.deepEqual(record("blender_inspect_model").blenderInstead, [
-    "wireframe: it doesn't draw the wireframe view",
-  ]);
-  assert.equal(drawnByBlender(), 2);
+test("a model's cutouts are measured in pictures that are JPEGs or stand beside the binary", async () => {
+  const material = {
+    name: "Leaf",
+    alphaMode: "MASK",
+    doubleSided: true,
+    alphaCutoff: 0.7,
+    pbrMetallicRoughness: { baseColorTexture: { index: 0 } },
+  };
+  const measured = (image: Buffer, type: string) =>
+    measureBlenderChecks(
+      Buffer.from(
+        glb({
+          asset: { version: "2.0" },
+          images: [{ uri: `data:image/${type};base64,${image.toString("base64")}` }],
+          textures: [{ source: 0 }],
+          materials: [material],
+        }),
+      ),
+    );
+  const half = png(2, 1, Uint8Array.of(0, 255, 0, 150, 0, 255, 0, 255));
+  const [cutout] = (await measured(half, "png")).cutouts!;
+  assert.deepEqual([cutout!.name, cutout!.hidden, cutout!.shown], ["Leaf", 0.5, 0.5]);
+  const { data } = jpeg.encode({ width: 8, height: 8, data: Buffer.alloc(256, 255) }, 90);
+  assert.equal((await measured(data, "jpeg")).cutouts![0]!.shown, 1);
 });
 
-test("a folder that is gone costs nothing but a note, and none is needed", async (t) => {
-  const { ok, build, inspect, library, record } = lantern(t);
-  const folder = fleshIn(library);
-  await ok("change_setting", { name: "flesh.folder", value: folder });
-  fs.rmSync(folder, { recursive: true });
+test("what goes wrong in Flesh is said, and the build is kept", async (t) => {
+  const { build, inspect, library, packId, modelId, fails } = lantern(t);
+  standIn(t, library, {
+    picture: `export const picture = () => { throw new Error("a page is torn"); };`,
+  });
   await build();
-  assert.match(record("blender_create_model").blenderInstead![0]!, /Cannot find module/);
-  await ok("change_setting", { name: "flesh.folder", value: null });
+  const { message } = await fails("blender_inspect_model", {
+    packId,
+    modelId,
+    view: "front",
+    userPrompt: "Look",
+  });
+  assert.match(message, /can't be drawn: a page is torn/);
+  delete process.env.CATKIT_FLESH;
   await inspect("front");
-  assert.equal(record("blender_inspect_model").blenderInstead, undefined);
-});
-
-test("a folder without Flesh is refused where it is set", async (t) => {
-  const { ok, fails, library } = lantern(t);
-  const folder = fleshIn(library);
-  for (const [value, said] of [
-    [library, /There is no Flesh in .+ no flesh\.wasm/],
-    ["flesh", /isn't a full path/],
-  ] as const) {
-    const refused = await fails("change_setting", { name: "flesh.folder", value });
-    assert.match(refused.message, said);
-    assert.match(refused.next!, /holds flesh\.wasm/);
-  }
-  await ok("change_setting", { name: "flesh.folder", value: folder });
-  // Other settings may change while it is gone.
-  fs.rmSync(path.join(folder, "flesh.wasm"));
-  await ok("change_setting", { name: "paid.mode", value: "off" });
-  const engine = await fails("change_setting", { name: "models.engine", value: "flesh" });
-  assert.match(engine.message, /no flesh\.wasm/);
 });
 
 const typescript = 'import { box } from "flesh";\nexport default box(1, 1, 1);';
@@ -150,7 +143,7 @@ test("close-ups show places that can be seen before those shut inside", async (t
     [1, 3, 7, 5],
   ].flatMap(([a, b, c, d]) => [a, b, c, a, c, d]);
   const { ok, library, packId, modelId, inspect } = lantern(t);
-  const folder = fleshIn(library, {
+  standIn(t, library, {
     read: `const part = { name: "Body", parts: [], shape: { bounds: { low: [0, 0, 0], high: [1, 1, 1] }, mesh: { co: ${JSON.stringify(corners)}, corners: ${JSON.stringify(sides)}, layers: [] } } };
 export const read = () => [part];
 export const open = () => ({ parts: [part], skeletons: [] });
@@ -160,7 +153,6 @@ export const morphs = () => [];`,
       `pairs: [{ parts: ["Body", "Core"], crossing: true, at: [0.5, -0.5, 0.5], size: 0.2 }, { parts: ["Body", "Lid"], crossing: true, at: [1, -0.5, 0.5], size: 0.1 }]`,
     ),
   });
-  await ok("change_setting", { name: "flesh.folder", value: folder });
   await ok("change_setting", { name: "models.engine", value: "flesh" });
   await ok("blender_create_model", { packId, modelId, code: typescript, note: "First" });
   const { panels } = (await inspect("contacts")).contactLayout;
@@ -175,7 +167,7 @@ export const morphs = () => [];`,
 async function workshop(t: TestContext) {
   const made = lantern(t);
   const { ok, library, packId } = made;
-  await ok("change_setting", { name: "flesh.folder", value: fleshIn(library) });
+  standIn(t, library);
   await ok("change_setting", { name: "models.engine", value: "flesh" });
   await ok("project_palette", {
     packId,
@@ -223,11 +215,7 @@ test("a TypeScript script builds, changes and answers with Flesh, and no Blender
     const { message } = await fails(operation, { packId, modelId, userPrompt: "x", ...input });
     assert.match(message, says);
   };
-  await refused(
-    "blender_inspect_model",
-    { view: "wireframe" },
-    /Flesh made this model and can't draw/,
-  );
+  assert.match((await inspect("wireframe")).verification, /drawn by Flesh/);
   await refused("blender_query_model", { code: "print(1)" }, /Ask in TypeScript/);
   await refused("blender_refine_model", { code: typescript, note: "x" }, /keeps no scene/);
   await refused(
@@ -242,7 +230,7 @@ test("a TypeScript script builds, changes and answers with Flesh, and no Blender
 });
 
 test("a finished file is changed by a script that gets it, and edits run on the same file", async (t) => {
-  const { ok, fails, blenders, library, packId } = await workshop(t);
+  const { ok, blenders, library, packId } = await workshop(t);
   const file = path.join(library, "cart.glb");
   fs.copyFileSync(new URL("../../fixtures/lantern.glb", import.meta.url), file);
   await ok("import_models", { packId, files: [file] });
@@ -263,13 +251,6 @@ test("a finished file is changed by a script that gets it, and edits run on the 
   const anew = await refine({ code: typescript, rebuild: true });
   assert.equal(JSON.parse(anew.geometry.printed).change, undefined);
   await ok("edit_model", { packId, modelId: model().id, selectedRevisionId: first!.id });
-  const old = await fails("blender_refine_model", {
-    packId,
-    modelId: model().id,
-    code: `// old\n${typescript}`,
-    note: "x",
-  });
-  assert.match(old.message, /too old to change a finished file/);
   assert.equal(blenders.jobs.length, inBlender);
 });
 
@@ -303,7 +284,7 @@ test("a script for Flesh says what is wrong, ends in time, and reaches no file o
   assert.ok(!names.includes("CATKIT_TEST_KEY") && !names.includes("HOME"));
 });
 
-test("Python stays Blender's whatever new models are asked for in, and TypeScript needs Flesh", async (t) => {
+test("Python stays Blender's whatever new models are asked for in, and TypeScript Flesh's", async (t) => {
   const { ok, fails, blenders, build, packId, modelId, revision } = await workshop(t);
   await build();
   assert.equal(revision().source, "blender");
@@ -325,16 +306,4 @@ test("Python stays Blender's whatever new models are asked for in, and TypeScrip
     note: "x",
   });
   assert.match(crossed.message, /made with Blender and keeps it/);
-  const folder = await fails("change_setting", { name: "flesh.folder", value: null });
-  assert.match(folder.message, /needs its folder/);
-  await ok("change_setting", { name: "models.engine", value: "blender" });
-  await ok("change_setting", { name: "flesh.folder", value: null });
-  const other = addModel(packId, "Crate").id;
-  const none = await fails("blender_create_model", {
-    packId,
-    modelId: other,
-    code: typescript,
-    note: "x",
-  });
-  assert.equal(none.code, "missing");
 });

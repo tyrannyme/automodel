@@ -20,8 +20,6 @@ const shipped = [
   "fixtures/rock-large.glb",
   "fixtures/studies",
   "fixtures/tree.glb",
-  "scripts/flesh_job.ts",
-  "scripts/flesh_looks.ts",
   "scripts/godot_pack_check.gd",
   "scripts/godot_effects.gd",
   "scripts/install_blender_extra_mesh.py",

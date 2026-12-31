@@ -180,7 +180,7 @@ const sections: Record<string, { about: string; keeps: string[]; reads?: Passage
   },
 };
 
-const skillFile = (name: string) => inInstall("agent", "skills", name, "SKILL.md");
+const skillFile = (name: string) => inInstall("guide", "skills", name, "SKILL.md");
 const skillBody = (text: string) => text.replace(/^---\n[^]*?\n---\n/, "");
 
 /** The names in a text for Flesh: of the part of a skill it has, and of `flesh` for all others. */
@@ -206,7 +206,7 @@ function partFor(name: string): string {
 
 /** The skills about Blender, which stay loadable by name but leave the list. */
 function blenderSkills(): { name: string; description: string }[] {
-  const folder = path.join(process.env.CATKIT_APP_ROOT ?? process.cwd(), "agent", "skills");
+  const folder = path.join(process.env.CATKIT_APP_ROOT ?? process.cwd(), "guide", "skills");
   return fs
     .readdirSync(folder, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && !anyEngine.includes(entry.name))
@@ -276,7 +276,7 @@ function guideOf(folder: string): string {
     return fleshGuide(folder);
   } catch {
     throw new Error(
-      `New models are made with Flesh, and there is none in ${folder}. Run \`catkit settings set flesh.folder FOLDER\` with the full path of the folder that holds flesh.wasm, or \`catkit settings set models.engine blender\` to go back to Blender.`,
+      `New models are made with Flesh, and there is none in ${folder}. Run \`catkit settings set models.engine blender\` to go back to Blender.`,
     );
   }
 }

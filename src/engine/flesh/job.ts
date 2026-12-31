@@ -3,9 +3,8 @@
  * and ends. Node's permissions let it read Flesh and this file and nothing else; Flesh takes the
  * rest away before the script runs. Places out are in metres with Z up, as Blender's are.
  */
-import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
+import { fleshFiles } from "./files.ts";
 
 type Point = [number, number, number];
 interface Asked {
@@ -28,8 +27,7 @@ host.once("message", async ({ folder, limitMs, job }: Asked) => {
   new Worker(`setTimeout(() => process.kill(${host.pid}, "SIGKILL"), ${limitMs + 5000})`, {
     eval: true,
   }).unref();
-  const load = (name: string) =>
-    import(pathToFileURL(path.join(folder, "src", "ts", `${name}.ts`)).href);
+  const load = fleshFiles(folder);
   const answer = (said: object) => host.send!(said);
   try {
     const flesh = await load("job");

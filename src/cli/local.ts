@@ -22,7 +22,7 @@ const text = (description: string) => ({ type: "string", description });
 
 const folders = () => {
   const { root } = install();
-  return { guide: path.join(root, "guide"), skills: path.join(root, "agent", "skills") };
+  return { guide: path.join(root, "guide"), skills: path.join(root, "guide", "skills") };
 };
 const firstLine = (file: string) =>
   fs.readFileSync(file, "utf8").split("\n", 1)[0]!.replace(/^#\s*/, "");
@@ -209,11 +209,6 @@ export async function doctor({
     check("Blender", async () => {
       const { command, version } = await (await loadEngine()).checkBlender();
       return `${version}, ${command.join(" ")}`;
-    }),
-    check("Flesh", async () => {
-      // CatKit works without it, and with a settings file that can't be read "Settings" says so.
-      const engine = await loadEngine();
-      return engine.fleshInUse(userData) ?? "Not used. Optional: it makes models without Blender.";
     }),
     check("Browser", async () => (await loadEngine()).checkRenderer()),
     check("Godot", async () => {
