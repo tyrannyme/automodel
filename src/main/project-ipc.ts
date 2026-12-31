@@ -213,10 +213,10 @@ export function registerProjectIpc(library: string) {
     });
     if (!filePath) return null;
     const label = `Backing up ${pack.name}`;
-    await inWorker("backup", [packId, filePath, fs.existsSync(filePath)], {
+    const { leftOut } = await inWorker("backup", [packId, filePath, fs.existsSync(filePath)], {
       onProgress: archiveProgress(event, label),
     });
-    return filePath;
+    return { file: filePath, leftOut };
   });
   ipcMain.handle("catkit:choose-store-images-folder", async (_event, packId: string) => {
     const name = storeImagesFolderName(getPack(packId).name);

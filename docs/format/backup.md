@@ -34,12 +34,13 @@ There are no entries for folders. Empty folders are lost.
 | `path` of each of `releaseHistory` | Left out |
 | The library's folder in any text of `pack.json` | `…` |
 | The home folder in any text of `pack.json` | `~` |
-| The same two in `.json` and `.jsonl` files under `checks/`, `chat-memory/`, `remarks/` and `removed/` | The same. The file becomes compact JSON, or for `.jsonl` a value a line. A line that isn't JSON stays |
+| The same two in `.json` and `.jsonl` files under `checks/`, `chat-memory/`, `remarks/` and `removed/` | The same. The file becomes compact JSON, or for `.jsonl` a value a line. A line, or a whole `.json` file, that isn't JSON stays as it is, with its folders |
 
-A folder is replaced only where it stands alone: not before a letter, digit, `_` or `-`, nor after one of those
-or `.`, `~`. Either kind of slash matches, one or more of them, and on Windows any case.
+A folder is replaced only where it stands alone: not before one of `A`–`Z`, `a`–`z`, `0`–`9`, `_` and `-`, nor after one
+of those or `.`, `~`. Other letters don't count. Names of fields never change. Either kind of slash matches, one or more of them, and on Windows any case.
 
-The pack must be one [that could be restored](#what-packjson-must-hold); otherwise the backup fails. The
+A reference, capture or film whose file is gone is left out of `pack.json`, with a capture's name, scene and place as the
+cover. CatKit says which. The rest of the pack must be one [that could be restored](#what-packjson-must-hold); otherwise the backup fails. The
 lock isn't held. A file that goes while the backup is made is left out, if the pack doesn't need it.
 
 ### The list
@@ -128,16 +129,21 @@ More than [reading a pack](pack.md#reading) asks for. "Here" means that the list
 | `modules` | A usable name, and the file here with that name in its path |
 | `effectSets` | `name`, `version`, `effects`, and the version's file here |
 | `scenes` | At least one. `background`, `ground`, `lighting` and `camera`; each object has a model of the pack, `position`, `rotation` and `scale` as finite numbers |
-| `environment`, `terrain`, `water`, `lights`, `particles`, `effects`, `postprocessing`, `groups`, `colors` | All their limits in [Scenes](pack.md#scenes). An `hdri` is one of `hdris` |
+| `environment`, `terrain`, `water`, `lights`, `particles`, `effects`, `postprocessing`, `groups`, `colors` | All their limits in [Scenes](pack.md#scenes), with a UUID for each light and emitter. An `hdri` is one of `hdris`. An effect's `set`, `effect` and `attach.to` needn't exist |
 | `hdris` | `name`, `path` in its form, and both files here |
-| `palettes`, `notes` | All their limits |
+| `palettes`, `notes` | All their limits, but not how many notes there are |
 | `threads` | `id`, `title`, `scope`, `chat` with `id`, `role`, `text` and `createdAt`, and `sessionId`, which is text or `null` |
 | `releaseHistory` | `version`, `createdAt`, `fileName`, `bytes` and `sha256`; each piece's `modelId`, `name` and `revisionId` |
 | `license`, `releaseNotes`, `captureNames` | Text |
 | `keepPartNames`, `releaseFbx` | Booleans |
 | `showcaseSceneId`, `activeThreadId` | An ID, if there. It needn't exist |
 
-Not checked: `provenance`, and all times but a film's. `null` counts as missing in the fields [older packs](pack.md#older-packs) have it in, and nowhere else.
+Everything else is taken as it is, in range or not. That goes for `sample`, `styleNotes`, `coverCapture`,
+`triangleBudget`, `collision`, `noTextures`, `provenance`, `polyhaven`, an object's `hidden` and `part`, a scene's
+`cameraFov`, `cameraProjection` and `cameraViewHeight`, a sky's numbers, the length of `license` and `releaseNotes`, and all times
+but a film's. So a reader must not trust them more than those of any other pack.
+
+`null` in a field that is checked is refused, except in those where [older packs](pack.md#older-packs) have it.
 
 ### What is left out of a restored pack
 

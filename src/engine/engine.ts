@@ -461,6 +461,13 @@ export function createEngine(options: EngineOptions) {
         0,
       );
     const { owner, cwd } = request;
+    // Remarks tell an agent's words from the person's by this name.
+    if (owner.trim().toLowerCase() === "person")
+      throw new CatkitError(
+        "bad_input",
+        "No caller can be called person: that is who uses the app.",
+        "Give your own name.",
+      );
     if (requestId !== undefined && (typeof requestId !== "string" || !requestId))
       throw new CatkitError("bad_input", "requestId takes a text of your own, such as build-1.");
     if (requestId) {

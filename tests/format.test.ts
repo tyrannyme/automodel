@@ -8,6 +8,7 @@ import * as store from "../src/main/store.ts";
 import { digestOf } from "../src/main/zip.ts";
 import { removeTemporary, temporaryFolder } from "../src/main/temporary.ts";
 import type { Pack } from "../src/shared/pack.ts";
+import { seat } from "../src/shared/scene-fit.ts";
 import { fieldsOf, readSchema, resolved, schemaFields, validator } from "./format-schema.ts";
 import type { StorePiece } from "../src/shared/store-pack.ts";
 import type { Schema } from "./format-schema.ts";
@@ -315,6 +316,52 @@ test("both example packs come back from a backup in the format", async (t) => {
     assertInFormat(root, restored.id);
     assert.equal(packRemarks(restored.id).length, packRemarks(packId).length);
   }
+});
+
+test("a pack that lost pictures can be backed up without them", async (t) => {
+  const root = library(t);
+  const { models, captures, coverCapture } = store.getPack(everyField);
+  const picture = models[0]!.references[0]!;
+  for (const file of [picture.path, captures[0]!])
+    fs.rmSync(path.join(root, "packs", everyField, file));
+  const zip = path.join(root, "lost.catkit.zip");
+  let leftOut: string[] = [];
+  await store.exportBackup(everyField, zip, { onLeftOut: (items) => (leftOut = items) });
+  assert.deepEqual(leftOut, [
+    'the reference "Hinge" of the model "Door"',
+    `the capture ${captures[0]}`,
+  ]);
+  const restored = await store.restoreBackup(zip);
+  assertInFormat(root, restored.id);
+  assert.deepEqual([restored.models[0]!.references, restored.captures], [[], captures.slice(1)]);
+  assert.equal(restored.coverCapture, coverCapture === captures[0] ? undefined : coverCapture);
+  assert.equal(
+    store.getPack(everyField).models[0]!.references.length,
+    1,
+    "the pack stays as it is",
+  );
+});
+
+test("the example's attached piece is where attaching puts it", (t) => {
+  library(t);
+  const pack = store.getPack(everyField);
+  const [scene] = pack.scenes;
+  const child = scene!.objects.find(({ attached }) => attached)!;
+  const parent = scene!.objects.find(({ id }) => id === child.attached!.to)!;
+  const placed = seat(parent, child, child.attached!, store.modelSpots(pack));
+  for (const field of ["position", "rotation"] as const)
+    placed[field].forEach((value, axis) =>
+      assert.ok(Math.abs(value - child[field][axis]!) < 1e-6, `${field} ${placed[field].join()}`),
+    );
+});
+
+test("a copy whose part a version lost stays, and the scene can be saved", (t) => {
+  library(t);
+  const pack = store.getPack(everyField);
+  const scene = structuredClone(pack.scenes[0]!);
+  scene.objects.find(({ part }) => part)!.part = "Gone";
+  const saved = store.updateScene(everyField, scene.id, () => ({ scene, result: undefined })).pack;
+  assert.match(store.sceneFit(saved, saved.scenes[0]!).issues.join(), /can't show its part Gone/);
 });
 
 test("the example removal can be put back", (t) => {

@@ -73,8 +73,13 @@ const briefly = (items: string[]) =>
 /** Work that would hold up every other caller: zips, hashes and large images. */
 const tasks = {
   async backup(run: ArchiveRun, packId: string, destination: string, overwrite: boolean) {
-    await exportBackup(packId, destination, { ...run, overwrite });
-    return { bytes: fs.statSync(destination).size };
+    let leftOut: string[] = [];
+    const onLeftOut = (items: string[]) => (leftOut = items);
+    await exportBackup(packId, destination, { ...run, overwrite, onLeftOut });
+    return {
+      bytes: fs.statSync(destination).size,
+      ...(leftOut.length && { leftOut: briefly(leftOut) }),
+    };
   },
   async restore(run: ArchiveRun, archive: string) {
     let leftOut: string[] = [];

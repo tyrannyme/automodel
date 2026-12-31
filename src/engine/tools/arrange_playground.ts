@@ -637,7 +637,7 @@ function arrangeScene(
         rotation: [0, 0, 0],
         scale: 1,
       };
-      if (addition.part) spots(addition.modelId, addition.part);
+      if (addition.part) spots.kit(addition.modelId).part(addition.part);
       if (addition.attach) {
         object.attached = addition.attach;
         joining.add(object.id);
@@ -666,7 +666,7 @@ function arrangeScene(
             rotation: array.rotation ?? [0, 0, 0],
             scale: array.scale ?? 1,
           };
-          if (object.part) spots(modelId, object.part);
+          if (object.part) spots.kit(modelId).part(object.part);
           applyTransform(object, { colors: array.colors, pose: array.pose });
           if (parent) {
             object = seat(
@@ -786,7 +786,7 @@ function arrangeScene(
           id: crypto.randomUUID(),
           ...transform,
         };
-        if (object.part) spots(modelId, object.part);
+        if (object.part) spots.kit(modelId).part(object.part);
         scene.objects.push(object);
         createdObjectIds.push(object.id);
         ids.push(object.id);

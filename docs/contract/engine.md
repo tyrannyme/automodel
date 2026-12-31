@@ -36,7 +36,7 @@ A pack whose file can't be read is still there: its ID gives `damaged`, `pack li
 
 Every call has an owner: `--as`, `CATKIT_AGENT`, `shell`, or an MCP client's [own
 name](mcp.md#start-and-end). Turns, claims, repeated requests and the list of jobs go by it. It is a
-name, not a permission.
+name, not a permission. `person`, in any capitals, is `bad_input`: remarks call the person that.
 
 **Turns.** Model scripts share a few places, the renderer draws one thing at a time, and one model
 is written by one job at a time. Whoever waits for one of these is served in turns by owner, so

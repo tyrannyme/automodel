@@ -111,8 +111,12 @@ models, versions, scenes, references and documents, which always match `^[a-f0-9
 - Files that the pack stops naming stay, except [a removed document's and sky's](#removals).
 
 Each save checks two things and fails if they don't hold: `films` has the shape in the schema, and
-`world` names a shot that its scene has. Saving a scene also checks the scene. A `spot` that an effect is newly hung
-from must be there. When a later version of the model lacks it, the effect stays saved and isn't shown.
+`world` names a shot that its scene has. Saving a scene also needs, in that scene: the ranges below, every object's
+model, every `attached.to`, every effect in its set, the `hdri` among `hdris`, and the spot of an effect that is newly hung
+from it. Another version of a model can lack a clip, a `part`, an effect's
+spot or the `spot` of an `attached`. That never keeps a scene from being saved, and all of it stays as it is. Drawn, an object
+without its clip is at rest, an attached one stays in its place, and an effect without its spot isn't there. A scene with a `part` that
+is missing can't be drawn, and the error names the object.
 
 ### Fields you don't know
 
@@ -141,7 +145,7 @@ What agents give CatKit is held to stricter rules: a tool refuses a field that i
 | Another version is selected | A `ready` model becomes `in-progress`, unless the last `ready` review of that version has the verdict `ready` |
 | A scene is saved | Groups without members go, and so does an object's `groupId` that names no group. `world` goes if its shot did |
 | A scene is removed | `world` and `showcaseSceneId` go if they name it, and its entries in `captureScenes`. The last scene can't be removed |
-| A model is removed | Its objects go from every scene, with groups left empty, effects attached to those objects, and the `attached` of objects that hung from them |
+| A model is removed | Its objects go from every scene, with groups left empty, effects attached to those objects, and the `attached` of objects that hung from them. What a film says of them stays, and does nothing |
 | An object that others hang from is removed | The same for its effects and the objects that hung from it |
 | A capture is removed | Its entries in `captureNames` and `captureScenes`, and `coverCapture` if it names it |
 | The last sky is removed | `hdris` goes |
@@ -277,7 +281,7 @@ A part name has 1–120 characters. It is a node's name in the GLB, ignoring cas
 | Field | Type | |
 | --- | --- | --- |
 | `mode` | `ready`, `blockout` | A finished model, or its first shapes |
-| `revisionId` | UUID | The version that was judged |
+| `revisionId` | UUID | The version that was judged. A reader should expect one that isn't there |
 | `verdict` | `ready`, `revise` | |
 | `defects` | list of text | What to fix |
 | `face?` | object | A character's face: a line for each of `forehead`, `brow`, `hairline`, `eyes`, `nose`, `mouth`, `ears` and `neckSeam` |
@@ -426,20 +430,30 @@ IDs are unique among a scene's objects, groups, shots, lights and emitters, each
 | `rotation` | `[x, y, z]` | [Radians](#units-and-axes) |
 | `scale` | number over 0 | The same along each axis |
 | `hidden?` | boolean | False when missing |
-| `part?` | text | Shows only the GLB node of this name and what is under it. The node's own offset from its parent is left out: `position` places the node's origin. Its rotation and scale stay |
+| `part?` | text | Shows only the GLB node of this name and what is under it. Everything that the nodes above it do to it is left out, and so is its own offset: `position` places the node's origin. Its own rotation and scale stay |
 | `groupId?` | text | One of the scene's `groups`. A group has no place of its own |
 | `colors?` | object, up to 64 | This copy's colours: `color`, `shadow?` and `highlight?`, by the slot's name of 1–100 characters. A slot is a material's name, or a colour's name in a palette texture |
 | `pose?` | object | Holds the object in one moment of a clip: `clip`, the name of an animation in the model's GLB, and `seconds` from its start, 0 or more. Missing, it stands in its rest pose |
-| `attached?` | object | `to`, the ID of another object of the scene; `spot`, a node of that object's model; `with?`, a node of its own model that meets the spot, or its origin when missing |
+| `attached?` | object | `to`, the ID of another object of the scene; `spot`, a node of that object's model; `with?`, a node of its own model that meets the spot, or its origin when missing. Both nodes have names that start with `socket_`, in either case. [Where that puts it](#attached-pieces) |
+
+#### Attached pieces
 
 `position`, `rotation` and `scale` are always the object's own place in the scene, attached or not. The
-link only says what to do later: move or turn an object, and everything attached to it, directly or
-not, moves along by the same change. Move an attached object alone, and its `attached` goes. Links
-must name objects of the scene and never form a ring.
+link only says what to do later: move, turn or scale an object, and everything attached to it, directly or
+not, moves, turns and scales about it by the same change. Move, turn or scale an attached object alone, and its
+`attached` goes. Links must name objects of the scene and never form a ring.
+
+Attaching a piece gives it its place, and the piece keeps its own `scale`:
+
+- Without `with`, its origin is at the spot, and its axes are the spot's.
+- With `with`, that node is at the spot and faces it: their Y axes are the same, and X and Z point the opposite ways.
+  The piece's rotation is `spot · half a turn about Y · inverse of the with node`.
+
+The spot's rotation includes its object's. The scales of nodes count for where a spot is, never for its rotation.
 
 A pose is the clip's own: every node, bone and morph target that the clip moves is where the animation has it at that
 time, by glTF's rules, and the rest is at rest. After the clip's last key it is the last key. A clip that the selected version doesn't
-have leaves the object at rest. It isn't an error, and the pose stays saved for a version that has it. `part` and `pose` don't go together. A
+have leaves the object at rest. It isn't an error, and the pose stays saved for a version that has it. `part` and `pose` don't go together: if a file has both, ignore the pose. A
 spot is where the pose has it, so whoever changes the pose of an object also moves what is attached to it, so that
 each piece meets its spot again. The clip that a film gives an object replaces its pose while the film lasts.
 
@@ -512,7 +526,7 @@ At most 4 lights that are on cast a shadow, and they need at most 12 shadow maps
 
 ### Particles and effects
 
-An emitter of `particles` has all of `id`, `name` (1–80 characters), `preset` (`fireflies`, `dust`,
+An emitter of `particles` has all of `id` (a UUID), `name` (1–80 characters), `preset` (`fireflies`, `dust`,
 `embers`, `snow`), `center` (each −100–100), `bounds` (the size of its box, each 0.1–50), `count`
 (1–1,000, at most 4,000 in the scene), `color`, `size` (0.01–0.5), `speed` (0–3 metres a second) and
 `seed` (whole, 0–2,147,483,647).
@@ -606,7 +620,7 @@ the removal.
 To put a removal back, go through each list in order. Skip an item whose ID, or path, is there again.
 Insert the others at `index`, or at the end if the list is shorter now. Then
 
-- put `objects`, `groups` and `effects` back into their scenes, and give a held object its `attached` again
+- put `objects`, `groups` and `effects` back into their scenes, effects at the end of their list, as they have no `index`, and give a held object its `attached` again
   if it has none now and its position, rotation and scale are as they were;
 - leave out objects of models that are gone, links to objects that are gone, and an `hdri` that the pack no
   longer has;
@@ -622,7 +636,7 @@ capture only edits `pack.json`, and its files stay. Removing a document or a sky
 | File | What | Can it be made again? |
 | --- | --- | --- |
 | `models/…/<revision id>.turnaround.png` | The version from several sides | Yes |
-| `models/…/<revision id>.checked.fbx` and `.checked.json` | The version as FBX, and `{"glb":…,"converter":"flesh-fbx-2","fbx":…}` with the hashes of both files. If one doesn't match, or `converter` is another, make both again | Yes |
+| `models/…/<revision id>.checked.fbx` and `.checked.json` | The version as FBX, and `{"glb":…,"converter":"flesh-fbx-2","fbx":…}` with the hashes of both files. If one doesn't match, `converter` is another, or the JSON isn't there, as in many older packs, make both again | Yes |
 | `reviews/<model id>/<revision id>-<mode>-<view>.png` | What a reviewer saw. `<mode>` is `ready` or `blockout`; `<view>` is `review`, `contacts`, `expressions`, `portrait` or `playback`. `-<mode>-<n>.png` in older packs | It is evidence: keep it |
 | `reviews/<model id>/<revision id>-view-<view>.png` | A picture of one view. `<view>` is 1–24 lower-case letters, such as `wireframe` | Yes |
 | `checks/godot-<time>.json` | [The pack check's](../releases.md#godot-pack-check) report. `<time>` is its time with `-` for `:` and `.`. The last by name counts. Keep it as it is, or leave it | Yes |

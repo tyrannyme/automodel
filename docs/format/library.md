@@ -16,7 +16,7 @@ In all of these files:
   absolute and has no `..`.
 - A hash is SHA-256, in lower-case hex, of a file's bytes unless it says otherwise. Shortened
   hashes are its first digits.
-- "Characters" are UTF-16 code units. "MB" is 1,048,576 bytes.
+- "Characters" are UTF-16 code units, also where a schema says `maxLength`. "MB" is 1,048,576 bytes.
 
 ## Two folders
 
@@ -246,9 +246,9 @@ have no `machine`.
    lock file so that it fails if it exists, then write your lines. If writing fails, delete it.
 5. Delete the temporary file in any case.
 
-When somebody else has it, try again at least every 25 ms, for 5 seconds. Whenever the lock file's
+When somebody else has it, try again, never more than 25 ms apart, for 5 seconds. Whenever the lock file's
 contents change to another holder's, the 5 seconds start again, up to 10 seconds in all. Then look
-[whether the holder is dead](#a-dead-holder). If it isn't, give up: the pack is busy. CatKit tries
+[whether the holder is dead](#a-dead-holder), and no sooner: the lock of a dead holder costs the first one who meets it 5 seconds. If it isn't dead, give up: the pack is busy. CatKit tries
 the release lock once and doesn't wait.
 
 **Releasing.** Read the lock file. If it holds exactly your lines, delete it. Otherwise leave it.
@@ -425,9 +425,9 @@ job that saved it in `jobId`.
 
 `reviews/review-<8 hex digits>.json` is a review that waits for a verdict. It has `id`, `packId`,
 `mode`, `scope`, `by` (`agent` or `person`), `owner`, `createdAt`, `candidates` with the version and
-[keys](pack.md#reviews) of each model, `images` with paths in the pack, and `briefs` with what each
-model was held to. After its last verdict, or after 7 days, it is deleted, and
-`reviews/finished/<id>.json` keeps `packId`, `images` and the models' `id` and `name`.
+[keys](pack.md#reviews) of each model, `images` with paths in the pack, `briefs` with what each
+model was held to, and in older ones `reviewer`. After its last verdict, or after 7 days, it is deleted, and
+`reviews/finished/<id>.json` keeps `packId`, `images`, and `briefs` with only the `id` and `name` of each model.
 `effect-reviews/fx-<uuid>.json` has `packId`, `set`, `effects` and `version`, and is deleted with its
 verdict. The verdict itself goes into the pack.
 

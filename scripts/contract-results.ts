@@ -595,7 +595,14 @@ export const answers: Record<string, Answer> = {
     rules: ["confirm is the pack's exact name. A claim or a job on the pack refuses it."],
   },
   backup_pack: {
-    result: object({ file, bytes: whole }),
+    result: object({
+      file,
+      bytes: whole,
+      leftOut: some(
+        "References, captures and films that the pack names and whose files are gone, in words.",
+        texts,
+      ).optional(),
+    }),
     rules: ["to gets the ending .zip if it has none."],
   },
   restore_pack: {

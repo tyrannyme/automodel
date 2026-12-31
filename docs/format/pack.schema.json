@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "pack.json",
-  "description": "A CatKit pack. docs/format/pack.md says what the schema can't. CatKit keeps fields it doesn't know in every object. x-older marks what only older packs have and nothing reads.",
+  "description": "A CatKit pack. docs/format/pack.md says what the schema can't. maxLength counts UTF-16 code units. CatKit keeps fields it doesn't know in every object. x-older marks what only older packs have and nothing reads.",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -125,6 +125,11 @@
       "type": "string",
       "pattern": "^[\\w-]{1,100}$",
       "description": "An ID that may be older than the UUIDs."
+    },
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
     },
     "time": {
       "type": "string",
@@ -870,7 +875,7 @@
       "type": "object",
       "required": ["id", "name", "preset", "center", "bounds", "count", "color", "size", "speed", "seed"],
       "properties": {
-        "id": { "$ref": "#/definitions/name" },
+        "id": { "$ref": "#/definitions/uuid" },
         "name": { "type": "string", "minLength": 1, "maxLength": 80 },
         "preset": { "type": "string", "enum": ["fireflies", "dust", "embers", "snow"] },
         "center": { "$ref": "#/definitions/centre3" },
@@ -923,7 +928,7 @@
       "type": "object",
       "required": ["id", "name", "type", "position", "color", "intensity", "distance", "decay", "castShadow"],
       "properties": {
-        "id": { "$ref": "#/definitions/name" },
+        "id": { "$ref": "#/definitions/uuid" },
         "name": { "type": "string", "minLength": 1, "maxLength": 80 },
         "type": { "type": "string", "enum": ["point", "spot"] },
         "position": { "$ref": "#/definitions/centre3" },

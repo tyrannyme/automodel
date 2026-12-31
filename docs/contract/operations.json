@@ -365,7 +365,15 @@
       "rules": ["to gets the ending .zip if it has none."],
       "result": {
         "type": "object",
-        "properties": {"file": {"$ref": "#/definitions/File"}, "bytes": {"type": "integer"}},
+        "properties": {
+          "file": {"$ref": "#/definitions/File"},
+          "bytes": {"type": "integer"},
+          "leftOut": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "References, captures and films that the pack names and whose files are gone, in words."
+          }
+        },
         "required": ["file", "bytes"],
         "additionalProperties": false
       }

@@ -44,10 +44,7 @@ export interface ArchiveRun {
   /** Replaces the file if there is one by the end. Without it, that file stays. */
   overwrite?: boolean | undefined;
   onProgress?: ((done: number, total: number) => void) | undefined;
-}
-
-export interface RestoreRun extends ArchiveRun {
-  /** Hears what the backup held that no pack can be saved with, and was left out. */
+  /** Hears, in words, what was left out: pictures that a pack lost, or what no pack can be saved with. */
   onLeftOut?: ((items: string[]) => void) | undefined;
 }
 
@@ -142,6 +139,45 @@ function portableRecord(file: string): Buffer {
   return Buffer.from(whole ?? lines.map((line) => portable(line) ?? line).join("\n"));
 }
 
+/**
+ * Takes out of a pack the pictures whose files are gone, so that losing one never keeps the rest
+ * from being backed up. Returns what went, in words.
+ */
+function dropLost(pack: Pack, available: Set<string>): string[] {
+  const lost: string[] = [];
+  const there = <T>(items: T[], pathOf: (item: T) => string, what: (item: T) => string): T[] =>
+    Array.isArray(items)
+      ? items.filter((item) => {
+          const file = item && pathOf(item);
+          return typeof file !== "string" || available.has(file) || !lost.push(what(item));
+        })
+      : items;
+  const reference = ({ name }: { name: string }) => `the reference ${JSON.stringify(name)}`;
+  pack.references = there(pack.references, (item) => item.path, reference);
+  for (const model of pack.models)
+    model.references = there(
+      model.references,
+      (item) => item.path,
+      (item) => `${reference(item)} of the model ${JSON.stringify(model.name)}`,
+    );
+  if (pack.films)
+    pack.films = there(
+      pack.films,
+      (item) => item.path,
+      ({ name }) => `the film ${JSON.stringify(name)}`,
+    );
+  pack.captures = there(
+    pack.captures,
+    (item) => item,
+    (item) => `the capture ${item}`,
+  );
+  const kept = new Set(pack.captures);
+  for (const table of [pack.captureNames, pack.captureScenes])
+    for (const file of Object.keys(table ?? {})) if (!kept.has(file)) delete table![file];
+  if (pack.coverCapture && !kept.has(pack.coverCapture)) delete pack.coverCapture;
+  return lost;
+}
+
 function scanFiles(directory: string, prefix = "", files = new Set<string>()): Set<string> {
   for (const entry of fs.readdirSync(path.join(directory, prefix), { withFileTypes: true })) {
     const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
@@ -175,6 +211,7 @@ export async function writeProjectBackup(
   if (found.size + 1 > MAX_FILES)
     throw new Error(`This pack has ${found.size} files. A backup holds up to ${MAX_FILES}.`);
   const portablePack = sanitizedPack(pack);
+  const lost = dropLost(portablePack, found);
   checkPack(portablePack, found, "This pack can't be backed up.");
   const files: BackupManifest["files"] = [];
   const report = progressOf(run, found.size);
@@ -194,6 +231,7 @@ export async function writeProjectBackup(
           // An agent may be working: a file it wrote for a moment can go meanwhile.
           if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause;
           found.delete(name);
+          lost.push(...dropLost(portablePack, found));
           checkPack(portablePack, found, "This pack can't be backed up.");
         }
       }
@@ -211,6 +249,7 @@ export async function writeProjectBackup(
     },
     { signal: run.signal, overwrite: run.overwrite },
   );
+  if (lost.length) run.onLeftOut?.(lost);
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -596,7 +635,7 @@ function checkSpace(directory: string, bytes: number, files: number): void {
 export async function restoreProjectBackup(
   archivePath: string,
   packsDirectory: string,
-  run: RestoreRun = {},
+  run: ArchiveRun = {},
 ): Promise<Pack> {
   const zip = openZip(archivePath, { files: MAX_FILES, directoryBytes: MAX_JSON_BYTES });
   let temporary: string | undefined;

@@ -48,7 +48,7 @@ export async function deletePack(
       if (!fs.lstatSync(folder).isDirectory())
         throw new Error("The backup folder must be a directory, not a link.");
       const file = path.join(folder, `${releaseSlug(name)}-${crypto.randomUUID()}.catkit.zip`);
-      const { bytes } = await inWorker("backup", [packId, file, false], run);
+      const { bytes, leftOut } = await inWorker("backup", [packId, file, false], run);
       run.signal?.throwIfAborted();
       checkLibrary(library);
       checkIdle();
@@ -56,12 +56,15 @@ export async function deletePack(
         throw new Error("The backup changed before deletion.");
       const source = packFile(packId, "");
       const removed = temporaryFolder("deleted", path.dirname(source));
-      let warning: string | undefined;
+      let warning =
+        leftOut && `Files were missing, so the backup is without ${leftOut.join(", ")}.`;
       try {
         fs.renameSync(source, path.join(removed, packId));
       } finally {
         await fs.promises.rm(removed, { recursive: true, force: true, maxRetries: 3 }).catch(() => {
-          warning = `The pack was deleted but some files remain at ${removed}.`;
+          warning = [warning, `The pack was deleted but some files remain at ${removed}.`]
+            .filter(Boolean)
+            .join(" ");
         });
       }
       return { packId, name, file, ...(warning && { warning }) };

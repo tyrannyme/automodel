@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "A remark: remarks/<id>.json",
-  "description": "What a person said about a pack, and the answers. docs/format/remarks.md says what the schema can't. CatKit keeps fields it doesn't know.",
+  "description": "What a person said about a pack, and the answers. docs/format/remarks.md says what the schema can't. CatKit keeps fields it doesn't know. maxLength counts UTF-16 code units.",
   "type": "object",
   "required": ["id", "createdAt", "updatedAt", "state", "text", "marks", "picks", "picture", "answers"],
   "properties": {

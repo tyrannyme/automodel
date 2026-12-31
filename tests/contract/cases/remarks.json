@@ -89,6 +89,17 @@
         }
       },
       {
+        "run": [
+          "remark",
+          "answer",
+          "11111111-1111-4111-8111-111111111111",
+          "Good.",
+          "--as",
+          "Person"
+        ],
+        "error": "bad_input"
+      },
+      {
         "run": ["remark", "answer", "11111111-1111-4111-8111-111111111111", "Settled.", "--done"],
         "out": {
           "state": "done"

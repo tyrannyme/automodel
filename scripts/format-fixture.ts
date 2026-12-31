@@ -170,6 +170,7 @@ function everyField(): void {
     string,
   ];
   const [scene, yard] = [id(1, 3, 1), id(1, 3, 2)];
+  const gardener = id(1, 2, 9);
   const [frame, lamp] = [id(1, 4, 1), id(1, 4, 2)];
   const [palette, reference, own, markdown, manual] = [
     id(1, 5),
@@ -212,6 +213,10 @@ function everyField(): void {
   write(`${folder}/models/${door}/references/${own}.webp`, webp);
   write(`${folder}/models/${tile}/${tileVersion}.glb`, tileGlb);
   write(`${folder}/models/${tile}/${tileVersion}.vox`, vox());
+  write(
+    `${folder}/models/${person}/${gardener}.glb`,
+    box(["Body"], [0.5, 1.8, 0.3], [0.3, 0.4, 0.7]),
+  );
   write(`${folder}/${modulePath}`, module);
   write(`${folder}/${skyPath}`, sky);
   write(`${folder}/${skyPath.replace(/hdr$/, "png")}`, dot(120, 160, 220));
@@ -360,15 +365,23 @@ function everyField(): void {
           name: "Gardener",
           brief: "Waves.",
           tags: [],
-          status: "planned",
+          status: "in-progress",
           references: [],
-          revisions: [],
-          selectedRevisionId: null,
+          revisions: [
+            {
+              id: gardener,
+              path: `models/${person}/${gardener}.glb`,
+              source: "import",
+              note: "",
+              ...at(7),
+            },
+          ],
+          selectedRevisionId: gardener,
           acceptance: { skeleton: "humanoid" },
           reviews: [
             {
               mode: "ready",
-              revisionId: id(1, 2, 9),
+              revisionId: gardener,
               verdict: "revise",
               defects: ["The mouth is off centre."],
               face: {
@@ -409,8 +422,9 @@ function everyField(): void {
               attached: { to: frame, spot: "socket_lamp", with: "socket_top" },
               hidden: true,
               position: [0, 1.975, 0],
-              // The door's own turn, and the eighth that its pose has it open.
-              rotation: [0, 0.5 + Math.PI / 4, 0],
+              // The door's own turn, the eighth that its pose has it open, and half a turn to face
+              // the spot: 0.5 + 5π/4 about Y, as angles in the order X, Y, Z.
+              rotation: [-Math.PI, -0.5 - Math.PI / 4, -Math.PI],
               scale: 0.25,
             },
           ],

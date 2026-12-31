@@ -412,7 +412,12 @@ export function App() {
     }
   }
 
-  const backUp = (packId: string) => withArchiveProgress(() => window.catkit.exportBackup(packId));
+  async function backUp(packId: string): Promise<string | null> {
+    const saved = await withArchiveProgress(() => window.catkit.exportBackup(packId));
+    if (saved?.leftOut)
+      setError(`Files were missing, so the backup was saved without ${saved.leftOut.join(", ")}.`);
+    return saved?.file ?? null;
+  }
 
   async function restoreBackup(): Promise<Pack | null> {
     const restored = await withArchiveProgress(() => window.catkit.restoreBackup());

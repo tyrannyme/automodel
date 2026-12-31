@@ -64,7 +64,6 @@ import {
   restoreProjectBackup,
   writeProjectBackup,
   type ArchiveRun,
-  type RestoreRun,
 } from "./project-archives.ts";
 import {
   environmentSchema,
@@ -2124,7 +2123,7 @@ export function removeCapture(packId: string, relative: string): Pack {
 export const exportBackup = async (packId: string, destination: string, run?: ArchiveRun) =>
   writeProjectBackup(getPack(packId), packDir(packId), destination, run);
 
-export async function restoreBackup(archivePath: string, run?: RestoreRun): Promise<Pack> {
+export async function restoreBackup(archivePath: string, run?: ArchiveRun): Promise<Pack> {
   openLibrary(root());
   return restoreProjectBackup(archivePath, packsPath(), run);
 }
@@ -2421,7 +2420,8 @@ export function modelSpots(pack: Pack) {
       const key = JSON.stringify([id, pose.clip, pose.seconds]);
       let posed = cache.get(key);
       if (!posed) {
-        const revision = selectedRevision(models.get(id)!);
+        const model = models.get(id);
+        const revision = model && selectedRevision(model);
         const file = revision && parseGlb(readAssetBytes(pack.id, revision.path));
         const held = file && posedDocument(file.document as GlbDocument, file.binary, pose);
         // A version without the clip stands at rest.
@@ -2432,8 +2432,17 @@ export function modelSpots(pack: Pack) {
     }
     if (part) {
       const key = id + "/" + part;
-      if (!cache.has(key)) cache.set(key, kit(id).part(part).spots);
-      return cache.get(key)!;
+      let found = cache.get(key);
+      if (!found) {
+        try {
+          found = kit(id).part(part).spots;
+        } catch {
+          // A version without the part shows nothing there, and has no spots.
+          found = [];
+        }
+        cache.set(key, found);
+      }
+      return found;
     }
     const model = models.get(id);
     if (!cache.has(id)) {
@@ -2448,7 +2457,7 @@ export function modelSpots(pack: Pack) {
   };
   return Object.assign(spots, { kit });
 }
-export function sceneFit(pack: Pack, scene: PlaygroundScene, spots: Spots = modelSpots(pack)) {
+export function sceneFit(pack: Pack, scene: PlaygroundScene, spots = modelSpots(pack)) {
   const used = new Set(scene.objects.map((o) => o.modelId));
   const tiles = new Map<string, Tile>();
   const errors: string[] = [];
@@ -2488,6 +2497,18 @@ export function sceneFit(pack: Pack, scene: PlaygroundScene, spots: Spots = mode
       errors.push(
         `${model.name} is posed by its clip ${pose.clip}, which this version doesn't have: it stands at rest.`,
       );
+  }
+  // Or the part that a copy shows.
+  const shown = new Set<string>();
+  for (const { modelId, part } of scene.objects) {
+    if (!part || shown.has(modelId + part)) continue;
+    shown.add(modelId + part);
+    try {
+      spots.kit(modelId).part(part);
+    } catch (cause) {
+      const name = pack.models.find(({ id }) => id === modelId)?.name;
+      errors.push(`${name} can't show its part ${part}: ${(cause as Error).message}`);
+    }
   }
   // Or the mount that an effect hangs from.
   for (const { effect, attach } of scene.effects ?? []) {

@@ -68,7 +68,19 @@ function coded(error: unknown): CatkitError | undefined {
   return undefined;
 }
 
+/** What a schema refused, in words. By its shape, as the command starts without the schema library. */
+function refused(error: unknown): string | undefined {
+  if (!(error instanceof Error) || !/^\$?ZodError$/.test(error.name)) return undefined;
+  const { issues } = error as unknown as { issues: { path: PropertyKey[]; message: string }[] };
+  return issues
+    .slice(0, 8)
+    .map(({ path, message }) => [path.map(String).join("."), message].filter(Boolean).join(": "))
+    .join("\n");
+}
+
 export function errorInfo(error: unknown): ErrorInfo {
+  const wrong = refused(error);
+  if (wrong) return { code: "bad_input", message: wrong };
   const known = coded(error);
   return {
     code: known?.code ?? "failed",
