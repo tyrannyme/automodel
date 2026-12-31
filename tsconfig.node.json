@@ -20,5 +20,6 @@
     "src/headless/**/*.ts",
     "src/preload/**/*.ts",
     "src/shared/**/*.ts"
-  ]
+  ],
+  "exclude": ["tests/contract/scripts/*/"]
 }

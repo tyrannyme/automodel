@@ -1,0 +1,203 @@
+{
+  "scripts": {
+    "01-crate": {
+      "sha256": "0b53807b85ae7ebcd376bb36fac239db214a2a2ce7f9a77fded4f596a6eeb3b6",
+      "bytes": 14228,
+      "parts": {
+        "Crate": 480
+      },
+      "printed": "",
+      "modules": [],
+      "notes": []
+    },
+    "02-chair": {
+      "sha256": "80a7055654b862aacf38fad2e466496837917732cf5f44655b6f3bf20174a01d",
+      "bytes": 586236,
+      "parts": {
+        "seat": 108,
+        "legs": 176,
+        "back": 108
+      },
+      "pictures": 3,
+      "printed": "",
+      "modules": [],
+      "notes": []
+    },
+    "03-market-sign": {
+      "sha256": "83c6c548c68c86451bafe246fdb949337baa961995eb2cadf433ad7e7aa793fd",
+      "bytes": 715604,
+      "parts": {
+        "Board": 4300,
+        "Post": 152
+      },
+      "pictures": 3,
+      "printed": "boards [ '0.905', '0.413', '0.035' ] { nails: 6 }",
+      "modules": ["metal", "planks", "tones"],
+      "notes": []
+    },
+    "04-voxel-chest": {
+      "sha256": "49a25d8844fad4a25bc8d9612f800816be4f957d183f39a58d95ce09e51de14a",
+      "bytes": 81516,
+      "parts": {
+        "Chest": 1712,
+        "Lid": 908
+      },
+      "clips": {
+        "open": 0.65
+      },
+      "vox": "fb2edf1fc13ea4347da9278196c5f1a490a33b9140de5c8a716308a4f969ef22",
+      "printed": "",
+      "modules": [],
+      "notes": []
+    },
+    "05-racer": {
+      "sha256": "26d711eca66ae469cd58a449567889d4290c672506f09e0beedcbe38288adda0",
+      "bytes": 844040,
+      "parts": {
+        "nose": 220,
+        "cockpit": 446,
+        "seat": 108,
+        "tail": 276,
+        "fairing": 528,
+        "grille": 528,
+        "vents": 1944,
+        "exhaust": 440,
+        "wheels": 5552,
+        "axles": 88
+      },
+      "pictures": 2,
+      "printed": "",
+      "modules": [],
+      "notes": []
+    },
+    "06-pennant": {
+      "sha256": "86772de2b4aa089de6f159442faa37b9e23db4abd110c04540793e8a8150f242",
+      "bytes": 830964,
+      "parts": {
+        "Pennant": 1596
+      },
+      "pictures": 3,
+      "printed": "{ '#232430': 28, '#d9a441': 40, '#ffd91a': 2, clear: 186 }",
+      "modules": [],
+      "notes": [
+        "The model reaches 0.12 m below the ground. If it should, say how deep: export const sunk = 0.12."
+      ]
+    },
+    "07-cannon": {
+      "sha256": "560e8ccc0fbb1f4915669b71697efe948c3d457f582014323a9a1561b80ae86e",
+      "bytes": 1039756,
+      "parts": {
+        "carriage": 1284,
+        "barrel": 5772,
+        "wheelL": 1052,
+        "wheelR": 1052
+      },
+      "pictures": 3,
+      "clips": {
+        "fire": 1.2,
+        "idle": 2.4
+      },
+      "printed": "",
+      "modules": [],
+      "notes": []
+    },
+    "08-cannon-changed": {
+      "sha256": "85ffb413313c6604a8192eaf07ba33010917350276fd5342aede644927fb678a",
+      "bytes": 1082892,
+      "parts": {
+        "carriage": 1284,
+        "barrel": 5772,
+        "wheelL": 1968,
+        "wheelR": 1052,
+        "charm": 224
+      },
+      "pictures": 3,
+      "clips": {
+        "fire": 1.2,
+        "nod": 0.6
+      },
+      "printed": "[ 'fire', 'idle' ] [ 'socket_muzzle' ] 4",
+      "modules": [],
+      "notes": [
+        "The saved model moves in the clip idle, and this one doesn't. To keep the old clips, export moving(model, { parts }) with only the changed parts."
+      ]
+    },
+    "09-gardener": {
+      "sha256": "4ffe01532da2cfa3449d883c921995f528d6050da1555b88e8a9822043066507",
+      "bytes": 1726396,
+      "parts": {
+        "robe": 2196,
+        "belt": 252,
+        "sleeveL": 1036,
+        "sleeveR": 1036,
+        "hands": 1408,
+        "skull": 1758,
+        "eyes": 1736,
+        "brow": 424,
+        "beard": 1420,
+        "pot": 574,
+        "sprout": 484,
+        "can": 1376,
+        "drop1": 160,
+        "drop2": 160,
+        "drop3": 160,
+        "drop4": 160,
+        "shoeL": 288,
+        "shoeR": 288
+      },
+      "pictures": 3,
+      "bones": 22,
+      "clips": {
+        "water": 6
+      },
+      "printed": "",
+      "modules": [],
+      "notes": [
+        "In the clip water, two pieces of eyes (0.0051 × 0.0058 × 0.0032 m and 0.074 × 0.076 × 0.076 m) press into one plane in two colours or materials, around -0.013, 1.025, 0.075, which flickers in a game. Lay them further apart, or let both follow one bone."
+      ]
+    },
+    "10-person": {
+      "sha256": "732bab5560104fe5e3780997349a756bd56d35bed1d92628183d5953b8a7810a",
+      "bytes": 3119580,
+      "parts": {
+        "skin": 15752,
+        "jumper": 2958,
+        "jacket": 2520,
+        "trousers": 2096,
+        "boots": 1372,
+        "brows": 600,
+        "eyes": 896,
+        "lashes": 368
+      },
+      "pictures": 3,
+      "bones": 22,
+      "clips": {
+        "idle": 3
+      },
+      "printed": "",
+      "modules": [],
+      "notes": []
+    },
+    "11-question": {
+      "printed": "[ 'gun.carriage', 'gun.barrel', 'gun.wheelL', 'gun.wheelR' ] Shape { size: [0.1, 0.338, 0.338], low: [0.215, 0.001, -0.069], high: [0.315, 0.339, 0.269] }\n[\n  {\n    name: 'fire',\n    loop: false,\n    seconds: 1.2,\n    moves: [ 'gun', 'barrel', 'wheelL', 'wheelR' ]\n  },\n  { name: 'idle', loop: true, seconds: 2.4, moves: [ 'barrel' ] }\n]\n[\n  {\n    name: 'gun.carriage',\n    size: [ 0.5, 0.42300001182593405, 0.5765829682350159 ]\n  },\n  {\n    name: 'gun.barrel',\n    size: [ 0.3885159194469452, 0.48213234543800354, 0.6941323280334473 ]\n  },\n  {\n    name: 'gun.wheelL',\n    size: [ 0.10000000149011612, 0.33836281299591064, 0.33836281299591064 ]\n  },\n  {\n    name: 'gun.wheelR',\n    size: [ 0.10000000149011612, 0.33836281299591064, 0.33836281299591064 ]\n  }\n]\n{ bones: [], sockets: [ { name: 'socket_muzzle', at: [Array] } ] }",
+      "modules": [],
+      "notes": []
+    }
+  },
+  "errors": {
+    "a word that isn't there": "Line 2: There is no rotate. Write .turn(\"x\", degrees), or .tilt .spin .lean.\n  2 | export default box(1, 1, 1).rotate(20);",
+    "broken TypeScript": "Line 2: Expression expected\n  2 | const wide = ;",
+    "a name declared twice": "Line 3: Identifier 'a' has already been declared\n  3 | const a = box(2, 1, 1);",
+    "thrown in a module": "Module legs, line 3: A leg needs a height.\n  3 | if (high < 0) throw new Error(\"A leg needs a height.\");\n  called from line 3 of the script\nBefore that it printed:\nbefore",
+    "wrong numbers for the kernel": "Line 2: box: height is NaN. It must be a number.\n  2 | export default box(1, NaN, 1);",
+    "a module that isn't there": "Line 1: A script can't import \"./table.ts\". It can import \"flesh\", \"pack\" and \"legs\". Files, the network and Node are out of reach.\n  1 | import { leg } from \"./table.ts\";",
+    "a file of Node": "Line 1: A script can't import \"node:fs\". It can import \"flesh\" and \"pack\", as there are no modules yet. Files, the network and Node are out of reach.\n  1 | import fs from \"node:fs\";",
+    "a colour that isn't in the palette": "Line 3: There is no colour \"Teal\" in palette. There is Oak.\n  3 | export default box(1, 1, 1).color(palette.Teal);",
+    "chance without a seed": "Line 2: Math.random gives something else on every run, so the same script would make another model. Use random(seed) from flesh.\n  2 | export default box(Math.random(), 1, 1);",
+    "the date of today": "Line 2: The date of today gives something else on every run, so the same script would make another model. Write the date you mean.\n  2 | export default box(new Date().getFullYear() / 2000, 1, 1);",
+    "nothing exported": "The script exports nothing. End it with: export default { seat, legs }",
+    "no way out": "Line 2: A script can't import \"node:net\". It can import \"flesh\" and \"pack\", as there are no modules yet. Files, the network and Node are out of reach.\n  2 | await import(\"node:net\");\nBefore that it printed:\nundefined undefined undefined undefined undefined undefined",
+    "a loop that never ends": "The script ran past CatKit's 2 s time limit and was ended, so nothing was saved. It may be correct, just too slow, or it never ends.",
+    "asks for a finished model without one": "Line 1: Only a script about a saved model can import \"model\". A script that builds one has to make every part itself.\n  1 | import model from \"model\";"
+  }
+}
