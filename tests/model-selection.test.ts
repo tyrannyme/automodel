@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import agent from "../agent/agent.ts";
 import hook from "../agent/hooks/model-selection.ts";
-import { roleModel, selectedReviewer } from "../agent/lib/agent-roles.ts";
-import { activeConductorModel, selectedConductorModel } from "../agent/lib/model-selection.ts";
+import { roleModel, selectedReviewer } from "../src/engine/lib/agent-roles.ts";
+import { activeConductorModel, selectedConductorModel } from "../src/engine/lib/model-selection.ts";
 import {
   conductorModelId,
   conductorProvider,

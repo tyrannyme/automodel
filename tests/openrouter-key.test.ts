@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { openRouterKey } from "../agent/lib/openrouter.ts";
+import { openRouterKey } from "../src/engine/lib/openrouter.ts";
 
 test("the OpenRouter key must look like one, from the environment or the saved settings", () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "catkit-provider-"));

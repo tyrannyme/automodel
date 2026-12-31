@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { before, test } from "node:test";
-import { decodePng } from "../../agent/lib/glb-palette.ts";
+import { decodePng } from "./lib/glb-palette.ts";
 import { findBrowsers } from "../headless/find-browser.ts";
 import { parseGlb, writeGlb } from "../shared/glb.ts";
 import { children, gone } from "../../tests/shell.ts";

@@ -4,8 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { inspectionGlb } from "../agent/lib/inspection-glb.ts";
-import { buildBlenderJobScript } from "../agent/lib/blender-job.ts";
+import { inspectionGlb } from "../src/engine/lib/inspection-glb.ts";
+import { buildBlenderJobScript } from "../src/engine/lib/blender-job.ts";
 
 const blender = process.env.CATKIT_TEST_BLENDER ?? "blender";
 const available = spawnSync(blender, ["--version"], { timeout: 10_000 }).status === 0;

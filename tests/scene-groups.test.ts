@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import arrange, { arrangementSchema } from "../agent/tools/arrange_playground.ts";
+import arrange, { arrangementSchema } from "../src/engine/tools/arrange_playground.ts";
 import {
   addModel,
   addRevision,

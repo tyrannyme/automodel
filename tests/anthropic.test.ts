@@ -5,9 +5,9 @@ import path from "node:path";
 import test from "node:test";
 import type { LanguageModel } from "ai";
 import agent from "../agent/agent.ts";
-import { claude, claudeAgentOptions, compactionSummaries } from "../agent/lib/anthropic.ts";
+import { claude, claudeAgentOptions, compactionSummaries } from "../src/engine/lib/anthropic.ts";
 import { compactionSummaryEnd, compactionSummaryStart } from "../src/shared/compaction-summary.ts";
-import { activeConductorModel } from "../agent/lib/model-selection.ts";
+import { activeConductorModel } from "../src/engine/lib/model-selection.ts";
 import { resolveDynamic } from "./eve-events.ts";
 
 const { ContextContainer, contextStorage } = await import(

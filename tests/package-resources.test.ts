@@ -19,7 +19,7 @@ test("a package holds what CatKit reads and no trace of the checkout", async (co
   for (const file of [
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
-    "agent/skills",
+    "guide/skills",
     "agent/instructions.md",
     "bin",
     "guide",
@@ -45,7 +45,7 @@ test("a package holds what CatKit reads and no trace of the checkout", async (co
     "bin/catkit.mjs",
     "cli/any-file.mjs",
     "guide/start.md",
-    "agent/skills",
+    "guide/skills",
     "agent/instructions.md",
   ])
     assert.ok(fs.existsSync(path.join(resources, file)), file);
@@ -66,7 +66,7 @@ test("a package holds what CatKit reads and no trace of the checkout", async (co
     "flesh_looks.ts",
   ]);
   // Scripts named in the app's source, which read them from the package.
-  for (const folder of ["src/main", "agent/lib", "agent/tools"])
+  for (const folder of ["src/main", "src/engine/lib", "src/engine/tools"])
     for (const name of fs.readdirSync(folder))
       if (/(?<!\.test)\.ts$/.test(name))
         for (const [script] of fs

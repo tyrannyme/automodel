@@ -1,8 +1,8 @@
 import { defineChannel, GET } from "eve/channels";
 import { sessions } from "eve/server";
-import { connectionRetryStatus } from "../lib/connection-retry.ts";
-import { blenderPlace } from "../lib/engine-call.ts";
-import { readSessionRunStatus } from "../lib/session-status.ts";
+import { connectionRetryStatus } from "../../src/engine/lib/connection-retry.ts";
+import { blenderPlace } from "../../src/engine/lib/engine-call.ts";
+import { readSessionRunStatus } from "../../src/engine/lib/session-status.ts";
 
 // When this server process started. A run whose newest event is older than this has
 // sent nothing since Eve restarted, which tells CatKit's restart check it may be left behind.

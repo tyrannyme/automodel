@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { appendChatNote, withChatMemory } from "../../agent/lib/chat-memory-store.ts";
-import { clearPlan, savePlan } from "../../agent/lib/work-plan.ts";
+import { appendChatNote, withChatMemory } from "../engine/lib/chat-memory-store.ts";
+import { clearPlan, savePlan } from "../engine/lib/work-plan.ts";
 import { CatkitError } from "../shared/errors.ts";
 import {
   addModel,

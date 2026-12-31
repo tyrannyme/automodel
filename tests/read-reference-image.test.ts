@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { addModel, addModelReference, addReference, createPack } from "../src/main/store.ts";
-import readReference from "../agent/tools/read_reference_image.ts";
+import readReference from "../src/engine/tools/read_reference_image.ts";
 
 test("stored references reach vision with their pack or model scope", async () => {
   const previous = process.env.CATKIT_DATA_DIR;

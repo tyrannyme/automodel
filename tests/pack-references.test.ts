@@ -5,12 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import hook from "../agent/hooks/pack-access.ts";
-import { buildBlenderJobScript } from "../agent/lib/blender-job.ts";
-import importFromPack from "../agent/tools/import_from_pack.ts";
-import packContext from "../agent/tools/pack_context.ts";
-import packModule from "../agent/tools/pack_module.ts";
-import readCapture from "../agent/tools/read_capture.ts";
-import saveAsReference from "../agent/tools/save_as_reference.ts";
+import { buildBlenderJobScript } from "../src/engine/lib/blender-job.ts";
+import importFromPack from "../src/engine/tools/import_from_pack.ts";
+import packContext from "../src/engine/tools/pack_context.ts";
+import packModule from "../src/engine/tools/pack_module.ts";
+import readCapture from "../src/engine/tools/read_capture.ts";
+import saveAsReference from "../src/engine/tools/save_as_reference.ts";
 import {
   contextPacks,
   eveMessageBody,
@@ -47,7 +47,7 @@ const { ContextContainer, contextStorage } = await import(
 
 const glb = fs.readFileSync(new URL("../fixtures/lantern.glb", import.meta.url));
 const png = fs.readFileSync(new URL("../assets/icon.png", import.meta.url)).toString("base64");
-const toolsDir = new URL("../agent/tools/", import.meta.url);
+const toolsDir = new URL("../src/engine/tools/", import.meta.url);
 let directory: string;
 let previous: string | undefined;
 

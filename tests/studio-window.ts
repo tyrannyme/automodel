@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { postToWindow } from "../agent/lib/playground.ts";
+import { postToWindow } from "../src/engine/lib/playground.ts";
 import { runInvocation, type Invocation } from "../src/engine/context.ts";
 
 const window = { origin: "http://127.0.0.1:4218", token: "test-token" };

@@ -3,7 +3,7 @@ import type { PredictionTurn } from "../../src/shared/composer-prediction.ts";
 import { chatThreadHeader } from "../../src/shared/chat-memory.ts";
 import { knownConductorModel } from "../../src/shared/models.ts";
 import { packHeader } from "../../src/shared/pack-notes.ts";
-import { titleThread } from "../lib/thread-title.ts";
+import { titleThread } from "../../src/engine/lib/thread-title.ts";
 
 /** Names a conversation with a cheap model, outside any session. */
 export default defineChannel({

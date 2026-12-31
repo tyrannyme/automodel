@@ -7,9 +7,9 @@ import { deflateSync, crc32 } from "node:zlib";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import * as THREE from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
-import arrange, { arrangementSchema } from "../agent/tools/arrange_playground.ts";
-import inspect from "../agent/tools/playground_context.ts";
-import { glbColorSlotReport, glbColorSlots } from "../agent/lib/glb-palette.ts";
+import arrange, { arrangementSchema } from "../src/engine/tools/arrange_playground.ts";
+import inspect from "../src/engine/tools/playground_context.ts";
+import { glbColorSlotReport, glbColorSlots } from "../src/engine/lib/glb-palette.ts";
 import { modelColorSlots } from "../src/main/color-slots.ts";
 import { inspectGlbComplexity } from "../src/shared/glb-complexity.ts";
 import {

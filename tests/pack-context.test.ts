@@ -4,7 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { z } from "zod";
-import packContext, { orderModels, packContextInputSchema } from "../agent/tools/pack_context.ts";
+import packContext, {
+  orderModels,
+  packContextInputSchema,
+} from "../src/engine/tools/pack_context.ts";
 import {
   addModel,
   addRevision,

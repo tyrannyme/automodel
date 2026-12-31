@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readSessionRunStatus } from "../agent/lib/session-status.ts";
+import { readSessionRunStatus } from "../src/engine/lib/session-status.ts";
 
 async function* lines(...events: Array<{ type: string; data?: unknown }>) {
   yield* events;

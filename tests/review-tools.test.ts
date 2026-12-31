@@ -5,16 +5,21 @@ import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
-import editModel from "../agent/tools/edit_model.ts";
-import { moveToolImagesToUserMessages } from "../agent/lib/opencode-go.ts";
-import { readyReviewer } from "../agent/lib/ready-review.ts";
-import type { CheckFacts } from "../agent/lib/model-checks.ts";
+import editModel from "../src/engine/tools/edit_model.ts";
+import { moveToolImagesToUserMessages } from "../src/engine/lib/opencode-go.ts";
+import { readyReviewer } from "../src/engine/lib/ready-review.ts";
+import type { CheckFacts } from "../src/engine/lib/model-checks.ts";
 import {
   rememberReviewRequest,
   requestMentions,
   reviewPackReferences,
-} from "../agent/lib/review-request.ts";
-import { packIndex, reviewImageCap, reviewSteps, styleContext } from "../agent/lib/review-tools.ts";
+} from "../src/engine/lib/review-request.ts";
+import {
+  packIndex,
+  reviewImageCap,
+  reviewSteps,
+  styleContext,
+} from "../src/engine/lib/review-tools.ts";
 import { parseGlb } from "../src/shared/glb.ts";
 import { glb } from "./glb-builder.ts";
 import {

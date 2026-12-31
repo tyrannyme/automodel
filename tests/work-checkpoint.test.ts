@@ -3,8 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import context from "../agent/tools/pack_context.ts";
-import checkpoint from "../agent/tools/save_work_checkpoint.ts";
+import context from "../src/engine/tools/pack_context.ts";
+import checkpoint from "../src/engine/tools/save_work_checkpoint.ts";
 import { appendThreadChat, createPack, getPack, setThreadSession } from "../src/main/store.ts";
 import { workCheckpointSchema } from "../src/shared/work-checkpoint.ts";
 

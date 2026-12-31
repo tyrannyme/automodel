@@ -9,8 +9,8 @@ import {
   storeCache,
   sweepChatLocks,
   withChatMemory,
-} from "../agent/lib/chat-memory-store.ts";
-import { summarizeWithinBudget } from "../agent/lib/chat-memory-summary.ts";
+} from "../src/engine/lib/chat-memory-store.ts";
+import { summarizeWithinBudget } from "../src/engine/lib/chat-memory-summary.ts";
 import {
   bytes,
   checkRange,
@@ -20,8 +20,12 @@ import {
   utf8Pages,
   type MemoryNode,
   type MemoryRef,
-} from "../agent/lib/chat-memory-tree.ts";
-import { chatMemoryScope, archiveChatEvent, stageChatImages } from "../agent/lib/chat-memory.ts";
+} from "../src/engine/lib/chat-memory-tree.ts";
+import {
+  chatMemoryScope,
+  archiveChatEvent,
+  stageChatImages,
+} from "../src/engine/lib/chat-memory.ts";
 import {
   createPack,
   createThread,
@@ -32,10 +36,10 @@ import {
 } from "../src/main/store.ts";
 import { eveMessageBody } from "../src/shared/chat-message.ts";
 import { freshChatSession } from "../src/shared/chat-memory.ts";
-import { memoryCacheBlocks } from "../agent/lib/chat-memory-cache.ts";
+import { memoryCacheBlocks } from "../src/engine/lib/chat-memory-cache.ts";
 
-import { readMemoryView } from "../agent/lib/chat-memory-view.ts";
-import { summarizeChatMemory } from "../agent/lib/chat-memory-worker.ts";
+import { readMemoryView } from "../src/engine/lib/chat-memory-view.ts";
+import { summarizeChatMemory } from "../src/engine/lib/chat-memory-worker.ts";
 
 let directory: string;
 let previous: string | undefined;
@@ -308,7 +312,7 @@ test("concurrent writers refresh each other's append-only journals", async () =>
 });
 
 test("separate processes serialize writes and recover a crashed writer without losing its append", async () => {
-  const moduleUrl = new URL("../agent/lib/chat-memory-store.ts", import.meta.url).href;
+  const moduleUrl = new URL("../src/engine/lib/chat-memory-store.ts", import.meta.url).href;
   const child = (prefix: string, crash = false) =>
     new Promise<void>((resolve, reject) => {
       const code = `import {withChatMemory} from ${JSON.stringify(moduleUrl)};
@@ -561,7 +565,7 @@ test(
     await withChatMemory(directory, (store) =>
       append(store, 0, "Important instruction ".repeat(100)),
     );
-    const moduleUrl = new URL("../agent/lib/chat-memory-worker.ts", import.meta.url).href;
+    const moduleUrl = new URL("../src/engine/lib/chat-memory-worker.ts", import.meta.url).href;
     const child = spawn(
       process.execPath,
       [

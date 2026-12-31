@@ -9,7 +9,7 @@ import {
   readyReviewer,
   reviewKey,
   reviewModels,
-} from "../agent/lib/ready-review.ts";
+} from "../src/engine/lib/ready-review.ts";
 import { defaultReviewer } from "../src/shared/agent-setup.ts";
 import {
   addModel,

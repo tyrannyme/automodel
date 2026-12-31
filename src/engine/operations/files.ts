@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { previewSavedBlenderRevision } from "../../../agent/lib/blender-preview.ts";
-import { runBlenderJob, type BlenderGeometryReport } from "../../../agent/lib/blender-job.ts";
+import { previewSavedBlenderRevision } from "../lib/blender-preview.ts";
+import { runBlenderJob, type BlenderGeometryReport } from "../lib/blender-job.ts";
 import { convertModelFile, exportFbx } from "../../main/model-convert.ts";
 import {
   addModel,

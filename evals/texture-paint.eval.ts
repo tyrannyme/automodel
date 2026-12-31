@@ -16,7 +16,7 @@ import {
   readAssetBytes,
   saveAnnotation,
 } from "../src/main/store.ts";
-import { runBlenderJob } from "../agent/lib/blender-job.ts";
+import { runBlenderJob } from "../src/engine/lib/blender-job.ts";
 
 export default defineEval({
   description:

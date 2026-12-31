@@ -5,7 +5,7 @@ import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { callBlender } from "../agent/lib/blender.ts";
+import { callBlender } from "../src/engine/lib/blender.ts";
 import { freePort } from "../src/main/ports.ts";
 
 const blender = process.env.CATKIT_TEST_BLENDER ?? "blender";

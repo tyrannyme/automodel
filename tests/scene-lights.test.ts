@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { defaultSceneLight, sceneLightsSchema } from "../src/shared/scene-lights.ts";
 import { createViewportLights } from "../src/renderer/viewport-lights.ts";
 import type { PlaygroundScene } from "../src/shared/pack.ts";
-import arrange, { arrangementSchema } from "../agent/tools/arrange_playground.ts";
+import arrange, { arrangementSchema } from "../src/engine/tools/arrange_playground.ts";
 import { createPack, getPack, setScene } from "../src/main/store.ts";
 
 const id = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;

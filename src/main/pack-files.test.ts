@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { unzipSync } from "fflate";
-import { withChatMemory } from "../../agent/lib/chat-memory-store.ts";
+import { withChatMemory } from "../engine/lib/chat-memory-store.ts";
 import { tinyHdr } from "../../tests/hdri-fixture.ts";
 import type { Pack } from "../shared/pack.ts";
 import {

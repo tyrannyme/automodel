@@ -1,6 +1,6 @@
 import path from "node:path";
 import { Matrix4, Vector3 } from "three";
-import { encodePng } from "../../../agent/lib/image-limits.ts";
+import { encodePng } from "../../engine/lib/image-limits.ts";
 import { Glb, check, readFile } from "./glb.ts";
 
 // MagicaVoxel file format and scene extension, github.com/ephtracy/voxel-model.

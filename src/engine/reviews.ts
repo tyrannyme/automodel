@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { OpenReview, ReviewCandidate, ReviewImage } from "../../agent/lib/ready-review.ts";
+import type { OpenReview, ReviewCandidate, ReviewImage } from "./lib/ready-review.ts";
 import { readDisposable, writeJson } from "../main/json-file.ts";
 import { CatkitError } from "../shared/errors.ts";
 

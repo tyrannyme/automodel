@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import { tripoPolling } from "../../agent/lib/tripo.ts";
+import { tripoPolling } from "./lib/tripo.ts";
 import { chat, studioUses } from "../../tests/chat-engine.ts";
 import { fakeTripo, pngBase64, testKey } from "../../tests/fake-tripo.ts";
 import { testEngine } from "../../tests/fake-worker.ts";

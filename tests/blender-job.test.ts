@@ -9,7 +9,7 @@ import {
   blenderJobScripts,
   buildBlenderJobScript,
   modulesNamedBy,
-} from "../agent/lib/blender-job.ts";
+} from "../src/engine/lib/blender-job.ts";
 
 const blender = process.env.CATKIT_TEST_BLENDER ?? "blender";
 

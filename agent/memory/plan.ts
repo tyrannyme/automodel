@@ -1,6 +1,6 @@
 import { defineMemory, defineMemoryProvider, type MemoryTurnStartedContext } from "eve/memory";
-import { chatMemoryScope } from "../lib/chat-memory.ts";
-import { noPlanRecall, plannedRecall } from "../lib/work-plan.ts";
+import { chatMemoryScope } from "../../src/engine/lib/chat-memory.ts";
+import { noPlanRecall, plannedRecall } from "../../src/engine/lib/work-plan.ts";
 
 /** The text of the message that started this turn. */
 const incomingText = (ctx: MemoryTurnStartedContext) =>

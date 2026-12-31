@@ -5,10 +5,10 @@ import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { z } from "zod";
 import { strFromU8, unzipSync, zipSync, strToU8 } from "fflate";
-import packContext from "../agent/tools/pack_context.ts";
-import packModule from "../agent/tools/pack_module.ts";
-import refine from "../agent/tools/blender_refine_model.ts";
-import { moduleSummary, onlyAppends } from "../agent/lib/pack-modules.ts";
+import packContext from "../src/engine/tools/pack_context.ts";
+import packModule from "../src/engine/tools/pack_module.ts";
+import refine from "../src/engine/tools/blender_refine_model.ts";
+import { moduleSummary, onlyAppends } from "../src/engine/lib/pack-modules.ts";
 import {
   addModel,
   addRevision,

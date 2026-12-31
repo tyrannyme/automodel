@@ -52,7 +52,7 @@ So for any tool, route, window state or job you add or change:
 - Send a job, a review or a request only what it needs, not everything that might help.
 - Measure: run it on a pack or fixture with hundreds of items and look at the real output
   size and time.
-- Define CatKit tools with `defineTool` from `agent/lib/define-tool.ts`, never from
+- Define CatKit tools with `defineTool` from `src/engine/lib/define-tool.ts`, never from
   `eve/tools`: it withholds any result over 100K characters, so a missed case costs
   one call instead of a flooded context. Add each tool's heaviest read to
   `tests/tool-scale.test.ts`, which runs them on a large pack.
@@ -62,7 +62,7 @@ So for any tool, route, window state or job you add or change:
   The search shows a tool's description whole but cuts each field's at 120 characters, so what
   an agent must know to call a deferred tool goes in its description.
 - A conversation that compacts within 10 model calls of starting or of its last
-  compaction stops with a "Chain compaction" error (`agent/lib/compaction-guard.ts`).
+  compaction stops with a "Chain compaction" error (`src/engine/lib/compaction-guard.ts`).
   That error is a bug report: find what flooded the context and fix it.
 - Change model-facing text (instructions, tool descriptions, skills) with a tool-use eval that
   fails before and passes after. See [Agent evaluation](docs/agent-evaluation.md).

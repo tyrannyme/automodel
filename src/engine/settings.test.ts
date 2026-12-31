@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import { saveEndpoint } from "../../agent/lib/provider-settings.ts";
+import { saveEndpoint } from "./lib/provider-settings.ts";
 import { readUserProfile, saveUserProfile } from "../main/user-profile.ts";
 import { changeSetting } from "./settings.ts";
 
@@ -35,7 +35,7 @@ async function together(
   const script = `
     import fs from "node:fs";
     import { changeSetting } from ${module("./settings.ts")};
-    import { saveEndpoint, saveProviderSettings } from ${module("../../agent/lib/provider-settings.ts")};
+    import { saveEndpoint, saveProviderSettings } from ${module("./lib/provider-settings.ts")};
     import { saveUserProfile } from ${module("../main/user-profile.ts")};
     const [userData, ready, done] = process.argv.slice(1);
     fs.writeFileSync(ready, "");

@@ -9,8 +9,8 @@ import {
   reviewRubric,
   type ModelReview,
   type ReviewImage,
-} from "../../../agent/lib/ready-review.ts";
-import review from "../../../agent/tools/review.ts";
+} from "../lib/ready-review.ts";
+import review from "../tools/review.ts";
 import { packFile } from "../../main/store.ts";
 import { CatkitError } from "../../shared/errors.ts";
 import { faceFeatures } from "../../shared/model-review.ts";

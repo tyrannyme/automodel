@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { saveProviderSettings } from "../../agent/lib/provider-settings.ts";
+import { saveProviderSettings } from "./lib/provider-settings.ts";
 import { testEngine } from "../../tests/fake-worker.ts";
 import { CatkitError } from "../shared/errors.ts";
 import { readDiscovery } from "./library.ts";

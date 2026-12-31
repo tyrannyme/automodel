@@ -4,8 +4,8 @@
  * A tool's `toModelOutput` still runs on them, so the model sees what it would see.
  */
 import zlib from "node:zlib";
-import type { previewSavedBlenderRevision } from "../../agent/lib/blender-preview.ts";
-import type { ModelReview, ReviewBatch } from "../../agent/lib/ready-review.ts";
+import type { previewSavedBlenderRevision } from "../../src/engine/lib/blender-preview.ts";
+import type { ModelReview, ReviewBatch } from "../../src/engine/lib/ready-review.ts";
 
 /** A fixed UUID, so stubs can match calls on the ids the model read from a result. */
 export const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;

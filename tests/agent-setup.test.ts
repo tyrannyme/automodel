@@ -8,9 +8,9 @@ import {
   selectedImageModel,
   selectedResearch,
   selectedReviewer,
-} from "../agent/lib/agent-roles.ts";
-import { readyReviewer } from "../agent/lib/ready-review.ts";
-import { webResearcher } from "../agent/tools/web_search.ts";
+} from "../src/engine/lib/agent-roles.ts";
+import { readyReviewer } from "../src/engine/lib/ready-review.ts";
+import { webResearcher } from "../src/engine/tools/web_search.ts";
 import {
   builtInSetups,
   defaultRoles,

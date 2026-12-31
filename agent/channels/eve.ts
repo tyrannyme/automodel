@@ -1,7 +1,7 @@
 import { eveChannel, type EveAuthFn } from "eve/channels/eve";
 import { packHeader } from "../../src/shared/pack-notes.ts";
 import { chatThreadHeader } from "../../src/shared/chat-memory.ts";
-import { stageChatImages } from "../lib/chat-memory.ts";
+import { stageChatImages } from "../../src/engine/lib/chat-memory.ts";
 
 const catkitLocal: EveAuthFn = (request) => {
   const token = process.env.CATKIT_EVE_TOKEN;

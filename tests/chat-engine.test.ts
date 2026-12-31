@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { test, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { blenderPlace } from "../agent/lib/engine-call.ts";
+import { blenderPlace } from "../src/engine/lib/engine-call.ts";
 import type { CallRequest } from "../src/engine/protocol.ts";
 import {
   addModel,

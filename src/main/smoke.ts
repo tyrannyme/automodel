@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { BrowserWindow } from "electron";
-import { saveEndpoint } from "../../agent/lib/provider-settings.ts";
+import { saveEndpoint } from "../engine/lib/provider-settings.ts";
 import { eveMessageBody } from "../shared/chat-message.ts";
 
 const picture =

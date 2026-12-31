@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
-import complexity from "../agent/tools/model_complexity.ts";
-import release from "../agent/tools/prepare_release.ts";
-import create from "../agent/tools/blender_create_model.ts";
-import refine from "../agent/tools/blender_refine_model.ts";
+import complexity from "../src/engine/tools/model_complexity.ts";
+import release from "../src/engine/tools/prepare_release.ts";
+import create from "../src/engine/tools/blender_create_model.ts";
+import refine from "../src/engine/tools/blender_refine_model.ts";
 
 function schema(tool: { inputSchema: unknown }) {
   assert.ok(tool.inputSchema instanceof z.ZodType);

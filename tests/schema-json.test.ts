@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
-import { arrangementSchema } from "../agent/tools/arrange_playground.ts";
-import { objectSchema } from "../agent/lib/tool-schema.ts";
+import { arrangementSchema } from "../src/engine/tools/arrange_playground.ts";
+import { objectSchema } from "../src/engine/lib/tool-schema.ts";
 import { sceneLightSchema } from "../src/shared/scene-lights.ts";
 import { uuid, vector2, vector3 } from "../src/shared/schema-json.ts";
 

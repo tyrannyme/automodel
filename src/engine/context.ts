@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { OpenReview, ReviewCandidate, ReviewImage } from "../../agent/lib/ready-review.ts";
+import type { OpenReview, ReviewCandidate, ReviewImage } from "./lib/ready-review.ts";
 import type { MessageRoles } from "../shared/agent-setup.ts";
 import type { Engine } from "../shared/script-language.ts";
 import type { PlaygroundInput } from "../shared/playground-agent.ts";

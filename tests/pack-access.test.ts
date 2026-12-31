@@ -8,7 +8,7 @@ import {
   endAgentTurn,
   rememberPackAccess,
   startAgentTurn,
-} from "../agent/lib/pack-access.ts";
+} from "../src/engine/lib/pack-access.ts";
 import {
   addModel,
   createPack,

@@ -1,10 +1,10 @@
-import previewEffects from "../agent/tools/preview_effects.ts";
-import inspectGameCamera from "../agent/tools/inspect_game_camera.ts";
-import { encodePng } from "../agent/lib/image-limits.ts";
+import previewEffects from "../src/engine/tools/preview_effects.ts";
+import inspectGameCamera from "../src/engine/tools/inspect_game_camera.ts";
+import { encodePng } from "../src/engine/lib/image-limits.ts";
 import { runInvocation, type Invocation } from "../src/engine/context.ts";
 import { previewSchema, type PreviewRequest } from "../src/shared/effects.ts";
-import saveEffectsTool from "../agent/tools/save_effects.ts";
-import readEffectsTool from "../agent/tools/read_effects.ts";
+import saveEffectsTool from "../src/engine/tools/save_effects.ts";
+import readEffectsTool from "../src/engine/tools/read_effects.ts";
 import { bank, ramp } from "./ground-fixture.ts";
 import { writeGlb } from "../src/shared/glb.ts";
 import assert from "node:assert/strict";
@@ -13,14 +13,14 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { toolOutput } from "eve/tools";
-import { filmView } from "../agent/lib/playground.ts";
-import { defineTool, maxToolResultChars, modelOutputChars } from "../agent/lib/define-tool.ts";
-import arrangePlayground, { arrangementSchema } from "../agent/tools/arrange_playground.ts";
-import { inspectionReport } from "../agent/tools/blender_inspect_model.ts";
-import editModel from "../agent/tools/edit_model.ts";
-import listModels from "../agent/tools/list_models.ts";
-import packContext from "../agent/tools/pack_context.ts";
-import prepareRelease from "../agent/tools/prepare_release.ts";
+import { filmView } from "../src/engine/lib/playground.ts";
+import { defineTool, maxToolResultChars, modelOutputChars } from "../src/engine/lib/define-tool.ts";
+import arrangePlayground, { arrangementSchema } from "../src/engine/tools/arrange_playground.ts";
+import { inspectionReport } from "../src/engine/tools/blender_inspect_model.ts";
+import editModel from "../src/engine/tools/edit_model.ts";
+import listModels from "../src/engine/tools/list_models.ts";
+import packContext from "../src/engine/tools/pack_context.ts";
+import prepareRelease from "../src/engine/tools/prepare_release.ts";
 import { z } from "zod";
 import {
   addModels,

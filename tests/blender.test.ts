@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import net from "node:net";
 import { test } from "node:test";
-import { BlenderTimeoutError, callBlender } from "../agent/lib/blender.ts";
+import { BlenderTimeoutError, callBlender } from "../src/engine/lib/blender.ts";
 import { freePort } from "../src/main/ports.ts";
 import { fakeBlender, success, type BlenderCommand } from "./fake-blender.ts";
 

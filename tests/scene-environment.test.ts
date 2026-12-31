@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import * as THREE from "three";
-import arrange, { arrangementSchema } from "../agent/tools/arrange_playground.ts";
+import arrange, { arrangementSchema } from "../src/engine/tools/arrange_playground.ts";
 import { createPack, getPack, setScene } from "../src/main/store.ts";
 import { createViewportEnvironment } from "../src/renderer/viewport-environment.ts";
 import type { SkyMaterial } from "../src/renderer/viewport-sky.ts";

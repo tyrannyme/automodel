@@ -5,15 +5,15 @@ import path from "node:path";
 import test from "node:test";
 import type { LanguageModel } from "ai";
 import jpeg from "jpeg-js";
-import { decodePng } from "../agent/lib/glb-palette.ts";
-import { claude } from "../agent/lib/anthropic.ts";
+import { decodePng } from "../src/engine/lib/glb-palette.ts";
+import { claude } from "../src/engine/lib/anthropic.ts";
 import {
   encodePng,
   imageSize,
   limitedImages,
   limitImage,
   maxImageEdge,
-} from "../agent/lib/image-limits.ts";
+} from "../src/engine/lib/image-limits.ts";
 
 /** A picture whose left half is red and right half blue, so a resize shows what it kept. */
 function split(width: number, height: number) {

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { strFromU8, unzipSync } from "fflate";
-import { encodePng } from "../../agent/lib/image-limits.ts";
+import { encodePng } from "./lib/image-limits.ts";
 import { testEngine } from "../../tests/fake-worker.ts";
 import { fbxRecord } from "../main/fbx-copies.ts";
 import { addModel, addRevision, createPack, getPack, packFile, updatePack } from "../main/store.ts";

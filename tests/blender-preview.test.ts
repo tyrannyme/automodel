@@ -13,10 +13,10 @@ import {
   savePackModule,
   updateModel,
 } from "../src/main/store.ts";
-import createModel from "../agent/tools/blender_create_model.ts";
-import refineModel from "../agent/tools/blender_refine_model.ts";
-import queryModel from "../agent/tools/blender_query_model.ts";
-import { compactBlenderReport } from "../agent/lib/blender-preview.ts";
+import createModel from "../src/engine/tools/blender_create_model.ts";
+import refineModel from "../src/engine/tools/blender_refine_model.ts";
+import queryModel from "../src/engine/tools/blender_query_model.ts";
+import { compactBlenderReport } from "../src/engine/lib/blender-preview.ts";
 import { fakeBlender, success } from "./fake-blender.ts";
 
 const pixel =

@@ -15,7 +15,7 @@
   },
   "files": [
     "THIRD_PARTY_NOTICES.md",
-    "agent/skills",
+    "guide/skills",
     "bin/catkit.mjs",
     "cli",
     "fixtures",

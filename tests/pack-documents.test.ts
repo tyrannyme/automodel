@@ -3,8 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import readDocument from "../agent/tools/read_document.ts";
-import packContext from "../agent/tools/pack_context.ts";
+import readDocument from "../src/engine/tools/read_document.ts";
+import packContext from "../src/engine/tools/pack_context.ts";
 import {
   addMarkdownDocument,
   addPdfDocument,

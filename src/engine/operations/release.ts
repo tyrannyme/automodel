@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { callPlayground } from "../../../agent/lib/playground.ts";
+import { callPlayground } from "../lib/playground.ts";
 import {
   checkPack,
   findTurnaround,

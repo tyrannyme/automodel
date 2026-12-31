@@ -10,9 +10,9 @@ import { backgroundModel, knownConductorModel } from "../../src/shared/models.ts
 import { chatThreadHeader } from "../../src/shared/chat-memory.ts";
 import { packHeader } from "../../src/shared/pack-notes.ts";
 import { recordThreadBackgroundCall } from "../../src/main/store.ts";
-import { roleModel, streamErrors } from "../lib/agent-roles.ts";
-import { callUsage } from "../lib/call-usage.ts";
-import { aboutCatkit } from "../lib/flesh-chat.ts";
+import { roleModel, streamErrors } from "../../src/engine/lib/agent-roles.ts";
+import { callUsage } from "../../src/engine/lib/call-usage.ts";
+import { aboutCatkit } from "../../src/engine/lib/flesh-chat.ts";
 
 /** Suggests the user's next message with the cheap background model, outside any session. */
 export default defineChannel({

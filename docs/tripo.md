@@ -13,14 +13,14 @@ changing it; Tripo changes its API often.
 | Piece                    | Where                                                                                                                  |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | Key and status light     | `src/shared/providers.ts` (`tripo`, prefix `tsk_`), Settings → Connections, `TRIPO_API_KEY` as an override             |
-| HTTP client              | `agent/lib/tripo.ts`: a small `fetch` client (no SDK), polling, capped downloads, uploads                              |
-| Saving results           | `agent/lib/tripo-model.ts`: GLB download, FBX→GLB in CatKit, revision with provenance, checks, render                 |
-| Generate                 | `agent/tools/generate_3d_model.ts`: `text`, `image`, `multiview`, or `collectTaskId` for a task that outlived its wait |
-| Follow-ups               | `agent/tools/process_3d_model.ts`: `texture`, `convert`, `retopology`, `rig` (with optional preset animations)         |
+| HTTP client              | `src/engine/lib/tripo.ts`: a small `fetch` client (no SDK), polling, capped downloads, uploads                              |
+| Saving results           | `src/engine/lib/tripo-model.ts`: GLB download, FBX→GLB in CatKit, revision with provenance, checks, render                 |
+| Generate                 | `src/engine/tools/generate_3d_model.ts`: `text`, `image`, `multiview`, or `collectTaskId` for a task that outlived its wait |
+| Follow-ups               | `src/engine/tools/process_3d_model.ts`: `texture`, `convert`, `retopology`, `rig` (with optional preset animations)         |
 | Prices and approval text | `src/shared/tripo.ts`, `src/renderer/chat-approval-card.tsx`, `src/engine/paid.ts`                                     |
 | Spend                    | `ThreadSpend.models3d` (credits and dollars), a "3D models (Tripo)" row and bar segment in the usage popover           |
 | Provenance               | `ModelRevision.tripo`, shown in the model's version panel                                                              |
-| When to use it           | `agent/skills/tripo-3d/SKILL.md` and a paragraph in `agent/instructions.md`                                            |
+| When to use it           | `guide/skills/tripo-3d/SKILL.md` and a paragraph in `agent/instructions.md`                                            |
 
 Both tools use the same approval as concept images (`paidGenerationApproval`): the user
 approves each call, or pre-approves paid generations in the message context, which holds as far as

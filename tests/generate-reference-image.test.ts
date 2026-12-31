@@ -13,12 +13,12 @@ import {
   getPack,
   saveCapture,
 } from "../src/main/store.ts";
-import generateReference from "../agent/tools/generate_reference_image.ts";
-import { rememberAgentRoles } from "../agent/lib/agent-roles.ts";
+import generateReference from "../src/engine/tools/generate_reference_image.ts";
+import { rememberAgentRoles } from "../src/engine/lib/agent-roles.ts";
 import {
   generationReferencesSchema,
   resolveGenerationReferences,
-} from "../agent/lib/generation-references.ts";
+} from "../src/engine/lib/generation-references.ts";
 import { defaultRoles, rolesContext } from "../src/shared/agent-setup.ts";
 import { eveMessageBody } from "../src/shared/chat-message.ts";
 import { defaultImageModel } from "../src/shared/image-models.ts";

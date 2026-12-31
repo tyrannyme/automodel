@@ -37,7 +37,7 @@ test(
     assert.equal(text(written), text(file("guide/helpers.md")), "Run pnpm guide:helpers.");
     // What the skills teach exists, under the name they use.
     const known = new Set(text(written).match(/\bcatkit_\w+/g));
-    const pages = [file("guide"), file("agent/skills")].flatMap((folder) =>
+    const pages = [file("guide"), file("guide/skills")].flatMap((folder) =>
       fs
         .readdirSync(folder, { recursive: true, encoding: "utf8" })
         .filter((name) => name.endsWith(".md"))

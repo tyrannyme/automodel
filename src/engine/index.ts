@@ -2,7 +2,7 @@
  * The engine's program. The `catkit` command loads it only to run an engine, so
  * commands and MCP clients that merely call one start fast and stay small.
  */
-import { checkProviderSettings } from "../../agent/lib/provider-settings.ts";
+import { checkProviderSettings } from "./lib/provider-settings.ts";
 import { describeOperation } from "./operation.ts";
 import { operations } from "./operations.ts";
 import { createPaidGate } from "./paid.ts";

@@ -5,22 +5,22 @@ import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildBlenderJobScript } from "../agent/lib/blender-job.ts";
+import { buildBlenderJobScript } from "../src/engine/lib/blender-job.ts";
 import {
   checksNext,
   evaluateChecks,
   partMatches,
   type CheckFacts,
   type Finding,
-} from "../agent/lib/model-checks.ts";
-import { checksReviewer, readyReviewer } from "../agent/lib/ready-review.ts";
+} from "../src/engine/lib/model-checks.ts";
+import { checksReviewer, readyReviewer } from "../src/engine/lib/ready-review.ts";
 import { cleanAcceptance } from "../src/shared/model-review.ts";
-import { rememberReviewRequest } from "../agent/lib/review-request.ts";
-import editModel from "../agent/tools/edit_model.ts";
-import planModel from "../agent/tools/plan_model.ts";
+import { rememberReviewRequest } from "../src/engine/lib/review-request.ts";
+import editModel from "../src/engine/tools/edit_model.ts";
+import planModel from "../src/engine/tools/plan_model.ts";
 import { addRevision, createPack, getPack, updateModel } from "../src/main/store.ts";
 import { eveMessageBody } from "../src/shared/chat-message.ts";
-import { glbCutouts } from "../agent/lib/glb-cutouts.ts";
+import { glbCutouts } from "../src/engine/lib/glb-cutouts.ts";
 import { moveGlb, texturedGlb } from "./glb-builder.ts";
 
 const { ContextContainer, contextStorage } = await import(

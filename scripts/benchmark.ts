@@ -36,8 +36,8 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { defaultReviewer, roleLabel } from "../src/shared/agent-setup.ts";
 import { conductorModelLabel, conductorModels } from "../src/shared/models.ts";
-import { runBlenderJob } from "../agent/lib/blender-job.ts";
-import { renderBlenderPreview } from "../agent/lib/blender-preview.ts";
+import { runBlenderJob } from "../src/engine/lib/blender-job.ts";
+import { renderBlenderPreview } from "../src/engine/lib/blender-preview.ts";
 import {
   addFixture,
   createPack,

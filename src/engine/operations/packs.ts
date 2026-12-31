@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
-import { moduleImporters } from "../../../agent/lib/pack-modules.ts";
+import { moduleImporters } from "../lib/pack-modules.ts";
 import { deletePack } from "../../main/pack-deletion.ts";
 import { currentInvocation } from "../context.ts";
 import {

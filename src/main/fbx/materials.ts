@@ -1,6 +1,6 @@
 import jpeg from "jpeg-js";
-import { decodePng } from "../../../agent/lib/glb-palette.ts";
-import { encodePng } from "../../../agent/lib/image-limits.ts";
+import { decodePng } from "../../engine/lib/glb-palette.ts";
+import { encodePng } from "../../engine/lib/image-limits.ts";
 import { Scene, field, int, properties, property } from "./binary.ts";
 import { embedded, Input, type Material, type TextureInfo } from "./input.ts";
 

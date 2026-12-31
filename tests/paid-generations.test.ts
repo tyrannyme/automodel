@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import hook from "../agent/hooks/paid-generations.ts";
-import { paidGenerationApproval } from "../agent/lib/paid-generations.ts";
-import generateReferenceImage from "../agent/tools/generate_reference_image.ts";
+import { paidGenerationApproval } from "../src/engine/lib/paid-generations.ts";
+import generateReferenceImage from "../src/engine/tools/generate_reference_image.ts";
 import { eveMessageBody } from "../src/shared/chat-message.ts";
 import { studioUses } from "./chat-engine.ts";
 import { consumed } from "./eve-events.ts";

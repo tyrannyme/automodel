@@ -1,5 +1,5 @@
 import type { ToolStub } from "eve/evals";
-import { arrangementSchema } from "../../agent/tools/arrange_playground.ts";
+import { arrangementSchema } from "../../src/engine/tools/arrange_playground.ts";
 import type { ColorSlot } from "../../src/shared/instance-colors.ts";
 import { named, type Sample, type ToolUse } from "./grading.ts";
 import { reply } from "./harness.ts";

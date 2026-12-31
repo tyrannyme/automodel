@@ -17,7 +17,7 @@ const operations = [guideOperation, doctorOperation, ...(await loadOperations())
 const wording = shellWording(operations);
 const { say, answer, explain } = wording;
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const pages = ["guide", "agent/skills"].flatMap((folder) =>
+const pages = ["guide", "guide/skills"].flatMap((folder) =>
   fs
     .readdirSync(path.join(root, folder), { recursive: true, encoding: "utf8" })
     .filter((name) => name.endsWith(".md"))

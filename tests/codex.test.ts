@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { APICallError, generateText, wrapLanguageModel, type ModelMessage } from "ai";
 import { convertArrayToReadableStream, MockLanguageModelV4 } from "ai/test";
-import { streamedGenerate } from "../agent/lib/codex.ts";
+import { streamedGenerate } from "../src/engine/lib/codex.ts";
 import { compactMessages } from "./eve-compaction.ts";
 
 const { createCodexSubscriptionModel } = await import(

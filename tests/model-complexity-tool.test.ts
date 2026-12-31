@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import tool from "../agent/tools/model_complexity.ts";
+import tool from "../src/engine/tools/model_complexity.ts";
 import { createPack, addModel, addRevision, getPack } from "../src/main/store.ts";
 import { inspectGlbComplexity } from "../src/shared/glb-complexity.ts";
 import { comparisonRevision } from "../src/shared/model-comparison.ts";

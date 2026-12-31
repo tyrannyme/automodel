@@ -24,7 +24,7 @@ for helper in ("blender_palette.py", "blender_generators.py", "blender_construct
                "blender_views.py", "blender_outside.py"):
     exec((ROOT / "scripts" / helper).read_text(), module.__dict__)
 
-SKILL = (ROOT / "agent/skills/imported-rig-animation/SKILL.md").read_text()
+SKILL = (ROOT / "guide/skills/imported-rig-animation/SKILL.md").read_text()
 BLOCKS = re.findall(r"```python\n(.*?)```", SKILL, re.S)
 
 

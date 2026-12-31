@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { unchosen } from "../../agent/lib/agent-roles.ts";
-import { saveEndpoint, savedProviderSettings } from "../../agent/lib/provider-settings.ts";
+import { unchosen } from "./lib/agent-roles.ts";
+import { saveEndpoint, savedProviderSettings } from "./lib/provider-settings.ts";
 import { damagedFile, readJson, writeJson } from "../main/json-file.ts";
 import { withFileLock } from "../main/pack-lock.ts";
 import { roleChoice, type MessageRoles } from "../shared/agent-setup.ts";

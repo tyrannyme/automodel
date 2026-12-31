@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { imageSize } from "../../../agent/lib/image-limits.ts";
+import { imageSize } from "../../engine/lib/image-limits.ts";
 import { check, Glb, readFile } from "./glb.ts";
 import type { FbxObject } from "./fbx-tree.ts";
 

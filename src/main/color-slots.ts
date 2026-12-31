@@ -1,4 +1,4 @@
-import { glbColorSlotReport } from "../../agent/lib/glb-palette.ts";
+import { glbColorSlotReport } from "../engine/lib/glb-palette.ts";
 import { palettesFor, type ColorSlot } from "../shared/instance-colors.ts";
 import { selectedRevision, type Pack } from "../shared/pack.ts";
 import { readAssetBytes } from "./store.ts";

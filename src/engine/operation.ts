@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import type { ToolModelOutput } from "eve/tools";
 import { z } from "zod";
-import { objectSchema, withoutTupleItems } from "../../agent/lib/tool-schema.ts";
+import { objectSchema, withoutTupleItems } from "./lib/tool-schema.ts";
 import { alreadyThere } from "../main/whole-file.ts";
 import { CatkitError, errorInfo } from "../shared/errors.ts";
 import type { BlenderPool } from "./blender-pool.ts";

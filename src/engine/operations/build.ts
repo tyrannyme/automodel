@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { moduleImporters } from "../../../agent/lib/pack-modules.ts";
-import type { ModelChecks } from "../../../agent/lib/model-checks.ts";
-import { requireWorld, type WorldPicture } from "../../../agent/lib/world-picture.ts";
+import { moduleImporters } from "../lib/pack-modules.ts";
+import type { ModelChecks } from "../lib/model-checks.ts";
+import { requireWorld, type WorldPicture } from "../lib/world-picture.ts";
 import { getPack } from "../../main/store.ts";
 import { CatkitError, errorInfo } from "../../shared/errors.ts";
 import { nearest } from "../../shared/nearest.ts";

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { runBlenderJob } from "../agent/lib/blender-job.ts";
+import { runBlenderJob } from "../src/engine/lib/blender-job.ts";
 
 /** The Kenney models a style benchmark result stands beside, left to right after it. */
 export const stageFixtures = ["cart.glb", "lantern.glb", "tree.glb"] as const;

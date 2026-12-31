@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
-import { decodePng } from "../../agent/lib/glb-palette.ts";
-import { encodePng, shrink } from "../../agent/lib/image-limits.ts";
+import { decodePng } from "./lib/glb-palette.ts";
+import { encodePng, shrink } from "./lib/image-limits.ts";
 import type { ArchiveRun } from "../main/project-archives.ts";
 import { writeStorePack, type Showcase } from "../main/store-pack.ts";
 import { exportBackup, prepareStorePack, recordRelease, restoreBackup } from "../main/store.ts";

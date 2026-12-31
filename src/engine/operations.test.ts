@@ -19,7 +19,7 @@ import { sceneShown, studioOnly } from "./operations/agent-tools.ts";
 
 test("every tool of the studio's agent is an operation or says why not", () => {
   const files = fs
-    .readdirSync(new URL("../../agent/tools/", import.meta.url))
+    .readdirSync(new URL("./tools/", import.meta.url))
     .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
     .map((name) => name.slice(0, -3));
   const names = new Set(operations.map(({ name }) => name));

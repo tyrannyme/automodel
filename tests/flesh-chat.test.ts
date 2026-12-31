@@ -4,10 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { z } from "zod";
-import { chatForEngine, guidanceForFlesh, inPassing } from "../agent/lib/flesh-chat.ts";
-import { adviceForFlesh, withoutBlender } from "../agent/lib/flesh-words.ts";
-import { guidanceByModel } from "../agent/lib/instruction-guidance.ts";
-import fleshSkills from "../agent/skills/flesh.ts";
+import { chatForEngine, guidanceForFlesh, inPassing } from "../src/engine/lib/flesh-chat.ts";
+import { adviceForFlesh, withoutBlender } from "../src/engine/lib/flesh-words.ts";
+import { guidanceByModel } from "../src/engine/lib/instruction-guidance.ts";
+import fleshSkills from "../guide/skills/flesh.ts";
 import type { ToolPart } from "../src/renderer/chat-activity.ts";
 import { toolLabel } from "../src/renderer/chat-activity.ts";
 import type { Pack } from "../src/shared/pack.ts";
@@ -39,22 +39,22 @@ function choose(t: TestContext, engine?: string): void {
 }
 
 const frontmatter = (name: string) =>
-  /^description:\s*(.+)$/m.exec(fs.readFileSync(`agent/skills/${name}/SKILL.md`, "utf8"))![1]!;
+  /^description:\s*(.+)$/m.exec(fs.readFileSync(`guide/skills/${name}/SKILL.md`, "utf8"))![1]!;
 
 const folders = fs
-  .readdirSync("agent/skills", { withFileTypes: true })
+  .readdirSync("guide/skills", { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map(({ name }) => name);
 
 /** What Eve sends: the instructions with the list of skills, and every tool. */
 async function request() {
   const names = fs
-    .readdirSync("agent/tools")
+    .readdirSync("src/engine/tools")
     .filter((name) => /(?<!\.test)\.ts$/.test(name))
     .map((name) => name.slice(0, -3));
   const tools = await Promise.all(
     names.map(async (name) => {
-      const { default: tool } = await import(`../agent/tools/${name}.ts`);
+      const { default: tool } = await import(`../src/engine/tools/${name}.ts`);
       return tool.inputSchema instanceof z.ZodType
         ? [
             {
@@ -134,7 +134,7 @@ test("with Flesh, instructions and tools ask for TypeScript, and nothing for a n
 test("Flesh's guide comes from its folder, and only the skill about Blender speaks Python", (t) => {
   choose(t, "flesh");
   const { flesh, blender, ...others } = skills()!;
-  const chat = new Set(fs.readdirSync("agent/tools").map((name) => name.replace(/\.ts$/, "")));
+  const chat = new Set(fs.readdirSync("src/engine/tools").map((name) => name.replace(/\.ts$/, "")));
   const outside = fs
     .readdirSync("src/engine/operations")
     .flatMap((file) => [

@@ -7,13 +7,13 @@ import {
   modelJobInput,
   startImageJob,
   startModelJob,
-} from "../../../agent/lib/manual-generations.ts";
-import planModels from "../../../agent/tools/plan_models.ts";
-import prepareRelease from "../../../agent/tools/prepare_release.ts";
-import removePackNote from "../../../agent/tools/remove_pack_note.ts";
-import review from "../../../agent/tools/review.ts";
-import savePackNote from "../../../agent/tools/save_pack_note.ts";
-import saveStyle from "../../../agent/tools/save_style.ts";
+} from "../lib/manual-generations.ts";
+import planModels from "../tools/plan_models.ts";
+import prepareRelease from "../tools/prepare_release.ts";
+import removePackNote from "../tools/remove_pack_note.ts";
+import review from "../tools/review.ts";
+import savePackNote from "../tools/save_pack_note.ts";
+import saveStyle from "../tools/save_style.ts";
 import { CatkitError } from "../../shared/errors.ts";
 import { currentInvocation, runInvocation } from "../context.ts";
 import { operation, type Operation, type Runnable } from "../operation.ts";

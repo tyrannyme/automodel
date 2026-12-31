@@ -12,15 +12,15 @@ import {
   downloadPolyHavenTexture,
   POLYHAVEN_USER_AGENT,
   searchPolyHaven,
-} from "../agent/lib/polyhaven.ts";
-import { importPolyHavenModel } from "../agent/lib/polyhaven-model.ts";
-import download from "../agent/tools/polyhaven_download.ts";
-import importModel from "../agent/tools/polyhaven_import_model.ts";
-import search from "../agent/tools/polyhaven_search.ts";
+} from "../src/engine/lib/polyhaven.ts";
+import { importPolyHavenModel } from "../src/engine/lib/polyhaven-model.ts";
+import download from "../src/engine/tools/polyhaven_download.ts";
+import importModel from "../src/engine/tools/polyhaven_import_model.ts";
+import search from "../src/engine/tools/polyhaven_search.ts";
 import { addModel, addRevision, createPack, getPack } from "../src/main/store.ts";
 import { treeGlb } from "./fake-tripo.ts";
 import { tinyHdr } from "./hdri-fixture.ts";
-import arrange, { arrangementSchema } from "../agent/tools/arrange_playground.ts";
+import arrange, { arrangementSchema } from "../src/engine/tools/arrange_playground.ts";
 import { mergePolyHavenUses, polyHavenSummary } from "../src/shared/polyhaven.ts";
 
 const fixture = (name: string) =>

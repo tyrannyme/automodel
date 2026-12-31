@@ -5,8 +5,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { callers, testEngine } from "../../tests/fake-worker.ts";
-import { encodePng } from "../../agent/lib/image-limits.ts";
-import { readyReviewer } from "../../agent/lib/ready-review.ts";
+import { encodePng } from "./lib/image-limits.ts";
+import { readyReviewer } from "./lib/ready-review.ts";
 import {
   addReference,
   addRevision,

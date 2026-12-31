@@ -3,7 +3,7 @@ import {
   evaluateChecks,
   type CheckFacts,
   type Finding,
-} from "../../agent/lib/model-checks.ts";
+} from "../../src/engine/lib/model-checks.ts";
 import { acceptanceSchema, cleanAcceptance } from "../../src/shared/model-review.ts";
 import { absent, named, type Sample } from "./grading.ts";
 import { reply } from "./harness.ts";

@@ -16,7 +16,7 @@ import {
   updateModel,
   updatePack,
 } from "../src/main/store.ts";
-import { renderBlenderPreview } from "../agent/lib/blender-preview.ts";
+import { renderBlenderPreview } from "../src/engine/lib/blender-preview.ts";
 import { glbExpressions } from "../src/shared/glb-clips.ts";
 import { parseRole, roleSpec } from "../scripts/benchmark-lib.ts";
 import { runReviews, type ReportEvent } from "../scripts/run-report-lib.ts";

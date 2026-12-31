@@ -1,6 +1,6 @@
 import { defineHook } from "eve/hooks";
-import { deliveredText } from "../lib/delivered-text.ts";
-import { rememberReviewRequest } from "../lib/review-request.ts";
+import { deliveredText } from "../../src/engine/lib/delivered-text.ts";
+import { rememberReviewRequest } from "../../src/engine/lib/review-request.ts";
 
 export default defineHook({
   events: {

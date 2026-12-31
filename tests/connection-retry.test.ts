@@ -9,7 +9,7 @@ import {
   connectionRetryStatus,
   isDroppedConnection,
   isUsageLimit,
-} from "../agent/lib/connection-retry.ts";
+} from "../src/engine/lib/connection-retry.ts";
 import { chatFailure } from "../src/renderer/chat-failure.ts";
 
 const { classifyModelCallError, extractModelCallErrorDetails } = await import(

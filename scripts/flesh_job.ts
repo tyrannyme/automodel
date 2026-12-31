@@ -1,5 +1,5 @@
 /**
- * Runs one model script with Flesh, in a process of its own that `agent/lib/flesh-job.ts` starts
+ * Runs one model script with Flesh, in a process of its own that `src/engine/lib/flesh-job.ts` starts
  * and ends. Node's permissions let it read Flesh and this file and nothing else; Flesh takes the
  * rest away before the script runs. Places out are in metres with Z up, as Blender's are.
  */

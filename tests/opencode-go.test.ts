@@ -3,9 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { moveToolImagesToUserMessages, openCodeGo } from "../agent/lib/opencode-go.ts";
-import { withoutTupleItems } from "../agent/lib/tool-schema.ts";
-import { guidanceByModel, guidanceForModel } from "../agent/lib/instruction-guidance.ts";
+import { moveToolImagesToUserMessages, openCodeGo } from "../src/engine/lib/opencode-go.ts";
+import { withoutTupleItems } from "../src/engine/lib/tool-schema.ts";
+import { guidanceByModel, guidanceForModel } from "../src/engine/lib/instruction-guidance.ts";
 
 type Prompt = Parameters<typeof moveToolImagesToUserMessages>[0];
 

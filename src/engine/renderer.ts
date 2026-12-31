@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { notifyPackChanged, postToWindow, type StudioWindow } from "../../agent/lib/playground.ts";
+import { notifyPackChanged, postToWindow, type StudioWindow } from "./lib/playground.ts";
 import type { Graphics } from "../headless/browser.ts";
 import { findBrowsers, type FoundBrowser } from "../headless/find-browser.ts";
 import {

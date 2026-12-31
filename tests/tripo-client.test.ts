@@ -17,8 +17,8 @@ import {
   TripoWaitStopped,
   uploadTripoFile,
   waitForTripoTask,
-} from "../agent/lib/tripo.ts";
-import { fetchTripoModel } from "../agent/lib/tripo-model.ts";
+} from "../src/engine/lib/tripo.ts";
+import { fetchTripoModel } from "../src/engine/lib/tripo-model.ts";
 import { fakeTripo, testKey, treeGlb } from "./fake-tripo.ts";
 
 function withKey<T>(work: () => Promise<T>): Promise<T> {

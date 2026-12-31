@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, mock } from "node:test";
-import { callPlayground } from "../agent/lib/playground.ts";
+import { callPlayground } from "../src/engine/lib/playground.ts";
 import type { PlaygroundCapture } from "../src/shared/playground-agent.ts";
 import { studioTest } from "./studio-window.ts";
 

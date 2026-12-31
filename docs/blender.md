@@ -2,8 +2,8 @@
 
 Every model job, render and check runs in a Blender process that CatKit's
 [engine](cli.md#the-engine) starts and talks to over a local socket. This page is for people
-changing that path: `src/engine/blender-pool.ts`, `agent/lib/blender.ts`,
-`agent/lib/blender-job.ts` and the `scripts/blender_*.py` helpers.
+changing that path: `src/engine/blender-pool.ts`, `src/engine/lib/blender.ts`,
+`src/engine/lib/blender-job.ts` and the `scripts/blender_*.py` helpers.
 
 ## The server
 
@@ -105,7 +105,7 @@ With `flesh.folder` alone, CatKit checks and draws finished GLBs with Flesh and 
 Models are still built, changed and queried in Blender.
 
 - `measureBlenderChecks` and `renderBlenderPreview` are the only doors. They ask `lookWithFlesh`
-  (`agent/lib/flesh.ts`) first, which runs `scripts/flesh_looks.ts` in a worker of its own: at
+  (`src/engine/lib/flesh.ts`) first, which runs `scripts/flesh_looks.ts` in a worker of its own: at
   most two Flesh jobs at once, 60 seconds each, ended with the job. No Blender starts and none is
   waited for.
 - The checks get the same facts, the pictures the same frames, sizes and layouts. A preview that
@@ -122,7 +122,7 @@ With `models.engine` `flesh` as well, agents on the command line and MCP, and th
 asked for new models in TypeScript. They get Flesh's guide, read from its folder, and tools that ask
 for its language (`src/engine/new-models.ts`).
 
-The chat's instructions, skills and tools are written for Blender. `agent/lib/flesh-chat.ts` gives the
+The chat's instructions, skills and tools are written for Blender. `src/engine/lib/flesh-chat.ts` gives the
 model their counterparts on the way to it, before each call, so a change of the setting holds from the
 next step on. With `blender` it passes on what it got. With `flesh`:
 
@@ -136,7 +136,7 @@ next step on. With `blender` it passes on what it got. With `flesh`:
 - The script says which engine runs it (`src/shared/script-language.ts`), whatever the setting says.
   A saved model keeps its engine: its file ends in `.ts` or `.py`, and one pack can hold both. A
   module is imported by scripts of its own language.
-- `runFleshJob` (`agent/lib/flesh-job.ts`) is `runBlenderJob`'s counterpart. It runs
+- `runFleshJob` (`src/engine/lib/flesh-job.ts`) is `runBlenderJob`'s counterpart. It runs
   `scripts/flesh_job.ts` in a process of its own, which ends with the answer, a cancel or the time
   limit.
 - Code for a finished file, one without a script, gets the file's shapes from `"model"` and exports

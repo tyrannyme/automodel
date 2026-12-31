@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
-import { threadTitler, titleThread } from "../agent/lib/thread-title.ts";
+import { threadTitler, titleThread } from "../src/engine/lib/thread-title.ts";
 import { addModel, createPack, createThread, getPack, updateThread } from "../src/main/store.ts";
 import { autoTitleAllowed, defaultThreadTitle } from "../src/shared/chat-threads.ts";
 import { backgroundModel } from "../src/shared/models.ts";

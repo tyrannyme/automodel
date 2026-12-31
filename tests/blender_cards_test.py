@@ -27,7 +27,7 @@ PALETTE = {"name": "Meadow", "colors": [
     {"name": "Leaf", "color": "#4f8a3a", "shadow": "#2a4f26", "highlight": "#9cc85a"},
     {"name": "Bark", "color": "#7a5a3c", "shadow": "#4a3424", "highlight": "#a07a52"},
 ]}
-SKILL = (ROOT / "agent/skills/foliage/SKILL.md").read_text()
+SKILL = (ROOT / "guide/skills/foliage/SKILL.md").read_text()
 
 
 def glb(path):

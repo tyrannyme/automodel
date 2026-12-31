@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { strFromU8, unzipSync } from "fflate";
-import { encodePng } from "../../agent/lib/image-limits.ts";
+import { encodePng } from "./lib/image-limits.ts";
 import { getPack, packFile, setScene } from "../main/store.ts";
 import { parseGlb } from "../shared/glb.ts";
 import { showcasePicture } from "../shared/store-pack.ts";

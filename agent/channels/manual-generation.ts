@@ -1,7 +1,7 @@
 import { defineChannel, GET, POST } from "eve/channels";
 import type { GenerationJob } from "../../src/shared/generation-jobs.ts";
 import type { Reply } from "../../src/engine/protocol.ts";
-import { askEngine, engineInUse, errorText } from "../lib/engine-call.ts";
+import { askEngine, engineInUse, errorText } from "../../src/engine/lib/engine-call.ts";
 
 const headers = { "cache-control": "no-store" };
 /** The window asks as soon as it opens a pack, which doesn't need an engine. */

@@ -97,13 +97,13 @@ import {
   updateThread,
 } from "./store.ts";
 import type { TurnOutcome } from "../shared/turn-changes.ts";
-import { appendChatNote, sweepChatLocks } from "../../agent/lib/chat-memory-store.ts";
-import { endpointModels } from "../../agent/lib/endpoint.ts";
+import { appendChatNote, sweepChatLocks } from "../engine/lib/chat-memory-store.ts";
+import { endpointModels } from "../engine/lib/endpoint.ts";
 import {
   savedProviderSettings,
   saveEndpoint,
   saveProviderSettings,
-} from "../../agent/lib/provider-settings.ts";
+} from "../engine/lib/provider-settings.ts";
 import { modelColorSlots } from "./color-slots.ts";
 import { sweepTemporary, temporaryFolder } from "./temporary.ts";
 import type { ProjectPalette } from "@shared/project-palette.ts";

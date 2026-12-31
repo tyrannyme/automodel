@@ -17,7 +17,7 @@ import { playEffect } from "../src/shared/effect-player.ts";
 import { Vector3, Quaternion, PerspectiveCamera, Scene, type Mesh } from "three";
 import { effectDrawing, screenWidths } from "../src/renderer/effect-drawing.ts";
 import { starterMount, starterTable } from "../src/shared/starter-effects.ts";
-import arrange, { arrangementSchema } from "../agent/tools/arrange_playground.ts";
+import arrange, { arrangementSchema } from "../src/engine/tools/arrange_playground.ts";
 import starter from "../guide/examples/starter.fx.json" with { type: "json" };
 import { writeGlb } from "../src/shared/glb.ts";
 

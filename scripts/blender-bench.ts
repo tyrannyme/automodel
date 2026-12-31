@@ -12,9 +12,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { callBlender } from "../agent/lib/blender.ts";
-import { runBlenderJob } from "../agent/lib/blender-job.ts";
-import { measureBlenderChecks, renderBlenderPreview } from "../agent/lib/blender-preview.ts";
+import { callBlender } from "../src/engine/lib/blender.ts";
+import { runBlenderJob } from "../src/engine/lib/blender-job.ts";
+import { measureBlenderChecks, renderBlenderPreview } from "../src/engine/lib/blender-preview.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 process.env.CATKIT_APP_ROOT ??= root;

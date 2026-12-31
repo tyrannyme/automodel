@@ -339,7 +339,7 @@ function changedFields(a: ModelState, b: ModelState): (keyof ModelState)[] {
   return [...fields].filter((field) => !same(a[field], b[field]));
 }
 
-/** A model's fields a ready review judges (`reviewInputs` in agent/lib/ready-review.ts). */
+/** A model's fields a ready review judges (`reviewInputs` in src/engine/lib/ready-review.ts). */
 const reviewedFields: readonly (keyof ModelState)[] = [
   "name",
   "brief",

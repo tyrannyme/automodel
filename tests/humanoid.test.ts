@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
-import { evaluateChecks, type CheckFacts } from "../agent/lib/model-checks.ts";
+import { evaluateChecks, type CheckFacts } from "../src/engine/lib/model-checks.ts";
 import { describeClip, glbClips } from "../src/shared/glb-clips.ts";
 import type { GlbDocument } from "../src/shared/glb-complexity.ts";
 import { parseGlb, writeGlb } from "../src/shared/glb.ts";

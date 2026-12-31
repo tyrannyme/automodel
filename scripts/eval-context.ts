@@ -12,8 +12,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { guidanceByModel, guidanceForModel } from "../agent/lib/instruction-guidance.ts";
-import { objectSchema } from "../agent/lib/tool-schema.ts";
+import { guidanceByModel, guidanceForModel } from "../src/engine/lib/instruction-guidance.ts";
+import { objectSchema } from "../src/engine/lib/tool-schema.ts";
 import { conductorModelId } from "../src/shared/models.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -71,7 +71,7 @@ function inputJsonSchema(schema: unknown): unknown {
   throw new Error("A tool has an input schema this script cannot convert.");
 }
 
-const toolsDir = path.join(root, "agent/tools");
+const toolsDir = path.join(root, "src/engine/tools");
 const allTools: Row[] = [];
 for (const file of fs.readdirSync(toolsDir).filter((name) => name.endsWith(".ts"))) {
   const tool = await definition(await import(pathToFileURL(path.join(toolsDir, file)).href));
@@ -90,7 +90,7 @@ allTools.sort((a, b) => b.bytes - a.bytes);
 const tools = allTools.filter((row) => !row.deferred);
 const deferredTools = allTools.filter((row) => row.deferred);
 
-const skillsDir = path.join(root, "agent/skills");
+const skillsDir = path.join(root, "guide/skills");
 const catalog: Row[] = [];
 const bodies: Row[] = [];
 for (const name of fs.readdirSync(skillsDir).sort()) {

@@ -4,7 +4,7 @@ import { glbEdges, compareEdges } from "../src/shared/glb-edges.ts";
 import { mapCells } from "../src/shared/ground.ts";
 import { checkFit } from "../src/shared/scene-fit.ts";
 import { addGlbCollision } from "../src/main/glb-collision.ts";
-import { evaluateChecks } from "../agent/lib/model-checks.ts";
+import { evaluateChecks } from "../src/engine/lib/model-checks.ts";
 import { parseGlb } from "../src/shared/glb.ts";
 import { bank, ramp } from "./ground-fixture.ts";
 

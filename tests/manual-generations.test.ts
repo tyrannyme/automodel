@@ -11,9 +11,9 @@ import {
   getJob,
   startImageJob,
   startModelJob,
-} from "../agent/lib/manual-generations.ts";
+} from "../src/engine/lib/manual-generations.ts";
 import type { GenerationJob } from "../src/shared/generation-jobs.ts";
-import { tripoPolling } from "../agent/lib/tripo.ts";
+import { tripoPolling } from "../src/engine/lib/tripo.ts";
 import {
   addModel,
   addModelReference,
@@ -23,7 +23,7 @@ import {
   readModelBytes,
 } from "../src/main/store.ts";
 import { selectedRevision } from "../src/shared/pack.ts";
-import { generateTripoModel } from "../agent/lib/tripo-generation.ts";
+import { generateTripoModel } from "../src/engine/lib/tripo-generation.ts";
 import { createEngine } from "../src/engine/engine.ts";
 import { studioUses } from "./chat-engine.ts";
 import { fakeBlender } from "./fake-blender.ts";

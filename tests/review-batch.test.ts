@@ -3,11 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import reviewTool from "../agent/tools/review.ts";
-import { checksReviewer, readyReviewer } from "../agent/lib/ready-review.ts";
-import type { CheckFacts } from "../agent/lib/model-checks.ts";
-import { rememberReviewRequest } from "../agent/lib/review-request.ts";
-import { reviewBudget } from "../agent/lib/review-tools.ts";
+import reviewTool from "../src/engine/tools/review.ts";
+import { checksReviewer, readyReviewer } from "../src/engine/lib/ready-review.ts";
+import type { CheckFacts } from "../src/engine/lib/model-checks.ts";
+import { rememberReviewRequest } from "../src/engine/lib/review-request.ts";
+import { reviewBudget } from "../src/engine/lib/review-tools.ts";
 import {
   addModel,
   addRevision,

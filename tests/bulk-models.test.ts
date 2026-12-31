@@ -3,11 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import editModel from "../agent/tools/edit_model.ts";
-import editModels from "../agent/tools/edit_models.ts";
-import listModels from "../agent/tools/list_models.ts";
-import planModels from "../agent/tools/plan_models.ts";
-import prepareRelease from "../agent/tools/prepare_release.ts";
+import editModel from "../src/engine/tools/edit_model.ts";
+import editModels from "../src/engine/tools/edit_models.ts";
+import listModels from "../src/engine/tools/list_models.ts";
+import planModels from "../src/engine/tools/plan_models.ts";
+import prepareRelease from "../src/engine/tools/prepare_release.ts";
 import { addModel, createPack, getPack } from "../src/main/store.ts";
 
 test("plan_models and edit_models change a pack's models in bulk", async (t) => {

@@ -3,10 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import { tripoPolling } from "../agent/lib/tripo.ts";
-import generate from "../agent/tools/generate_3d_model.ts";
-import process3d from "../agent/tools/process_3d_model.ts";
-import { paidGenerationApproval } from "../agent/lib/paid-generations.ts";
+import { tripoPolling } from "../src/engine/lib/tripo.ts";
+import generate from "../src/engine/tools/generate_3d_model.ts";
+import process3d from "../src/engine/tools/process_3d_model.ts";
+import { paidGenerationApproval } from "../src/engine/lib/paid-generations.ts";
 import {
   addModel,
   addReference,

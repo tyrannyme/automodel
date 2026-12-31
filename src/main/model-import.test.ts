@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import { encodePng } from "../../agent/lib/image-limits.ts";
+import { encodePng } from "../engine/lib/image-limits.ts";
 import { validateBytes } from "gltf-validator";
 import { inspectGlbComplexity } from "../shared/glb-complexity.ts";
 import { parseGlb } from "../shared/glb.ts";

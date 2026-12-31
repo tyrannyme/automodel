@@ -207,7 +207,7 @@ catkit_add_clip("grin", expressions={"smile": [(0, 1), (0.5, 1)]})
 '''
 
 
-SKILL = (ROOT / "agent/skills/humanoid-characters/SKILL.md").read_text()
+SKILL = (ROOT / "guide/skills/humanoid-characters/SKILL.md").read_text()
 MOVESET = next(code for code in re.findall(r"```python\n(.*?)```", SKILL, re.S) if "def add_moveset" in code)
 
 # Two characters of very different proportions on the standard humanoid, in a T-pose: an

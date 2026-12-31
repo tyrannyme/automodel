@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import packContext from "../agent/tools/pack_context.ts";
+import packContext from "../src/engine/tools/pack_context.ts";
 import { readUserProfile, saveUserProfile } from "../src/main/user-profile.ts";
 import { createPack } from "../src/main/store.ts";
 import { cleanUserProfile } from "../src/shared/user-profile.ts";

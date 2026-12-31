@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyScriptEdits, maxEditedScriptLength } from "../agent/lib/script-edits.ts";
+import { applyScriptEdits, maxEditedScriptLength } from "../src/engine/lib/script-edits.ts";
 
 const script = `import bpy
 

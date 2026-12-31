@@ -1,8 +1,8 @@
 import crypto from "node:crypto";
 import type { ToolContext } from "eve/tools";
-import { rememberAgentRoles } from "../agent/lib/agent-roles.ts";
-import { rememberPackAccess, startAgentTurn } from "../agent/lib/pack-access.ts";
-import { rememberReviewRequest } from "../agent/lib/review-request.ts";
+import { rememberAgentRoles } from "../src/engine/lib/agent-roles.ts";
+import { rememberPackAccess, startAgentTurn } from "../src/engine/lib/pack-access.ts";
+import { rememberReviewRequest } from "../src/engine/lib/review-request.ts";
 import type { Client } from "../src/engine/client.ts";
 
 // Eve keeps a session's state, which `defineState` reads, in a context container.
@@ -49,7 +49,7 @@ export function chat({ packId, threadId, turnId, context }: Chat) {
   return {
     id,
     async use(tool: string, input: object, { callId, signal, approved }: Call = {}) {
-      const { default: definition } = (await import(`../agent/tools/${tool}.ts`)) as {
+      const { default: definition } = (await import(`../src/engine/tools/${tool}.ts`)) as {
         default: {
           inputSchema: { parse(input: object): object };
           execute(input: object, ctx: ToolContext): Promise<any>;

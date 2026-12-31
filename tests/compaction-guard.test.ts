@@ -7,7 +7,7 @@ import {
   latestSummary,
   minCallsBetweenCompactions,
   resetCompactionGuard,
-} from "../agent/lib/compaction-guard.ts";
+} from "../src/engine/lib/compaction-guard.ts";
 import { chatFailure } from "../src/renderer/chat-failure.ts";
 
 type Params = Parameters<NonNullable<LanguageModelMiddleware["transformParams"]>>[0]["params"];

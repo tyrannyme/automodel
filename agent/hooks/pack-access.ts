@@ -1,6 +1,10 @@
 import { defineHook } from "eve/hooks";
-import { deliveredText } from "../lib/delivered-text.ts";
-import { endAgentTurn, rememberPackAccess, startAgentTurn } from "../lib/pack-access.ts";
+import { deliveredText } from "../../src/engine/lib/delivered-text.ts";
+import {
+  endAgentTurn,
+  rememberPackAccess,
+  startAgentTurn,
+} from "../../src/engine/lib/pack-access.ts";
 
 export default defineHook({
   events: {

@@ -3,10 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { packNotes, packScope } from "../agent/lib/pack-notes.ts";
-import saveNote from "../agent/tools/save_pack_note.ts";
-import removeNote from "../agent/tools/remove_pack_note.ts";
-import webSearch, { webResearcher } from "../agent/tools/web_search.ts";
+import { packNotes, packScope } from "../src/engine/lib/pack-notes.ts";
+import saveNote from "../src/engine/tools/save_pack_note.ts";
+import removeNote from "../src/engine/tools/remove_pack_note.ts";
+import webSearch, { webResearcher } from "../src/engine/tools/web_search.ts";
 import { createPack, deletePackNote, getPack, savePackNote } from "../src/main/store.ts";
 import { formatPackNotes, maxPackNotes } from "../src/shared/pack-notes.ts";
 

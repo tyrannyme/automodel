@@ -4,7 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import guidance from "../agent/instructions/model-guidance.ts";
 import hook from "../agent/hooks/model-selection.ts";
-import { guidanceByModel, guidanceForModel } from "../agent/lib/instruction-guidance.ts";
+import { guidanceByModel, guidanceForModel } from "../src/engine/lib/instruction-guidance.ts";
 import { consumed, resolveDynamic } from "./eve-events.ts";
 
 const { ContextContainer, contextStorage } = await import(

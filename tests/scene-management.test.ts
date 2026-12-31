@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import manage, { manageSceneSchema } from "../agent/tools/manage_playground_scene.ts";
+import manage, { manageSceneSchema } from "../src/engine/tools/manage_playground_scene.ts";
 import { createPack, getPack, setScene } from "../src/main/store.ts";
 
 test("create, duplicate, and rename scenes keep independent saved previews", async () => {

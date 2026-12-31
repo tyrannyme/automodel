@@ -5,9 +5,9 @@ import path from "node:path";
 import test from "node:test";
 import { streamText, tool } from "ai";
 import { z } from "zod";
-import { roleModel, streamErrors } from "../agent/lib/agent-roles.ts";
-import { endpointModels } from "../agent/lib/endpoint.ts";
-import { saveEndpoint, savedProviderSettings } from "../agent/lib/provider-settings.ts";
+import { roleModel, streamErrors } from "../src/engine/lib/agent-roles.ts";
+import { endpointModels } from "../src/engine/lib/endpoint.ts";
+import { saveEndpoint, savedProviderSettings } from "../src/engine/lib/provider-settings.ts";
 import { changeSetting, rolesFor } from "../src/engine/settings.ts";
 import { fakeEndpoint, type Answer, type ChatRequest } from "./fake-endpoint.ts";
 

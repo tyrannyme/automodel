@@ -5,12 +5,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, mock, test } from "node:test";
-import arrange, { arrangementSchema } from "../agent/tools/arrange_playground.ts";
-import capture from "../agent/tools/capture_playground.ts";
-import inspect from "../agent/tools/playground_context.ts";
-import readCapture from "../agent/tools/read_capture.ts";
-import camera, { cameraInputSchema } from "../agent/tools/set_playground_camera.ts";
-import ground, { groundInputSchema } from "../agent/tools/ground_playground.ts";
+import arrange, { arrangementSchema } from "../src/engine/tools/arrange_playground.ts";
+import capture from "../src/engine/tools/capture_playground.ts";
+import inspect from "../src/engine/tools/playground_context.ts";
+import readCapture from "../src/engine/tools/read_capture.ts";
+import camera, { cameraInputSchema } from "../src/engine/tools/set_playground_camera.ts";
+import ground, { groundInputSchema } from "../src/engine/tools/ground_playground.ts";
 import {
   addModel,
   addRevision,

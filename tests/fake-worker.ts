@@ -3,7 +3,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import type { TestContext } from "node:test";
-import { encodePng } from "../agent/lib/image-limits.ts";
+import { encodePng } from "../src/engine/lib/image-limits.ts";
 import type { Worker } from "../src/engine/blender-pool.ts";
 import { createBlenderPool } from "../src/engine/blender-pool.ts";
 import { createEngine, type EngineOptions } from "../src/engine/engine.ts";

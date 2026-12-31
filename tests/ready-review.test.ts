@@ -3,12 +3,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import editModel from "../agent/tools/edit_model.ts";
-import reviewTool from "../agent/tools/review.ts";
-import { rememberAgentRoles } from "../agent/lib/agent-roles.ts";
-import { colourTextures, readyReviewer } from "../agent/lib/ready-review.ts";
-import type { CheckFacts } from "../agent/lib/model-checks.ts";
-import { rememberReviewRequest } from "../agent/lib/review-request.ts";
+import editModel from "../src/engine/tools/edit_model.ts";
+import reviewTool from "../src/engine/tools/review.ts";
+import { rememberAgentRoles } from "../src/engine/lib/agent-roles.ts";
+import { colourTextures, readyReviewer } from "../src/engine/lib/ready-review.ts";
+import type { CheckFacts } from "../src/engine/lib/model-checks.ts";
+import { rememberReviewRequest } from "../src/engine/lib/review-request.ts";
 import { conductorModelLabel } from "../src/shared/models.ts";
 import { eveMessageBody } from "../src/shared/chat-message.ts";
 import {

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { createPack, deletePalette, getPack, savePalette } from "../src/main/store.ts";
 import { projectPaletteSchema, starterPalettes } from "../src/shared/project-palette.ts";
 import { z } from "zod";
-import paletteTool from "../agent/tools/project_palette.ts";
+import paletteTool from "../src/engine/tools/project_palette.ts";
 
 let directory: string;
 let previous: string | undefined;

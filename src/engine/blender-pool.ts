@@ -1,7 +1,7 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
-import { BlenderTimeoutError, mayStillRun, sendCommand } from "../../agent/lib/blender.ts";
+import { BlenderTimeoutError, mayStillRun, sendCommand } from "./lib/blender.ts";
 import { blenderScript, findBlender } from "../main/blender.ts";
 import { lowerPriority } from "../main/low-priority.ts";
 import { CatkitError } from "../shared/errors.ts";

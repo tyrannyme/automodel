@@ -6,7 +6,7 @@ const shipped = [
   "LICENSE",
   "THIRD_PARTY_NOTICES.md",
   // The `catkit` command, all that `pnpm build:cli` made, and what it reads.
-  "agent/skills",
+  "guide/skills",
   // Quoted by the chat's skill about Blender, when new models are made with Flesh.
   "agent/instructions.md",
   "bin",

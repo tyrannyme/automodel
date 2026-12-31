@@ -1,6 +1,6 @@
 import { defineHook } from "eve/hooks";
-import { deliveredText } from "../lib/delivered-text.ts";
-import { rememberPaidGenerations } from "../lib/paid-generations.ts";
+import { deliveredText } from "../../src/engine/lib/delivered-text.ts";
+import { rememberPaidGenerations } from "../../src/engine/lib/paid-generations.ts";
 
 export default defineHook({
   events: {

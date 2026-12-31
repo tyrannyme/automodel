@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { glbSpots } from "../src/shared/glb-spots.ts";
 import { writeGlb } from "../src/shared/glb.ts";
-import { evaluateChecks } from "../agent/lib/model-checks.ts";
+import { evaluateChecks } from "../src/engine/lib/model-checks.ts";
 
 test("a spot inherits the hinge's rest pose and satisfies required parts", () => {
   const glb = writeGlb({

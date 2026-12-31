@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
 import { deflateSync } from "node:zlib";
-import { decodePng, glbPalette } from "../agent/lib/glb-palette.ts";
+import { decodePng, glbPalette } from "../src/engine/lib/glb-palette.ts";
 
 const fixture = (name: string) => fs.readFileSync(new URL(`../fixtures/${name}`, import.meta.url));
 

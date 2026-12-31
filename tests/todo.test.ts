@@ -4,10 +4,15 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import planMemory from "../agent/memory/plan.ts";
-import { chatMemoryScope } from "../agent/lib/chat-memory.ts";
-import { withChatMemory } from "../agent/lib/chat-memory-store.ts";
-import { noPlanRecall, plannedRecall, readPlan, readSavedPlan } from "../agent/lib/work-plan.ts";
-import todo from "../agent/tools/todo.ts";
+import { chatMemoryScope } from "../src/engine/lib/chat-memory.ts";
+import { withChatMemory } from "../src/engine/lib/chat-memory-store.ts";
+import {
+  noPlanRecall,
+  plannedRecall,
+  readPlan,
+  readSavedPlan,
+} from "../src/engine/lib/work-plan.ts";
+import todo from "../src/engine/tools/todo.ts";
 import { chatMemoryDirectory, createPack, createThread } from "../src/main/store.ts";
 import { continuationMessage, resumeMessage } from "../src/shared/chat-continuation.ts";
 import { eveMessageBody } from "../src/shared/chat-message.ts";

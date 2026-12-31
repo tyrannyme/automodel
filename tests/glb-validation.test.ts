@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
-import { previewSavedBlenderRevision } from "../agent/lib/blender-preview.ts";
+import { previewSavedBlenderRevision } from "../src/engine/lib/blender-preview.ts";
 import { inspectGlbComplexity } from "../src/shared/glb-complexity.ts";
-import { inspectGlbValidation } from "../agent/lib/glb-validation.ts";
+import { inspectGlbValidation } from "../src/engine/lib/glb-validation.ts";
 
 const fixture = fs.readFileSync(new URL("../fixtures/lantern.glb", import.meta.url));
 
