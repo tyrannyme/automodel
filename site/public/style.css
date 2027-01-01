@@ -493,6 +493,7 @@ details pre {
 
 nav {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: clamp(20px, 4vw, 52px);
   padding: 0 16px 40px;
@@ -661,7 +662,8 @@ nav a:hover {
 
   nav {
     font-size: 16px;
-    gap: 18px;
+    gap: 14px 18px;
+    padding-inline: 22px;
   }
   nav a {
     gap: 8px;
@@ -704,6 +706,13 @@ nav a:hover {
   }
   .corner {
     --plate: 76px;
+  }
+}
+/* the four tools, two and two */
+@media (max-width: 560px) {
+  nav {
+    display: grid;
+    grid-template-columns: auto auto;
   }
 }
 @media (max-width: 384px) {
