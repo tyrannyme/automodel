@@ -85,6 +85,26 @@ test "when none of the files comes in there is no step" {
     let y = yard()?; y.t.place = MODELS; y.t.bring(mut y.k,["/a/bad.glb","/a/bad.glb"],""); y.takes_files("/a/bad.glb")?; assert y.t.back.len() == 0; assert y.t.trouble != ""
     y.t.bring(mut y.k,["/a/notes.xyz"],""); assert y.t.back.len() == 0
 }
+/// The last call to the engine, which answers it with `v`.
+fn Yard.told_back(mut y: Yard, v: str) -> std.json.Value fails { automodel.Problem } {
+    let last: std.json.Value = .Null; for c in std.mem.replace(mut y.t.out,[]) { if c.name == "window_call" { last = c.input.clone(); y.t.answered(mut y.k,c.tag,c.name,automodel.parsed(v)?) } }; last
+}
+test "what came and what went can be undone and redone as often as one likes" {
+    let y = yard()?; y.t.place = MODELS; y.t.bring(mut y.k,["/a/one.glb","/a/two.glb"],""); y.takes_files("")?
+    let gone: std.json.Value = .Null
+    for n in 0..3u64 {
+        y.runs(UNDO); let c = y.told_back("{\"id\":\"removal $n\"}")?; assert automodel.string(c,"name") == "pack_remove"; let i = automodel.field(c,"input"); assert automodel.rows(i,"models").len() == 2
+        if n > 0 { assert i == gone }; gone = i
+        y.runs(REDO); let c = y.told_back("{\"items\":[{\"id\":\"${id_of(201)}\"},{\"id\":\"${id_of(202)}\"}]}")?; assert automodel.string(c,"name") == "pack_put_back"; assert automodel.string(automodel.field(c,"input"),"removal") == "removal $n"
+        assert y.t.back.len() == 1 && y.t.forth.len() == 0
+    }
+}
+test "the panel that opened for a pull closes however the pull ends" {
+    let y = yard()?; y.t.folders = false
+    y.t.folders = true; y.t.lent = true; y.k.carry(ui.ImageId.none(),1,[]); assert !y.t.take_panel_back(y.k); assert y.t.folders
+    let _ = y.k.drop(); assert y.t.take_panel_back(y.k); assert !y.t.folders && !y.t.lent
+    y.t.folders = true; assert !y.t.take_panel_back(y.k); assert y.t.folders
+}
 test "models that were dropped on a scene are one step with their places in it" {
     let y = yard()?; y.brings([]); let before = y.t.world.things.len(); y.t.bring(mut y.k,["/a/one.glb","/a/two.glb"],""); y.takes_files("")?
     for i in 201..203u64 { let m = automodel.parsed("{\"id\":\"${id_of(i)}\",\"name\":\"New $i\",\"versions\":[{\"id\":\"${id_of(2)}\",\"createdAt\":\"2026-01-02T03:03:00.000Z\"}],\"current\":\"${id_of(2)}\"}")?; let l = automodel.field(y.truth,"models"); automodel.append(mut l,m); automodel.put(mut y.truth,"models",l) }

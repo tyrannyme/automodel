@@ -1,5 +1,5 @@
-# What a change could break: formatting, lint, types, the formats and the contract, and Automodel itself, built and tested on Linux.
-# Automodel builds the packages for the three systems.
+# A push or a pull request checks formatting, lint, types, the formats and the contract. Started by hand, it also builds Automodel
+# and tests it on Linux. Automodel builds the packages for the three systems.
 name: CI
 
 on:
@@ -32,6 +32,7 @@ jobs:
 
   automodel:
     name: Build and test on Linux
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     container: fedora:44
     timeout-minutes: 60

@@ -42,7 +42,8 @@ const M_SCENE: u32 = 213; const M_SCENES: u32 = 214; const M_ALIGN: u32 = 215; c
 
 const STEPS_KEPT: u64 = 500; const STEPS_WEIGH: u64 = 33554432
 /// One call of a step, and the call that takes it back, once the engine has answered.
-struct Act { tag: u64 = 0, name: str, input: std.json.Value, back: Option<(str,std.json.Value)> = .None }
+/// `of`: the call that this one took back.
+struct Act { tag: u64 = 0, name: str, input: std.json.Value, back: Option<(str,std.json.Value)> = .None, of: Option<(str,std.json.Value)> = .None }
 /// What undo takes back.
 struct Step { what: str, acts: Vec<Act>, locks: Option<(Vec<str>,bool)> = .None, change: str = "", weight: u64 = 0 }
 /// A remark on its way to the engine. Until that has it, the words are kept here.
@@ -271,7 +272,7 @@ fn Auto.trim_steps(mut t: Auto) {
     for i in 0..n { let j = n-1-i; if t.back[j].weight == 0 { t.back[j].weight = t.back[j].weighs() }; all += t.back[j].weight; if i > 0 && (i >= STEPS_KEPT || all > STEPS_WEIGH) { from = j+1; break } }
     if from > 0 { t.back = t.back.slice(from,n) }
 }
-fn Step.weighs(s: Step) -> u64 { let n: u64 = 200; for a in s.acts { n += weight(a.input); if a.back is .Some((_,v)) { n += weight(v) } }; n }
+fn Step.weighs(s: Step) -> u64 { let n: u64 = 200; for a in s.acts { n += weight(a.input); if a.back is .Some((_,v)) { n += weight(v) }; if a.of is .Some((_,v)) { n += weight(v) } }; n }
 /// About how much memory a value takes, without writing it out.
 fn weight(v: std.json.Value) -> u64 {
     let n: u64 = 24
@@ -293,6 +294,8 @@ fn Auto.nothing_new(t: Auto, a: Act, v: std.json.Value) -> bool {
 fn Auto.taking_back(t: Auto, a: Act, v: std.json.Value) -> (str,std.json.Value) {
     let q = automodel.object(); automodel.put(mut q,"pack",automodel.field(a.input,"pack"))
     if a.name == "window_call" {
+        // what was put back goes by the same removal
+        if automodel.string(a.input,"name") == "pack_put_back" { if a.of is .Some((name,input)) { return (name.clone(),input.clone()) } }
         // a new scene is removed again, and a removal is put back
         let i = automodel.object(); automodel.put(mut i,"pack",automodel.field(automodel.field(a.input,"input"),"pack")); let op = "pack_remove"
         if automodel.string(a.input,"name") == "pack_remove" { op = "pack_put_back"; automodel.put(mut i,"removal",automodel.field(v,"id")) }
@@ -379,7 +382,7 @@ fn Auto.unstep(mut t: Auto, mut k: auto.look.Look, backwards: bool, n: u64 = std
     let s = l[at].clone(); let acts: Vec<Act> = []; let locks: Option<(Vec<str>,bool)> = .None
     if s.locks is .Some((ids,on)) { t.set_locks(ids,on); locks = .Some((ids.clone(),!on)) }
     for a in s.acts { if a.back is .None { k.tell("One moment: the last change is still being saved.","",0); return } }
-    let i = s.acts.len(); while i > 0 { i -= 1; if s.acts[i].back is .Some((name,input)) { if name == "window_change" { t.take_steps(automodel.rows(input,"changes")) }; acts.push(t.act(name,input)) } }
+    let i = s.acts.len(); while i > 0 { i -= 1; if s.acts[i].back is .Some((name,input)) { if name == "window_change" { t.take_steps(automodel.rows(input,"changes")) }; let a = t.act(name,input); if name == "window_call" { a.of = .Some((s.acts[i].name.clone(),s.acts[i].input.clone())) }; acts.push(move a) } }
     if t.album.open != "" && acts.len() > 0 && automodel.string(acts[0].input,"name") == "pack_put_back" { t.album.again = t.thrown(s) }
     let kept = drop_step(l,at); let next = Step { what: s.what.clone(), acts, locks, change: s.change.clone(), weight: s.weight }
     if backwards { t.back = kept; t.forth.push(move next) } else { t.forth = kept; t.back.push(move next) }

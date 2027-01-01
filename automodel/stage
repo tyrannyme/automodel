@@ -49,7 +49,7 @@ cp automodel/pkg/stage/THIRD_PARTY.md "$stage/licenses/Graphics.md"
 cp automodel/vendor/webp/COPYING "$stage/licenses/WebP.txt"
 cp automodel/vendor/webp/PATENTS "$stage/licenses/WebP-PATENTS.txt"
 cp -r out/flesh/LICENSE* "$stage/licenses/"
-cp assets/icon.png "$stage/icon.png"
+cp -r assets/icon assets/icon.icns assets/icon.ico "$stage/"
 python3 - "$stage/product.json" "$version" "$other" <<'PY'
 import json,sys
 to,version,other=sys.argv[1:]

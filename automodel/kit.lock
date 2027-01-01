@@ -1,8 +1,8 @@
 [
   {
-    "version": "0.4.45",
-    "archive": "auto-blood-0.4.45-08a1815.tar.gz",
-    "sha256": "0fe4da94a288c89b3d88cc39ec2baf0200cca46aecb43151a7c5ed664d3259bb",
+    "version": "0.4.56",
+    "archive": "auto-blood-0.4.56-65a7ebf.tar.gz",
+    "sha256": "2d1c6109033d2571c6dbcf5e8b81abee9639c5b96849415fc2b6f25c43582c45",
     "copy": {
       "pkg/desktop": "pkg/desktop",
       "pkg/look": "pkg/look",

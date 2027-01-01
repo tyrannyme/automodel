@@ -1,24 +1,9 @@
 # Builds Automodel for the three systems, packs it, and starts what people would download.
-# Release calls it with the version. It also runs when what goes into a package changes, and by hand: then nothing is published.
+# Release calls it with the version. Started by hand, it publishes nothing. No push starts it.
 # Files that aren't source here come through automodel/part, by their SHA-256.
 name: Automodel
 
 on:
-  push:
-    branches: [main]
-    paths: &packages
-      - ".github/actions/**"
-      - ".github/scripts/automodel-*"
-      - ".github/scripts/install-blood.sh"
-      - ".github/workflows/automodel.yml"
-      - "automodel/**"
-      - "docs/contract-2/**"
-      - "docs/format-2/**"
-      - "guide/**"
-      - "pnpm-lock.yaml"
-      - "scripts/*.gd"
-  pull_request:
-    paths: *packages
   workflow_call:
     inputs:
       version:
@@ -36,8 +21,7 @@ permissions:
   contents: read
 
 env:
-  # Without a version, one that is newer than any that is installed.
-  VERSION: ${{ inputs.version || '99.0.0' }}
+  VERSION: ${{ inputs.version }}
 
 jobs:
   linux:

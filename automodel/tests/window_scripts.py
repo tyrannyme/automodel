@@ -32,6 +32,9 @@ JOBS = {
         "key Ctrl 4", "tap New scene", "wait 500", "see Add a model", "key Shift W", "wait 300", "see Backdrop", "key Shift W", "key Home", "wait 300", "see Add a model"]),
     "a colour that nobody chose isn't kept": (True, [
         "tap Pack", "see Pick a first colour", "key Ctrl K", "type Add a colour", "wait 200", "key Enter", "wait 200", "see #8EA3A9", "tap Models", "see Hinged-door", "tap Pack", "see Pick a first colour"]),
+    "a first colour goes and comes back as often as one likes": (True, [
+        "tap Pack", "tap Pick a first colour", "wait 200", "type Moss", "key Enter", "wait 500", "see Moss",
+        *["key Ctrl Z", "see Undone", "wait 500", "see Pick a first colour", "key Ctrl Shift Z", "see Redone", "wait 500", "see Moss"] * 2, "key Ctrl Z", "wait 500", "see Pick a first colour"]),
     "packs go to a project together, and one Undo takes them back": (True, [
         "!packs", "key Ctrl O", "see Harbour Boats", "see Meadow", "tap Search 4 packs", "type harbour", "wait 200", "gone Meadow",
         "key Tab", "key Tab", "key Ctrl A", "wait 100", "tap Move 2 to project", "type Harbour", "wait 100", "key Enter", "see Made “Harbour”.", "wait 600", "key Esc", "see Meadow", "tap Harbour", "wait 200", "gone Meadow", "see Boats", "see Lights",

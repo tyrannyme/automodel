@@ -44,6 +44,8 @@ fn Auto.repaint(mut t: Auto) {
     for g in 0..t.shelf.groups.len() { for i in 0..t.shelf.groups[g].tiles.len() { if t.pack_at(t.shelf.groups[g].tiles[i].n) is .Some(n) { let (p,wide) = t.best("pack ${t.listed[n].id}"); t.shelf.groups[g].tiles[i].picture = p; t.shelf.groups[g].tiles[i].wide = wide } } }; t.count_projects()
 }
 // ---- the wall
+/// The panel that opened for a pull closes when the pull is over, however it ended.
+fn Auto.take_panel_back(mut t: Auto, k: auto.look.Look) -> bool { if !t.lent || k.carries() { return false }; t.lent = false; t.folders = false; true }
 fn Auto.on_wall(mut t: Auto, mut k: auto.look.Look, touch: auto.look.Touch) {
     match t.wall.touch(mut k,wall_id(),touch) {
         .Open { n } => { let l: Vec<str> = []; for i in t.wall.order() { l.push(t.pack.models[i].id.clone()) }; let id = t.pack.models[n].id.clone(); l = t.with_it(id,l); t.open_model(mut k,id,l) }
@@ -54,7 +56,7 @@ fn Auto.on_wall(mut t: Auto, mut k: auto.look.Look, touch: auto.look.Touch) {
             let to: Vec<ui.Id> = [auto.look.place(SCENE)]; for i in 0..t.shown_folders().len() { to.push(auto.look.in_panel("folders","by folder","f$i")) }
             k.carry(t.face_of(t.pack.models[all[0]]),all.len(),to)
         }
-        .Drop { all } => { let to = k.drop(); if t.lent { t.lent = false; t.folders = false }; if to is .Some(i) { if i == 0 { t.run(mut k,TO_SCENE) } else { let f = t.shown_folders()[i-1].clone(); t.move_to(mut k,all,f) } } }
+        .Drop { all } => { let to = k.drop(); let _ = t.take_panel_back(k); if to is .Some(i) { if i == 0 { t.run(mut k,TO_SCENE) } else { let f = t.shown_folders()[i-1].clone(); t.move_to(mut k,all,f) } } }
         .Above { n: _ } | .Beside { n: _ } | .Nothing => ()
     }
 }

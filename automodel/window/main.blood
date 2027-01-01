@@ -522,6 +522,7 @@ fn Live.round(mut l: Live, mut w: auto.look.Opened<Auto>, calls: std.sync.Channe
         if w.app.tool.shown != w.app.tool.version_id() && l.soon > 0 && k.now < w.app.tool.since+400000000 { w.app.look.again(30) }
         if w.app.tool.save { w.app.tool.save = false; let said = save_picture(w.app.tool); w.app.look.tell(said,"",0); w.changed() }
     }
+    if w.app.tool.take_panel_back(w.app.look) { w.changed() }
     if w.app.tool.trouble != l.worry { l.worry = w.app.tool.trouble.clone(); let s = l.worry.clone(); if s != "" { w.app.look.keep(s,"OK",DISMISS,"trouble") } else { w.app.look.settled("trouble") }; w.changed() }
     // what to remember, a moment after it changed
     if w.app.tool.dirty { if l.kept_at == 0 { l.kept_at = k.now+400000000; w.app.look.again(420) } else if k.now >= l.kept_at { l.keep(mut w,saves) } }

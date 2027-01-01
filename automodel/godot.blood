@@ -78,11 +78,11 @@ fn supported_godot(version: str) -> bool {
 fn godot_program() -> (str,str) needs { Host } fails { Problem } {
     let exe=env("CATKIT_GODOT")
     if exe=="" { exe="godot" }
-    let next="Install Godot 4.7 or a later 4.x release and set AUTOMODEL_GODOT to its executable."
+    let next="Install Godot 4.7 or a later 4.x release. If it isn't on your PATH as godot, set AUTOMODEL_GODOT to its executable."
     let bytes=try { external([exe.clone(),"--version"],4096)? }
         catch { Problem { .. } => {
             checkpoint()?
-            fail Problem { code:"missing",message:"Cannot read the Godot version from $exe.",next }
+            fail Problem { code:"missing",message:if exe=="godot" { "Godot isn't installed, or Automodel can't find it." } else { "Cannot read the Godot version from $exe." },next }
         } }
     let version=(std.bytes.to_str(bytes) ?? "").trim().clone()
     if !supported_godot(version) {

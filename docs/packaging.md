@@ -10,8 +10,8 @@
 
 ## Building
 
-[automodel.yml](../.github/workflows/automodel.yml) builds and packs all three, and starts the packages, when something
-they hold changes, or by hand. Only a release publishes them. Its steps are the scripts in `.github/scripts/`, which also run outside GitHub:
+[automodel.yml](../.github/workflows/automodel.yml) builds and packs all three, and starts the packages, when
+somebody starts it by hand. Only a release publishes them. Its steps are the scripts in `.github/scripts/`, which also run outside GitHub:
 
 | Script | Where | What it makes |
 | --- | --- | --- |
@@ -30,9 +30,9 @@ update address, beside an installed Automodel. Never try an update with the real
 
 ## CI
 
-[ci.yml](../.github/workflows/ci.yml) runs unless only `site/`, `docs/*.md` or top-level Markdown changed: `pnpm check`, the tests of the
-formats and the contract, and a build for Linux with everything `automodel-test.sh` tests. A runner has no graphics card, so
-Mesa draws on the processor there.
+[ci.yml](../.github/workflows/ci.yml) runs unless only `site/`, `docs/*.md` or top-level Markdown changed: `pnpm check`, and the tests of the
+formats and the contract. Started by hand, it also builds for Linux and runs everything `automodel-test.sh` tests. A runner has no
+graphics card, so Mesa draws on the processor there.
 
 ## Updating
 
@@ -42,12 +42,12 @@ Mesa draws on the processor there.
 - The packs stay where they are. A library in an older format is [copied, never changed](format-2/conversion.md).
 - What an older version saved in an agent's settings goes on working: no release can correct people's own files.
 - `.github/scripts/automodel-setup.ps1 OLD NEW` tries the update from version 1.4.2 on a Windows where no version was ever
-  installed: CI runs it.
+  installed: automodel.yml runs it.
 
 ## Releasing
 
-Write `notes/<version>.md`, then push a `vX.Y.Z` tag on a commit that CI passed on `main`. [release.yml](../.github/workflows/release.yml)
-runs automodel.yml with that version, checks that every file is there, and publishes the release in one step. If
+Write `notes/<version>.md`, run CI by hand on `main`, and push a `vX.Y.Z` tag on a commit that passed. Then start
+[release.yml](../.github/workflows/release.yml) on that tag: `gh workflow run release.yml --ref vX.Y.Z`. It runs automodel.yml with that version, checks that every file is there, and publishes the release in one step. If
 anything fails before that, nothing is public.
 
 Before that, run `automodel/tools/check-package --names <a list kept outside the repository>` on every package. It finds

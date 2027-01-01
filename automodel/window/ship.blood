@@ -52,7 +52,7 @@ fn Auto.ship_told(mut t: Auto, mut k: auto.look.Look, tag: u64, v: std.json.Valu
     if !e.is_null() {
         if c == .Check { t.ship.found = .Null; return true }
         if automodel.string(e,"code") == "cancelled" { k.tell("Stopped. Nothing was changed.","",0); return true }
-        k.hush(); t.trouble = in_words(automodel.string(e,"message")); if c == .Settings { t.ship.known = false }; return true
+        k.hush(); t.trouble = in_words(automodel.string(e,"message")); if c == .Godot && automodel.string(e,"next") != "" { t.trouble = "${t.trouble} ${automodel.string(e,"next")}" }; if c == .Settings { t.ship.known = false }; return true
     }
     match c {
         .Check => t.ship.found = v.clone()
