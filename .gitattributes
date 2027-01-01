@@ -1,2 +1,0 @@
-# The same text everywhere: pnpm's patches and the shell scripts break with Windows line endings.
-* text=auto eol=lf
