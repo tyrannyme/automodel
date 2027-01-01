@@ -1,0 +1,139 @@
+[
+  {
+    "name": "what shows how a pack should look",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      { "write": { "street.png": { "copy": "fixtures/texture-paint-panel-annotated.png" } } },
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["reference", "add", "street.png"] },
+      { "run": ["model", "import", "--sample", "tree", "--sample", "cart", "--sample", "lantern"] },
+      {
+        "run": ["pack", "show", "Market"],
+        "out": { "leadReference": "<none>", "leadModels": "<none>" }
+      },
+      {
+        "run": [
+          "pack",
+          "edit",
+          "Market",
+          "--lead-reference",
+          "street",
+          "--lead-models",
+          "[\"Street lantern\",\"Round tree\",\"Market cart\"]"
+        ],
+        "out": {
+          "leadReference": { "name": "street" },
+          "leadModels": [
+            { "name": "Street lantern" },
+            { "name": "Round tree" },
+            { "name": "Market cart" }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "show", "Market"],
+        "out": {
+          "leadReference": { "name": "street" },
+          "leadModels": [
+            { "name": "Street lantern" },
+            { "name": "Round tree" },
+            { "name": "Market cart" }
+          ]
+        }
+      },
+      { "run": ["pack", "remove", "--model", "Round tree", "--reference", "street"] },
+      {
+        "run": ["pack", "show", "Market"],
+        "out": {
+          "leadReference": "<none>",
+          "leadModels": [{ "name": "Street lantern" }, { "name": "Market cart" }]
+        }
+      },
+      { "run": ["pack", "put-back"] },
+      {
+        "run": ["pack", "show", "Market"],
+        "out": {
+          "leadReference": { "name": "street" },
+          "leadModels": [
+            { "name": "Street lantern" },
+            { "name": "Round tree" },
+            { "name": "Market cart" }
+          ]
+        }
+      },
+      {
+        "run": [
+          "pack",
+          "remove",
+          "--model",
+          "Round tree",
+          "--model",
+          "Street lantern",
+          "--model",
+          "Market cart"
+        ]
+      },
+      { "run": ["pack", "show", "Market"], "out": { "leadModels": "<none>" } },
+      { "run": ["pack", "put-back"] },
+      {
+        "run": ["pack", "show", "Market"],
+        "out": {
+          "leadModels": [
+            { "name": "Street lantern" },
+            { "name": "Round tree" },
+            { "name": "Market cart" }
+          ]
+        }
+      },
+      { "run": ["pack", "remove", "--model", "Street lantern"] },
+      {
+        "run": [
+          "pack",
+          "edit",
+          "Market",
+          "--lead-model",
+          "Market cart",
+          "--lead-model",
+          "Round tree"
+        ]
+      },
+      { "run": ["pack", "put-back"] },
+      {
+        "run": ["pack", "show", "Market"],
+        "out": {
+          "leadModels": [
+            { "name": "Street lantern" },
+            { "name": "Market cart" },
+            { "name": "Round tree" }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "edit", "Market", "--lead-models", "[\"Round tree\",\"round tree\"]"],
+        "error": "bad_input"
+      },
+      { "run": ["pack", "edit", "Market", "--lead-models", "[]"], "error": "bad_input" },
+      { "run": ["pack", "edit", "Market", "--lead-model", "Barrel"], "error": "not_found" },
+      { "run": ["pack", "edit", "Market", "--lead-reference", "none"], "error": "not_found" },
+      {
+        "run": ["pack", "edit", "Market", "--lead-reference", "null", "--lead-models", "null"],
+        "out": { "leadReference": "<none>", "leadModels": "<none>" }
+      },
+      {
+        "run": ["pack", "show", "Market"],
+        "out": { "leadReference": "<none>", "leadModels": "<none>" }
+      }
+    ]
+  },
+  {
+    "name": "a pack that says it already",
+    "env": { "AUTOMODEL_PACK": "A new pack" },
+    "steps": [
+      { "write": { "${library}": { "copy": "fixtures/format-2" } } },
+      {
+        "run": ["pack", "show", "A new pack"],
+        "out": { "leadReference": { "name": "Crates" }, "leadModels": [{ "name": "Box" }] }
+      }
+    ]
+  }
+]

@@ -1,0 +1,142 @@
+// The wall of a pack's models and its folders, and the wall of packs.
+namespace automodel.window
+
+fn wall_id() -> ui.Id { auto.look.work().child("all").child("wall") }
+fn stage_id() -> ui.Id { auto.look.work().child("stage") }
+fn racks_id() -> ui.Id { auto.look.id("packs").child("projects") }
+fn shelf_id() -> ui.Id { auto.wall.in_projects(racks_id()).child("wall") }
+
+// ---- which models hang, and where
+/// The models that are only for scenes hang by themselves.
+fn Auto.shows(t: Auto, m: Model, words: Vec<str>, only: Option<Stands>, new: bool, support: bool = false, moving: bool = false) -> bool {
+    if m.support != support || !within(m.folder,t.folder) { return false }
+    if only is .Some(s) { if m.stands != s { return false } }
+    if new && !t.fresh(m) { return false }
+    if moving && t.plays(m).len() == 0 { return false }
+    for w in words { if !m.words.contains(w) && !t.plays_word(m,w) { return false } }
+    true
+}
+fn Auto.words(t: Auto) -> Vec<str> { let l: Vec<str> = []; for w in small(t.find.trim()).split(" ") { if w.len() > 0 { l.push(w.clone()) } }; l }
+fn Auto.hang(mut t: Auto) {
+    let words = t.words(); let by = Map.new<str,Vec<u64>>(); let groups: Vec<auto.wall.Group> = []
+    for i in 0..t.pack.models.len() { let m = t.pack.models[i]; if t.shows(m,words,t.only,t.only_new,t.only_support,t.only_moving) { let l = by.get_cloned(m.folder) ?? []; l.push(i); by.insert(m.folder.clone(),move l) } }
+    let folders = t.pack.folders.clone(); folders.push("")
+    for s in [Stands.Waits,Stands.Changes,Stands.Yes,Stands.Planned] {
+        let tiles: Vec<auto.wall.Tile> = []
+        for f in folders { for i in (by.get_cloned(f) ?? []) {
+            let m = t.pack.models[i]; if m.stands != s { continue }
+            let clips = t.plays(m); let broken = t.is_broken(m); let n = m.versions.len(); let where_ = if m.folder == "" { "" } else { "${m.folder.replace("/",", ")}. " }
+            tiles.push(auto.wall.Tile { n: i, name: m.name.clone(), picture: t.face_of(m), wide: THUMB.to_u32(), about: "$where_${waits(m.stands)}${if n > 1 { ", version ${m.current+1} of $n" } else { "" }}.${plays_said(clips)}", words: if n == 0 { "Not made yet" } else if t.is_broken(m) { "Its file can’t be read" } else { "" }, news: if broken { "Broken" } else { corner(clips.len(),if t.fresh(m) { "V$n new" } else if t.is_lit(m) { "Changed" } else { "" }) }, kind: if clips.len() > 0 && !broken { auto.look.icon.PLAY } else { auto.look.icon.NONE }, said: m.waiting })
+        } }
+        if tiles.len() > 0 { groups.push(auto.wall.Group { name: waits(s), state: state_of(s), tiles }) }
+    }
+    t.wall.groups = move groups; t.wall.tidy(); t.wall.words = t.find.clone(); t.wall.place = "${t.pack.id} ${if t.only is .Some(s) { waits(s) } else if t.only_new { "new" } else if t.only_moving { "moving" } else if t.only_support { "support" } else { "" }} ${t.folder}"; if t.sharp.len() > 0 { t.repaint() }
+}
+/// An agent changed it just now, or that was taken back just now.
+fn Auto.is_lit(t: Auto, m: Model) -> bool { if t.lit is .Some(l) { l.models.contains(m.id) } else { false } }
+/// Its file can't be read.
+fn Auto.is_broken(t: Auto, m: Model) -> bool { m.versions.len() > 0 && t.failed.contains(m.versions[m.current].id) }
+fn Auto.wall_order(t: Auto) -> Vec<u64> { t.wall.order() }
+/// The pictures arrived: hang them without looking at the rest again.
+fn Auto.repaint(mut t: Auto) {
+    for g in 0..t.wall.groups.len() { for i in 0..t.wall.groups[g].tiles.len() { let n = t.wall.groups[g].tiles[i].n; if n < t.pack.models.len() { let m = t.pack.models[n]; if m.versions.len() > 0 { let (p,wide) = t.best(m.versions[m.current].id); t.wall.groups[g].tiles[i].picture = p; t.wall.groups[g].tiles[i].wide = wide } } } }
+    for g in 0..t.album.wall.groups.len() { for i in 0..t.album.wall.groups[g].tiles.len() { let n = t.album.wall.groups[g].tiles[i].n; if n < t.album.all.len() { let (p,wide) = t.best("still ${t.album.all[n].id}"); t.album.wall.groups[g].tiles[i].picture = p; t.album.wall.groups[g].tiles[i].wide = wide } } }
+    for g in 0..t.shelf.groups.len() { for i in 0..t.shelf.groups[g].tiles.len() { if t.pack_at(t.shelf.groups[g].tiles[i].n) is .Some(n) { let (p,wide) = t.best("pack ${t.listed[n].id}"); t.shelf.groups[g].tiles[i].picture = p; t.shelf.groups[g].tiles[i].wide = wide } } }; t.count_projects()
+}
+// ---- the wall
+fn Auto.on_wall(mut t: Auto, mut k: auto.look.Look, touch: auto.look.Touch) {
+    match t.wall.touch(mut k,wall_id(),touch) {
+        .Open { n } => { let l: Vec<str> = []; for i in t.wall.order() { l.push(t.pack.models[i].id.clone()) }; let id = t.pack.models[n].id.clone(); l = t.with_it(id,l); t.open_model(mut k,id,l) }
+        .Chosen => k.hush()
+        .Menu { on, left, top } => k.open_at(if on { M_ONES } else { M_WALL },left,top)
+        .Carry { all } => {
+            if !t.folders { t.folders = true; t.lent = true }
+            let to: Vec<ui.Id> = [auto.look.place(SCENE)]; for i in 0..t.shown_folders().len() { to.push(auto.look.in_panel("folders","by folder","f$i")) }
+            k.carry(t.face_of(t.pack.models[all[0]]),all.len(),to)
+        }
+        .Drop { all } => { let to = k.drop(); if t.lent { t.lent = false; t.folders = false }; if to is .Some(i) { if i == 0 { t.run(mut k,TO_SCENE) } else { let f = t.shown_folders()[i-1].clone(); t.move_to(mut k,all,f) } } }
+        .Above { n: _ } | .Beside { n: _ } | .Nothing => ()
+    }
+}
+/// Those of them that wait, when this one does. Else all of them.
+fn Auto.with_it(t: Auto, id: str, l: Vec<str>) -> Vec<str> { let w = t.all_waiting(); if w.contains(id) { l.filter { x => w.contains(x) } } else { l.clone() } }
+fn Auto.named(t: Auto, l: Vec<u64>) -> str { if l.len() == 1 { t.pack.models[l[0]].name.clone() } else { "${l.len()} models" } }
+fn Auto.move_to(mut t: Auto, mut k: auto.look.Look, l: Vec<u64>, folder: str) {
+    let ids: Vec<str> = []; let to: Vec<std.json.Value> = []; for n in l { if t.pack.models[n].folder != folder { ids.push(t.pack.models[n].id.clone()); to.push(if folder == "" { .Null } else { automodel.text(folder) }) } }
+    if ids.len() == 0 { return }
+    let name = t.named(l); t.change("moving $name",ids,"folder",to); if folder == "" { k.tell(if t.place == MODELS { "$name: in no folder now." } else { "In no folder now." },"Undo",UNDO); return }; k.tell(if t.place == MODELS { "$name moved to ${folder.replace("/"," / ")}." } else { "Moved to ${folder.replace("/"," / ")}." },"Undo",UNDO)
+}
+fn Auto.approve_chosen(mut t: Auto, mut k: auto.look.Look) {
+    let l = t.wall.all_chosen(); let yes = !t.all_yes(); let which: Vec<(str,str)> = []
+    for n in l { let m = t.pack.models[n]; if m.versions.len() > 0 && !(yes && t.is_broken(m)) { which.push((m.id.clone(),m.versions[m.current].id.clone())) } }
+    if which.len() == 0 { k.tell("There is nothing here to approve yet.","",0); return }
+    let name = if which.len() == 1 { "1 model" } else { "${which.len()} models" }; if l.len() == 1 { name = t.named(l) }; let shut = closed(t.judge("approval of $name",which,yes)); k.tell(if yes { "$name approved. $shut".trim() } else { "$name: no longer approved." },"Undo",UNDO)
+}
+/// The folders the panel shows: the outer ones, and what is in the one that is open.
+fn Auto.shown_folders(t: Auto) -> Vec<str> {
+    let l: Vec<str> = []; let open = if t.folder == "" { "" } else { top(t.folder) }
+    for f in t.pack.folders { let a = top(f); if !l.contains(a) { l.push(a.clone()) }; if a == open && f != a && !l.contains(f) { l.push(f.clone()) } }
+    l
+}
+const NEW_ROW: u64 = 4; const SUPPORT_ROW: u64 = 5; const MOVING_ROW: u64 = 6; const ALL_ROW: u64 = 9
+fn stand_of(n: u64) -> Stands { match n { 0 => .Waits, 1 => .Changes, 2 => .Yes, _ => .Planned } }
+fn Auto.show_only(mut t: Auto, mut k: auto.look.Look, n: u64) {
+    let support = n == SUPPORT_ROW && !t.only_support; let moving = n == MOVING_ROW && !t.only_moving; t.only_support = false; t.only_moving = false
+    if n == ALL_ROW { t.only = .None; t.only_new = false; t.folder = "" }
+    else if n == SUPPORT_ROW { t.only = .None; t.only_new = false; t.folder = ""; t.only_support = support }
+    else if n == MOVING_ROW { t.only = .None; t.only_new = false; t.only_moving = moving }
+    else if n == NEW_ROW { t.only_new = !t.only_new; t.only = .None }
+    else { let s = stand_of(n); t.only = if t.only == .Some(s) { .None } else { .Some(s) }; t.only_new = false }
+    t.hang()
+}
+fn Auto.count(t: Auto, only: Option<Stands>, new: bool, moving: bool = false) -> u64 { let w = t.words(); let n: u64 = 0; for m in t.pack.models { if t.shows(m,w,only,new,false,moving) { n += 1 } }; n }
+fn Auto.models(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    let w = k.work_wide(t.folders); let l = t.wall.all_chosen(); let n = l.len()
+    let sub = if t.folder != "" { leaf(t.folder) } else if t.only is .Some(s) { waits(s) } else if t.only_new { "New" } else if t.only_moving { "Animated" } else if t.only_support { "Only for scenes" } else { "" }
+    v.col("all",ui.Box { h: .Fill }) { mut v =>
+        auto.wall.strip(mut v,k,"strip",FIND_WORDS,"Find a model",t.find,w,auto.look.Handle { id: FOLDERS, on: t.folders, sub })
+        auto.wall.wall(mut v,k,"wall",HUNG,t.wall,if t.find.trim() != "" { "No model called “${t.find.trim()}”" } else if t.pack.models.len() == 0 { "No models here yet. Your agent adds them." } else { "Nothing here" },if t.pack.models.len() == 0 { auto.look.Few { name: "All packs", does: auto.look.does(k,PACKS) } } else { auto.look.Few { name: "Show all models", does: auto.look.does(k,CLEAR) } })
+    }
+    auto.wall.dock(mut v,k,"") { mut v =>
+        if n > 0 {
+            auto.look.answer(mut v,k,"open",auto.look.icon.REVIEW,if n == 1 { "Open" } else { "Open $n" },.Plain,auto.look.does_as(k,OPEN,"Open"))
+            auto.look.few(mut v,k,"few",[auto.look.Few { name: if t.all_yes() { "Take approval back" } else { "Approve" }, does: auto.look.does(k,APPROVE) },auto.look.Few { name: "Move to", does: auto.look.opens(M_WHERE,.Above,"Move to|Or drag the pictures to a folder|") },auto.look.Few { name: "Add to scene", does: auto.look.does(k,TO_SCENE) },auto.look.Few { name: "Pick none", does: auto.look.does(k,NONE) }])
+        } else { let q = t.count(.Some(.Waits),false); if q > 0 { auto.look.answer(mut v,k,"new",auto.look.icon.REVIEW,if q == 1 { "Review the one that waits" } else { "Review the $q that wait" },.Plain,auto.look.does(k,JUDGE)) } }
+    }
+}
+fn Auto.folder_panel(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, w: f32) {
+    auto.look.head(mut v,k,"Folders",t.pack.name,w,FOLDERS)
+    let w = k.list_wide(auto.look.list_in("folders"),w); auto.look.list(mut v,k,"folders") { mut v =>
+        let new = t.count(.None,true); let planned = t.count(.Some(.Planned),false)
+        auto.look.section(mut v,"by state","",t.pack.folders.len() == 0) { mut v =>
+            let all: u64 = 0; for m in t.pack.models { if !m.support { all += 1 } }
+            auto.look.row(mut v,k,"all",auto.look.icon.MODELS,"All models","$all",!t.on_album() && t.folder == "" && t.only is .None && !t.only_new && !t.only_moving && !t.only_support,w,auto.look.Does { what: .Nth { id: STATUS, n: ALL_ROW } })
+            for i in 0..4u64 { let s = stand_of(i); if s == .Planned && planned == 0 && t.only != .Some(s) { continue }; auto.look.row(mut v,k,"s$i",auto.look.icon.NONE,waits(s),"${t.count(.Some(s),false)}",t.only == .Some(s),w,auto.look.Does { what: .Nth { id: STATUS, n: i } },.Some(state_of(s))) }
+            if new > 0 || t.only_new { auto.look.row(mut v,k,"s$NEW_ROW",auto.look.icon.NONE,"New","$new",t.only_new,w,auto.look.Does { what: .Nth { id: STATUS, n: NEW_ROW } },.Some(.New)) }
+            let moving = t.count(.None,false,true); if moving > 0 || t.only_moving { auto.look.row(mut v,k,"s$MOVING_ROW",auto.look.icon.PLAY,"Animated","$moving",t.only_moving,w,auto.look.Does { what: .Nth { id: STATUS, n: MOVING_ROW } }) }
+            let support = t.pack.models.len()-all; if support > 0 { auto.look.row(mut v,k,"s$SUPPORT_ROW",auto.look.icon.SCENE,"Only for scenes","$support",t.only_support,w,auto.look.Does { what: .Nth { id: STATUS, n: SUPPORT_ROW }, tip: "Ground, backdrops and such: in no release||" }) }
+        }
+        let pictures = automodel.rows(t.pack.raw,"captures").len()+automodel.rows(t.pack.raw,"films").len()
+        auto.look.section(mut v,"by folder","",pictures == 0) { mut v =>
+            let all = t.shown_folders()
+            for i in 0..all.len() { let f = all[i]; let deep = f.contains("/"); let n: u64 = 0; for m in t.pack.models { if !m.support && within(m.folder,f) { n += 1 } }; auto.look.row(mut v,k,"f$i",auto.look.icon.FOLDER,if deep { f[top(f).len()+1..].clone() } else { f.clone() },"$n",t.folder == f,w,auto.look.Does { what: .Nth { id: FOLDER, n: i } },.None,deep) }
+        }
+        if pictures > 0 { auto.look.section(mut v,"pictures","",true) { mut v => auto.look.row(mut v,k,"p",auto.look.icon.PICTURE,"Pictures","$pictures",t.on_album(),w,auto.look.does_as(k,PICTURES,"What the scenes were captured as")) } }
+    }
+    let w = k.panel-1.0; auto.look.foot(mut v,k,"size",BIG,"Picture size",t.wall.share(),w)
+}
+
+// ---- the packs
+/// The models and their pictures hang equally large.
+fn Auto.one_size(mut t: Auto, album: bool) { if t.wall.size == t.album.wall.size { return }; if album { t.wall.size = t.album.wall.size } else { t.album.wall.size = t.wall.size }; t.dirty = true }
+fn Auto.favor(mut t: Auto, mut k: auto.look.Look) {
+    let all: Vec<u64> = if t.place == PACKS { t.picked_packs() } else { [number_of_id(t.pack.id)] }; let on: Option<bool> = .None; let name = ""; let n: u64 = 0
+    for no in all {
+        let .Some(i) = t.pack_at(no) else { continue }; if t.listed[i].broken != "" { continue }; let was = !(on ?? !t.listed[i].favorite); if on is .None { on = .Some(!was); name = t.listed[i].name.clone() }; if t.listed[i].favorite != was { continue }
+        n += 1; let s = automodel.object(); let at = automodel.list(); automodel.append(mut at,automodel.text("favorite")); automodel.put(mut s,"at",at)
+        if was { automodel.put(mut s,"was",.Bool(true)) } else { automodel.put(mut s,"now",.Bool(true)) }
+        let l = automodel.list(); automodel.append(mut l,s); let q = automodel.object(); automodel.put(mut q,"pack",automodel.text(t.listed[i].id)); automodel.put(mut q,"changes",l); let _ = t.ask("window_change",q)
+        t.listed[i].favorite = !was
+    }
+    if n == 0 { return }; t.shelve(); let who = if n == 1 { "$name hangs" } else { "$n packs hang" }; k.tell(if on == .Some(true) { "$who first now." } else { "$who with the others again." },"",0)
+}

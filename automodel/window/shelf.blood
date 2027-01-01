@@ -1,0 +1,350 @@
+// All packs: the projects they belong to, the older copies behind a pack, and putting many of them somewhere at once.
+namespace automodel.window
+
+const SHOW_PROJECT: u32 = 577; const SHOW_OLDER: u32 = 578; const IN_FRONT: u32 = 579; const OLDER_OF: u32 = 580; const BEHIND: u32 = 581; const BY_ITSELF: u32 = 582; const NEWEST_FIRST: u32 = 583; const NAMES_FIRST: u32 = 584; const OUT_OF_FAMILY: u32 = 585; const UNSORT: u32 = 586
+const PROJ: u32 = 680                    // and the 19 after it: what the list of projects needs, its menus too, such as M_PROJECTS, all of it in one
+const M_PROJECTS: u32 = 685; const M_SORTS: u32 = 247; const M_BEHIND: u32 = 248
+/// As many packs as one call takes, and as many rows as the menu of packs shows.
+const LOT: u64 = 500; const BEHIND_ROWS: u64 = 40
+
+/// A project of the list that all Auto tools share.
+struct Shared { id: str, name: str }
+/// Where a pack was, for Undo.
+struct WasAt { no: u64, project: str, front: u64 }
+/// What Undo takes back here. A sort is taken back by the engine, by its ID.
+struct Sorted {
+    what: str
+    tags: Vec<u64> = []                  // calls that aren't answered yet
+    sorts: Vec<str> = []
+    spots: Vec<WasAt> = []
+    made: Vec<str> = []
+    at: auto.wall.At = .All
+    renamed: Option<(str,str,str)> = .None   // a project, what it was called, and what it is called now
+}
+struct Rack {
+    list: auto.wall.Projects = auto.wall.Projects { one: "pack", many: "packs", undo: UNDO }
+    all: Vec<Shared> = []
+    made: Vec<str> = []                  // projects made here: they stand in the list while they are empty too
+    family: u64 = 0                      // the pack in front of the copies that are shown
+    by_name: bool = false
+    aside: Vec<u64> = []                 // picked, and not in sight now
+    back: Vec<Sorted> = []
+    forth: Vec<Sorted> = []
+    asked: u64 = 0                       // the call that brings the packs
+    names: u64 = 0                       // and the one that brings the names
+    coming: Vec<Shared> = []
+}
+
+// ---- which pack is which
+fn Auto.pack_at(t: Auto, no: u64) -> Option<u64> { for i in 0..t.listed.len() { if t.listed[i].no == no { return .Some(i) } }; .None }
+/// All that is picked, in sight or not.
+fn Auto.picked_packs(t: Auto) -> Vec<u64> { let l = t.shelf.all_chosen(); for n in t.rack.aside { if !l.contains(n) { l.push(n) } }; l }
+fn Auto.one_pack(t: Auto) -> Option<Listed> { let l = t.picked_packs(); if l.len() != 1 { return .None }; if t.pack_at(l[0]) is .Some(i) { .Some(t.listed[i].clone()) } else { .None } }
+fn Auto.older_ones(t: Auto, front: u64) -> u64 { let n: u64 = 0; for p in t.listed { if p.front == front && p.no != front { n += 1 } }; n }
+/// The packs in front of these, each once.
+fn Auto.fronts(t: Auto, all: Vec<u64>) -> Vec<u64> { let out: Vec<u64> = []; for n in all { if t.pack_at(n) is .Some(i) { let f = t.listed[i].front; if t.listed[i].broken == "" && !out.contains(f) { out.push(f) } } }; out }
+fn Auto.project_name(t: Auto, id: str) -> str { if id != "" { for q in t.rack.all { if q.id == id { return q.name.clone() } } }; "" }
+fn Auto.project_id(t: Auto, n: u64) -> str { for q in t.rack.all { if number_of_id(q.id) == n { return q.id.clone() } }; "" }
+/// "2026-12-31T10:20…" as a number that grows.
+fn when(at: str) -> u64 { let n: u64 = 0; let c: u64 = 0; for i in 0..at.len() { let b = at.byte(i).to_u64(); if b >= 48 && b < 58 && c < 17 { n = n*10+b-48; c += 1 } }; while c > 0 && c < 17 { n *= 10; c += 1 }; n }
+/// The last release first: "1.10" is later than "1.9".
+fn later_release(a: str, b: str) -> bool {
+    let x = a.split("."); let y = b.split("."); for i in 0..std.num.max<u64>(x.len(),y.len()) { let p = if i < x.len() { digits(x[i]) } else { 0 }; let q = if i < y.len() { digits(y[i]) } else { 0 }; if p != q { return p > q } }; false
+}
+fn digits(s: str) -> u64 { let n: u64 = 0; for i in 0..std.num.min<u64>(s.len(),15) { let b = s.byte(i).to_u64(); if b < 48 || b > 57 { break }; n = n*10+b-48 }; n }
+fn is_dash(s: str) -> bool { s == "•" || s == "·" || s == "-" || s == "–" || s == "—" }
+/// A pack's name where its project's can be read too. That is left out only when it is all there is before the mark: "Floppy Games • X" stays whole in "Floppy".
+fn without_project(name: str, project: str) -> str {
+    let l = name.split(" "); let n = project.split(" ").len(); if project == "" || l.len() <= n || small(std.text.join(l.slice(0,n)," ")) != small(project) { return name.clone() }
+    let rest = l.slice(n,l.len()); if is_dash(rest[0]) { rest = rest.slice(1,rest.len()) } else { for s in rest { if is_dash(s) { return name.clone() } } }
+    if rest.len() == 0 || rest[0] == "" || rest[0].starts_with("(") || rest.len() == 1 && rest[0] == "${digits(rest[0])}" { return name.clone() }
+    std.text.join(rest," ")
+}
+
+// ---- the wall
+fn Auto.by_time(t: Auto, mut l: Vec<u64>) { let all = t.listed.clone(); l.sort_by { a, b => let x = all[a]; let y = all[b]; if x.worked != y.worked { y.worked.cmp(x.worked) } else { y.at.cmp(x.at) } } }
+fn Auto.pack_tile(t: Auto, i: u64, outside: bool) -> auto.wall.Tile {
+    let p = t.listed[i]; let of = t.project_name(p.project); let family = t.rack.family != 0; let made = p.models-std.num.min<u64>(p.models,p.planned)
+    let above = if family { if p.release == "" { if p.no == p.front { "In front" } else { "" } } else if p.no == p.front { "In front · Release ${p.release}" } else { "Release ${p.release}" } } else if outside && small(of) != small(p.name) { of.clone() } else { "" }
+    let older = t.older_ones(p.no); let words = if p.broken != "" { p.broken.clone() } else if p.models == 0 { "No models yet" } else if made == 0 { "Only planned so far" } else { "" }
+    let about = if p.broken != "" { p.broken.clone() } else if p.models == 0 { "No models yet." } else { "${p.ready} of ${p.models} ready${if p.planned > 0 { ", $made made" } else { "" }}. Last changed ${day(p.at)}.${if older == 1 { " One older version." } else if older > 1 { " $older older versions." } else { "" }}" }
+    auto.wall.Tile { n: p.no, name: without_project(p.name,of), picture: t.picture_of("pack ${p.id}"), wide: LARGE_THUMB.to_u32(), above, beside: if older > 0 && !family { "+$older older" } else { "" }, words, about, news: if p.broken != "" || p.models == 0 { "" } else if p.ready > 0 && p.ready < p.models { "${p.ready} of ${p.models} ready" } else if p.models == 1 { "1 model" } else { "${thousands(p.models)} models" } }
+}
+/// What hangs in All packs and stands in the list beside it, after anything changed.
+fn Auto.shelve(mut t: Auto) {
+    let keep = t.picked_packs(); let picking = t.shelf.picking || t.rack.aside.len() > 0
+    t.count_projects(); let at = t.rack.list.at; let words = small(t.pack_find.trim()); let finds = words != ""
+    if t.rack.family != 0 && (finds || t.older_ones(t.rack.family) == 0) { if !finds { t.rack.family = 0 } }
+    let family = if finds { 0 } else { t.rack.family }; let outside = finds || at == .All
+    let first: Vec<u64> = []; let rest: Vec<u64> = []; let old: Vec<u64> = []; let broken: Vec<u64> = []
+    for i in 0..t.listed.len() {
+        let p = t.listed[i]; if finds && !auto.look.says("${small(p.name)} ${small(t.project_name(p.project))}",words) { continue }
+        if family != 0 { if p.front == family { rest.push(i) }; continue }
+        if p.broken != "" { if outside { broken.push(i) }; continue }
+        if p.front != p.no { if finds { old.push(i) }; continue }
+        if !finds { match at { .All => if p.favorite { first.push(i); continue }, .Waits => continue, .Loose => if p.project != "" { continue }, .In { n } => if p.project == "" || number_of_id(p.project) != n { continue } } }
+        rest.push(i)
+    }
+    let names = t.listed.clone(); let by_name = t.rack.by_name && family == 0
+    t.by_time(mut first); t.by_time(mut rest); t.by_time(mut old)
+    if family != 0 { rest.sort_by { a, b => let x = names[a]; let y = names[b]; if x.no == family { .Less } else if y.no == family { .Greater } else if later_release(x.release,y.release) { .Less } else if later_release(y.release,x.release) { .Greater } else { .Equal } } }
+    if by_name { let called: Vec<str> = []; for p in names { called.push(small(without_project(p.name,if outside { "" } else { t.project_name(p.project) }))) }; first.sort_by { a, b => called[a].cmp(called[b]) }; rest.sort_by { a, b => called[a].cmp(called[b]) }; old.sort_by { a, b => called[a].cmp(called[b]) } }
+    let title = if family != 0 { if t.pack_at(family) is .Some(i) { t.listed[i].name.clone() } else { "" } } else if finds { if t.rack.list.any() { "Results in all projects" } else { "Results" } } else if at == .All && first.len() > 0 { "Packs" } else { t.rack.list.name(at) }
+    let groups: Vec<auto.wall.Group> = []
+    for (name,l,needed) in [("Favourites",first,false),(title,rest,!outside),("Older versions",old,false),("Can’t be read",broken,false)] {
+        if l.len() == 0 && !needed { continue }
+        let tiles: Vec<auto.wall.Tile> = []; for i in l { tiles.push(t.pack_tile(i,outside)) }; let top = groups.len() == 0
+        groups.push(auto.wall.Group { name: name.clone(), dot: false, tiles, sort: if !top || family != 0 { "" } else if t.rack.by_name { "By name" } else { "Newest first" }, sorts: if top && family == 0 { M_SORTS } else { 0 }, more: if top && !outside && family == 0 { t.rack.list.more(PROJ) } else { 0 } })
+    }
+    t.shelf.leads = family == 0; t.shelf.groups = move groups; t.shelf.words = t.pack_find.clone(); t.shelf.place = "${if family != 0 { "family $family" } else { t.rack.list.place() }}${if by_name { " by name" } else { "" }}"
+    // what is picked stays picked while someone looks for more
+    let aside: Vec<u64> = []; let seen = t.shelf.order(); for n in keep { if !seen.contains(n) && t.pack_at(n) is .Some(_) { aside.push(n) } }
+    t.shelf.chosen = keep; t.shelf.tidy(); t.rack.aside = move aside; t.shelf.picking = picking && t.shelf.chosen.len()+t.rack.aside.len() > 0; t.fill_shelf()
+}
+fn Auto.count_projects(mut t: Auto) {
+    let all: Vec<auto.wall.Project> = []; let total: u64 = 0; let loose: u64 = 0; let order: Vec<u64> = []; for i in 0..t.listed.len() { order.push(i) }; t.by_time(mut order)
+    let place = Map.new<str,u64>(); for q in t.rack.all { place.insert(q.id.clone(),all.len()); all.push(auto.wall.Project { n: number_of_id(q.id), name: q.name.clone(), elsewhere: !t.rack.made.contains(q.id) }) }
+    for i in order {
+        let p = t.listed[i]; if p.front != p.no || p.broken != "" { continue }; total += 1; let .Some(j) = place.get_cloned(p.project) else { loose += 1; continue }
+        if all[j].count == 0 { all[j].changed = std.num.max<u64>(p.worked,1) }; all[j].count += 1; all[j].elsewhere = false; if all[j].cover.is_none() { all[j].cover = t.picture_of("pack ${p.id}") }
+    }
+    t.rack.list.all = move all; t.rack.list.total = total; t.rack.list.loose = loose; t.rack.list.words = t.pack_find.clone()
+}
+/// The packs whose pictures stand in the list: the newest of each project that has one.
+fn Auto.faces(t: Auto) -> Vec<u64> {
+    let out: Vec<u64> = []; if !t.rack.list.any() { return out }; let had = Set.new<str>(); let order: Vec<u64> = []; for i in 0..t.listed.len() { order.push(i) }; t.by_time(mut order)
+    for i in order { let p = t.listed[i]; if p.front == p.no && p.project != "" && (p.cover != "" || p.version != "") && had.insert(p.project.clone()) { out.push(i); if out.len() >= 100 { break } } }; out
+}
+const PACK_WIDE: f32 = 540.0; const PACK_LEAST: f32 = 176.0
+/// A few packs hang as large as the window lets them: as few in a row as leave them all in sight. In every project they are as large as in All packs.
+fn Auto.fill_shelf(mut t: Auto) {
+    let w = t.shelf.room(); if t.shelf.w <= 0.0 { return }; let most = std.num.max<u64>(1,(w/PACK_LEAST).to_u64()); let c = std.num.min<u64>(most,std.f32.ceil(w/PACK_WIDE).to_u64())
+    while c < most { let z = w/c.to_f32(); let tall = auto.look.size.HEAD+auto.wall.rows(t.rack.list.total,c).to_f32()*z; if tall <= t.shelf.h { break }; c += 1 }
+    // whoever made them larger or smaller keeps that
+    let s = (w/c.to_f32()).floor(); if auto.wall.cols(t.shelf.size,w) == auto.wall.cols(t.shelf.usual,w) { t.shelf.size = s }; t.shelf.usual = s
+}
+const HINT_ROOM: f32 = 72.0
+/// Whether the last picture leaves this much of the wall empty, so that words there lie over none.
+fn Auto.ends_above(t: Auto, room: f32) -> bool { let c = auto.wall.cols(t.shelf.size,t.shelf.room()); let tall: f32 = 0.0; for g in t.shelf.groups { tall += auto.look.size.HEAD+auto.wall.rows(g.tiles.len(),c).to_f32()*(t.shelf.room()/c.to_f32()) }; tall+room <= t.shelf.h }
+fn Auto.on_shelf(mut t: Auto, mut k: auto.look.Look, touch: auto.look.Touch) {
+    let was = t.shelf.chosen.clone(); let picking = t.shelf.picking
+    match t.shelf.touch(mut k,shelf_id(),touch) {
+        .Open { n } => if t.pack_at(n) is .Some(i) { t.open_pack(mut k,t.listed[i].id.clone()) }
+        .Beside { n } => t.to_family(mut k,n)
+        .Above { n } => if t.pack_at(n) is .Some(i) { t.to_project(mut k,t.listed[i].project.clone()) }
+        .Chosen => {
+            // an arrow key takes only this one, and a click beside them all lets go of them
+            if touch.keyed == .Step || t.shelf.chosen.len() == 0 && was.len() > 1 { t.rack.aside.clear() }; if t.rack.aside.len() > 0 { t.shelf.picking = true }; k.hush()
+        }
+        .Menu { on, left, top } => if on { if !picking || t.shelf.chosen != was { t.rack.aside.clear() }; k.open_at(M_PACK,left,top) }
+        .Carry { all } => { let all = t.with_aside(all); if t.pack_at(all[0]) is .Some(i) { k.carry(t.picture_of("pack ${t.listed[i].id}"),all.len(),[]) } }
+        .Drop { all } => { let all = t.with_aside(all); let w = t.rack.list.dropped(mut k,all); t.wish_done(mut k,w) }
+        .Nothing => ()
+    }
+}
+/// Who carries one of those that are picked carries them all.
+fn Auto.with_aside(t: Auto, all: Vec<u64>) -> Vec<u64> { let l = all.clone(); if t.rack.aside.len() > 0 && all.len() > 0 && t.shelf.chosen.contains(all[0]) { for n in t.rack.aside { l.push(n) } }; l }
+fn Auto.to_project(mut t: Auto, mut k: auto.look.Look, id: str) {
+    if id == "" { return }; t.rack.list.at = .In { n: number_of_id(id) }; t.pack_find = ""; t.rack.family = 0; t.shelve()
+}
+/// The older versions behind a pack, with it.
+fn Auto.to_family(mut t: Auto, mut k: auto.look.Look, front: u64) { t.pick_no_packs(); t.pack_find = ""; t.rack.family = front; t.shelve() }
+fn Auto.pick_no_packs(mut t: Auto) { t.shelf.choose_none(); t.rack.aside.clear() }
+fn Auto.packs(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    if t.is_empty() || t.offers() { v.stack("packs",ui.Box { h: .Fill }) { mut v => t.first(k,mut v) }; return }
+    v.col("packs",ui.Box { h: .Fill }) { mut v =>
+        if !t.listed_yet { let st = v.style(ui.Style { bg: .Some(auto.look.color.work()) }); v.col("wait",ui.Box { h: .Fill, align: .Center, style: st, pad: ui.Insets { top: std.f32.round(k.h*0.3) } }) { mut v => if t.slow(k) { auto.look.words(mut v,"t","Opening your library…",auto.look.type.BODY,auto.look.color.soft()) } }; return }
+        let n = t.rack.list.total; auto.wall.strip(mut v,k,"strip",PACK_WORDS,if n == 1 { "Search one pack" } else { "Search ${thousands(n)} packs" },t.pack_find,k.w,auto.look.Handle { id: NEW_PACK, name: "New" },0,"",false,t.rack.list.button(PROJ))
+        if t.coming is .Some(c) { if c.waits != "" || t.expects != "" || !c.shares { auto.wall.line(mut v,"coming",if c.waits != "" { c.waits.clone() } else if t.expects != "" { let s = ""; for p in t.listed { if p.id == t.expects { s = p.name.clone() } }; "$s comes first now, and opens as soon as it’s here." } else { "Packs are still on their way. You can open any of them already." }) } }
+        auto.wall.projects(mut v,k,"projects",PROJ,t.rack.list,k.w) { mut v, w =>
+            let _ = w; let finds = t.pack_find.trim() != ""
+            auto.wall.wall(mut v,k,"wall",SHELF,t.shelf,if finds { "No pack called “${t.pack_find.trim()}”" } else { "Nothing is in it yet. Carry packs onto its name, or use “Move to project”." },auto.look.Few { name: "Show all packs", does: auto.look.does(k,CLEAR) })
+            let n = t.picked_packs().len()
+            if n > 0 { auto.wall.dock(mut v,k,"") { mut v => auto.look.few(mut v,k,"few",[auto.look.Few { name: if n == 1 { "Move to project" } else { "Move ${thousands(n)} to project" }, does: auto.look.does(k,PROJ+auto.wall.MOVE) },auto.look.Few { name: "Pick none", does: auto.look.does(k,NONE) }]) } }
+            else if t.pack.id == "" { auto.wall.dock(mut v,k,if t.opening == "" && !finds && empty_object(t.stood) && t.ends_above(HINT_ROOM) { "Click a pack to open it" } else { "" }) { mut v => let _ = v } }
+        }
+    }
+}
+/// The library is taking its time: then it is better to say so than to stay empty.
+fn Auto.slow(t: Auto, k: auto.look.Look) -> bool { t.began != 0 && k.now >= t.began+1000000000 }
+
+// ---- putting packs somewhere
+fn Auto.do_call(mut t: Auto, name: str, input: std.json.Value) -> u64 { let q = automodel.object(); automodel.put(mut q,"name",automodel.text(name)); automodel.put(mut q,"input",input.clone()); t.ask("window_call",q) }
+fn Auto.ask_packs(mut t: Auto) { t.rack.asked = t.ask("window_packs",automodel.object()) }
+fn Auto.ask_names(mut t: Auto, from: u64) { let i = automodel.object(); if from > 0 { automodel.put(mut i,"from",automodel.num(from)) } else { t.rack.coming = [] }; t.rack.names = t.do_call("project_list",i) }
+fn Auto.new_step(t: Auto, what: str) -> Sorted { Sorted { what: what.clone(), made: t.rack.made.clone(), at: t.rack.list.at } }
+fn Auto.sorted(mut t: Auto, move s: Sorted) { t.rack.back.push(move s); let n = t.rack.back.len(); if n > 50 { t.rack.back = t.rack.back.slice(n-50,n) }; t.rack.forth.clear(); t.shelve() }
+/// Where all of these stand, with the copies behind them.
+fn Auto.spots(t: Auto, fronts: Vec<u64>) -> Vec<WasAt> { let l: Vec<WasAt> = []; for p in t.listed { if fronts.contains(p.front) { l.push(WasAt { no: p.no, project: p.project.clone(), front: p.front }) } }; l }
+/// One pack_sort for each lot of packs. `key` says what it does with them.
+fn Auto.sort_calls(mut t: Auto, packs: Vec<u64>, key: str, value: std.json.Value, new: bool) -> Vec<u64> {
+    let ids: Vec<str> = []; for n in packs { if t.pack_at(n) is .Some(i) { ids.push(t.listed[i].id.clone()) } }; let tags: Vec<u64> = []
+    for l in in_lots(ids,LOT) { let i = automodel.object(); automodel.put(mut i,"packs",texts(l)); automodel.put(mut i,key,value.clone()); if new { automodel.put(mut i,"newProject",.Bool(true)) }; tags.push(t.do_call("pack_sort",i)) }; tags
+}
+fn Auto.sort_into(mut t: Auto, all: Vec<u64>, id: str, what: str) {
+    let fronts = t.fronts(all); let s = t.new_step(what); s.spots = t.spots(fronts); s.tags = t.sort_calls(fronts,"project",if id == "" { .Null } else { automodel.text(id) },false)
+    for i in 0..t.listed.len() { if fronts.contains(t.listed[i].front) { t.listed[i].project = id.clone() } }
+    t.pick_no_packs(); t.sorted(move s)
+}
+/// What was asked for in the list of projects. It has told the person already; here it happens.
+fn Auto.wish_done(mut t: Auto, mut k: auto.look.Look, w: auto.wall.Wish) {
+    t.dirty = true
+    match w {
+        .Nothing => ()
+        .Go { to: _ } => { t.pack_find = ""; t.rack.family = 0; t.shelve() }
+        .Move { all, to } => { let id = if to is .Some(n) { t.project_id(n) } else { "" }; t.sort_into(all,id,if id == "" { "moved to no project" } else { "moved to ${t.project_name(id)}" }) }
+        .New { name, all } => {
+            let fronts = t.fronts(all); let s = t.new_step("made $name"); s.spots = t.spots(fronts)
+            if fronts.len() > 0 { s.tags = t.sort_calls(fronts,"project",automodel.text(name),true) } else { let i = automodel.object(); automodel.put(mut i,"name",automodel.text(name)); automodel.put(mut i,"folder",.Null); s.tags = [t.do_call("project_set",i)] }
+            t.pick_no_packs(); t.sorted(move s)
+        }
+        .Rename { n, name } => {
+            let id = t.project_id(n); let was = t.project_name(id); if id == "" { return }; let s = t.new_step("renamed $was"); s.renamed = .Some((id.clone(),was,name.clone())); s.tags = [t.rename_call(id,name)]; t.sorted(move s)
+        }
+        .Merge { from, into } => { let a = t.project_id(from); let b = t.project_id(into); if a == "" || b == "" { return }; let what = "merged ${t.project_name(a)}"; t.empty_out(a,b,what) }
+        .Apart { n } => { let a = t.project_id(n); if a == "" { return }; let what = "took ${t.project_name(a)} apart"; t.empty_out(a,"",what) }
+    }
+}
+/// All of one project goes to another or to none. Its name stays with the other tools.
+fn Auto.empty_out(mut t: Auto, from: str, to: str, what: str) {
+    let all: Vec<u64> = []; for p in t.listed { if p.project == from && p.front == p.no { all.push(p.no) } }
+    t.sort_into(all,to,what); t.rack.made.retain { x => x != from }; t.shelve()
+}
+fn Auto.rename_call(mut t: Auto, id: str, name: str) -> u64 {
+    for i in 0..t.rack.all.len() { if t.rack.all[i].id == id { t.rack.all[i].name = name.clone() } }
+    let i = automodel.object(); automodel.put(mut i,"project",automodel.text(id)); automodel.put(mut i,"name",automodel.text(name)); t.do_call("project_rename",i)
+}
+/// The one that is picked goes in front of the others of its family.
+fn Auto.to_front(mut t: Auto, mut k: auto.look.Look) {
+    let .Some(p) = t.one_pack() else { return }; if p.front == p.no { return }; let s = t.new_step("put ${p.name} in front"); s.spots = t.spots([p.front]); s.tags = t.sort_calls([p.no],"front",.Bool(true),false)
+    for i in 0..t.listed.len() { if t.listed[i].front == p.front { t.listed[i].front = p.no } }; if t.rack.family == p.front { t.rack.family = p.no }
+    t.pick_no_packs(); t.sorted(move s); k.tell("${p.name} is in front now.","Undo",UNDO)
+}
+/// These stand behind another one from now on, with what stands behind them.
+fn Auto.behind(mut t: Auto, mut k: auto.look.Look, front: u64) {
+    let .Some(j) = t.pack_at(front) else { return }; let to = t.listed[j].clone(); let fronts = t.fronts(t.picked_packs()).filter { n => n != front }; if fronts.len() == 0 { return }
+    let s = t.new_step(if fronts.len() == 1 { "put it behind ${to.name}" } else { "put ${fronts.len()} behind ${to.name}" }); s.spots = t.spots(fronts); s.tags = t.sort_calls(fronts,"olderOf",automodel.text(to.id),false)
+    for i in 0..t.listed.len() { if fronts.contains(t.listed[i].front) { t.listed[i].front = front; t.listed[i].project = to.project.clone() } }
+    t.pick_no_packs(); t.sorted(move s); k.tell("${if fronts.len() == 1 { "It stands" } else { "They stand" }} behind ${to.name} now.","Undo",UNDO)
+}
+fn Auto.by_itself(mut t: Auto, mut k: auto.look.Look) {
+    let l: Vec<u64> = []; for n in t.picked_packs() { if t.pack_at(n) is .Some(i) { if t.listed[i].front != n { l.push(n) } } }; if l.len() == 0 { return }
+    let s = t.new_step(if l.len() == 1 { "let it stand by itself" } else { "let ${l.len()} stand by themselves" }); for n in l { if t.pack_at(n) is .Some(i) { let p = t.listed[i]; s.spots.push(WasAt { no: n, project: p.project.clone(), front: p.front }) } }; s.tags = t.sort_calls(l,"olderOf",.Null,false)
+    for i in 0..t.listed.len() { if l.contains(t.listed[i].no) { t.listed[i].front = t.listed[i].no } }
+    t.pick_no_packs(); t.sorted(move s); k.tell(if l.len() == 1 { "It stands by itself now." } else { "They stand by themselves now." },"Undo",UNDO)
+}
+fn Auto.unsort(mut t: Auto, mut k: auto.look.Look, backwards: bool) {
+    let l = if backwards { t.rack.back.clone() } else { t.rack.forth.clone() }; if l.len() == 0 { return }; let s = l[l.len()-1].clone()
+    if s.tags.len() > 0 { k.tell("One moment: the last change is still being saved.","",0); return }
+    let next = Sorted { what: s.what.clone(), sorts: s.sorts.clone(), made: t.rack.made.clone(), at: t.rack.list.at }
+    for id in s.sorts { let i = automodel.object(); automodel.put(mut i,"sort",automodel.text(id)); if !backwards { automodel.put(mut i,"again",.Bool(true)) }; next.tags.push(t.do_call("pack_unsort",i)) }
+    if s.renamed is .Some((id,was,now)) { next.tags.push(t.rename_call(id,if backwards { was } else { now })); next.renamed = s.renamed.clone() }
+    for q in s.spots { if t.pack_at(q.no) is .Some(i) { next.spots.push(WasAt { no: q.no, project: t.listed[i].project.clone(), front: t.listed[i].front }); t.listed[i].project = q.project.clone(); t.listed[i].front = q.front } }
+    if t.rack.family != 0 && t.pack_at(t.rack.family) is .Some(i) { t.rack.family = t.listed[i].front }
+    t.rack.made = s.made.clone(); t.rack.list.at = s.at; t.pick_no_packs()
+    let kept = l.slice(0,l.len()-1); if backwards { t.rack.back = kept; t.rack.forth.push(move next) } else { t.rack.forth = kept; t.rack.back.push(move next) }
+    t.shelve(); k.tell("${if backwards { "Undone" } else { "Redone" }}: ${s.what}.","",0)
+}
+fn Auto.is_sorting(t: Auto) -> bool { for s in t.rack.back { if s.tags.len() > 0 { return true } }; for s in t.rack.forth { if s.tags.len() > 0 { return true } }; false }
+
+// ---- what the engine says
+/// The packs as the library has them. What was asked before the last change here is out of date.
+fn Auto.take_packs(mut t: Auto, tag: u64, move all: Vec<Listed>) -> bool {
+    if t.listed_yet && (tag < t.rack.asked || t.is_sorting()) { return false }
+    let there = Set.new<u64>(); for p in all { let _ = there.insert(p.no) }; for i in 0..all.len() { if !there.contains(all[i].front) { all[i].front = all[i].no } }
+    for p in all { if p.project != "" && t.project_name(p.project) == "" { t.rack.all.push(Shared { id: p.project.clone(), name: p.project_name.clone() }) } }
+    t.listed = move all; if t.rack.names == 0 { t.ask_names(0) }; true
+}
+fn without_step(l: Vec<Sorted>, n: u64) -> Vec<Sorted> { let o: Vec<Sorted> = []; for i in 0..l.len() { if i != n { o.push(l[i].clone()) } }; o }
+/// Whether an answer was for what is done here.
+fn Auto.rack_told(mut t: Auto, mut k: auto.look.Look, tag: u64, v: std.json.Value) -> bool {
+    let bad = automodel.has(v,"error")
+    if tag == t.rack.names {
+        if bad { return true }; let l = automodel.rows(v,"items"); for r in l { t.rack.coming.push(Shared { id: automodel.string(r,"id"), name: automodel.string(r,"name") }) }
+        if l.len() > 0 && t.rack.coming.len() < (automodel.field(v,"total").as_u64() ?? 0) { t.ask_names(t.rack.coming.len()); return true }
+        if !t.is_sorting() { t.rack.all = std.mem.replace(mut t.rack.coming,[]); if t.listed_yet { t.shelve() } }; return true
+    }
+    for forward in [false,true] {
+        let n = if forward { t.rack.forth.len() } else { t.rack.back.len() }
+        for i in 0..n {
+            let s = if forward { t.rack.forth[i].clone() } else { t.rack.back[i].clone() }; if !s.tags.contains(tag) { continue }
+            s.tags.retain { x => x != tag }; let sort = automodel.string(v,"sort"); if sort != "" && !s.sorts.contains(sort) { s.sorts.push(sort) }
+            // a project that was made here has its ID now
+            let q = if automodel.has(v,"project") { automodel.field(v,"project") } else { v.clone() }; let id = automodel.string(q,"id")
+            if !bad && id != "" && automodel.has(q,"name") && s.renamed is .None { if t.project_name(id) == "" { t.rack.all.push(Shared { id: id.clone(), name: automodel.string(q,"name") }) }; if s.what.starts_with("made ") && !t.rack.made.contains(id) { t.rack.made.push(id.clone()); if s.spots.len() == 0 { t.rack.list.at = .In { n: number_of_id(id) }; t.pack_find = ""; t.rack.family = 0 } } }
+            // nothing was changed: then there is nothing to take back
+            let empty = s.tags.len() == 0 && s.sorts.len() == 0 && s.renamed is .None && s.made == t.rack.made
+            if bad && s.tags.len() == 0 && s.sorts.len() == 0 { empty = true }
+            if forward { if empty { t.rack.forth = without_step(t.rack.forth,i) } else { t.rack.forth[i] = s } } else if empty { t.rack.back = without_step(t.rack.back,i) } else { t.rack.back[i] = s }
+            if bad { t.told(mut k,"window_call",v); t.ask_names(0) }
+            else { let kept = automodel.field(v,"kept").as_u64() ?? 0; if kept > 0 { k.tell(if kept == 1 { "One of them was sorted otherwise since, and stays where it is." } else { "${thousands(kept)} of them were sorted otherwise since, and stay where they are." },"",0) } }
+            if !t.is_sorting() { t.ask_packs() }; t.shelve(); return true
+        }
+    }
+    false
+}
+/// Packs out of an older library were sorted on the way. One Undo takes that back, and leaves the packs.
+fn Auto.sorted_on_the_way(mut t: Auto, v: std.json.Value) -> str {
+    let sort = automodel.string(v,"sort"); if sort == "" { return "" }; let s = t.new_step("sorting"); s.sorts = [sort]; t.rack.back.push(move s); t.ask_names(0)
+    let l = automodel.rows(v,"projects"); let n: u64 = 0; for q in l { n += automodel.field(q,"packs").as_u64() ?? 0 }; let older = automodel.field(v,"older").as_u64() ?? 0; let said: Vec<str> = []
+    if l.len() > 0 { said.push("${thousands(n)} of them ${if n == 1 { "is" } else { "are" }} in ${if l.len() == 1 { automodel.string(l[0],"name") } else { "${l.len()} projects" }}") }
+    if older > 0 { said.push(if older == 1 { "one older version stands behind the pack it belongs to" } else { "${thousands(older)} older versions stand behind the packs they belong to" }) }
+    let s = std.text.join(said,", and "); if s == "" { "" } else { "${first_up(s)}." }
+}
+
+// ---- commands and menus
+fn Auto.shelf_commands(t: Auto) -> Vec<auto.look.Command> {
+    let here = there(t.place == PACKS,"in All packs"); let n = t.picked_packs().len(); let one = t.one_pack(); let project = if one is .Some(p) { p.project.clone() } else { "" }; let older = if one is .Some(p) { p.front != p.no } else { false }; let some = false; for q in t.picked_packs() { if t.pack_at(q) is .Some(i) { if t.listed[i].front != q { some = true } } }
+    let behind = if one is .Some(p) { t.older_ones(p.front) } else { 0 }; let g = "Packs"; let pick = "Pick a pack first."
+    let l: Vec<auto.look.Command> = [
+        auto.look.Command { id: SHOW_PROJECT, name: if project == "" { "Show its project" } else { "Show ${t.project_name(project)}" }, icon: auto.look.icon.FOLDER, group: g.clone(), away: here.clone(), off: project == "", first: if n == 1 { "It is in no project." } else { "Pick one pack first." } }
+        auto.look.Command { id: SHOW_OLDER, name: if behind == 1 { "Show the older version" } else if behind > 1 { "Show $behind older versions" } else { "Show older versions" }, icon: auto.look.icon.VERSIONS, group: g.clone(), away: here.clone(), off: behind == 0, first: if n == 1 { "It has none." } else { "Pick one pack first." } }
+        auto.look.Command { id: IN_FRONT, name: "Put in front", tip: "The others of its family stand behind it", icon: auto.look.icon.UP, group: g.clone(), away: here.clone(), off: !older, first: "Pick one older version first." }
+        auto.look.Command { id: OLDER_OF, name: "Older version of…", tip: "Behind that pack, one click away", icon: auto.look.icon.VERSIONS, group: g.clone(), away: here.clone(), off: n == 0, first: pick.clone() }
+        auto.look.Command { id: BY_ITSELF, name: "Let it stand by itself", tip: "It is no older version any more", icon: auto.look.icon.SPLIT, group: g.clone(), away: here.clone(), off: !some, first: "Pick an older version first." }
+        auto.look.Command { id: NEWEST_FIRST, name: "Newest first", icon: automodel.window.icon.CLOCK, group: "View", away: here.clone(), on: !t.rack.by_name }, auto.look.Command { id: NAMES_FIRST, name: "By name", icon: auto.look.icon.MENU, group: "View", away: here.clone(), on: t.rack.by_name }
+        auto.look.Command { id: OUT_OF_FAMILY, name: t.rack.list.name(t.rack.list.at) }, auto.look.Command { id: UNSORT, name: "Undo the sorting" }
+    ]
+    for c in t.rack.list.commands(PROJ,n) { l.push(auto.look.Command { away: here.clone(), ..c.clone() }) }; l
+}
+fn Auto.pack_menu(t: Auto, k: auto.look.Look) -> Vec<auto.look.Item> {
+    let l = t.picked_packs(); let f = k.item(FAVORITE); f.on = l.len() > 0 && (if t.pack_at(l[0]) is .Some(i) { t.listed[i].favorite } else { false }); let out = [k.item(OPEN),auto.look.Item { name: "Open its page", ..k.item(PAGE) },f,auto.look.line()]
+    if t.one_pack() is .Some(p) { if p.project != "" && t.rack.list.at != (auto.wall.At.In { n: number_of_id(p.project) }) { out.push(k.item(SHOW_PROJECT)) }; if t.rack.family == 0 && t.older_ones(p.front) > 0 { out.push(k.item(SHOW_OLDER)) } }
+    for id in [PROJ+auto.wall.MOVE,PROJ+auto.wall.NEW_PROJECT] { out.push(k.item(id)) }; out.push(auto.look.line())
+    if !k.command(IN_FRONT).off { out.push(k.item(IN_FRONT)) }; out.push(k.item(OLDER_OF)); if !k.command(BY_ITSELF).off { out.push(k.item(BY_ITSELF)) }
+    for i in [auto.look.line(),k.item(BACKUP),k.item(DELETE_PACK)] { out.push(i.clone()) }; out
+}
+/// The packs that those which are picked can stand behind: first the ones of their own project.
+fn Auto.behind_rows(t: Auto, k: auto.look.Look) -> Vec<auto.look.Item> {
+    let words = small(k.menu_words().trim()); let own = t.fronts(t.picked_packs()); let home = ""; if own.len() > 0 { if t.pack_at(own[0]) is .Some(i) { home = t.listed[i].project.clone() } }
+    let l: Vec<(bool,str,u64)> = []; for i in 0..t.listed.len() { let p = t.listed[i]; if p.front != p.no || p.broken != "" || own.len() == 1 && own[0] == p.no || words != "" && !auto.look.says("${small(p.name)} ${small(t.project_name(p.project))}",words) { continue }; l.push((p.project == home,small(p.name),i)) }
+    l.sort_by { a, b => if a.0 != b.0 { if a.0 { .Less } else { .Greater } } else { a.1.cmp(b.1) } }
+    let out = [auto.look.finds("Find a pack")]; for i in 0..std.num.min<u64>(l.len(),BEHIND_ROWS) { let p = t.listed[l[i].2]; out.push(auto.look.Item { id: BEHIND, n: .Some(p.no), name: p.name.clone(), icon: auto.look.icon.PACK }) }
+    if l.len() == 0 { out.push(auto.look.Item { name: "No pack is called that", off: true, icon: auto.look.icon.SEARCH }) } else if l.len() > BEHIND_ROWS { out.push(auto.look.Item { name: "${thousands(l.len()-BEHIND_ROWS)} more: type a name", off: true, icon: auto.look.icon.SEARCH }) }; out
+}
+fn Auto.run_shelf(mut t: Auto, mut k: auto.look.Look, id: u32) -> bool {
+    if id == UNSORT { t.unsort(mut k,true); return true }; if t.place != PACKS { return false }
+    match id {
+        UNDO => t.unsort(mut k,true)
+        REDO => t.unsort(mut k,false)
+        ALL => { t.shelf.choose_all(); k.hush() }
+        NONE => t.pick_no_packs()
+        SHOW_PROJECT => if t.one_pack() is .Some(p) { t.to_project(mut k,p.project) }
+        SHOW_OLDER => if t.one_pack() is .Some(p) { t.to_family(mut k,p.front) }
+        OUT_OF_FAMILY => { let n = t.rack.family; t.rack.family = 0; t.pick_no_packs(); t.shelve(); t.shelf.show(mut k,shelf_id(),n) }
+        IN_FRONT => t.to_front(mut k)
+        BY_ITSELF => t.by_itself(mut k)
+        OLDER_OF => { let (x,y) = k.pointer(); if k.by_keys() || x < 0.0 { x = std.f32.round((k.w-auto.look.size.NOTE)*0.5); y = std.f32.round(k.h*0.22) }; k.open_at(M_BEHIND,x,y) }
+        NEWEST_FIRST | NAMES_FIRST => { t.rack.by_name = id == NAMES_FIRST; t.dirty = true; t.shelve() }
+        _ => return false
+    }
+    true
+}
+/// The way back: first what was typed, then what is picked, then the copies, then the project.
+fn Auto.shelf_back(mut t: Auto, mut k: auto.look.Look) {
+    if t.pack_find != "" { t.pack_find = ""; t.shelve() } else if t.picked_packs().len() > 0 { t.pick_no_packs() } else if t.rack.family != 0 { let _ = t.run_shelf(mut k,OUT_OF_FAMILY) } else if t.rack.list.at != .All { t.rack.list.at = .All; t.shelve() }
+}
+fn Auto.shelf_bar(t: Auto, mut b: auto.look.Bar) {
+    if t.is_empty() || !t.listed_yet { return }; t.rack.list.titles(PROJ,mut b); if b.asks == 0 { b.types = auto.wall.strip_words(auto.look.id("packs").child("strip")); b.types_in = PACK_WORDS }
+    if t.rack.family != 0 && t.pack_find.trim() == "" { if t.pack_at(t.rack.family) is .Some(i) { b.home = OUT_OF_FAMILY; b.name = without_project(t.listed[i].name,t.project_name(t.listed[i].project)) } }
+}

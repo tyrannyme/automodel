@@ -1,0 +1,83 @@
+namespace automodel
+
+fn effect_frames(mut child: std.sys.IoChild,data: std.json.Value,effect: std.json.Value,input: std.json.Value,light: bool,count: u64,distance: f32,mut strip: Sheet) -> std.json.Value needs { Host } fails { Problem } {
+    let fx=player(data,effect,input)
+    let lens=auto.stage.Lens { cam:auto.stage.Camera { eye:auto.stage.v3(0.0,0.0,distance),at:auto.stage.V3 {} },w:640.0,h:360.0,radius:distance,fov:49.55 }
+    let axes=canvas_axes(lens)
+    let plain=yes(input,"plain")
+    let sky=yes(input,"skyFade")
+    let peak=0u64
+    let covered=0u64
+    let ticks=list()
+    let background=if light { 225u8 } else { 23u8 }
+    let empty=Vec.filled(640*360*4,background)
+    for i in 0..640*360 { empty[i*4+3]=255 }
+    for frame in 0..count {
+        checkpoint()?
+        let pixels=empty.clone()
+        let parts=preview_tick(mut fx,input,frame)?
+        let bands=Vec.new<Band>()
+        effect_bands(mut bands,axes,parts)
+        bands.sort_by { a,b => a.first.center.z.cmp(b.first.center.z) }
+        for b in bands { paint_band(mut pixels,b,distance,plain,sky,background) }
+        peak=std.num.max(peak,parts.len())
+        let lit=0u64
+        for i in 0..640*360 { if pixels[4*i]!=background || pixels[4*i+1]!=background || pixels[4*i+2]!=background { lit+=1 } }
+        covered=std.num.max(covered,lit)
+        try { child.write_all(pixels)? } catch { _ => fail failed("Could not write particle movie") }
+        if frame==ticks.len()*count/6 && ticks.len()<6 {
+            let img=image.Image { w:640,h:360,pixels:move pixels }
+            let cell=image.resize(img,320,180) ?? fail failed("Cannot resize preview")
+            panel(mut strip,cell.pixels,320,180,ticks.len()%3,ticks.len()/3)
+            append(mut ticks,num(frame))
+        }
+    }
+    let result=object()
+    let maxima=object()
+    put(mut maxima,"particles",num(peak))
+    put(mut result,"peak",move maxima)
+    put(mut result,"coverage",real(covered.to_f64()/230400.0))
+    put(mut result,"distance",real(distance.to_f64()))
+    put(mut result,"ticks",move ticks)
+    put(mut result,"warnings",if covered==0 { parsed(r#"["No visible particles"]"#)? } else { list() })
+    result
+}
+
+fn effect_preview(root: str,folder: str,p: std.json.Value,input: std.json.Value,version: str="") -> std.json.Value needs { Host } fails { Problem } {
+    let sets=rows(p,"effectSets")
+    let set=sets[resolve(sets,string(input,"set"),"effect set")?]
+    let data=effect_file(folder,string(set,"name"),if version=="" { string(set,"version") } else { version.clone() })?
+    let dir="$root/cache/particles"
+    directory(dir)?
+    let out=project(set,"name version")
+    let items=list()
+    let pictures=list()
+    for q in rows(input,"effects") {
+        checkpoint()?
+        let name=q.as_str() ?? ""
+        let effect=field(field(data,"effects"),name)
+        if effect.is_null() { fail missing("No effect $name") }
+        let (count,distance)=preview_bounds(data,effect,input)?
+        for light in [false,true] {
+            let id=new_id()?
+            let path="$dir/$id.webm"
+            let strip=sheet(960,360)?
+            let child=encoder(path,640,360,60)?
+            let entry=try { effect_frames(mut child,data,effect,input,light,count,distance,mut strip)? } catch {
+                Problem { code,message,next,details } => { std.sys.IoChild.abort(move child); fail Problem { code,message,next,details } }
+            }
+            finish_video(move child)?
+            let row=object()
+            save_sheet(move strip,root,object(),mut row)?
+            append(mut pictures,rows(row,"images")[0].clone())
+            put(mut entry,"light",.Bool(light))
+            put(mut entry,"effect",text(name))
+            put(mut entry,"clip",text(path))
+            put(mut entry,"bytes",num(read_bytes(path)?.len()))
+            append(mut items,move entry)
+        }
+    }
+    put(mut out,"images",move pictures)
+    put(mut out,"items",move items)
+    out
+}

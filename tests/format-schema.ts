@@ -1,5 +1,4 @@
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
-import fs from "node:fs";
 
 /** The parts of JSON Schema that the saved formats' schemas use. */
 export interface Schema {
@@ -10,15 +9,8 @@ export interface Schema {
   required?: string[];
   additionalProperties?: boolean | Schema;
   items?: Schema;
-  /** Only older data has it, so the app's types don't. */
-  "x-older"?: true;
   definitions?: Record<string, Schema>;
 }
-
-export const readSchema = (name: "pack" | "remarks"): Schema =>
-  JSON.parse(
-    fs.readFileSync(new URL(`../docs/format/${name}.schema.json`, import.meta.url), "utf8"),
-  ) as Schema;
 
 export function validator(schema: Schema): (value: unknown) => string | undefined {
   const check = new AjvJsonSchemaValidator().getValidator(schema as never);

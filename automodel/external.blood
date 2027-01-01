@@ -1,0 +1,35 @@
+namespace automodel
+
+fn external(args: Vec<str>,limit: u64=83886080) -> Vec<u8> needs { std.sys.Process,std.sys.Clock } fails { Problem } {
+    let opts=std.sys.SpawnOptions.piped()
+    opts.stderr=.Null
+    let child = try { std.sys.spawn_io(std.sys.argv_command(args),opts)? } catch {
+        _ => fail Problem { code:"missing",message:"Cannot run ${args[0]}",next:"Check that ${args[0]} is installed." }
+    }
+    child.close_stdin()
+    let (bytes,status)=receive_child(move child,args[0],limit,62)?
+    if !(status is .Code { code:0 }) { fail failed("${args[0]} failed") }
+    bytes
+}
+
+fn receive_child(move child: std.sys.IoChild,name: str,limit: u64,seconds: u64) -> (Vec<u8>,std.sys.Exit) needs { std.sys.Process,std.sys.Clock } fails { Problem } {
+    let out=std.bytes.Bytes.new()
+    let deadline=std.sys.Clock.now()+seconds*1000000000
+    while true {
+        if std.tasks.scope_cancelled() || std.sys.Clock.now()>deadline || out.len()>limit {
+            std.sys.IoChild.abort(move child)
+            checkpoint()?
+            fail failed("$name timed out or returned too much data")
+        }
+        let n=try { child.read_stdout_within(mut out,25000000)? } catch {
+            std.sys.IoError { kind:.TimedOut,.. } => continue
+            _ => { std.sys.IoChild.abort(move child); fail failed("Cannot read output from $name") }
+        }
+        if n==0 { break }
+    }
+    (out.into_vec(),close_child(move child,name)?)
+}
+
+fn close_child(move child: std.sys.IoChild,name: str) -> std.sys.Exit needs { std.sys.Process } fails { Problem } {
+    std.sys.IoChild.close_exit(move child) ?? fail failed("Cannot wait for $name")
+}

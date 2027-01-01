@@ -1,0 +1,60 @@
+namespace automodel
+
+test "both examples, including the old chat and nulls, round trip without dropping a field" {
+    provide { std.sys.Host, std.tasks.PoolTasks, auto.stage.Card, auto.webp.Encoder, Disk } {
+        let library = legacy_library("../fixtures/format/packs-data")?
+        assert library.issues.is_empty()
+        assert library.packs.len() == 2
+        let checks = Checks {}
+        let schema = read_json("../fixtures/format/pack.schema.json")?
+        let remarks = read_json("../fixtures/format/remarks.schema.json")?
+        for p in library.packs {
+            validate(mut checks, schema, schema, p.data, p.folder)?
+            assert p.data.encode() == std.sys.Fs.read_text("${p.folder}/pack.json")?.trim()
+        }
+        let first = library.packs[0]
+        assert string(first.data, "name") == "Every field"
+        let notes = read_remarks(first.folder, remarks, mut checks)?
+        assert notes.len() == 2
+        assert rows(notes[0], "marks").len() == 4
+        assert rows(notes[0], "answers").len() == 3
+        assert rows(library.packs[1].data, "threads").len() == 2
+        assert valid_profile(read_json("../fixtures/format/profile.json")?)
+        assert review_by(read_json("../fixtures/format/settings.json")?)? == "agent"
+    }
+}
+
+test "opening an unmarked library is read only and distinguishes partial, damaged and future packs" {
+    provide { std.sys.MemFs } {
+        let base = "/data/packs/00000001-0000-4000-8000-00000000000"
+        for i in 1..=6 { std.sys.Fs.make_dir_all("$base$i")? }
+        std.sys.write_text("${base}1/pack.json.123.tmp", "unfinished")?
+        std.sys.write_text("${base}2/lost", "")?
+        std.sys.write_text("${base}3/pack.json", "{")?
+        std.sys.write_text("${base}4/pack.json", r#"{"schemaVersion":2}"#)?
+        std.sys.write_text("${base}5/pack.json", r#"{"schemaVersion":1,"references":[],"captures":[],"models":[],"scenes":[],"id":"different","extra":1.200}"#)?
+        let library = legacy_library("/data")?
+        assert library.packs.len() == 1
+        assert library.issues.len() == 4
+        assert field(library.packs[0].data, "extra").encode() == "1.200"
+        assert !present("/data/library.json")?
+        for marker in ["{}", "null", "[]", "bad", r#"{"format":"1"}"#, r#"{"format":2}"#] {
+            std.sys.write_text("/data/library.json", marker)?
+            assert (try legacy_library("/data")).is_err()
+        }
+    }
+}
+
+test "text limits count UTF-16 units and unknown settings survive" {
+    assert units("é🐈") == 3
+    assert review_by(std.json.Value.parse(r#"{"review":{"by":"model","more":42}}"#)?)? == "agent"
+    assert !valid_profile(std.json.Value.parse(r#"{"website":"http://x y"}"#)?)
+}
+
+test "every active asset in both packs is accounted for" {
+    provide { std.sys.Host, std.tasks.PoolTasks, auto.stage.Card, auto.webp.Encoder, Disk } {
+        let report = audit_v1("../fixtures/format/packs-data", "../fixtures/format")?
+        assert report.issues.is_empty()
+        assert report.revisions == 7 && report.removals == 1 && report.remarks == 2
+    }
+}

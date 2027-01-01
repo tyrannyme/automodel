@@ -2,7 +2,7 @@
   {
     "name": "planned and edited",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -187,7 +187,7 @@
   {
     "name": "many edits, all or nothing",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -274,7 +274,7 @@
   {
     "name": "a long list, page by page",
     "env": {
-      "CATKIT_PACK": "Long market"
+      "AUTOMODEL_PACK": "Long market"
     },
     "steps": [
       {
@@ -338,7 +338,7 @@
         "run": ["model", "list"],
         "out": {
           "total": 300,
-          "next": "re:^catkit model list .*--from \\d+"
+          "next": "re:^automodel model list .*--from \\d+"
         },
         "save": {
           "next": "next"
@@ -374,7 +374,7 @@
         "out": {
           "models": {
             "total": 300,
-            "next": "re:^catkit model list"
+            "next": "re:^automodel model list"
           }
         },
         "save": {
@@ -392,7 +392,7 @@
   {
     "name": "a pack that is shown in part, and the calls for the rest",
     "env": {
-      "CATKIT_PACK": "Long market"
+      "AUTOMODEL_PACK": "Long market"
     },
     "steps": [
       {
@@ -426,7 +426,7 @@
         "out": {
           "references": {
             "total": 50,
-            "next": "re:^catkit reference list .*--from \\d+"
+            "next": "re:^automodel reference list .*--from \\d+"
           },
           "next": "<none>"
         },
@@ -448,7 +448,7 @@
         "run": ["pack", "show"],
         "out": {
           "style": "re:^.{3000,4100}$",
-          "next": "re:^catkit pack show"
+          "next": "re:^automodel pack show"
         },
         "save": {
           "whole": "next"
@@ -466,7 +466,7 @@
   {
     "name": "files in and out",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -608,7 +608,7 @@
   {
     "name": "one file of several is wrong",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -693,7 +693,7 @@
   {
     "name": "the current version, and ready",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "steps": [
       {

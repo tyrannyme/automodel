@@ -1,0 +1,113 @@
+namespace automodel
+
+fn placement(o: std.json.Value) -> Matrix {
+    let a = Matrix {}
+    for axis in 0..3 {
+        let angle = number_at(o,"rotation",axis)*std.f64.PI/180.0
+        let r = Matrix {}
+        let u = (axis+1)%3
+        let v = (axis+2)%3
+        r.m[5*u]=std.f64.cos(angle)
+        r.m[5*v]=r.m[5*u]
+        r.m[4*u+v]=std.f64.sin(angle)
+        r.m[4*v+u]= -r.m[4*u+v]
+        a=compose(a,r)
+    }
+    for i in 0..3 { a.m[12+i]=number_at(o,"position",i) }
+    a
+}
+
+fn socket(folder: str,p: std.json.Value,o: std.json.Value,name: str) -> Matrix needs { Host } fails { Problem } {
+    if !name.starts_with("socket_") && !name.starts_with("spot_") { fail bad("A spot starts with socket_") }
+    let model = string(o,"model")
+    let m = find_by(rows(p,"models"),"id",model) ?? fail missing("No model for this object")
+    let glb = read_bytes("$folder/models/$model/${built_version(m)?}.glb")?
+    let doc = glb_data(glb)?
+    let nodes = rows(doc,"nodes")
+    let scenes = rows(doc,"scenes")
+    let scene = field(doc,"scene").as_u64() ?? 0
+    if scene>=scenes.len() { fail damaged("GLB scene") }
+    let pending = Vec.new<NodeVisit>()
+    let seen = Set.new<u64>()
+    for n in rows(scenes[scene],"nodes") { pending.push(NodeVisit { index:n.as_u64() ?? std.u64.MAX }) }
+    let orientation = Vec.new<Matrix>()
+    for _ in 0..pending.len() { orientation.push(Matrix {}) }
+    while !pending.is_empty() {
+        let visit = pending.pop() ?? break
+        if visit.index>=nodes.len() || !seen.insert(visit.index) { fail damaged("GLB hierarchy") }
+        let n = nodes[visit.index]
+        let local = local_matrix(n)
+        let world = compose(visit.parent,local)
+        for i in 0..3 {
+            let k=4*i
+            let length=(local.m[k]*local.m[k]+local.m[k+1]*local.m[k+1]+local.m[k+2]*local.m[k+2]).sqrt()
+            if length==0.0 { fail damaged("Empty socket transform") }
+            for j in 0..3 { local.m[k+j] /= length }
+        }
+        let axes = compose(orientation.pop() ?? Matrix {},local)
+        // Socket axes come from single-precision glTF quaternions. Preserve exact right angles along long chains.
+        for k in 0..12 { if std.f64.abs(axes.m[k]-axes.m[k].round())<0.0000001 { axes.m[k]=axes.m[k].round() } }
+        if string(n,"name")==name {
+            for j in 0..3 { axes.m[12+j]=world.m[12+j]*decimal(o,"scale",1.0) }
+            return axes
+        }
+        for id in rows(n,"children") {
+            pending.push(NodeVisit { index:id.as_u64() ?? std.u64.MAX,parent:world })
+            orientation.push(axes)
+        }
+    }
+    fail missing("No spot named $name")
+}
+
+fn join_parts(folder: str,p: std.json.Value,parent: std.json.Value,mut child: std.json.Value) needs { Host } fails { Problem } {
+    let link = field(child,"attached")
+    let spot = socket(folder,p,parent,string(link,"spot"))?
+    let place = compose(placement(parent),spot)
+    if has(link,"with") {
+        let node = socket(folder,p,child,string(link,"with"))?
+        let turn = Matrix {}
+        for i in 0..3 {
+            for j in 0..3 {
+                let value = node.m[4*j+i]*(if j==1 { 1.0 } else { -1.0 })
+                turn.m[4*i+j]=value
+                turn.m[12+j] -= value*node.m[12+i]
+            }
+        }
+        place=compose(place,turn)
+    }
+    set_placement(mut child,place)
+}
+
+fn set_placement(mut child: std.json.Value,place: Matrix) {
+    put(mut child,"position",vector3(place.m[12],place.m[13],place.m[14]))
+    let y = std.f64.asin(std.f64.clamp(place.m[8],-1.0,1.0))
+    let x = if std.f64.abs(place.m[8])>0.9999999 { std.f64.atan2(place.m[6],place.m[5]) } else { std.f64.atan2(-place.m[9],place.m[10]) }
+    let z = if std.f64.abs(place.m[8])>0.9999999 { 0.0 } else { std.f64.atan2(-place.m[4],place.m[0]) }
+    let d = 180.0/std.f64.PI
+    put(mut child,"rotation",vector3(x*d,y*d,z*d))
+}
+
+fn attachments(folder: str,p: std.json.Value,prior: [std.json.Value],mut objects: Vec<std.json.Value>) needs { Host } fails { Problem } {
+    let done = Set.new<str>()
+    while done.len()<objects.len() {
+        let before = done.len()
+        for i in 0..objects.len() {
+            let id = string(objects[i],"id")
+            if done.contains(id) { continue }
+            let link = field(objects[i],"attached")
+            if has(link,"to") {
+                let j = resolve(objects,string(link,"to"),"object")?
+                if !done.contains(string(objects[j],"id")) { continue }
+                let parent = objects[j].clone()
+                if find_by(prior,"id",string(parent,"id")) is .Some(old) && find_by(prior,"id",id) is .Some(last) && field(last,"attached")==link {
+                    let scale = decimal(objects[i],"scale")*decimal(parent,"scale")/decimal(old,"scale")
+                    put(mut objects[i],"scale",real(scale))
+                    if project(old,"position rotation scale pose")==project(parent,"position rotation scale pose") { let _=done.insert(id); continue }
+                }
+                join_parts(folder,p,parent,mut objects[i])?
+            }
+            let _ = done.insert(id)
+        }
+        if done.len()==before { fail bad("Attachments must not form a cycle") }
+    }
+}

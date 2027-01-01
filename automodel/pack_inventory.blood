@@ -1,0 +1,57 @@
+namespace automodel
+
+fn module_overview(p: std.json.Value,entry: std.json.Value) -> std.json.Value {
+    let item=project(entry,"name")
+    let name=string(entry,"name")
+    let count=0u64
+    let stale=0u64
+    for m in rows(p,"models") {
+        if find_by(rows(m,"versions"),"id",string(m,"current")) is .Some(v) {
+            if v.get_view("script") is .Some(script) {
+                if member(script,"modules",name) is .Some(ver) {
+                    count+=1
+                    if ver.as_str()!=.Some(string(entry,"version")) { stale+=1 }
+                }
+            }
+        }
+    }
+    put(mut item,"importers",num(count))
+    if stale>0 { put(mut item,"outdated",num(stale)) }
+    put(mut item,"summary",text(name))
+    item
+}
+
+fn add_inventory(mut out: std.json.Value,p: std.json.Value,query: str) {
+    let models=Vec.new<std.json.Value>()
+    for m in rows(p,"models") {
+        if !name_match(m,query) { continue }
+        let item=model_row(m)
+        if query!="" { put(mut item,"brief",field(m,"brief")) }
+        if find_by(rows(m,"versions"),"id",string(m,"current")) is .Some(v) { put(mut item,"changed",field(v,"createdAt")) }
+        models.push(move item)
+    }
+    models.sort_by { a,b =>
+        let ready=string(a,"status")=="ready"
+        if ready!=(string(b,"status")=="ready") { if ready { .Greater } else { .Less } }
+        else { string(b,"changed").cmp(string(a,"changed")) }
+    }
+    let visible=Vec.new<std.json.Value>()
+    for item in move models {
+        drop_key(mut item,"changed")
+        visible.push(move item)
+    }
+    put(mut out,"models",page(visible,0,"",40,7500))
+    for key in ["modules","effectSets","skies","scenes","captures"] {
+        let items=Vec.new<std.json.Value>()
+        for entry in rows(p,key) {
+            if !name_match(entry,query) { continue }
+            let item=if key=="modules" { module_overview(p,entry) } else { project(entry,"id name") }
+            if key=="effectSets" { put(mut item,"effects",num(rows(entry,"effects").len())) }
+            if key=="scenes" { put(mut item,"objects",num(rows(entry,"objects").len())) }
+            if key=="captures" && !has(item,"name") { put(mut item,"name",field(entry,"id")) }
+            items.push(move item)
+        }
+        if key=="scenes" || key=="captures" { put(mut out,key,page(items,0,"",40,7500)) }
+        else { put(mut out,key,array_of(move items)) }
+    }
+}

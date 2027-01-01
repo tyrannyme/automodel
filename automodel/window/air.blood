@@ -1,0 +1,100 @@
+// What moves in a scene by itself: snow and dust, and the effects of the pack.
+namespace automodel.window
+
+const PACE: f64 = 60.0             // ticks a second, as the effects count them
+const AGAIN: u64 = 45              // ticks of rest before the picked effect plays once more
+
+/// An effect of the scene while it plays.
+struct Playing { id: str, key: str, fx: automodel.Player, at: auto.stage.V3 = auto.stage.V3 {}, tick: u64 = 0, rest: u64 = 0, over: bool = false }
+struct Air {
+    tables: Map<str,std.json.Value> = Map.new<str,std.json.Value>()     // by "set/version". Null: it can't be read
+    spots: Map<str,Option<automodel.Matrix>> = Map.new<str,Option<automodel.Matrix>>()    // by "model/version/spot"
+    named: Map<str,Vec<str>> = Map.new<str,Vec<str>>()                  // the spots of a model, by "model/version"
+    plays: Vec<Playing> = []
+    near: Vec<str> = []                // the spots of the object that is picked
+    scene: str = ""
+    began: u64 = 0
+    tick: u64 = 0
+    free: u64 = 0                      // the next picture waits until then
+    filmed: bool = false               // it was a film’s air until now
+}
+
+/// True when something in the scene moves and the picture has to follow it. `still` for someone who wants less motion: the air
+/// stands as it is after two seconds, but in a film.
+fn Auto.blows(mut t: Auto, now: u64, still: bool) -> bool needs { automodel.Host } {
+    if !t.on_set || !t.world.open || t.place != SCENE { return false }
+    let drifts = listed(t.world.drifts).len() > 0; let rows = listed(t.world.effects)
+    t.air.near = if t.side == WORLD && t.world.effect != "" { t.spots_here() } else { [] }
+    if !drifts && rows.len() == 0 { t.air.plays.clear(); let had = t.stage.set.effects.batches.len() > 0; if had { t.stage.set.effects = auto.stage.Effects {}; t.stage.again() }; return had }
+    let show = t.on_show(); if t.air.scene != t.world.id { t.air.scene = t.world.id.clone(); t.air.plays.clear(); t.air.began = now; t.air.tick = 0 }
+    // on a slow card thirty pictures a second are enough, and half of the time stays for the hand
+    if now < t.air.free && t.show.save is .None { return true }
+    // in a film the air is as old as the film, and going back means from the start
+    let at = if show { (t.show.at*PACE).round().to_u64() } else if still { 120u64 } else { ((now-t.air.began).to_f64()*PACE/1000000000.0).to_u64() }; if show && t.show.posed == "" { return t.show.playing }
+    if show && (at < t.air.tick || !t.air.filmed) { t.air.plays.clear(); t.air.tick = 0 }; if show { t.air.began = now-std.num.min<u64>(now,(t.show.at*1000000000.0).to_u64()) }; t.air.filmed = show
+    let steps = std.num.min(at.saturating_sub(t.air.tick),if show { 3600u64 } else { 120 }); if at == t.air.tick && t.air.plays.len() > 0 { return if show { t.show.playing } else { !still } }; t.air.tick = at
+    let dots: Vec<automodel.WeatherDot> = []; let parts: Vec<automodel.Fleck> = []
+    if drifts { let s = automodel.object(); automodel.put(mut s,"particles",t.world.drifts.clone()); automodel.weather_frame(mut dots,s,at.to_f32()/60.0) }
+    t.casts_effects(rows); for i in 0..t.air.plays.len() { t.play_on(i,rows,steps,mut parts) }
+    let eye = t.stage.lens(); t.stage.set.effects = automodel.stage_effects(eye,dots,parts); t.stage.again(); if show { t.show.playing || t.show.save is .Some(_) } else { !still }
+}
+/// One player for each effect of the scene. One that is there goes on, unless what it plays is another now.
+fn Auto.casts_effects(mut t: Auto, rows: Vec<std.json.Value>) needs { automodel.Host } {
+    let old = std.mem.replace(mut t.air.plays,[]); let sets = automodel.rows(t.pack.raw,"effectSets")
+    for r in rows {
+        let id = automodel.string(r,"id"); let set = automodel.string(r,"set"); let version = if automodel.find_by(sets,"name",set) is .Some(s) { automodel.string(s,"version") } else { "" }
+        let effect = automodel.string(r,"effect"); let key = "$set/$version/$effect ${automodel.field(r,"size")} ${automodel.field(r,"seed")}"
+        let kept = false; for p in old { if p.id == id && p.key == key { t.air.plays.push(p.clone()); kept = true; break } }; if kept { continue }
+        let at = "$set/$version"
+        if !t.air.tables.contains(at) { let v = try { automodel.effect_file(t.pack.folder,set,version)? } catch { _ => std.json.Value.Null }; t.air.tables.insert(at.clone(),v) }
+        let table = t.air.tables.get_cloned(at) ?? .Null; let e = automodel.field(automodel.field(table,"effects"),effect)
+        t.air.plays.push(Playing { id, key, over: e.is_null(), fx: automodel.player(table,e,r) })
+    }
+}
+/// Where an effect is, or none while what it sits on isn't in sight.
+fn Auto.seat(mut t: Auto, r: std.json.Value) -> Option<automodel.Matrix> needs { automodel.Host } {
+    if !automodel.has(r,"attached") { return .Some(automodel.placement(r)) }
+    let link = automodel.field(r,"attached"); let to = automodel.string(link,"to"); let spot = automodel.string(link,"spot"); let i: u64 = 0
+    while i < t.world.on.len() && t.world.on[i] != to { i += 1 }; if i >= t.world.on.len() || i >= t.stage.set.items.len() { return .None }
+    let model = ""; for x in t.world.things { if x.id == to { model = x.model.clone() } }; let key = "$model/${t.version_now(model)}/$spot"
+    if !t.air.spots.contains(key) { let o = automodel.object(); automodel.put(mut o,"model",automodel.text(model)); let m: Option<automodel.Matrix> = try { .Some(automodel.socket(t.pack.folder,t.pack.raw,o,spot)?) } catch { _ => .None }; t.air.spots.insert(key.clone(),m) }
+    let .Some(.Some(m)) = t.air.spots.get_cloned(key) else { return .None }
+    // the object as it stands on the stage, also while it is dragged. An effect doesn't grow with it
+    let p = t.stage.set.items[i].place; let base = automodel.Matrix {}; let grown = auto.stage.v3(p[0],p[1],p[2]).len().to_f64(); if grown <= 0.0 { return .None }
+    for n in 0..12u64 { base.m[n] = p[n].to_f64()/grown }; for n in 12..15u64 { base.m[n] = p[n].to_f64(); m.m[n] = m.m[n]*grown }
+    .Some(automodel.compose(base,m))
+}
+fn Auto.version_now(t: Auto, model: str) -> str { if t.pack.model(model) is .Some(i) { let m = t.pack.models[i]; if m.versions.len() > 0 { return m.versions[m.current].id.clone() } }; "" }
+fn Auto.play_on(mut t: Auto, i: u64, rows: Vec<std.json.Value>, steps: u64, mut parts: Vec<automodel.Fleck>) needs { automodel.Host } {
+    let id = t.air.plays[i].id.clone(); let .Some(r) = automodel.find_by(rows,"id",id) else { return }; if t.air.plays[i].over { return }
+    let .Some(seat) = t.seat(r) else { return }; t.air.plays[i].at = auto.stage.v3(seat.m[12].to_f32(),seat.m[13].to_f32(),seat.m[14].to_f32()); let m = automodel.Mount { pose: seat }
+    let wind = automodel.xyz(r,"wind"); let many = (automodel.decimal(r,"amount",1.0)*1000.0).round().to_u64(); let tint = automodel.string(r,"tint","#ffffff")
+    let ok = try {
+        for _ in 0..steps { let n = t.air.plays[i].tick; automodel.play_tick(mut t.air.plays[i].fx,m,n,many,wind)?; t.air.plays[i].tick = n+1 }
+        let base = parts.len(); for p in t.air.plays[i].fx.live { let dot = automodel.effect_fleck(t.air.plays[i].fx,p,m,wind,tint)?; dot.trail += base*1000000000; parts.push(move dot) }
+        true
+    } catch { _ => false }
+    if !ok { t.air.plays[i].over = true; return }
+    // one that plays once is over then. While it is picked it comes again, so that there is something to judge
+    let q = t.air.plays[i]; if q.fx.live.len() == 0 && q.tick > 0 && (automodel.field(q.fx.effect,"loop").as_u64() ?? 0) == 0 && t.world.effect == id {
+        t.air.plays[i].rest += steps; if t.air.plays[i].rest >= AGAIN { t.plays_again(id) }
+    }
+}
+/// From its start.
+fn Auto.plays_again(mut t: Auto, id: str) { t.air.plays.retain { p => p.id != id } }
+/// The spots of the object that is picked, without what they all begin with.
+fn Auto.spots_here(mut t: Auto) -> Vec<str> needs { automodel.Host } {
+    if t.world.picked.len() != 1 { return [] }
+    let model = ""; for x in t.world.things { if x.id == t.world.picked[0] { model = x.model.clone() } }; let version = t.version_now(model); if version == "" { return [] }; let key = "$model/$version"
+    if t.air.named.get_cloned(key) is .Some(l) { return l }
+    let l: Vec<str> = []; let doc = try { automodel.glb_data(automodel.read_bytes(t.pack.file(model,version))?)? } catch { _ => std.json.Value.Null }
+    for n in automodel.rows(doc,"nodes") { let s = automodel.string(n,"name"); if s.starts_with("socket_") { l.push(s) } }
+    t.air.named.insert(key,l.clone()); l
+}
+fn spot_name(s: str) -> str { let q = s.replace("socket_","").replace("_"," "); if q == "" { s.clone() } else { q } }
+/// The picked effect goes to a spot of the picked object, or with 0 stays where it is and lets go.
+fn Auto.sit_on(mut t: Auto, n: u64) {
+    let id = t.world.effect.clone(); if id == "" || n > t.air.near.len() { return }
+    if n > 0 { let o = automodel.object(); automodel.put(mut o,"to",automodel.text(t.world.picked[0])); automodel.put(mut o,"spot",automodel.text(t.air.near[n-1])); t.change_world("fixing an effect",[(["effects",id.clone(),"position"],.Null),(["effects",id,"attached"],o)]); return }
+    let at = t.stage.cam.at; for p in t.air.plays { if p.id == id { at = p.at } }; t.change_world("letting an effect go",[(["effects",id.clone(),"attached"],.Null),(["effects",id.clone(),"position"],three(at))])
+}

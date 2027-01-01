@@ -1,0 +1,149 @@
+namespace automodel
+
+fn collision_point(corners: [f32],index: u32) -> auto.stage.V3 {
+    let n=12*index.to_u64()
+    auto.stage.v3(corners[n],corners[n+1],corners[n+2])
+}
+
+struct FillGrid {
+    x: u64,y: u64,z: u64
+    cells: Vec<u8>=[]
+}
+
+// Keep interpolation in double precision. A point rounded down at a
+// cell boundary can open a passage from the outside into a closed piece.
+fn voxel(a: f64,b: f64,c: f64,u: f64,v: f64,w: f64,cell: f64,n: u64) -> u64 {
+    std.num.min(n-2,std.f64.max(0.0,(a*u+b*v+c*w)/cell).to_u64()+1)
+}
+
+fn distance3(a: [f64;3],b: [f64;3]) -> f64 {
+    let r=0.0f64
+    for j in 0..3 { r+=(a[j]-b[j])*(a[j]-b[j]) }
+    std.f64.sqrt(r)
+}
+
+fn mark_triangle(mut grid: FillGrid,a: [f64;3],b: [f64;3],c: [f64;3],cell: f64) {
+    let longest=std.num.max(distance3(a,b),std.num.max(distance3(b,c),distance3(c,a)))
+    let steps=std.num.max(1u64,(longest*2.0/cell).ceil().to_u64())
+    for i in 0..steps+1 {
+        let u=i.to_f64()/steps.to_f64()
+        for j in 0..steps-i+1 {
+            let v=j.to_f64()/steps.to_f64()
+            let w=1.0-u-v
+            let x=voxel(a[0],b[0],c[0],u,v,w,cell,grid.x)
+            let y=voxel(a[1],b[1],c[1],u,v,w,cell,grid.y)
+            let z=voxel(a[2],b[2],c[2],u,v,w,cell,grid.z)
+            grid.cells[x+grid.x*(y+grid.y*z)]=1
+        }
+    }
+}
+
+fn visit_cell(mut grid: FillGrid,mut pending: Vec<u64>,i: u64) {
+    if grid.cells[i]!=0 { return }
+    grid.cells[i]=2
+    pending.push(i)
+}
+
+// Flood from the empty border. A closed lid seals a cavity even when
+// the box is built from six overlapping boards with air between them.
+fn exterior(mut grid: FillGrid) {
+    let pending=Vec.new<u64>()
+    let plane=grid.x*grid.y
+    visit_cell(mut grid,mut pending,0)
+    while !pending.is_empty() {
+        let i=pending.pop() ?? break
+        let x=i%grid.x
+        let y=(i/grid.x)%grid.y
+        if x>0 { visit_cell(mut grid,mut pending,i-1) }
+        if x+1<grid.x { visit_cell(mut grid,mut pending,i+1) }
+        if y>0 { visit_cell(mut grid,mut pending,i-grid.x) }
+        if y+1<grid.y { visit_cell(mut grid,mut pending,i+grid.x) }
+        if i>=plane { visit_cell(mut grid,mut pending,i-plane) }
+        if i+plane<grid.cells.len() { visit_cell(mut grid,mut pending,i+plane) }
+    }
+}
+
+fn inside_hull(faces: [HullFace],p: auto.stage.V3) -> bool {
+    for face in faces { if face.normal.dot(p)>face.limit { return false } }
+    true
+}
+
+fn hull_fill(grid: FillGrid,faces: [HullFace],origin: auto.stage.V3,cell: f32) -> (u64,u64) {
+    let solid=0u64
+    let hull=0u64
+    for z in 1..grid.z-1 {
+        for y in 1..grid.y-1 {
+            for x in 1..grid.x-1 {
+                if grid.cells[x+grid.x*(y+grid.y*z)]!=2 { solid+=1; hull+=1; continue }
+                let p=auto.stage.v3(x.to_f32()-0.5,y.to_f32()-0.5,z.to_f32()-0.5).times(cell).plus(origin)
+                if inside_hull(faces,p) { hull+=1 }
+            }
+        }
+    }
+    (solid,hull)
+}
+
+fn surface_shape(mesh: MeshData,tile: bool,mut last: bool) -> str {
+    if mesh.corners.is_empty() { return "none" }
+    let first=collision_point(mesh.corners,0)
+    let bounds=auto.stage.Bounds { lo:first,hi:first }
+    for i in 1..mesh.corners.len()/12 { bounds=bounds.around(collision_point(mesh.corners,i.to_u32())) }
+    let size=bounds.hi.minus(bounds.lo)
+    if tile { return tile_collider(mesh,bounds) }
+    if std.num.min(size.x,std.num.min(size.y,size.z))<0.001 { return "box" }
+    let cell=std.num.max(size.x,std.num.max(size.y,size.z))/32.0
+    let points=hull_samples(mesh)
+    let faces=hull_faces(points,cell*0.00001)
+    if faces.is_empty() { return "box" }
+    let lo=mesh.positions[0]
+    let hi=lo
+    for p in mesh.positions {
+        for j in 0..3 {
+            lo[j]=std.f64.min(lo[j],p[j])
+            hi[j]=std.f64.max(hi[j],p[j])
+        }
+    }
+    let unit=std.f64.max(hi[0]-lo[0],std.f64.max(hi[1]-lo[1],hi[2]-lo[2]))/32.0
+    let grid=FillGrid { x:((hi[0]-lo[0])/unit).to_u64()+3,y:((hi[1]-lo[1])/unit).to_u64()+3,z:((hi[2]-lo[2])/unit).to_u64()+3 }
+    for _ in 0..grid.x*grid.y*grid.z { grid.cells.push(0) }
+    for part in mesh.parts {
+        for i in 0..part.indices.len()/3 {
+            let a=mesh.positions[part.indices[3*i].to_u64()]
+            let b=mesh.positions[part.indices[3*i+1].to_u64()]
+            let c=mesh.positions[part.indices[3*i+2].to_u64()]
+            for j in 0..3 { a[j]-=lo[j]; b[j]-=lo[j]; c[j]-=lo[j] }
+            mark_triangle(mut grid,a,b,c,unit)
+        }
+    }
+    exterior(mut grid)
+    let (solid,hull)=hull_fill(grid,faces,bounds.lo,cell)
+    if solid*100>=85*(grid.x-2)*(grid.y-2)*(grid.z-2) { return "box" }
+    if std.num.max(size.x,size.z)>=1.0 && size.y*4.0<=std.num.min(size.x,size.z) { return "trimesh" }
+    if solid*100>=60*hull { return "convex" }
+    // A flat side can tie several vertices for an extreme. Within one
+    // percentage point of the cutoff, try the other end of each tie.
+    // Keep a usable convex body if either hull meets the same 60% rule.
+    if solid*100>=59*hull && mesh.corners.len()>64*12 {
+        let other=hull_faces(hull_samples(mesh,true),cell*0.00001)
+        if !other.is_empty() {
+            let (_,volume)=hull_fill(grid,other,bounds.lo,cell)
+            if solid*100>=60*volume { last=true; return "convex" }
+        }
+    }
+    "trimesh"
+}
+
+fn fitted_shape(bytes: [u8],tile: bool=false) -> str fails { Problem } {
+    let doc=glb_data(bytes)?
+    let bin=bytes[28+std.bytes.load_u32_le(bytes,12).to_u64()..]
+    let groups=body_groups(doc,bin,true)?
+    for g in groups {
+        if g.mesh.corners.is_empty() { continue }
+        if skinned(doc) { return string(fit_character(g.mesh,true)?,"type") }
+        let last=false
+        let shape=surface_shape(g.mesh,tile,mut last)
+        if g.carrier!=std.u64.MAX && shape=="trimesh" { return "convex" }
+        return shape
+    }
+    "none"
+}

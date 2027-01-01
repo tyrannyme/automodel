@@ -1,0 +1,134 @@
+namespace automodel
+
+fn convert_model(c: Conversion, old: std.json.Value) -> std.json.Value needs { std.sys.Fs, Disk } fails { Problem } {
+    let model = project(old,"id name brief tags selectedRevisionId=current collision provenance triangleBudget")
+    maybe(mut model,"folder",field(old,"folder"))
+    if string(old,"role") == "scene-support" { put(mut model,"role",text("scene-support")) }
+    let acceptance = field(old,"acceptance")
+    drop_key(mut acceptance,"maxTriangles")
+    convert_acceptance(mut acceptance)
+    maybe(mut model,"acceptance",move acceptance)
+    let versions = list()
+    for r in rows(old,"revisions") {
+        let v = project(r,"id parentRevisionId=parent source note createdAt polyhaven")
+        let id = string(r,"id")
+        let base = "models/${string(old,"id")}/$id"
+        let _ = copy_verified(c,string(r,"path"),"$base.glb")?
+        let ready = false
+        for review in rows(old,"reviews") {
+            if string(review,"revisionId") == id && string(review,"mode") == "ready" { ready = string(review,"verdict") == "ready" }
+        }
+        if string(old,"selectedRevisionId") == id { ready = string(old,"status") == "ready" }
+        if ready { put(mut v,"ready",.Bool(true)) }
+        for ext in ["vox","blend"] {
+            if has(r,"${ext}Path") {
+                let _ = copy_verified(c,string(r,"${ext}Path"),"$base.$ext")?
+                put(mut v,ext,.Bool(true))
+            }
+        }
+        if has(r,"scriptPath") {
+            let file = string(r,"scriptPath")
+            let ext = suffix(file)
+            let _ = copy_verified(c,file,"$base.$ext")?
+            let script = object()
+            put(mut script,"type",text(ext))
+            put(mut script,"base",text(string(r,"scriptBase",if has(r,"parentRevisionId") { "parent" } else { "empty" })))
+            let modules = object()
+            if field(r,"modules") is .Object { keys, values } {
+                for i in 0..keys.len() { put(mut modules,keys.get(i),text(converted_hash(c,values.get(i).as_str() ?? "")?)) }
+            }
+            maybe(mut script,"modules",move modules)
+            if has(r,"paletteId") { put(mut script,"palette",text(made_id(c.id,"palette",string(r,"paletteId")))) }
+            maybe(mut script,"references",field(r,"referenceIds"))
+            put(mut v,"script",move script)
+        }
+        append(mut versions,move v)
+    }
+    put(mut model,"versions",move versions)
+    let reviews = list()
+    for r in rows(old,"reviews") {
+        if find_by(rows(old,"revisions"),"id",string(r,"revisionId")).is_none() { continue }
+        let review = project(r,"mode revisionId=version verdict defects face reviewer at")
+        maybe(mut review,"references",field(r,"referenceIds"))
+        append(mut reviews,move review)
+    }
+    put(mut model,"reviews",move reviews)
+    model
+}
+
+fn convert_world(pack: str, old: std.json.Value) -> std.json.Value {
+    let world = project(old,"sceneId=scene at")
+    if has(old,"shotId") { put(mut world,"shot",text(made_id(pack,"shot ${string(old,"sceneId")}",string(old,"shotId")))) }
+    world
+}
+
+fn convert_pack(mut c: Conversion, old: std.json.Value) -> std.json.Value needs { std.sys.Fs, Disk } fails { Problem } {
+    let p = parsed(r#"{"format":2}"#)?
+    merge(mut p,project(old,"name createdAt updatedAt styleNotes=style triangleBudget workCheckpoint=checkpoint"))
+    if yes(old,"sample") { put(mut p,"example",.Bool(true)) }
+    for flag in ["favorite","noTextures"] { if yes(old,flag) { put(mut p,flag,.Bool(true)) } }
+    let release = object()
+    maybe(mut release,"license",field(old,"license"))
+    maybe(mut release,"notes",field(old,"releaseNotes"))
+    if yes(old,"keepPartNames") { put(mut release,"keepPartNames",.Bool(true)) }
+    if !yes(old,"releaseFbx",true) { put(mut release,"fbx",.Bool(false)) }
+    if find_by(rows(old,"scenes"),"id",string(old,"showcaseSceneId")).is_some() { put(mut release,"scene",field(old,"showcaseSceneId")) }
+    maybe(mut p,"release",move release)
+    maybe(mut p,"world",convert_world(c.id,field(old,"world")))
+    let refs = list()
+    add_refs(mut c,mut refs,old,"")?
+    for key in ["palettes","notes","modules","effectSets","documents","skies","models","scenes","captures","films","releases"] {
+        let source = if key == "skies" { "hdris" } else if key == "releases" { "releaseHistory" } else { key.clone() }
+        let output = list()
+        for row in rows(old,source) {
+            let item = object()
+            if key == "palettes" {
+                item = project(row,"name colors copiedFrom")
+                put(mut item,"id",text(made_id(c.id,"palette",string(row,"id"))))
+            } else if key == "notes" { item = project(row,"id title text updatedAt") }
+            else if key == "modules" {
+                item = project(row,"name updatedAt copiedFrom")
+                put(mut item,"type",text(suffix(string(row,"path"))))
+                put(mut item,"version",text(converted_hash(c,string(row,"path"))?))
+            } else if key == "effectSets" {
+                item = project(row,"name effects")
+                let path = "effects/versions/${string(row,"name")}/${string(row,"version")}.fx.json"
+                let version = converted_hash(c,path)?
+                put(mut item,"version",text(version))
+                let reviews = list()
+                if field(row,"reviews") is .Object { keys, values } {
+                    for i in 0..keys.len() {
+                        let r = project(values.get(i),"verdict defects")
+                        put(mut r,"effect",text(keys.get(i)))
+                        put(mut r,"version",text(version))
+                        append(mut reviews,move r)
+                    }
+                }
+                put(mut item,"reviews",move reviews)
+            } else if key == "models" {
+                item = convert_model(c,row)?
+                add_refs(mut c,mut refs,row,string(row,"id"))?
+            } else if key == "scenes" { item = convert_scene(c.id,row)? }
+            else if key == "captures" {
+                let path = row.as_str() ?? ""
+                let cap = object()
+                put(mut cap,"path",text(path))
+                maybe(mut cap,"name",field(field(old,"captureNames"),path))
+                maybe(mut cap,"sceneId",field(c.capture_scenes,path))
+                item = convert_asset(mut c,key,cap)?
+                if string(old,"coverCapture") == path && !item.is_null() { put(mut p,"cover",field(item,"id")) }
+            } else if key == "releases" {
+                item = project(row,"version createdAt fileName path bytes sha256")
+                let pieces = list()
+                for piece in rows(row,"pieces") {
+                    append(mut pieces,project(piece,"modelId=id name revisionId=version versionNumber=number revisionNote=note collisionSummary=collision sha256"))
+                }
+                put(mut item,"models",move pieces)
+            } else { item = convert_asset(mut c,key,row)? }
+            if !item.is_null() { append(mut output,move item) }
+        }
+        put(mut p,key,move output)
+    }
+    put(mut p,"references",move refs)
+    p
+}

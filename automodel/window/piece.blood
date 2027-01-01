@@ -1,0 +1,68 @@
+// What a mark means on the model lights up while something is being said: the piece itself where a part is made of several loose
+// ones. What is under the mouse shows fainter, before the click.
+namespace automodel.window
+
+const TOO_HEAVY: u64 = 400000        // triangles. Past that, looking for what is under the mouse would hold up the window
+@derive(Copy, Eq) struct Bit { part: u64, piece: u32 }
+struct LitBit { bit: Bit, mesh: u32, a: f32 }
+struct Meant {
+    of: str = ""                         // the version that `pieces` belongs to
+    pieces: Vec<u32> = []                // the loose piece each triangle belongs to
+    mouse: Option<(f32,f32)> = .None     // where it rests on the stage
+    under: Option<Bit> = .None
+    marks: Vec<Bit> = []                 // what each mark means
+    for_marks: str = ""                  // the marks they were found for
+    lit: Vec<LitBit> = []
+}
+
+/// The piece of a triangle on the stage, or 0 where that isn't known.
+fn Auto.piece_at(t: Auto, mesh: u32, three: u64) -> u32 {
+    if t.on_set || three >= t.meant.pieces.len() { return 0 }
+    if t.loaded(t.meant.of) is .Some(i) { if t.loads[i].mesh == mesh { return t.meant.pieces[three] } }; 0
+}
+/// Which triangles make up a piece.
+fn triangles_of(m: auto.stage.Mesh, parts: Vec<(u32,str)>, pieces: Vec<u32>, b: Bit) -> Vec<u32> {
+    let l: Vec<u32> = []; let from: u32 = if b.part == 0 || b.part > parts.len() { 0 } else { parts[b.part-1].0 }; let end = if b.part < parts.len() { parts[b.part].0 } else { std.u32.MAX }
+    for i in 0..m.order.len()/3 { let c = m.order[i*3]; if c >= from && c < end && (b.piece == 0 || i < pieces.len() && pieces[i] == b.piece) { l.push(i.to_u32()) } }
+    l
+}
+fn Auto.pointing(mut t: Auto, e: auto.look.Touch) { t.meant.mouse = if e.hand == .Move { .Some((e.x,e.y)) } else if e.hand == .Wheel || e.hand == .Up { t.meant.mouse } else { .None } }
+
+/// The loose piece of each triangle, counted inside its own part as the engine does: two parts may touch where their pieces don't.
+fn numbered(m: auto.stage.Mesh, parts: Vec<(u32,str)>) -> Vec<u32> needs { auto.stage.Card } {
+    let out = Vec.filled(m.order.len()/3,0u32); let n: u64 = parts.len(); if n == 0 { return m.pieces() }
+    let of: Vec<Vec<u32>> = []; for _ in 0..n { of.push([]) }; for i in 0..out.len() { let p = part_at(parts,m.order[i*3]); if p < n { of[p].push(i.to_u32()) } }
+    for l in of { if l.len() == 0 { continue }; let k = m.pieces(l); for i in 0..k.len() { out[l[i].to_u64()] = k[i] } }
+    out
+}
+/// What should be lit now, and how strongly.
+fn Auto.to_light(mut t: Auto) -> Vec<(Bit,f32)> needs { auto.stage.Card } {
+    let out: Vec<(Bit,f32)> = []; let .Some(a) = t.asking.clone() else { return out }
+    if a.whole || t.on_set || t.place != REVIEW || t.with is .Some(_) || t.flipped || t.moving() is .Some(_) || t.shown == "" || t.shown != t.version_id() { return out }
+    let .Some(n) = t.loaded(t.shown) else { return out }; let id = t.loads[n].mesh; let parts = t.loads[n].facts.parts.clone(); let .Some(j) = t.stage.meshes.find_index { m => m.id == id } else { return out }
+    if t.meant.of != t.shown { t.meant.of = t.shown.clone(); t.meant.pieces = numbered(t.stage.meshes[j],parts); t.meant.for_marks = "" }
+    let now = "${a.marks.len()}"; for m in a.marks { now = "$now ${m.at.x} ${m.at.y} ${m.at.z} ${m.points.len()}" }
+    if now != t.meant.for_marks {
+        t.meant.for_marks = now; t.meant.marks.clear(); let l = t.lens_of(t.framed(a))
+        for m in a.marks { let (found,_) = t.meant_by(l,m.shape,marked(l,m)); if found.len() > 0 { let q = found[0]; let b = Bit { part: q.part, piece: q.piece }; if !t.meant.marks.contains(b) { t.meant.marks.push(b) } } }
+    }
+    for b in t.meant.marks { out.push((b,1.0)) }
+    let m = t.stage.meshes[j]; t.meant.under = .None
+    if t.meant.mouse is .Some((x,y)) { if m.order.len()/3 <= TOO_HEAVY { if t.stage.under(x,y) is .Some((_,h)) { let b = Bit { part: part_at(parts,m.order[h.three*3]), piece: t.piece_at(id,h.three) }; t.meant.under = .Some(b); if !t.meant.marks.contains(b) { out.push((b,0.4)) } } } }
+    out
+}
+/// True when something else is lit than before.
+fn Auto.light_meant(mut t: Auto) -> bool needs { auto.stage.Card } {
+    let want = t.to_light(); let same = want.len() == t.meant.lit.len(); if same { for i in 0..want.len() { if want[i].0 != t.meant.lit[i].bit || want[i].1 != t.meant.lit[i].a { same = false } } }
+    if same { return false }
+    let was = std.mem.replace(mut t.meant.lit,[]); let next: Vec<LitBit> = []
+    if t.loaded(t.shown) is .Some(n) { let id = t.loads[n].mesh; let parts = t.loads[n].facts.parts.clone(); for m in t.stage.meshes { if m.id == id { for (bit,a) in want {
+        let old = was.find_index { x => x.bit == bit }; if old is .Some(i) { next.push(LitBit { bit, mesh: was[i].mesh, a }); continue }
+        // a model of one piece has no part to tell from the rest: the mark alone says it
+        let l = triangles_of(m,parts,t.meant.pieces,bit); if l.len() == 0 { continue }; let mesh = if l.len() == m.order.len()/3 { 0u32 } else { m.outline(l) ?? 0 }
+        next.push(LitBit { bit, mesh, a })
+    } } } }
+    for x in was { let kept = next.find_index { y => y.mesh == x.mesh }; if x.mesh != 0 && kept is .None { auto.stage.Card.drop_mesh(x.mesh) } }
+    t.stage.set.picked.clear(); if t.stage.set.items.len() > 0 { let at = t.stage.set.items[0]; for x in next { if x.mesh != 0 { t.stage.set.picked.push(auto.stage.Item { mesh: x.mesh, a: x.a, ..at }) } } }
+    t.meant.lit = next; t.stage.marks(); true
+}

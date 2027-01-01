@@ -1,0 +1,210 @@
+// Shots: the saved views of a scene, each with its own size, and the films that some of them have.
+// The time on the bar is all there is to know of a film: what moves, the camera, the weather and the effects are made from it anew.
+namespace automodel.window
+
+/// A film while it is looked at. The objects are only moved on the stage: the pack never hears of it.
+struct Showing {
+    shot: str = ""                       // empty: none
+    at: f64 = 0.0                        // seconds
+    long: f64 = 0.0
+    fps: f64 = 30.0
+    loops: bool = false
+    playing: bool = false
+    was: u64 = 0                         // when the time last went on
+    free: u64 = 0                        // no new pose before this, so that the window stays quick
+    posed: str = ""                      // what the stage shows
+    meshes: Vec<u32> = []                // the poses on the stage
+    back: Option<Eye> = .None            // where the person looked from before
+    save: Option<Filming> = .None
+}
+/// A model of the scene that an animation of the film moves. None: nothing in it can be played.
+struct Actor { key: str, reel: Option<Reel> }
+
+// ---- the shots
+fn Auto.shot(t: Auto) -> std.json.Value { if automodel.find_by(listed(t.world.shots),"id",t.world.shot) is .Some(s) { return s.to_owned() }; .Null }
+fn wide_by_high(v: std.json.Value) -> f32 { (automodel.decimal(v,"width",1280.0)/std.num.max<f64>(1.0,automodel.decimal(v,"height",720.0))).to_f32() }
+fn Auto.eye_through(t: Auto, camera: std.json.Value) -> Eye {
+    Eye { cam: auto.stage.Camera { eye: at3(camera,"position"), at: at3(camera,"target") }, fov: automodel.decimal(camera,"fov",36.0).to_f32(), tall: automodel.decimal(camera,"viewHeight").to_f32() }
+}
+/// While the shots are shown, or a film plays, a frame says what the picked shot covers.
+fn Auto.frame_shot(mut t: Auto) {
+    let s = t.shot(); let on = t.on_show() || t.on_set && t.side == SHOTS; let now: f32 = if on && !s.is_null() { wide_by_high(s) } else { 0.0 }
+    if t.stage.shot != now { t.stage.shot = now; t.stage.changed() }
+}
+fn Auto.pick_shot(mut t: Auto, mut k: auto.look.Look, n: u64) {
+    let l = listed(t.world.shots); if n >= l.len() { return }; t.end_show(); t.settle_loose(); t.world.shot = automodel.string(l[n],"id"); t.look_through(k)
+}
+fn Auto.look_through(mut t: Auto, k: auto.look.Look) { let s = t.shot(); if s.is_null() { return }; let e = t.eye_through(automodel.field(s,"camera")); t.look_with(k,e,true) }
+fn Auto.new_shot(mut t: Auto, mut k: auto.look.Look) {
+    let l = listed(t.world.shots); let id = t.next_id(); let o = automodel.object(); let n = l.len(); let name = "Game"; let i = n+1
+    while t.shot_called(name,"") { name = "Shot $i"; i += 1 }
+    let (w,h) = if n > 0 { (automodel.field(l[n-1],"width"),automodel.field(l[n-1],"height")) } else { (automodel.num(1280),automodel.num(720)) }
+    automodel.put(mut o,"id",automodel.text(id)); automodel.put(mut o,"name",automodel.text(name)); automodel.put(mut o,"width",w); automodel.put(mut o,"height",h); let c = eye_as(t.eye()); automodel.put(mut o,"camera",c)
+    t.world.shot = id.clone(); if t.side != SHOTS { t.side = SHOTS; t.side_last = SHOTS; t.dirty = true; t.lamps_shown() }; t.change_world("the shot $name",[(["shots",id],o)]); k.tell("This view is the shot $name now.","Rename",RENAME_SHOT)
+}
+fn Auto.shot_called(t: Auto, name: str, but: str) -> bool { for x in listed(t.world.shots) { if automodel.string(x,"id") != but && small(automodel.string(x,"name")) == small(name) { return true } }; false }
+fn Auto.shown_in(t: Auto) -> bool { let w = automodel.field(t.pack.raw,"world"); t.world.shot != "" && automodel.string(w,"shot") == t.world.shot && automodel.string(w,"scene") == t.world.id }
+/// Every new build is also shown in this shot. A model that the scene lacks stands where the shot looks, on the ground.
+fn Auto.show_builds(mut t: Auto) {
+    if t.shown_in() { t.change_pack("showing builds in a shot",[(["world"],.Null)]); return }
+    let s = t.shot(); if s.is_null() { return }; let at = at3(automodel.field(s,"camera"),"target"); let o = automodel.object()
+    automodel.put(mut o,"scene",automodel.text(t.world.id)); automodel.put(mut o,"shot",automodel.text(t.world.shot)); automodel.put(mut o,"at",three(auto.stage.v3(at.x,0.0,at.z))); t.change_pack("showing builds in ${automodel.string(s,"name")}",[(["world"],o)])
+}
+fn Auto.drop_shot(mut t: Auto, mut k: auto.look.Look) {
+    let s = t.shot(); if s.is_null() { return }; let name = automodel.string(s,"name"); let (scene,id) = (t.world.id.clone(),t.world.shot.clone()); t.end_show(); t.settle_loose()
+    let a = t.call("pack_remove",without_shot(t.pack.id,scene,id)); t.did("removal of the shot $name",[a]); let _ = t.reach(["scenes",scene,"shots",id],.Null); t.world.shot = ""; t.reread_world(); k.tell("Removed the shot $name.","Undo",UNDO)
+}
+fn without_shot(pack: str, scene: str, shot: str) -> std.json.Value {
+    let o = automodel.object(); automodel.put(mut o,"scene",automodel.text(scene)); automodel.put(mut o,"shot",automodel.text(shot)); let l = automodel.list(); automodel.append(mut l,o)
+    let i = automodel.object(); automodel.put(mut i,"pack",automodel.text(pack)); automodel.put(mut i,"shots",l); i
+}
+/// True when the command was one of the shots', or of the film that plays.
+fn Auto.run_shots(mut t: Auto, mut k: auto.look.Look, id: u32) -> bool {
+    let s = t.shot(); let none = s.is_null()
+    match id {
+        KEEP_VIEW => { t.end_show(); t.new_shot(mut k) }
+        THROUGH => { t.end_show(); if t.side != SHOTS { t.side = SHOTS; t.side_last = SHOTS; t.dirty = true; t.lamps_shown() }; t.look_through(k) }
+        TO_VIEW => if !none {
+            if automodel.rows(automodel.field(s,"film"),"cameraKeys").len() > 0 { k.tell("Its film moves the camera from place to place. Your agent can change those.","",0); return true }
+            t.end_show(); let c = eye_as(t.eye()); t.change_world("moving ${automodel.string(s,"name")}",[(["shots",t.world.shot.clone(),"camera"],c)])
+        }
+        RENAME_SHOT => if !none { t.naming = .Some(Naming { at: ["shots",t.world.shot.clone(),"name"], text: automodel.string(s,"name"), title: "Rename shot" }); k.focus_on(name_id()) }
+        DROP_SHOT => t.drop_shot(mut k)
+        PLAY_FILM => t.start_show(mut k)
+        CLOSE_FILM => t.end_show()
+        PLAY => { if !t.on_show() { return false }; if !t.show.playing && t.show.at >= t.show.long-0.0001 { t.show.at = 0.0 }; t.show.playing = !t.show.playing; t.show.was = 0; if t.show.playing { t.show.posed = "" } }
+        FRAME_ON | FRAME_BACK => { if !t.on_show() { return false }; let last = std.f64.round(t.show.long*t.show.fps); let f = std.f64.round(t.show.at*t.show.fps)+(if id == FRAME_ON { 1.0 } else { -1.0 }); if t.show.loops { f = round_in(f,last) }; t.film_at(f/t.show.fps) }
+        TO_START => { if !t.on_show() { return false }; t.film_at(0.0) }
+        TO_END => { if !t.on_show() { return false }; t.film_at(t.show.long) }
+        LOOPS => { if !t.on_show() { return false }; t.show.loops = !t.show.loops }
+        SAVE_VIDEO => { if !t.on_show() { return false }; t.save_show(mut k) }
+        _ => return false
+    }
+    true
+}
+
+// ---- a film
+fn Auto.on_show(t: Auto) -> bool { t.show.shot != "" }
+fn Auto.start_show(mut t: Auto, mut k: auto.look.Look) {
+    let s = t.shot(); let film = automodel.field(s,"film"); if film.is_null() { return }; t.let_loose(mut k); t.end_show(); t.pick([]); t.stage.hold = .None; t.stage.picks = false; k.hush()
+    t.show = Showing { shot: t.world.shot.clone(), long: automodel.decimal(film,"seconds",1.0), fps: automodel.decimal(film,"fps",30.0), loops: automodel.yes(film,"loop"), playing: true, back: .Some(t.eye()) }
+}
+/// Everything stands where the pack has it again.
+fn Auto.end_show(mut t: Auto) {
+    if !t.on_show() { return }; if t.show.save is .Some(f) { t.jobs.push(.Cut { key: "film ${f.name}", keep: false }); t.said = "The video wasn’t saved: it stops when you leave its film." }
+    let gone = t.show.meshes.clone(); for id in gone { t.show_gone.push(id) }; let home = t.show.back; t.show = Showing {}; t.set_picks(true)
+    if t.on_set { t.stand(); if home is .Some(e) { t.stage.fov = e.fov; t.stage.tall = e.tall; t.stage.look_from(e.cam) } } else { t.world.stale = true; if home is .Some(e) { t.world.eye = .Some(e) } }
+}
+fn Auto.set_picks(mut t: Auto, on: bool) { if t.on_set { t.stage.picks = on; t.stage.changed() } else { t.parked.picks = on } }
+fn Auto.film_at(mut t: Auto, at: f64) { if t.show.save is .Some(_) { return }; t.show.playing = false; t.show.at = std.num.max<f64>(0.0,std.num.min<f64>(t.show.long,at)); t.show.was = 0; t.show.posed = "" }
+fn Auto.on_film_time(mut t: Auto, mut k: auto.look.Look, e: auto.look.Touch) { if e.hand is .Down || e.hand is .Drag { t.film_at(e.share().to_f64()*t.show.long) }; if e.hand is .Up { k.let_go() } }
+/// What the film moves: the objects, each with the animation it plays, if it plays one.
+fn Auto.moved_by(t: Auto, film: std.json.Value) -> Vec<(u64,str)> {
+    let out: Vec<(u64,str)> = []; let tracks = automodel.rows(film,"objects"); if tracks.len() == 0 { return out }
+    for i in 0..t.world.things.len() {
+        let x = t.world.things[i]; if x.hidden { continue }; let mine = false; let clip = ""
+        for r in tracks { if automodel.has(r,"object") && automodel.string(r,"object") != x.id || automodel.has(r,"model") && automodel.string(r,"model") != x.model { continue }; mine = true; if automodel.has(r,"clip") { clip = automodel.string(r,"clip") } }
+        if mine { out.push((i,clip)) }
+    }
+    out
+}
+fn Auto.actor(t: Auto, key: str) -> Option<u64> { t.actors.find_index { a => a.key == key } }
+/// The animations that the film still has to read.
+fn Auto.wants_actors(t: Auto) -> Vec<Wanted> {
+    let out: Vec<Wanted> = []; if !t.on_show() || !t.world.open { return out }; let seen = Set.new<str>()
+    for (i,clip) in t.moved_by(automodel.field(t.shot(),"film")) { let key = t.world.things[i].mesh; if clip == "" || t.actor(key) is .Some(_) || !seen.insert(key.clone()) { continue }; for q in t.world.want { if q.key == key { out.push(q.clone()) } } }
+    out
+}
+/// The film goes on. True when the next picture of the window is to come at once.
+fn Auto.film_plays(mut t: Auto, k: auto.look.Look, now: u64, hurry: bool, room: bool) -> bool needs { auto.stage.Card } {
+    if t.show_gone.len() > 0 { let l = std.mem.replace(mut t.show_gone,[]); for id in l { auto.stage.Card.drop_mesh(id); t.lose_mesh(id) } }
+    if !t.on_show() || !t.world.open || !t.on_set { return false }
+    let s = t.shot(); let film = automodel.field(s,"film"); if film.is_null() || t.show.shot != t.world.shot || t.place != SCENE { t.end_show(); return true }
+    if t.world.eye is .Some(_) || t.wants_actors().len() > 0 || t.world.stale { return false }
+    let going = t.show.playing; let was = t.show.was; t.show.was = now
+    if t.show.save is .Some(f) { if !room || f.posed { return true }; t.show.at = f.frame.to_f64()/f.of.to_f64()*t.show.long }
+    else if going && was > 0 && now > was {
+        let at = t.show.at+std.num.min<f64>(0.25,(now-was).to_f64()/1000000000.0)
+        if at >= t.show.long { if t.show.loops { at = round_in(at,t.show.long) } else { at = t.show.long; t.show.playing = false } }; t.show.at = at
+    }
+    let want = "${t.show.at} ${t.stage.w} ${t.stage.h}"; if want == t.show.posed || !hurry && t.show.save is .None && now < t.show.free { return going }
+    let began = std.perf.now_ns(); if !(try { t.cast_film(s,film)?; true } catch { _ => false }) { t.end_show(); t.trouble = "This film can’t be played: an animation in it is damaged. Ask your agent to build that model again."; return true }
+    let eye = t.eye_through(automodel.film_camera(s,t.show.at/t.show.long)); t.look_with(k,eye,false); t.show.posed = want; t.stage.changed()
+    if t.show.save is .Some(f) { t.show.save = .Some(Filming { posed: true, ..f.clone() }) }
+    t.show.free = now+(std.perf.now_ns()-began)*2; true
+}
+fn Auto.cast_film(mut t: Auto, s: std.json.Value, film: std.json.Value) needs { auto.stage.Card } fails { automodel.Problem } {
+    let moved = t.moved_by(film); if moved.len() == 0 { return }
+    let small_ = automodel.object(); let some = automodel.list(); let all = Map.new<str,std.json.Value>(); for o in automodel.rows(t.raw_scene(t.world.id),"objects") { all.insert(automodel.string(o,"id"),o.clone()) }
+    for (i,_) in moved { automodel.append(mut some,all.get_cloned(t.world.things[i].id) ?? .Null) }; automodel.put(mut small_,"objects",some)
+    let now = Map.new<str,[f32; 16]>(); let stands = automodel.rows(automodel.film_scene(small_,film,t.show.at)?,"objects")
+    for o in stands { now.insert(automodel.string(o,"id"),automodel.scene_place(o)) }; for (i,p) in t.followers(t.index(),now) { now.insert(t.world.things[i].id.clone(),p) }
+    // one mesh for all that play the same animation of the same model
+    let made = Map.new<str,u32>(); let drawn = Map.new<str,u32>(); let fresh: Vec<u32> = []
+    for (i,clip) in moved {
+        if clip == "" { continue }; let x = t.world.things[i].clone(); let key = "${x.mesh} $clip"
+        if !made.contains(key) {
+            let .Some(a) = t.actor(x.mesh) else { continue }; let .Some(r) = t.actors[a].reel else { continue }; let .Some(n) = r.clip(clip) else { continue }; let .Some(p) = t.prop(x.mesh) else { continue }
+            let maps: Vec<u32> = [auto.stage.WHITE,auto.stage.FLAT]; for q in t.props[p].textures { maps.push(q) }; let skins = with_maps(r.skins,maps); let still = automodel.Movement {}; let long = r.clips[n].long
+            let m = raised(automodel.pose_nodes(r.doc,automodel.rows(r.doc,"animations")[n],bin_of(r.bytes),if r.clips[n].loops { round_in(t.show.at,long) } else { std.num.min<f64>(t.show.at,long) },mut still)?,r,skins)?
+            fresh.push(m.id); made.insert(key.clone(),m.id); t.hold_mesh(move m,true)
+        }
+        if made.get_cloned(key) is .Some(id) { drawn.insert(x.id,id) }
+    }
+    for i in 0..t.world.on.len() { if i >= t.stage.set.items.len() { break }; if now.get_cloned(t.world.on[i]) is .Some(p) { t.stage.set.items[i].place = p }; if drawn.get_cloned(t.world.on[i]) is .Some(m) { t.stage.set.items[i].mesh = m } }
+    for id in t.show.meshes { auto.stage.Card.drop_mesh(id) }; let old = std.mem.replace(mut t.show.meshes,fresh); for id in old { t.lose_mesh(id) }; let _ = s
+}
+fn with_maps(skins: Vec<auto.stage.Skin>, maps: Vec<u32>) -> Vec<auto.stage.Skin> {
+    let out: Vec<auto.stage.Skin> = [];
+    for s in skins { let q = s; q.paint = maps[s.paint.to_u64()]; q.roughness = maps[s.roughness.to_u64()]; q.bumps = maps[s.bumps.to_u64()]; q.glowing = maps[s.glowing.to_u64()]; q.clearing = maps[s.clearing.to_u64()]; out.push(q) }
+    out
+}
+
+// ---- its video
+fn Auto.save_show(mut t: Auto, mut k: auto.look.Look) {
+    if t.show.save is .Some(_) { return }; let s = t.shot(); let name = "${t.world.name} ${automodel.string(s,"name")}"; for c in ["/","\\",":","*","?","\"","<",">","|"] { name = name.replace(c,"-") }
+    let (w,h) = ((automodel.field(s,"width").as_u64() ?? 1280)/2*2,(automodel.field(s,"height").as_u64() ?? 720)/2*2)
+    t.show.playing = false; t.show.posed = ""; t.bare = true; t.lamps_shown(); t.show.save = .Some(Filming { path: "", name, of: std.num.max<u64>(1,std.f64.round(t.show.long*t.show.fps).to_u64()), w, h }); k.tell("Saving the video…","",0)
+}
+/// The next picture of the video, at the size of its shot and drawn as the window does: the finest drawing takes seconds for each.
+fn Auto.show_goes(mut t: Auto, folder: str) needs { auto.stage.Card } {
+    let .Some(f) = t.show.save.clone() else { return }; if !f.posed { return }; let s = t.shot(); let camera = automodel.film_camera(s,t.show.at/t.show.long)
+    let lens = t.stage.lens(); lens.cam = auto.stage.Camera { eye: at3(camera,"position"), at: at3(camera,"target") }; lens.fov = automodel.decimal(camera,"fov",36.0).to_f32(); lens.tall = automodel.decimal(camera,"viewHeight").to_f32(); lens.pads = auto.stage.Pads { top: 0.0, bottom: 0.0 }; lens.far = 500.0; lens.w = f.w.to_f32(); lens.h = f.h.to_f32()
+    let key = "film ${f.name}"; let px = auto.stage.picture(lens,t.stage.light,t.stage.set,t.stage.look); t.stage.changed()
+    let .Some(p) = px else { t.jobs.push(.Cut { key, keep: false }); t.show.save = .None; t.trouble = "The graphics card can’t draw a video of this size."; return }
+    if f.frame == 0 { f.path = "$folder/${f.name}.webm"; t.jobs.push(.Film { key: key.clone(), path: f.path.clone(), w: f.w, h: f.h, fps: t.show.fps.to_u64() }) }
+    t.jobs.push(.Frame { key: key.clone(), w: f.w, h: f.h, pixels: p }); f.frame += 1; f.posed = false
+    if f.frame >= f.of { t.jobs.push(.Cut { key, keep: true }); t.show.save = .None; t.show.posed = ""; t.bare = false; t.lamps_shown() } else { t.show.save = .Some(f) }
+}
+
+// ---- on the screen
+fn Auto.film_bar(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    let q = t.show; let ground = auto.look.color.ground(); let wide = std.num.min<f32>(520.0,std.num.max<f32>(280.0,k.work_wide(t.side != 0)-316.0)); let name = std.num.min<f32>(130.0,wide*0.28); let saving = q.save is .Some(_)
+    auto.look.floats(mut v,"film",.Hug,.Fixed(36.0),auto.look.corner.FLOAT,auto.look.color.rim(),ground,auto.look.shade.FLOAT) { mut v =>
+        v.row("r",ui.Box { w: .Hug, h: .Fill, align: .Center, gap: 4.0, pad: ui.Insets.xy(5.0,0.0) }) { mut v =>
+            auto.look.small(mut v,k,"play",if q.playing { auto.look.icon.PAUSE } else { auto.look.icon.PLAY },auto.look.size.ICON,ground,auto.look.does(k,PLAY))
+            v.row("time",ui.Box { w: .Fixed(wide-name-104.0), h: .Hug }) { mut v => auto.look.slider(mut v,k,"s",MOTION_AT,"",(q.at/q.long).to_f32(),to_two(q.at),wide-name-104.0,0.0) }
+            v.row("n",ui.Box { w: .Fixed(name), h: .Hug, pad: ui.Insets.xy(6.0,0.0) }) { mut v => auto.look.words(mut v,"t",if saving { "Saving…" } else { automodel.string(t.shot(),"name") },auto.look.type.BODY,auto.look.color.soft()) }
+            auto.look.small(mut v,k,"more",auto.look.icon.MENU,auto.look.size.ICON,ground,auto.look.opens(M_FILM,.Above,"Repeat, step and save it"))
+            auto.look.small(mut v,k,"x",auto.look.icon.CLOSE,auto.look.size.ICON,ground,auto.look.does(k,CLOSE_FILM))
+        }
+    }
+}
+fn Auto.shots_panel(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, w: f32) {
+    auto.look.head(mut v,k,"Shots",t.world.name,w,PANEL); let z = k.list_wide(auto.look.list_in("shots"),w); let l = listed(t.world.shots); let world = automodel.field(t.pack.raw,"world"); let of = automodel.string(world,"shot")
+    auto.look.list(mut v,k,"shots") { mut v =>
+        auto.look.section(mut v,"all","",true) { mut v =>
+            if l.len() == 0 { v.row("none",ui.Box { h: .Hug, pad: ui.Insets.xy(10.0,4.0) }) { mut v => let _ = auto.look.lines(mut v,"t","A shot is a view with a size of its own, like the one a player has. Turn the scene to where you want it, then keep it.",auto.look.type.BODY,auto.look.color.soft(),z-20.0,0) } }
+            for i in 0..l.len() { let film = automodel.field(l[i],"film"); let id = automodel.string(l[i],"id"); auto.look.row(mut v,k,"s$i",auto.look.icon.NONE,automodel.string(l[i],"name"),if !film.is_null() { "Film, ${auto.space.written(automodel.decimal(film,"seconds").to_f32())} s" } else if id == of { "Builds" } else { "" },id == t.world.shot,z,auto.look.Does { what: .Nth { id: SHOT_ROW, n: i } }) }
+            at_foot(mut v,k,"keep","Keep this view",auto.look.does(k,KEEP_VIEW))
+        }
+        let s = t.shot(); if s.is_null() { return }
+        auto.look.section(mut v,"one",automodel.string(s,"name"),true) { mut v =>
+            t.shown_knob(k,mut v,"shot width",z); t.shown_knob(k,mut v,"shot height",z)
+            t.shown_switch(k,mut v,SW_BUILDS,"New builds are shown in it",z)
+            if automodel.has(s,"film") { at_foot(mut v,k,"film","Play its film",auto.look.does(k,PLAY_FILM)) }
+            at_foot(mut v,k,"move","Move it to this view",auto.look.does(k,TO_VIEW))
+            v.row("two",ui.Box { h: .Hug, gap: 6.0, pad: ui.Insets { left: 10.0, right: 10.0, top: 6.0, bottom: 4.0 } }) { mut v => auto.look.button(mut v,k,"name","Rename",false,auto.look.does(k,RENAME_SHOT)); auto.look.button(mut v,k,"gone","Remove",false,auto.look.does(k,DROP_SHOT)) }
+        }
+    }
+}

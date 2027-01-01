@@ -1,0 +1,510 @@
+namespace automodel
+
+// What agents did to a pack, so that the person can take back all of one call or job at once,
+// also after a restart: docs/contract-2/window.md. A record is saved before its pack is.
+const MOST_UNDO: u64 = 50
+const MOST_UNDO_BYTES: u64 = 8388608
+
+struct Doing { by: str = "", what: str = "", job: str = "", key: str = "", removal: str = "" }
+
+// ---- the steps from one pack to another
+// Not part of what an agent did: dates, and lists that only ever grow.
+fn untold(key: str) -> bool { key=="project" || key=="olderOf" || key=="updatedAt" || key=="captures" || key=="films" || key=="releases" || key=="checkpoint" }
+// Half of one of these means nothing.
+fn undivided(key: str) -> bool { key=="attached" || key=="pose" || key=="world" || key=="sky" || key=="provenance" || key=="script" }
+
+fn in_list(v: std.json.Value,empty: [std.json.Value]=[]) -> [std.json.Value] from { v,empty } {
+    if v is .List { items } { return items.view_of() }
+    empty
+}
+
+fn item_key(v: std.json.Value) -> str { string(v,"id",string(v,"name")) }
+
+fn keyed(items: [std.json.Value]) -> bool {
+    let seen = Set.new<str>()
+    for item in items {
+        let key = item_key(item)
+        if key=="" || !seen.insert(key) { return false }
+    }
+    true
+}
+
+fn change_step(at: [str],was: std.json.Value,now: std.json.Value,index: u64=std.u64.MAX) -> std.json.Value {
+    let step = object()
+    let path = list()
+    for a in at { append(mut path,text(a)) }
+    put(mut step,"at",move path)
+    maybe_any(mut step,"was",was)
+    maybe_any(mut step,"now",now)
+    if index!=std.u64.MAX { put(mut step,"index",num(index)) }
+    step
+}
+
+fn maybe_any(mut v: std.json.Value,key: str,value: std.json.Value) { if !value.is_null() { put(mut v,key,value.clone()) } }
+
+fn compare(old: std.json.Value,new: std.json.Value,mut at: Vec<str>,mut out: Vec<std.json.Value>) {
+    if old==new { return }
+    let key = if at.is_empty() { "" } else { at[at.len()-1].clone() }
+    let none: std.json.Value = .Null
+    if old.is_object() && new.is_object() && !undivided(key) {
+        let keys = Vec.new<str>()
+        if old is .Object { keys:all,.. } { for k in all.view_of() { keys.push(k.clone()) } }
+        if new is .Object { keys:all,.. } { for k in all.view_of() { if old.get_view(k).is_none() { keys.push(k.clone()) } } }
+        for k in keys {
+            if at.is_empty() && untold(k) { continue }
+            at.push(k.clone())
+            if old.get_view(k) is .Some(a) {
+                if new.get_view(k) is .Some(b) { compare(a,b,mut at,mut out) } else { compare(a,none,mut at,mut out) }
+            } else if new.get_view(k) is .Some(b) { compare(none,b,mut at,mut out) }
+            at.truncate(at.len()-1)
+        }
+        return
+    }
+    if (old.is_array() || old.is_null()) && (new.is_array() || new.is_null()) {
+        let before = in_list(old)
+        let after = in_list(new)
+        if key=="reviews" { compare_reviews(before,after,at,mut out); return }
+        if before.len()+after.len()>0 && keyed(before) && keyed(after) {
+            if old.is_null() { out.push(change_step(at,none,list())) }
+            let was = Map.new<str,u64>()
+            let is = Set.new<str>()
+            for i in 0..before.len() { was.insert(item_key(before[i]),i) }
+            for item in after { let _ = is.insert(item_key(item)) }
+            let i = before.len()
+            while i>0 {
+                i -= 1
+                let id = item_key(before[i])
+                if is.contains(id) { continue }
+                at.push(id); out.push(change_step(at,before[i],none,i)); at.truncate(at.len()-1)
+            }
+            for i in 0..after.len() {
+                let id = item_key(after[i])
+                at.push(id.clone())
+                if was.lookup(id) is .Some(n) { compare(before[n],after[i],mut at,mut out) }
+                else { out.push(change_step(at,none,after[i],i)) }
+                at.truncate(at.len()-1)
+            }
+            if new.is_null() { out.push(change_step(at,list(),none)) }
+            return
+        }
+    }
+    if canonical(old)!=canonical(new) { out.push(change_step(at,old,new)) }
+}
+
+// Reviews have no ID, and somebody else's may stand among them.
+fn compare_reviews(before: [std.json.Value],after: [std.json.Value],at: [str],mut out: Vec<std.json.Value>) {
+    for (these,those,key) in [(before,after,"gone"),(after,before,"added")] {
+        for item in these {
+            if among(those,item) { continue }
+            let step = change_step(at,.Null,.Null)
+            put(mut step,key,item.clone())
+            out.push(move step)
+        }
+    }
+}
+
+// ---- taking steps back
+enum Took { Done, Already, Stays, Changed }
+
+fn seek(v: std.json.Value,at: [str],i: u64) -> std.json.Value {
+    if i==at.len() { return v.clone() }
+    if v is .List { items } {
+        for item in items.view_of() { if item_key(item)==at[i] { return seek(item,at,i+1) } }
+        return .Null
+    }
+    if v.get_view(at[i]) is .Some(x) { return seek(x,at,i+1) }
+    .Null
+}
+
+fn path_of(step: std.json.Value) -> Vec<str> {
+    let at = Vec.new<str>()
+    for a in rows(step,"at") { at.push(a.as_str() ?? "") }
+    at
+}
+
+fn begins(at: [str],with: [str]) -> bool {
+    if with.len()>at.len() { return false }
+    for i in 0..with.len() { if at[i]!=with[i] { return false } }
+    true
+}
+
+fn person_approved(model: std.json.Value,version: str) -> bool {
+    for r in rows(model,"reviews") {
+        if string(r,"version")==version && string(r,"verdict")=="ready" && string(r,"reviewer")==MANUAL_REVIEWER { return true }
+    }
+    false
+}
+
+fn take_step(mut p: std.json.Value,step: std.json.Value,ours: Set<str>) -> Took {
+    let at = path_of(step)
+    let now = field(step,"now")
+    let was = field(step,"was")
+    let there = seek(p,at,0)
+    if has(step,"added") || has(step,"gone") {
+        if seek(p,at[0..2],0).is_null() { return .Already }
+        let kept = list()
+        let added = has(step,"added")
+        let item = field(step,if added { "added" } else { "gone" })
+        let all = in_list(there)
+        if among(all,item)!=added || (!added && all.len()>=4) { return .Already }
+        if !added { append(mut kept,item.clone()) }
+        for one in all { if !added || one!=item { append(mut kept,one.clone()) } }
+        let i = std.u64.MAX
+        let before: std.json.Value = .Null
+        let _ = reach(mut p,at,0,kept,mut i,mut before)
+        return .Done
+    }
+    if canonical(there)==canonical(was) { return .Already }
+    if at.len()==4 && at[0]=="models" && at[2]=="versions" && was.is_null() && !ours.contains(at[1]) { return .Stays }
+    if canonical(there)!=canonical(now) {
+        // Gone with what it was part of, or without something that was part of it.
+        return if there.is_null() && at.len()>1 && !was.is_null() && seek(p,at[0..at.len()-1],0).is_null() { .Already } else { .Changed }
+    }
+    if at.len()==3 && at[0]=="models" && at[2]=="current" && person_approved(seek(p,at[0..2],0),now.as_str() ?? "") { return .Changed }
+    let index = index_of(step,"index")
+    let before: std.json.Value = .Null
+    if !reach(mut p,at,0,was,mut index,mut before) { return .Changed }
+    .Done
+}
+
+// Models that had no version before: without these steps they are only planned.
+fn made_here(p: std.json.Value,steps: [std.json.Value]) -> Set<str> {
+    let added = Map.new<str,u64>()
+    let out = Set.new<str>()
+    for step in steps {
+        let at = path_of(step)
+        if at.len()<2 || at[0]!="models" || has(step,"was") { continue }
+        if at.len()==2 { let _ = out.insert(at[1].clone()) }
+        if at.len()==4 && at[2]=="versions" { added.insert(at[1].clone(),(added.lookup(at[1]) ?? 0)+1) }
+    }
+    for m in rows(p,"models") {
+        let id = string(m,"id")
+        if (added.lookup(id) ?? 0)>=rows(m,"versions").len() { let _ = out.insert(id) }
+    }
+    out
+}
+
+// What leads nowhere: where the link is, and where it should lead.
+fn loose_links(p: std.json.Value) -> Vec<(Vec<str>,Vec<str>)> {
+    let out = Vec.new<(Vec<str>,Vec<str>)>()
+    let there = Set.new<str>()
+    for key in ["models","scenes","skies","references","captures"] {
+        for item in rows(p,key) { let _ = there.insert("$key/${string(item,"id")}") }
+    }
+    for set in rows(p,"effectSets") { for e in rows(set,"effects") { let _ = there.insert("effect/${string(set,"name")}/${e.as_str() ?? ""}") } }
+    for m in rows(p,"models") {
+        let id = string(m,"id")
+        let versions = Set.new<str>()
+        for v in rows(m,"versions") { let _ = versions.insert(string(v,"id")) }
+        let current = string(m,"current")
+        if (versions.len()>0)!=has(m,"current") || (current!="" && !versions.contains(current)) { out.push((["models",id.clone(),"current"],["models",id.clone(),"versions",current])) }
+        for r in rows(m,"reviews") { if !versions.contains(string(r,"version")) { out.push((["models",id.clone(),"reviews"],["models",id.clone(),"versions",string(r,"version")])) } }
+    }
+    for r in rows(p,"references") { if has(r,"model") && !there.contains("models/${string(r,"model")}") { out.push((["references",string(r,"id")],["models",string(r,"model")])) } }
+    for l in rows(p,"leadModels") { let id = l.as_str() ?? ""; if !there.contains("models/$id") { out.push((["leadModels"],["models",id])) } }
+    if has(p,"leadReference") && !there.contains("references/${string(p,"leadReference")}") { out.push((["leadReference"],["references",string(p,"leadReference")])) }
+    if has(p,"cover") && !there.contains("captures/${string(p,"cover")}") { out.push((["cover"],["captures",string(p,"cover")])) }
+    let release = string(field(p,"release"),"scene")
+    if release!="" && !there.contains("scenes/$release") { out.push((["release","scene"],["scenes",release])) }
+    let world = field(p,"world")
+    if has(p,"world") && seek(p,["scenes",string(world,"scene"),"shots",string(world,"shot")],0).is_null() { out.push((["world"],["scenes",string(world,"scene"),"shots",string(world,"shot")])) }
+    for s in rows(p,"scenes") {
+        let id = string(s,"id")
+        let sky = string(field(field(s,"look"),"sky"),"id")
+        if sky!="" && !there.contains("skies/$sky") { out.push((["scenes",id.clone(),"look","sky"],["skies",sky])) }
+        let inside = Set.new<str>()
+        for key in ["objects","groups"] { for item in rows(s,key) { let _ = inside.insert("$key/${string(item,"id")}") } }
+        for o in rows(s,"objects") {
+            let me: Vec<str> = ["scenes",id.clone(),"objects",string(o,"id")]
+            if !there.contains("models/${string(o,"model")}") { out.push((me.clone(),["models",string(o,"model")])) }
+            if has(o,"group") && !inside.contains("groups/${string(o,"group")}") { let from = me.clone(); from.push("group"); out.push((from,["scenes",id.clone(),"groups",string(o,"group")])) }
+            let to = string(field(o,"attached"),"to")
+            if to!="" && !inside.contains("objects/$to") { let from = me.clone(); from.push("attached"); out.push((from,["scenes",id.clone(),"objects",to])) }
+        }
+        for e in rows(s,"effects") {
+            let me: Vec<str> = ["scenes",id.clone(),"effects",string(e,"id")]
+            if !there.contains("effect/${string(e,"set")}/${string(e,"effect")}") { out.push((me.clone(),["effectSets",string(e,"set"),"effects"])) }
+            let to = string(field(e,"attached"),"to")
+            if to!="" && !inside.contains("objects/$to") { out.push((me,["scenes",id.clone(),"objects",to])) }
+        }
+    }
+    out
+}
+
+struct Taken { pack: std.json.Value, stay: Vec<std.json.Value> = [], kept: Vec<std.json.Value> = [] }
+
+// The pack without what these steps did to it. Whatever somebody changed since stays, and so
+// does what something else needs by now: `kept` says which.
+fn take_steps_back(p: std.json.Value,steps: [std.json.Value]) -> Taken fails { Problem } {
+    let ours = made_here(p,steps)
+    let blocked = Map.new<u64,str>()
+    while true {
+        let out = Taken { pack:p.clone() }
+        let again = false
+        let i = steps.len()
+        while i>0 {
+            i -= 1
+            let step = steps[i]
+            let why = blocked.lookup(i) ?? ""
+            if why=="" {
+                match take_step(mut out.pack,step,ours) {
+                    .Changed => why = "changed"
+                    .Stays => out.stay.push(step.clone())
+                    _ => ()
+                }
+                // An item that stays, stays whole.
+                if why!="" && !has(step,"was") { blocked.insert(i,why.clone()); again = block_inside(steps,i,mut blocked) || again }
+            }
+            if why!="" { out.stay.push(step.clone()); if why!="inside" { out.kept.push(kept_step(step,why)) } }
+        }
+        if again { continue }
+        for (from,to) in loose_links(out.pack) {
+            let found = steps.len()
+            for path in [to.clone(),from.clone()] {
+                if found<steps.len() { break }
+                for n in 0..steps.len() { if !blocked.contains(n) && begins(path,path_of(steps[n])) { found = n; break } }
+            }
+            if found==steps.len() { continue }
+            blocked.insert(found,"used")
+            let _ = block_inside(steps,found,mut blocked)
+            again = true
+        }
+        if again { continue }
+        out.stay.reverse()
+        out.kept.reverse()
+        return out
+    }
+    fail failed("Unreachable")
+}
+
+fn block_inside(steps: [std.json.Value],n: u64,mut blocked: Map<u64,str>) -> bool {
+    let at = path_of(steps[n])
+    let any = false
+    for i in 0..steps.len() {
+        if i==n || blocked.contains(i) { continue }
+        let one = path_of(steps[i])
+        if one.len()>at.len() && begins(one,at) { blocked.insert(i,"inside"); any = true }
+    }
+    any
+}
+
+fn kept_step(step: std.json.Value,why: str) -> std.json.Value {
+    let out = project(step,"at")
+    let item = if has(step,"now") { field(step,"now") } else { field(step,"was") }
+    if item.is_object() { maybe(mut out,"name",text(string(item,"name"))) }
+    put(mut out,"why",text(why))
+    out
+}
+
+// ---- the records
+fn changes_folder(engine: Engine,id: str) -> str { "${engine.library}/work/changes/$id" }
+
+fn told_change(record: std.json.Value,bytes: u64) -> std.json.Value {
+    let out = project(record,"id at by what undone")
+    put(mut out,"bytes",num(bytes))
+    let steps = rows(record,"steps")
+    let touched = Vec.new<std.json.Value>()
+    let at_of = Map.new<str,u64>()
+    let total = 0u64
+    let seen = Set.new<str>()
+    for step in steps {
+        let at = path_of(step)
+        let whole = at.len()==2
+        if at.len()>=2 && at[0]=="scenes" && at.len()==3 && (canonical(field(step,"now"))==list() || canonical(field(step,"was"))==list()) { continue }
+        let key = if at.len()>=2 && at[0]!="release" { "${at[0]}/${at[1]}" } else { "pack" }
+        let n = at_of.lookup(key) ?? touched.len()
+        if n==touched.len() {
+            if n>=300 { total += 1; continue }
+            let one = object()
+            put(mut one,"in",text(if key=="pack" { "pack" } else { at[0] }))
+            if key!="pack" { put(mut one,"id",text(at[1])) }
+            touched.push(move one)
+            at_of.insert(key.clone(),n)
+        }
+        let one = touched[n].clone()
+        if whole && key!="pack" {
+            let item = if has(step,"now") { field(step,"now") } else { field(step,"was") }
+            put(mut one,"how",text(if has(step,"now") { "new" } else { "gone" }))
+            maybe(mut one,"name",text(string(item,"name",string(item,"title"))))
+            if at[0]=="models" { maybe(mut one,"version",field(item,"current")) }
+            total += 1
+        } else if at.len()>=4 && at[0]=="scenes" && at[2]!="look" {
+            if !seen.insert("${at[1]}/${at[3]}") { continue }
+            total += 1
+            let ids = if has(one,at[2]) { field(one,at[2]) } else { list() }
+            if ids.len()<500 { append(mut ids,text(at[3])) }
+            put(mut one,at[2],move ids)
+            if at.len()==4 {
+                let how = if has(step,"now") { "added" } else { "removed" }
+                put(mut one,how,num((field(one,how).as_u64() ?? 0)+1))
+            }
+            put(mut one,"total",num((field(one,"total").as_u64() ?? 0)+1))
+        } else {
+            let what = if key=="pack" { at[0].clone() } else { at[2].clone() }
+            if at.len()==4 && at[2]=="versions" && !has(step,"was") { put(mut one,"version",text(at[3])) }
+            let keys = if has(one,"keys") { field(one,"keys") } else { total += 1; list() }
+            if !among(rows(one,"keys"),text(what)) { append(mut keys,text(what)) }
+            put(mut one,"keys",move keys)
+        }
+        touched[n] = move one
+    }
+    put(mut out,"total",num(total))
+    put(mut out,"touched",array_of(move touched))
+    out
+}
+
+// The changes of a pack that can be taken back, oldest first.
+fn changes_of(mut engine: Engine,id: str) -> Vec<std.json.Value> needs { Host } fails { Problem } {
+    if engine.did.get_cloned(id) is .Some(l) { return l }
+    let folder = changes_folder(engine,id)
+    let out = Vec.new<std.json.Value>()
+    let last = ""
+    let newest = 0u64
+    let records = Vec.new<std.json.Value>()
+    for e in entries(folder)? {
+        if e.kind!=.File || !e.name.ends_with(".json") { continue }
+        let record = read_json("$folder/${e.name}") ?? continue
+        if "${string(record,"id")}.json"!=e.name || !field(record,"steps").is_array() { continue }
+        records.push(move record)
+    }
+    records.sort_by { a,b => string(a,"id").cmp(string(b,"id")) }
+    for i in 0..records.len() { if string(records[i],"saved").cmp(last)==.Greater { last = string(records[i],"saved"); newest = i } }
+    if records.len()>0 {
+        // The engine may have died after it saved the record and before it saved the pack.
+        let p = read_json("${engine.library}/packs/$id/pack.json")?
+        let r = records[newest].clone()
+        let undone = yes(r,"undone")
+        let steps = rows(r,if undone { "back" } else { "steps" })
+        let from = if undone { 0 } else { field(r,"last").as_u64() ?? 0 }
+        if from<steps.len() && never_done(p,steps[from..]) {
+            if undone { drop_key(mut r,"undone"); drop_key(mut r,"back") }
+            else if has(r,"back") { put(mut r,"undone",.Bool(true)) }
+            else {
+                let first = list()
+                for i in 0..from { append(mut first,steps[i].clone()) }
+                put(mut r,"steps",move first)
+            }
+            save_json("$folder/${string(r,"id")}.json",r)?
+            records[newest] = move r
+        }
+    }
+    for r in records { if rows(r,"steps").len()>0 { out.push(told_change(r,r.encode().len())) } }
+    engine.did.insert(id.clone(),out.clone())
+    out
+}
+
+fn never_done(p: std.json.Value,steps: [std.json.Value]) -> bool {
+    for step in steps {
+        let at = path_of(step)
+        let there = seek(p,at,0)
+        if has(step,"added") || has(step,"gone") {
+            let all = in_list(there)
+            if has(step,"added") && among(all,field(step,"added")) || has(step,"gone") && !among(all,field(step,"gone")) { return false }
+        } else if canonical(there)!=canonical(field(step,"was")) { return false }
+    }
+    true
+}
+
+fn save_change(mut engine: Engine,id: str,mut record: std.json.Value) needs { Host } fails { Problem } {
+    let folder = changes_folder(engine,id)
+    let key = string(record,"id")
+    let known = changes_of(mut engine,id)?
+    put(mut record,"saved",text(now()))
+    let data = record.encode()
+    directory(folder)?
+    save("$folder/$key.json",data)?
+    let told = told_change(record,data.len())
+    let n = known.find_index { c => string(c,"id")==key } ?? known.len()
+    if n<known.len() { known[n] = move told } else { known.push(move told) }
+    let bytes = 0u64
+    for c in known { bytes += index_of(c,"bytes") }
+    // The last one can always be taken back, however large it is.
+    let gone = 0u64
+    while known.len()-gone>1 && (known.len()-gone>MOST_UNDO || bytes>MOST_UNDO_BYTES) {
+        let old = string(known[gone],"id")
+        if old==key { break }
+        bytes -= index_of(known[gone],"bytes")
+        std.sys.Fs.remove("$folder/$old.json") ?? ()
+        gone += 1
+    }
+    engine.did.insert(id.clone(),known[gone..].to_vec())
+}
+
+// Called with what is about to be saved, before it is.
+fn record_change(mut engine: Engine,id: str,data: std.json.Value) needs { Host } fails { Problem } {
+    let doing = engine.doing.clone()
+    if doing.by=="" || doing.by==PERSON { return }
+    let old = read_json("${engine.library}/packs/$id/pack.json")?
+    let steps = Vec.new<std.json.Value>()
+    let at = Vec.new<str>()
+    compare(old,data,mut at,mut steps)
+    if steps.is_empty() { return }
+    let key = if doing.job=="" { doing.key.clone() } else { engine.under.get_cloned(doing.job) ?? "" }
+    let folder = changes_folder(engine,id)
+    let record: std.json.Value = if key=="" { .Null } else { read_json("$folder/$key.json") ?? .Null }
+    if record.is_null() || yes(record,"undone") {
+        record = object()
+        let stamp = now()
+        for mark in ["-",":",".","T","Z"] { stamp = stamp.replace(mark,"") }
+        put(mut record,"id",text("$stamp-${new_id()?[0..8]}"))
+        put(mut record,"by",text(doing.by))
+        put(mut record,"what",text(doing.what))
+        put(mut record,"steps",list())
+    }
+    let all = field(record,"steps")
+    put(mut record,"last",num(all.len()))
+    for step in move steps { append(mut all,move step) }
+    put(mut record,"steps",move all)
+    put(mut record,"at",text(now()))
+    if doing.removal!="" { put(mut record,"removal",text(doing.removal)) }
+    save_change(mut engine,id,mut record)?
+    engine.doing.key = string(record,"id")
+    if doing.job!="" { engine.under.insert(doing.job,string(record,"id")) }
+}
+
+
+// ---- the person takes one back, or does it again
+fn window_undo(mut engine: Engine,id: str,p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let key = required_string(input,"change")?
+    let again = yes(input,"again")
+    let known = changes_of(mut engine,id)?
+    let .Some(told) = find_by(known,"id",key) else { fail missing("This change can’t be taken back any more") }
+    let out = object()
+    let folder = changes_folder(engine,id)
+    let record = read_json("$folder/$key.json")?
+    if yes(record,"undone")!=again {
+        put(mut out,"change",told.to_owned())
+        put(mut out,"already",.Bool(true))
+        return out
+    }
+    let taken = take_steps_back(p,rows(record,if again { "back" } else { "steps" }))?
+    let next = taken.pack
+    if string(next,"name")!=string(p,"name") { available_name(mut engine,string(next,"name"),id)? }
+    let done = Vec.new<std.json.Value>()
+    let at = Vec.new<str>()
+    compare(p,next,mut at,mut done)
+    maybe(mut out,"kept",array_of(taken.kept.clone()))
+    if done.is_empty() && !taken.kept.is_empty() { put(mut out,"change",told.to_owned()); return out }
+    if again {
+        let steps = field(record,"stay")
+        put(mut record,"last",num(steps.len()))
+        for step in done { append(mut steps,step.clone()) }
+        put(mut record,"steps",move steps)
+        drop_key(mut record,"undone")
+    } else {
+        put(mut record,"stay",array_of(taken.stay.clone()))
+        put(mut record,"back",array_of(move done))
+        put(mut record,"undone",.Bool(true))
+    }
+    put(mut next,"updatedAt",text(now()))
+    try { valid_pack(mut engine.checks,engine.schema,next)? } catch { _ => fail Problem { code:"conflict",message:"What was done since needs this change" } }
+    let removal = string(record,"removal")
+    let aside = "$folder/$removal.removed"
+    let place = "${engine.library}/packs/$id/removed/$removal.json"
+    if removal!="" && again && (present(aside) ?? false) { std.sys.Fs.rename(aside,place) ?? () }
+    save_change(mut engine,id,mut record)?
+    store_pack(mut engine,id,next)?
+    if removal!="" && !again && taken.kept.is_empty() { std.sys.Fs.rename(place,aside) ?? () }
+    if find_by(changes_of(mut engine,id)?,"id",key) is .Some(c) { put(mut out,"change",c.to_owned()) }
+    out
+}

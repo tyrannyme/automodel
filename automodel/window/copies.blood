@@ -1,0 +1,346 @@
+// Copies in a row, a grid or a circle, the colours of one copy, spots that a model snaps to, and files dropped on a scene.
+namespace automodel.window
+
+const ROWS: u32 = 506; const ROW_LINE: u32 = 507; const ROW_GRID: u32 = 508; const ROW_RING: u32 = 509; const ROW_X: u32 = 510; const ROW_Z: u32 = 511; const FACE_IN: u32 = 512; const FACE_OUT: u32 = 513; const FACE_KEEP: u32 = 514; const ROW_GROUP: u32 = 515; const ROWS_OK: u32 = 516; const ROWS_NOT: u32 = 517
+const PAINT: u32 = 518; const PAINT_OFF: u32 = 519; const SHARPEN: u32 = 520; const ADD_SKY: u32 = 521; const DROP_SKIES: u32 = 522; const LET_GO: u32 = 523; const MATCH_SUN: u32 = 524
+const SLOT: u32 = 600                    // and the 63 after it: the colours of the object that is picked
+const SLOTS: u32 = 64
+const REACH: f32 = 0.3                   // metres from which a spot draws a model to it
+
+/// A place of a model that others are held at.
+struct Spot { name: str, at: automodel.Matrix }
+/// Where the model in the hand has snapped to. `with` is its own spot that meets the other, or "" for its origin.
+struct Mount { id: str, to: str, spot: str, with: str }
+/// A colour someone is choosing. It goes into the pack once the hand lets go, or after a pause.
+struct Dye { n: u64, color: str, held: bool, until: u64 = 0 }
+/// An object, and what it would be drawn with.
+struct Trial { id: str, want: Wanted }
+const TRIAL: str = "|trial"
+struct Copies {
+    form: std.json.Value = .Null         // the row that is being set up, with its numbers where `all_knobs` looks for them
+    seed: u64 = 1
+    slots: Vec<(str,str)> = []           // the colours of what is picked, as its model has them
+    of: str = ""                         // the version they are of
+    looks: bool = false                  // they are being read
+    dye: Option<Dye> = .None
+    next: Vec<Trial> = []                // what the pulled colour looks like, still to be asked for
+    flying: Vec<Trial> = []              // and what is being made
+    mount: Option<Mount> = .None
+    came: Vec<u64> = []                  // the calls that bring dropped models in
+    step: u64 = 0                        // the last of them: putting the models into the scene belongs to its step
+    land: Vec<str> = []                  // models that go into the scene once the pack has them
+    sky: u64 = 0                         // the call that brings a sky in
+    sky_step: u64 = 0                    // the call it came with: using it belongs to that step
+    sky_next: str = ""                   // a sky the scene gets once the pack has it
+}
+
+// ---- spots
+/// Every spot of a file: where it is, and its directions without any size.
+fn spots_in(bytes: [u8]) -> Vec<Spot> fails { automodel.Problem } {
+    let doc = automodel.glb_data(bytes)?; let nodes = automodel.rows(doc,"nodes"); let out: Vec<Spot> = []
+    if !nodes.any({ n => automodel.string(n,"name").starts_with("socket_") }) { return out }
+    let scenes = automodel.rows(doc,"scenes"); let first = automodel.field(doc,"scene").as_u64() ?? 0; if first >= scenes.len() { return out }
+    let left: Vec<(u64,automodel.Matrix,automodel.Matrix)> = []; for n in automodel.rows(scenes[first],"nodes") { left.push((n.as_u64() ?? std.u64.MAX,automodel.Matrix {},automodel.Matrix {})) }
+    let steps: u64 = 0
+    while left.len() > 0 {
+        let (i,up,axes) = left.pop() ?? break; steps += 1; if i >= nodes.len() || steps > nodes.len() { return out }
+        let own = automodel.local_matrix(nodes[i]); let world = automodel.compose(up,own)
+        for c in 0..3u64 { let q = 4*c; let d = (own.m[q]*own.m[q]+own.m[q+1]*own.m[q+1]+own.m[q+2]*own.m[q+2]).sqrt(); if d == 0.0 { return out }; for r in 0..3u64 { own.m[q+r] /= d } }
+        let turn = automodel.compose(axes,own); let name = automodel.string(nodes[i],"name")
+        if name.starts_with("socket_") { let at = turn; for r in 12..15u64 { at.m[r] = world.m[r] }; out.push(Spot { name, at }) }
+        for c in automodel.rows(nodes[i],"children") { left.push((c.as_u64() ?? std.u64.MAX,world,turn)) }
+    }
+    out
+}
+fn matrix_of(p: [f32; 16], size: f64) -> automodel.Matrix { let a = automodel.Matrix {}; for i in 0..12u64 { a.m[i] = p[i].to_f64()/size }; for i in 12..15u64 { a.m[i] = p[i].to_f64() }; a }
+fn grown(p: [f32; 16]) -> f64 { auto.stage.v3(p[0],p[1],p[2]).len().to_f64() }
+/// A spot of something that stands at `p`.
+fn seat_on(p: [f32; 16], s: Spot) -> automodel.Matrix { let size = grown(p); let at = s.at; for i in 12..15u64 { at.m[i] = at.m[i]*size }; automodel.compose(matrix_of(p,size),at) }
+/// Where something of `size` stands when its spot `with` meets `spot`, or its origin does.
+fn joined(spot: automodel.Matrix, size: f64, with: Option<Spot>) -> [f32; 16] {
+    let place = spot
+    if with is .Some(s) {
+        let turn = automodel.Matrix {}
+        for r in 0..3u64 { for c in 0..3u64 { let v = s.at.m[4*c+r]*(if c == 1 { 1.0 } else { -1.0 }); turn.m[4*r+c] = v; turn.m[12+c] -= v*s.at.m[12+r]*size } }
+        place = automodel.compose(spot,turn)
+    }
+    let out = auto.stage.still(); for i in 0..12u64 { out[i] = (place.m[i]*size).to_f32() }; for r in 0..3u64 { out[4*r+3] = 0.0; out[12+r] = place.m[12+r].to_f32() }; out
+}
+fn Auto.spots_on(t: Auto, x: Thing) -> Vec<Spot> { if t.prop(x.mesh) is .Some(i) { t.props[i].spots.clone() } else { [] } }
+/// A model in the hand goes to the free spot that is near, by one of its own free spots or by its origin.
+fn Auto.snap_on(mut t: Auto) {
+    t.copies.mount = .None; if !t.stage.snap || t.stage.tool != .Move || t.world.picked.len() != 1 { return }
+    let held = t.stage.can_move(); if held.len() != 1 { return }; let me = t.world.on[held[0]].clone(); let at = t.index(); let .Some(mine) = at.get_cloned(me) else { return }
+    let taken = Set.new<str>(); let below = Set.new<str>(); let _ = below.insert(me.clone()); let raw = automodel.rows(t.raw_scene(t.world.id),"objects")
+    for o in raw { let a = automodel.field(o,"attached"); let id = automodel.string(o,"id"); if a.is_null() || id == me { continue }; let _ = taken.insert("${automodel.string(a,"to")}/${automodel.string(a,"spot")}"); if automodel.has(a,"with") { let _ = taken.insert("$id/${automodel.string(a,"with")}") } }
+    // what hangs from it can't hold it
+    loop { let more = false; for x in t.world.things { if x.to != "" && below.contains(x.to) && below.insert(x.id.clone()) { more = true } }; if !more { break } }
+    let p = t.stage.set.items[held[0]].place; let size = grown(p); let origin = auto.stage.v3(p[12],p[13],p[14])
+    let own: Vec<(auto.stage.V3,Spot)> = []; for s in t.spots_on(t.world.things[mine]) { if !taken.contains("$me/${s.name}") { own.push((spot_of(seat_on(p,s)),s.clone())) } }
+    let near = REACH; let best: Option<(Mount,[f32; 16])> = .None
+    for i in 0..t.world.on.len() {
+        let .Some(n) = at.get_cloned(t.world.on[i]) else { continue }; let x = t.world.things[n]; if below.contains(x.id) { continue }; let l = t.spots_on(x); if l.len() == 0 { continue }
+        for s in l {
+            if taken.contains("${x.id}/${s.name}") { continue }; let there = seat_on(t.stage.set.items[i].place,s); let c = spot_of(there)
+            for (q,w) in own { let d = apart(c,q); if d < near { near = d; best = .Some((Mount { id: me.clone(), to: x.id.clone(), spot: s.name.clone(), with: w.name.clone() },joined(there,size,.Some(w.clone())))) } }
+            let d = apart(c,origin); if d < near { near = d; best = .Some((Mount { id: me.clone(), to: x.id.clone(), spot: s.name.clone(), with: "" },joined(there,size,.None))) }
+        }
+    }
+    if best is .Some((m,place)) { t.stage.set.items[held[0]].place = place; t.copies.mount = .Some(m.clone()); t.stage.changed() }
+}
+fn Mount.link(m: Mount) -> std.json.Value { let o = automodel.object(); automodel.put(mut o,"to",automodel.text(m.to)); automodel.put(mut o,"spot",automodel.text(m.spot)); if m.with != "" { automodel.put(mut o,"with",automodel.text(m.with)) }; o }
+/// "Wall, end R", or "" when it is held at nothing.
+fn Auto.held_at(t: Auto, x: Thing) -> str {
+    if x.to == "" { return "" }; let name = "Object"; for q in t.world.things { if q.id == x.to { name = if q.no > 1 { "${q.name} ${q.no}" } else { q.name.clone() } } }
+    "$name, ${spot_name(automodel.string(automodel.field(t.raw_object(x.id),"attached"),"spot"))}"
+}
+fn Auto.let_go_of(mut t: Auto, mut k: auto.look.Look) {
+    let l: Vec<(Vec<str>,std.json.Value)> = []; for x in t.picked() { if x.to != "" { l.push((["objects",x.id.clone(),"attached"],.Null)) } }
+    if l.len() == 0 { k.tell("This isn’t fixed to anything.","",0); return }; t.change_world("letting go",l); k.hush()
+}
+
+// ---- copies
+/// Copies of `l`, one set for each of `moves`: their IDs, and what the pack needs for them. A copy of a whole group is a group too.
+/// With `group`, they and all their copies are one new group of that name.
+fn Auto.copy_sets(mut t: Auto, l: Vec<Thing>, moves: Vec<[f32; 16]>, group: str) -> (Vec<str>,Vec<(Vec<str>,std.json.Value)>) {
+    let ids: Vec<str> = []; let out: Vec<(Vec<str>,std.json.Value)> = []; let names = Set.new<str>(); for g in t.world.groups { let _ = names.insert(g.1.clone()) }
+    let all = Map.new<str,u64>(); let mine = Map.new<str,u64>(); for x in t.world.things { all.insert(x.group.clone(),(all.get_cloned(x.group) ?? 0)+1) }; for x in l { mine.insert(x.group.clone(),(mine.get_cloned(x.group) ?? 0)+1) }
+    let one = ""; if group != "" { one = t.next_id(); out.push((["groups",one.clone()],group_as(one,free_group(mut names,group)))); for x in l { out.push((["objects",x.id.clone(),"group"],automodel.text(one))) }; for q in t.left_empty(l) { out.push((["groups",q.clone()],.Null)) } }
+    let raws: Vec<std.json.Value> = []; for x in l { raws.push(t.raw_object(x.id)) }
+    for m in moves {
+        let to = Map.new<str,str>(); let set: Vec<str> = []; for x in l { let id = t.next_id(); to.insert(x.id.clone(),id.clone()); set.push(id) }
+        let groups = Map.new<str,str>()
+        for g in t.world.groups.clone() { if one == "" && mine.contains(g.0) && mine.get_cloned(g.0) == all.get_cloned(g.0) { let id = t.next_id(); out.push((["groups",id.clone()],group_as(id,free_group(mut names,"${g.1} copy")))); groups.insert(g.0.clone(),id) } }
+        for i in 0..l.len() {
+            let x = l[i]; let o = raws[i].clone(); automodel.put(mut o,"id",automodel.text(set[i])); let p = auto.stage.mul(m,x.place); let n = auto.space.numbers(p); automodel.put(mut o,"position",three(n.at))
+            let turned: f32 = 0.0; for c in 0..3u64 { turned = std.num.max<f32>(turned,apart(auto.stage.v3(x.place[c*4],x.place[c*4+1],x.place[c*4+2]).unit(),auto.stage.v3(p[c*4],p[c*4+1],p[c*4+2]).unit())) }
+            if turned > 0.00001 { automodel.put(mut o,"rotation",three(n.turn)) }; let was = auto.space.numbers(x.place).size; if std.f32.abs(n.size-was) > 0.000001*was { automodel.put(mut o,"scale",round5(n.size)) }
+            if one != "" { automodel.put(mut o,"group",automodel.text(one)) } else if groups.get_cloned(x.group) is .Some(g) { automodel.put(mut o,"group",automodel.text(g)) }
+            // a copy hangs from the copy of what this one hangs from, or from nothing
+            if x.to != "" { if to.get_cloned(x.to) is .Some(q) { let a = automodel.field(o,"attached"); automodel.put(mut a,"to",automodel.text(q)); automodel.put(mut o,"attached",a) } else { automodel.drop_key(mut o,"attached") } }
+            out.push((["objects",set[i].clone()],o)); ids.push(set[i].clone())
+        }
+    }
+    (ids,out)
+}
+fn group_as(id: str, name: str) -> std.json.Value { let g = automodel.object(); automodel.put(mut g,"id",automodel.text(id)); automodel.put(mut g,"name",automodel.text(name)); g }
+fn free_group(mut names: Set<str>, name: str) -> str { let n: u64 = 1; let out = name.clone(); while names.contains(out) { n += 1; out = "$name $n" }; let _ = names.insert(out.clone()); out }
+
+// ---- a row, a grid or a circle
+fn Auto.rows_on(t: Auto) -> bool { t.on_set && t.place == SCENE && t.side == ROWS && t.world.picked.len() > 0 && !t.copies.form.is_null() }
+fn Auto.row_text(t: Auto, key: str) -> str { automodel.string(t.copies.form,key) }
+fn Auto.row_number(t: Auto, key: str) -> f64 { automodel.decimal(t.copies.form,key) }
+fn Auto.set_row(mut t: Auto, key: str, v: std.json.Value) { automodel.put(mut t.copies.form,key,v.clone()); t.stand() }
+/// The box round what is picked. The seat of its copies is the middle of its bottom.
+fn Auto.seat_of_picked(t: Auto) -> auto.stage.Bounds { let s = Set.new<str>(); for id in t.world.picked { let _ = s.insert(id.clone()) }; let l: Vec<u64> = []; for i in 0..t.world.on.len() { if t.world.on[i] != "" && s.contains(t.world.on[i]) { l.push(i) } }; t.stage.box_of(l) }
+fn Auto.start_rows(mut t: Auto, mut k: auto.look.Look) {
+    if t.side == ROWS { t.end_rows(); return }; if !t.need_pick(mut k) { return }
+    let b = t.seat_of_picked(); let wide = roomy(b.hi.x-b.lo.x); let deep = roomy(b.hi.z-b.lo.z); let o = automodel.object(); t.copies.seed = t.copies.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+    for (key,v) in [("shape","row"),("axis","x"),("facing","center")] { automodel.put(mut o,key,automodel.text(v)) }
+    let l: Vec<(str,f64)> = [("count",4.0),("space",wide),("depth",deep),("columns",0.0),("radius",std.num.max<f64>(1.0,std.f64.round(wide*4.0/(2.0*std.f64.PI)*20.0)/20.0)),("offset",0.0),("turn",0.0),("size",0.0)]; for (key,v) in l { automodel.put(mut o,key,automodel.real(v)) }
+    automodel.put(mut o,"group",.Bool(false)); t.copies.form = o; t.side = ROWS; t.lamps_shown(); t.stand(); k.hush()
+}
+fn roomy(w: f32) -> f64 { std.num.max<f64>(0.25,std.f64.round((w.to_f64()+0.3)*20.0)/20.0) }
+fn Auto.end_rows(mut t: Auto) { t.copies.form = .Null; if t.side == ROWS { t.side = t.side_last }; t.stand(); t.lamps_shown() }
+/// Something else is picked: the row is of that.
+fn Auto.rows_follow(mut t: Auto) { if t.side == ROWS && !t.copies.form.is_null() { if t.world.picked.len() == 0 { t.end_rows() } else { t.stand() } } }
+/// Where each further set goes, from where the first one stands.
+fn Auto.row_moves(t: Auto) -> Vec<[f32; 16]> {
+    let out: Vec<[f32; 16]> = []; let b = t.seat_of_picked(); let c = auto.stage.v3(b.middle().x,b.lo.y,b.middle().z); let n = std.num.max<f64>(2.0,t.row_number("count")).to_u64(); let shape = t.row_text("shape"); let face = t.row_text("facing"); let ring = shape == "circle"
+    let l = t.picked(); let heading: f32 = 0.0; if ring && face != "keep" && l.len() == 1 { let z = auto.stage.v3(l[0].place[8],0.0,l[0].place[10]); if z.len() > 0.000001 { heading = std.f32.atan2(z.x,z.z) } }
+    // a ring lies in front of what looks at its middle, and behind what looks away
+    let start = heading+(if ring && face == "center" { std.f32.PI } else { 0.0f32 }); let r = t.row_number("radius").to_f32(); let space = t.row_number("space").to_f32(); let deep = t.row_number("depth").to_f32()
+    let cols = t.row_number("columns").to_u64(); if cols == 0 { cols = std.f64.ceil(std.f64.sqrt(n.to_f64())).to_u64() }; let s = t.copies.seed; let (sin0,cos0) = std.f32.sin_cos(start)
+    for i in 1..n {
+        let d = auto.stage.V3 {}; let yaw: f32 = 0.0
+        if ring { let angle = i.to_f32()/n.to_f32()*2.0*std.f32.PI; let (sin1,cos1) = std.f32.sin_cos(start+angle); d = auto.stage.v3((sin1-sin0)*r,0.0,(cos1-cos0)*r); if face != "keep" { yaw = angle } }
+        else if shape == "grid" { d = auto.stage.v3((i%cols).to_f32()*space,0.0,(i/cols).to_f32()*deep) }
+        else if t.row_text("axis") == "z" { d.z = i.to_f32()*space } else { d.x = i.to_f32()*space }
+        yaw += chance(s,i*4)*t.row_number("turn").to_f32()*std.f32.PI/180.0; let off = t.row_number("offset").to_f32(); d.x += chance(s,i*4+1)*off; d.z += chance(s,i*4+2)*off; let size = 1.0+chance(s,i*4+3)*t.row_number("size").to_f32()/100.0
+        let to = auto.stage.placed(c.plus(d),auto.stage.v3(0.0,yaw*180.0/std.f32.PI,0.0),auto.stage.v3(size,size,size)); out.push(auto.stage.mul(to,auto.stage.placed(auto.stage.v3(-(c.x),-(c.y),-(c.z)),auto.stage.V3 {},auto.stage.v3(1.0,1.0,1.0))))
+    }
+    out
+}
+/// Between -1 and 1, and the same for the same numbers.
+fn chance(seed: u64, n: u64) -> f32 { let z = seed.wrapping_add(n.wrapping_mul(0x9e3779b97f4a7c15)); z = (z^(z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9); z = (z^(z >> 27)).wrapping_mul(0x94d049bb133111eb); z = z^(z >> 31); (z >> 40).to_f32()/8388608.0-1.0 }
+/// The copies stand there before they are made. They are at the end of the stage's items, and no objects yet.
+fn Auto.stand_rows(mut t: Auto) {
+    if !t.rows_on() { return }; let l = t.picked(); let of: Vec<u32> = []; for x in l { of.push(if x.hidden { 0 } else if t.prop(x.mesh) is .Some(i) { t.props[i].mesh } else { 0 }) }
+    for m in t.row_moves() { for i in 0..l.len() { if of[i] != 0 { t.stage.fixed.push(t.stage.set.items.len()); t.stage.set.items.push(auto.stage.Item { mesh: of[i], place: auto.stage.mul(m,l[i].place) }); t.world.on.push("") } } }
+}
+fn Auto.make_rows(mut t: Auto, mut k: auto.look.Look) {
+    if !t.rows_on() { return }; let l = t.picked(); let moves = t.row_moves(); let whole = automodel.yes(t.copies.form,"group"); let shape = t.row_text("shape"); let name = if l.len() == 1 { "${called(l)} $shape" } else { "${shape[0..1].upper()}${shape[1..]}" }
+    if t.world.things.len()+l.len()*moves.len() > 5000 { k.tell("That would be more than 5,000 objects.","",0); return }
+    let (ids,steps) = t.copy_sets(l,moves,if whole { name } else { "" }); t.copies.form = .Null; t.side = t.side_last; let picked = t.world.picked.clone(); for id in ids { picked.push(id.clone()) }
+    t.world.picked = picked; t.change_world("copies of ${called(l)} in a $shape",steps); t.stand(); t.lamps_shown(); k.hush()
+}
+fn Auto.rows_panel(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, w: f32) {
+    let l = t.picked(); auto.look.head(mut v,k,"Copies",called(l),w,ROWS_NOT); let z = k.list_wide(auto.look.list_in("rows"),w); if !t.rows_on() { return }; let shape = t.row_text("shape")
+    auto.look.list(mut v,k,"rows") { mut v =>
+        auto.look.section(mut v,"shape","",false) { mut v =>
+            v.row("a",ui.Box { h: .Hug, pad: ui.Insets.xy(10.0,4.0) }) { mut v => auto.look.ways(mut v,k,"w",[ROW_LINE,ROW_GRID,ROW_RING],z-20.0) }
+            if shape == "row" { v.row("b",ui.Box { h: .Hug, pad: ui.Insets.xy(10.0,4.0) }) { mut v => auto.look.ways(mut v,k,"w",[ROW_X,ROW_Z],z-20.0) } }
+            if shape == "circle" { v.row("c",ui.Box { h: .Hug, pad: ui.Insets.xy(10.0,4.0) }) { mut v => auto.look.ways(mut v,k,"w",[FACE_IN,FACE_OUT,FACE_KEEP],z-20.0) } }
+            let keys: Vec<str> = match shape { "grid" => ["row count","row columns","row space","row depth"], "circle" => ["row count","row radius"], _ => ["row count","row space"] }; for key in keys { t.shown_knob(k,mut v,key,z) }
+        }
+        auto.look.section(mut v,"variety","Variety",false) { mut v => for key in ["row offset","row turn","row size"] { t.shown_knob(k,mut v,key,z) } }
+        auto.look.switched(mut v,k,"group","One group",automodel.yes(t.copies.form,"group"),auto.look.does(k,ROW_GROUP),true,z) { mut v => let _ = v }
+        v.row("ok",ui.Box { h: .Hug, gap: 6.0, pad: ui.Insets { left: 10.0, right: 10.0, top: 10.0, bottom: 8.0 } }) { mut v => auto.look.button(mut v,k,"make","Make ${(t.row_number("count").to_u64()-1)*l.len()}",true,auto.look.does(k,ROWS_OK)); auto.look.button(mut v,k,"not","Cancel",false,auto.look.does(k,ROWS_NOT)) }
+    }
+}
+
+// ---- the colours of one copy
+fn is_slot(id: u32) -> bool { id >= SLOT && id < SLOT+SLOTS }
+/// Those of the picked objects that are of the same model as the first.
+fn Auto.alike(t: Auto) -> Vec<Thing> { let l = t.picked(); if l.len() == 0 { return l }; let m = l[0].model.clone(); l.retain { x => x.model == m }; l }
+fn Auto.own_colors(t: Auto, id: str) -> std.json.Value { let v = automodel.field(t.raw_object(id),"colors"); if v.is_null() { automodel.object() } else { v } }
+/// Asks which colours there are to change, when someone looks.
+fn Auto.see_colors(mut t: Auto) {
+    if t.place != SCENE || t.side != PAINT { return }; let l = t.alike(); let of = if l.len() == 0 { "" } else { t.version_now(l[0].model) }; if of == t.copies.of { return }
+    t.copies.of = of.clone(); t.copies.slots = []; t.copies.looks = false; t.copies.dye = .None; if of == "" { return }
+    let q: Vec<std.json.Value> = []; for c in automodel.rows(t.pack.raw,"palettes") { q.push(c.clone()) }; let first = if automodel.find_by(automodel.rows(t.pack.raw,"models"),"id",l[0].model) is .Some(r) { automodel.revision_palette(r) } else { "" }
+    t.copies.looks = true; t.jobs.push(.Slots { path: t.pack.file(l[0].model,of), of, palettes: q, first })
+}
+fn Auto.has_slots(mut t: Auto, of: str, move l: Vec<(str,str)>) { if of == t.copies.of { t.copies.slots = move l; t.copies.looks = false } }
+/// The names under which the colours of a file can be changed in one copy, each with its colour now: the colours of its
+/// palette, or its materials.
+fn slots_in(bytes: [u8], palettes: [std.json.Value], first: str) -> Vec<(str,str)> fails { automodel.Problem } {
+    let doc = automodel.glb_data(bytes)?; let bin = bytes[28+std.bytes.load_u32_le(bytes,12).to_u64()..]; let out: Vec<(str,str)> = []; let seen = Set.new<str>()
+    for m in automodel.rows(doc,"materials") {
+        let pbr = automodel.field(m,"pbrMetallicRoughness"); let map = automodel.field(pbr,"baseColorTexture"); let c = [1.0f32,1.0f32,1.0f32]
+        for i in 0..3u64 { c[i] = automodel.number_at(pbr,"baseColorFactor",i,1.0).to_f32() }
+        if automodel.has(map,"index") {
+            let img = automodel.map_pixels(doc,bin,map)?; let l = automodel.ramps(img,32); if l.len() == 0 { l = automodel.ramps(img,4) }
+            if l.len() > 0 { for r in l { let name = automodel.slot_name(palettes,first,r.mid); if seen.insert(name.clone()) && out.len() < SLOTS.to_u64() { out.push((name,"#${std.enc.hex_str(r.mid)}")) } }; continue }
+            let n = img.pixels.len()/4; if n > 0 { let sum: [f64; 3] = [0.0,0.0,0.0]; let step = std.num.max<u64>(1,n/4096); let k: f64 = 0.0; let i: u64 = 0; while i < n { for j in 0..3u64 { sum[j] += automodel.light_byte(img.pixels[4*i+j]).to_f64() }; k += 1.0; i += step }; for j in 0..3u64 { c[j] = c[j]*(sum[j]/k).to_f32() } }
+        }
+        let name = automodel.string(m,"name"); if name == "" || !seen.insert(name.clone()) || out.len() >= SLOTS.to_u64() { continue }
+        out.push((name,"#${std.enc.hex_str([automodel.paint_byte(c[0]),automodel.paint_byte(c[1]),automodel.paint_byte(c[2])])}"))
+    }
+    out
+}
+/// What the engine says about something that was sent here.
+fn Auto.copies_told(mut t: Auto, tag: u64, v: std.json.Value) {
+    if automodel.has(v,"error") { t.copies.came.retain { x => x != tag }; return }
+    if t.copies.came.contains(tag) { t.copies.came.retain { x => x != tag }; for r in automodel.rows(v,"items") { if automodel.string(r,"id") != "" && !automodel.has(r,"error") { t.copies.land.push(automodel.string(r,"id")) } }; t.land_these() }
+    if tag == t.copies.sky && tag != 0 { t.copies.sky = 0; t.copies.sky_step = tag; t.copies.sky_next = automodel.string(v,"id"); t.land_these() }
+}
+fn color_in(v: std.json.Value) -> str { v.as_str() ?? automodel.string(v,"color") }
+fn Auto.slot_now(t: Auto, n: u64) -> str {
+    if t.copies.dye is .Some(d) { if d.n == n { return d.color.clone() } }
+    let l = t.alike(); let own = if l.len() > 0 { color_in(automodel.field(t.own_colors(l[0].id),t.copies.slots[n].0)) } else { "" }; if own != "" { own } else { t.copies.slots[n].1.clone() }
+}
+fn Auto.on_dye(mut t: Auto, mut k: auto.look.Look, d: auto.look.Do) -> bool {
+    let id = match d { .Write { id, text: _ } => id, .Touch { id, touch: _ } => id, .Enter { id } => id, _ => 0 }; if !is_slot(id) { return false }; let n = (id-SLOT).to_u64(); if n >= t.copies.slots.len() { return true }
+    if t.copies.dye.clone() is .Some(x) { if x.n != n { t.keep_dye() } }
+    match d {
+        .Touch { id: _, touch } => if touch.hand is .Down { t.keep_dye(); t.copies.dye = .Some(Dye { n, color: t.slot_now(n), held: true }) } else if touch.hand is .Up { t.keep_dye() }
+        .Write { id: _, text } => { let held = false; if t.copies.dye is .Some(x) { held = x.held }; t.copies.dye = .Some(Dye { n, color: text.clone(), held, until: k.now+900000000 }); if !held { k.again(910) }; t.try_dye() }
+        .Enter { id: _ } => { t.keep_dye(); k.let_go() }
+        _ => ()
+    }
+    true
+}
+/// The colours an object gets with this one.
+fn Auto.dyed(t: Auto, id: str, d: Dye) -> std.json.Value {
+    let (slot,base) = t.copies.slots[d.n].clone(); let o = t.own_colors(id); if d.color == base { automodel.drop_key(mut o,slot) } else { let c = automodel.object(); automodel.put(mut c,"color",automodel.text(d.color)); automodel.put(mut o,slot,c) }
+    if o is .Object { keys, values: _ } { if keys.len() == 0 { return .Null } }; o
+}
+/// While a colour is pulled, the picked objects are made in it, one after another, as fast as that goes.
+fn Auto.try_dye(mut t: Auto) {
+    let .Some(d) = t.copies.dye.clone() else { return }; if d.n >= t.copies.slots.len() || auto.look.rgb(d.color) is .None { return }; let l: Vec<Trial> = []
+    for x in t.alike() {
+        let .Some(i) = t.pack.model(x.model) else { continue }; let o = t.raw_object(x.id); let c = t.dyed(x.id,d); if c.is_null() { automodel.drop_key(mut o,"colors") } else { automodel.put(mut o,"colors",c) }
+        let q = wanted_for(t.pack,t.pack.models[i],o).with_palettes(t.pack,x.model); q.like = "${x.model}$TRIAL"; l.push(Trial { id: x.id.clone(), want: q })
+    }
+    t.copies.next = move l
+}
+/// The colours that are made are put on, and the next are asked for.
+fn Live.tries(mut l: Live, mut t: Auto, later: std.sync.Channel<Job>) -> bool {
+    if t.copies.flying.len() == 0 && t.copies.next.len() == 0 { return false }
+    for q in t.copies.flying { if t.prop(q.want.key) is .None && !t.failed.contains(q.want.key) { return false } }
+    let on = Map.new<str,str>(); for q in t.copies.flying { on.insert(q.id.clone(),q.want.key.clone()) }
+    for i in 0..t.world.things.len() { if on.get_cloned(t.world.things[i].id) is .Some(key) { t.world.things[i].mesh = key; t.world.stale = true } }
+    t.copies.flying = std.mem.replace(mut t.copies.next,[])
+    for q in t.copies.flying { if t.prop(q.want.key) is .Some(_) || !l.asked.insert("p ${q.want.key}") { continue }; l.later += 1; let _ = later.send(.Prop { key: q.want.key.clone(), want: q.want.clone() }) }
+    true
+}
+fn Auto.keep_dye(mut t: Auto) {
+    let .Some(d) = t.copies.dye.clone() else { return }; t.copies.dye = .None; let tried = t.copies.next.len()+t.copies.flying.len() > 0; t.copies.next = []; t.copies.flying = []; if d.n >= t.copies.slots.len() { return }; let slot = t.copies.slots[d.n].0.clone(); let l: Vec<(Vec<str>,std.json.Value)> = []
+    for x in t.alike() { if color_in(automodel.field(t.own_colors(x.id),slot)) != d.color { l.push((["objects",x.id.clone(),"colors"],t.dyed(x.id,d))) } else if x.mesh.contains("|") { tried = true } }
+    if l.len() > 0 { t.change_world("colour ${small(slot)}",l) } else if tried { t.reread_world() }
+}
+fn Auto.paint_panel(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, w: f32) {
+    let l = t.alike(); auto.look.head(mut v,k,"Colours",if l.len() > 0 { called(l) } else { "" },w,PANEL); let z = k.list_wide(auto.look.list_in("paint"),w); let n = t.copies.slots.len()
+    auto.look.list(mut v,k,"paint") { mut v =>
+        if n == 0 { v.row("none",ui.Box { h: .Hug, pad: ui.Insets.xy(10.0,12.0) }) { mut v => let _ = auto.look.lines(mut v,"t",if l.len() == 0 { "Pick an object to give it its own colours." } else if t.copies.looks { "Looking…" } else { "This model has no colours to change." },auto.look.type.BODY,auto.look.color.soft(),z-20.0,0) }; return }
+        auto.look.section(mut v,"all","",true) { mut v =>
+            for i in 0..n { auto.look.color(mut v,k,"s$i",SLOT+i.to_u32(),t.copies.slots[i].0,auto.look.rgb(t.slot_now(i)) ?? 0xffffff,z) }
+            let own = false; for x in l { if !automodel.field(t.raw_object(x.id),"colors").is_null() { own = true } }; if own { at_foot(mut v,k,"off","As the model has them",auto.look.does(k,PAINT_OFF)) }
+        }
+    }
+}
+
+// ---- what is dropped on a scene
+/// Models and skies that were waited for, once the pack has them.
+fn Auto.land_these(mut t: Auto) {
+    if t.copies.land.len() > 0 && t.copies.came.len() == 0 { let ok = true; for id in t.copies.land { if t.pack.model(id) is .None { ok = false } }; if ok { let l = std.mem.replace(mut t.copies.land,[]); if t.place == SCENE && t.world.id != "" { let step = std.mem.replace(mut t.copies.step,0); t.add(l,.None); if t.world.adding is .Some(a) { t.world.adding = .Some(Adding { step, ..a.clone() }) } } } }
+    if t.copies.sky_next != "" { let all = automodel.rows(t.pack.raw,"skies"); for s in all { if automodel.string(s,"id") == t.copies.sky_next { t.copies.sky_next = ""; if t.place == SCENE && t.world.id != "" { let n = t.back.len(); t.use_sky(s.clone()); if t.back.len() > n { t.join_step(t.copies.sky_step) } }; return } } }
+}
+fn is_sky(f: str) -> bool { let s = small(f); s.ends_with(".hdr") || s.ends_with(".exr") }
+fn Auto.use_sky(mut t: Auto, s: std.json.Value) {
+    let o = automodel.object(); automodel.put(mut o,"id",automodel.field(s,"id")); automodel.put(mut o,"rotation",automodel.num(0)); automodel.put(mut o,"intensity",automodel.num(1)); automodel.put(mut o,"visible",.Bool(true)); automodel.put(mut o,"blur",automodel.num(0)); automodel.put(mut o,"lightsModels",.Bool(false))
+    let l: Vec<(Vec<str>,std.json.Value)> = [(["look","sky"],o)]; let sun = t.sun_in(s,0.0,1.0); if !sun.is_null() { l.push((["look","sun"],sun)) }; t.change_world("photographed sky",l)
+}
+/// The scene's sun as a sky photo has it, turned and lit with it. Nothing when the photo has no sun.
+fn Auto.sun_in(t: Auto, s: std.json.Value, turn: f64, power: f64) -> std.json.Value {
+    let has = automodel.field(s,"sun"); if has.is_null() { return .Null }
+    let o = automodel.field(t.world.look,"sun"); if o.is_null() { o = automodel.object(); automodel.put(mut o,"softness",automodel.num(1)) }
+    automodel.put(mut o,"azimuth",automodel.real(round_turn(automodel.decimal(has,"azimuth")+turn))); automodel.put(mut o,"elevation",automodel.real(std.num.max<f64>(5.0,std.num.min<f64>(90.0,automodel.decimal(has,"elevation")))))
+    automodel.put(mut o,"color",automodel.field(has,"color")); automodel.put(mut o,"intensity",automodel.real(std.num.min<f64>(8.0,automodel.decimal(has,"intensity")*power))); o
+}
+fn round_turn(d: f64) -> f64 { let d = std.f64.round(d*10.0)/10.0; while d > 180.0 { d -= 360.0 }; while d < 0.0-180.0 { d += 360.0 }; d }
+fn Auto.sky_now(t: Auto) -> std.json.Value { let id = automodel.string(automodel.field(t.world.look,"sky"),"id"); if id == "" { return .Null }; for s in automodel.rows(t.pack.raw,"skies") { if automodel.string(s,"id") == id { return s.clone() } }; .Null }
+/// Photo and sun belong together, so the sun turns and dims with the photo.
+fn Auto.sun_along(mut t: Auto) {
+    let raw = automodel.field(t.raw_scene(t.world.id),"look"); let was = automodel.field(raw,"sky"); let sun = automodel.field(raw,"sun"); let now = automodel.field(t.world.look,"sky"); if sun.is_null() || was.is_null() || now.is_null() { return }
+    automodel.put(mut sun,"azimuth",automodel.real(round_turn(automodel.decimal(sun,"azimuth")+automodel.decimal(now,"rotation")-automodel.decimal(was,"rotation"))))
+    let from = automodel.decimal(was,"intensity",1.0); let to = automodel.decimal(now,"intensity",1.0); let own = automodel.field(t.sky_now(),"sun")
+    if from != to { let p = if from > 0.0 { automodel.decimal(sun,"intensity")*to/from } else if own.is_null() { automodel.decimal(sun,"intensity") } else { automodel.decimal(own,"intensity")*to }; automodel.put(mut sun,"intensity",automodel.real(std.num.min<f64>(8.0,std.f64.round(p*100.0)/100.0))) }
+    t.try_value(["look","sun"],sun)
+}
+fn Auto.match_sun(mut t: Auto) { let sky = automodel.field(t.world.look,"sky"); let sun = t.sun_in(t.sky_now(),automodel.decimal(sky,"rotation"),automodel.decimal(sky,"intensity",1.0)); if !sun.is_null() { t.change_world("sun of the sky photo",[(["look","sun"],sun)]) } }
+/// Skies that no scene is lit with.
+fn Auto.idle_skies(t: Auto) -> Vec<str> {
+    let used = Set.new<str>(); for s in automodel.rows(t.pack.raw,"scenes") { let _ = used.insert(automodel.string(automodel.field(automodel.field(s,"look"),"sky"),"id")) }
+    let l: Vec<str> = []; for s in automodel.rows(t.pack.raw,"skies") { let id = automodel.string(s,"id"); if !used.contains(id) { l.push(id) } }; l
+}
+
+// ---- the picture is sharp there
+fn Auto.sharpen(mut t: Auto, mut k: auto.look.Look) {
+    if !t.need_pick(mut k) { return }; let far = std.num.max<f32>(0.1,t.stage.cam.eye.minus(t.seat_of_picked().middle()).len()); let p = if automodel.has(t.world.look,"post") { part(t.world.look,"post") } else { default_of(SW_FINISH) }
+    automodel.put(mut p,"enabled",.Bool(true)); automodel.put(mut p,"depthOfField",.Bool(true)); automodel.put(mut p,"focusDistance",round5(far)); let name = called(t.picked())
+    t.change_world("focus on $name",[(["look","post"],p),(["camera"],eye_as(t.eye()))]); k.tell("$name is sharp now, and this is the start view. How much the rest blurs is under World.","World",WORLD)
+}
+
+/// True when the command was one of these.
+fn Auto.run_copies(mut t: Auto, mut k: auto.look.Look, id: u32) -> bool {
+    match id {
+        ROWS => t.start_rows(mut k)
+        ROWS_OK => t.make_rows(mut k)
+        ROWS_NOT => t.end_rows()
+        ROW_LINE | ROW_GRID | ROW_RING => t.set_row("shape",automodel.text(match id { ROW_LINE => "row", ROW_GRID => "grid", _ => "circle" }))
+        ROW_X | ROW_Z => t.set_row("axis",automodel.text(if id == ROW_X { "x" } else { "z" }))
+        FACE_IN | FACE_OUT | FACE_KEEP => t.set_row("facing",automodel.text(match id { FACE_IN => "center", FACE_OUT => "outward", _ => "keep" }))
+        ROW_GROUP => t.set_row("group",.Bool(!automodel.yes(t.copies.form,"group")))
+        PAINT => { t.side = if t.side == PAINT { t.side_last } else { PAINT }; t.lamps_shown() }
+        MATCH_SUN => t.match_sun()
+        PAINT_OFF => { t.copies.dye = .None; let l: Vec<(Vec<str>,std.json.Value)> = []; for x in t.alike() { l.push((["objects",x.id.clone(),"colors"],.Null)) }; t.change_world("colours of the model",l) }
+        SHARPEN => t.sharpen(mut k)
+        ADD_SKY => t.choosing = .Sky
+        DROP_SKIES => { let l = automodel.list(); for x in t.idle_skies() { automodel.append(mut l,automodel.text(x)) }; let i = automodel.object(); automodel.put(mut i,"pack",automodel.text(t.pack.id)); automodel.put(mut i,"skies",l); let a = t.call("pack_remove",i); t.did("removal of unused sky photos",[a]) }
+        LET_GO => t.let_go_of(mut k)
+        _ => return false
+    }
+    true
+}

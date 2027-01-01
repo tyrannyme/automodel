@@ -1,0 +1,31 @@
+#!/bin/bash
+# tools/mac/build NAME ENTRY: what tools/build does on Apple silicon, in a folder of its own.
+set -euo pipefail
+name=${1:?program name}
+entry=${2:-$name.main}
+here=$(cd "$(dirname "$0")" && pwd)
+out=${AUTO_OUT:-build}
+mkdir -p "$out/lib" build
+out=$(cd "$out" && pwd)
+if (( $# >= 2 )); then shift 2; else shift; fi
+[[ " $* " == *" --release "* || " $* " == *" --dev "* ]] || set -- --release "$@"
+work=$(mktemp -d "$PWD"/build/host.XXXXXXXX)
+trap 'rm -rf "$work"' EXIT
+blood build "$entry" "$@" --emit ir -o "$work/ir"
+"$here/../stage-headers" "$work/ir"
+cd "$work/ir"
+if compgen -G "native/p*/mac/shell_mac.m" >/dev/null; then python3 "$here/host.py"; fi
+hash=a5797a37b1adf720bcd5dcffb291edbbd5b7b14be0a3874c28e6393a655a7a3e
+gpu=${AUTO_WGPU_LIB:-${XDG_CACHE_HOME:-$HOME/.cache}/blood/v1/pkgs/native/$hash/lib}
+# Programs without auto.stage have no archive in Blood's cache on a fresh runner.
+if [[ -z ${AUTO_WGPU_LIB:-} && ! -f "$gpu/libwgpu_native.dylib" ]]; then
+    curl -fsSL https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-macos-aarch64-release.zip -o wgpu.zip
+    echo "$hash  wgpu.zip" | shasum -a 256 -c -
+    unzip -q wgpu.zip 'lib/libwgpu_native.dylib' 'include/*' -d wgpu
+    gpu="$PWD/wgpu/lib"
+fi
+cp "$gpu/libwgpu_native.dylib" ../gpu
+mv ../gpu "$out/lib/libwgpu_native.dylib"
+export AUTO_WGPU_LIB=$gpu
+CC="$here/clang" JOBS=${BLOOD_JOBS:-4} sh bootstrap.sh
+mv blood0 "$out/$name"

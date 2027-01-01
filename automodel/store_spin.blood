@@ -1,0 +1,75 @@
+namespace automodel
+
+fn gif_frames(mut child: std.sys.IoChild,frames: [Vec<u8>],step: u64) needs { std.sys.Process } fails { Problem } {
+    for i in 0..frames.len() {
+        checkpoint()?
+        if i%step==0 { child.write_all(frames[i]) ?? fail failed("Cannot write the turning picture") }
+    }
+}
+
+fn store_gif(path: str,frames: [Vec<u8>],mut notes: std.json.Value) needs { Host } fails { Problem } {
+    for attempt in 0..4 {
+        checkpoint()?
+        let colors=[256u64,128,64,64][attempt]
+        let step=if attempt==3 { 2u64 } else { 1u64 }
+        let graph="split[a][b];[a]palettegen=max_colors=$colors:reserve_transparent=0[p];[b][p]paletteuse=dither=bayer:bayer_scale=3"
+        let args: Vec<str>=["ffmpeg","-nostdin","-v","error","-y","-f","rawvideo","-pix_fmt","rgba","-s","630x500","-r","9/$step","-i","pipe:0","-filter_complex_threads","1","-filter_complex",graph,"-loop","0","-final_delay","${11*step}",path.clone()]
+        let opts=std.sys.SpawnOptions.piped()
+        opts.stderr=.Null
+        opts.stdout=.Null
+        let child=std.sys.spawn_io(std.sys.argv_command(args),opts) ?? fail Problem { code:"missing",message:"Install FFmpeg to encode the turning picture." }
+        try { gif_frames(mut child,frames,step)? }
+        catch { Problem { code,message,next,details } => { std.sys.IoChild.abort(move child); fail Problem { code,message,next,details } } }
+        finish_video(move child)?
+        let stat=std.sys.Fs.lstat(path) ?? fail failed("No turning picture")
+        if stat.len<=3000000 {
+            if attempt!=0 { append(mut notes,text("The GIF uses $colors colours and ${36/step} frames to fit in 3 MB.")) }
+            return
+        }
+    }
+    fail failed("Even with 64 colours and 18 frames the GIF exceeds 3 MB")
+}
+
+fn store_scene(folder: str,p: std.json.Value,s: std.json.Value,path: str,spin: bool,mut notes: std.json.Value) needs { Host } fails { Problem } {
+    let scene=s.clone()
+    let look=field(s,"look")
+    let floor=field(look,"floor")
+    if string(floor,"show")=="grid" {
+        put(mut floor,"show",text("plain"))
+        put(mut look,"floor",move floor)
+    }
+    let camera=field(s,"camera")
+    let shot=parsed(r#"{"film":{"seconds":4,"orbit":360}}"#)?
+    if spin {
+        let target=xyz(camera,"target")
+        let delta=xyz(camera,"position").minus(target)
+        let dist=delta.len().to_f64()
+        let start=store_camera(target,std.f64.atan2(delta.x.to_f64(),delta.z.to_f64()),40.0,dist*2.4)
+        put(mut camera,"position",field(start,"position"))
+        if has(camera,"viewHeight") {
+            let h=decimal(camera,"viewHeight")
+            put(mut camera,"viewHeight",real(h*2.4))
+        }
+        let post=field(look,"post")
+        if yes(post,"depthOfField") {
+            let focus=decimal(post,"focusDistance",dist)
+            put(mut post,"focusDistance",real(focus+1.4*dist))
+            put(mut look,"post",move post)
+        }
+        put(mut shot,"camera",camera.clone())
+    }
+    put(mut scene,"look",move look)
+    let data=ViewData {}
+    defer release_view(data)
+    load_view(mut data,folder,p,scene)?
+    if data.set.items.is_empty() { fail bad("The scene needs a visible model") }
+    // The small cover keeps traced lighting and both halves of the denoiser.
+    if !spin { return save(path,draw_png(data,camera,data.look,630,500,8)?)? }
+    let frames=Vec.new<Vec<u8>>()
+    for i in 0..36 {
+        checkpoint()?
+        frames.push(movie_frame(mut data,folder,p,scene,shot,630,500,i.to_f64()/36.0)?)
+        std.sys.Clock.sleep(std.time.millis(16))
+    }
+    store_gif(path,frames,mut notes)?
+}

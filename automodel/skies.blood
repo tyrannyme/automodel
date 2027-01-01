@@ -1,0 +1,63 @@
+namespace automodel
+
+fn sky_dimensions(bytes: [u8],ext: str) -> std.json.Value fails { Problem } {
+    let width = 0u64
+    let height = 0u64
+    if ext=="hdr" && (std.bytes.starts_with(bytes,"#?RADIANCE") || std.bytes.starts_with(bytes,"#?RGBE")) {
+        let start = 0u64
+        for i in 0..std.num.min(bytes.len(),65536u64) {
+            if bytes[i]!=10 { continue }
+            let line = std.bytes.to_str(bytes[start..i]) ?? break
+            start=i+1
+            let words = line.trim().split(" ")
+            if words.len()==4 && words[0].ends_with("Y") && words[2].ends_with("X") {
+                height = std.num.parse_u64(words[1]) ?? 0
+                width = std.num.parse_u64(words[3]) ?? 0
+                break
+            }
+        }
+    }
+    if ext=="exr" && bytes.len()>8 && std.bytes.load_u32_le(bytes,0)==20000630 {
+        let i=8u64
+        while i+37<=bytes.len() && i<65536 {
+            if std.bytes.starts_with(bytes[i..],"dataWindow\0box2i\0") {
+                width=std.bytes.load_u32_le(bytes,i+29).to_u64()+1
+                height=std.bytes.load_u32_le(bytes,i+33).to_u64()+1
+                break
+            }
+            i+=1
+        }
+    }
+    if width==0 || height==0 { fail failed("Cannot read this environment map") }
+    let result = object()
+    put(mut result,"width",num(width))
+    put(mut result,"height",num(height))
+    result
+}
+
+fn sky_add(folder: str,mut p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let file = required_string(input,"file")?
+    let ext = std.text.lower(suffix(file))
+    if ext!="hdr" && ext!="exr" { fail bad("Choose an HDR or EXR file") }
+    if !present(file)? { fail missing("No file $file") }
+    let bytes = read_bytes(file)?
+    let digest = hash(bytes)
+    if find_by(rows(p,"skies"),"sha256",digest) is .Some(prior) { return project(prior,"id name type width height bytes sun") }
+    let sky = sky_dimensions(bytes,ext)?
+    let id = new_id()?
+    put(mut sky,"id",text(id))
+    put(mut sky,"name",text(string(input,"name",file_title(file))))
+    put(mut sky,"type",text(ext))
+    put(mut sky,"bytes",num(bytes.len()))
+    put(mut sky,"sha256",text(digest))
+    put(mut sky,"createdAt",text(now()))
+    if ext=="hdr" { measure_sun(mut sky,decode_sky(bytes,0.0)?)? }
+    else { put(mut sky,"scale",num(1)) }
+    maybe(mut sky,"provenance",field(input,"provenance"))
+    directory("$folder/skies")?
+    save("$folder/skies/$id.$ext",bytes)?
+    let answer = project(sky,"id name type width height bytes sun")
+    let at = rows(p,"skies").len()
+    replace_row(mut p,"skies",at,move sky)
+    answer
+}

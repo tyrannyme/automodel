@@ -1,0 +1,32 @@
+namespace automodel.window
+
+fn le(mut out: Vec<u8>, bits: u32) { for k in 0..4u32 { out.push(((bits >> (k*8)) & 255).to_u8()) } }
+
+test "a mould puts every corner where the core puts it" {
+    // three corners: on two bones, on one bone, and one that no bone pulls. The face raises them, and the same mesh stands
+    // a second time without bones, turned inside out by its parent.
+    let bin: Vec<u8> = []
+    for x in [0.0f32,0.0,0.0, 1.0,0.0,0.0, 0.0,1.0,0.5,  0.0,0.0,1.0, 0.0,1.0,0.0, 0.6,0.8,0.0,  0.5,0.5,0.0,0.0, 0.0,3.0,0.0,0.0, 0.0,0.0,0.0,0.0,  0.0,0.2,0.0, 0.0,0.4,0.0, 0.1,0.0,0.0] { le(mut bin,std.f32.to_bits(x)) }
+    for b in [0u8,1,0,0, 0,1,0,0, 1,1,1,1] { bin.push(b) }
+    let doc = automodel.parsed(r#"{"scene":0,"scenes":[{"nodes":[0,1,3]}],
+        "nodes":[{"translation":[0,1,0],"rotation":[0,0,0.6,0.8],"children":[2]},{"mesh":0,"skin":0,"translation":[5,0,0]},{"translation":[1,0,0],"rotation":[0.6,0,0,0.8],"scale":[1,2,1]},{"scale":[-1,1,1],"children":[4]},{"mesh":0,"translation":[0,0,2]}],
+        "skins":[{"joints":[0,2]}],
+        "meshes":[{"weights":[0.5],"primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"WEIGHTS_0":2,"JOINTS_0":4},"targets":[{"POSITION":3}]}]}],
+        "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},{"bufferView":1,"componentType":5126,"count":3,"type":"VEC3"},{"bufferView":2,"componentType":5126,"count":3,"type":"VEC4"},{"bufferView":3,"componentType":5126,"count":3,"type":"VEC3"},{"bufferView":4,"componentType":5121,"count":3,"type":"VEC4"}],
+        "bufferViews":[{"byteOffset":0},{"byteOffset":36},{"byteOffset":72},{"byteOffset":120},{"byteOffset":156}]}"#)?
+    let m = mould_of(doc,bin)?; assert m.pieces.len() == 2
+    // and another pose than the one that it was made of
+    let posed = doc.clone(); let turned = automodel.rows(doc,"nodes")[2].clone(); automodel.put(mut turned,"rotation",list_of([0.0,0.6,0.0,0.8]))
+    let all = automodel.list(); for i in 0..5u64 { automodel.append(mut all,if i == 2 { turned.clone() } else { automodel.rows(doc,"nodes")[i].clone() }) }; automodel.put(mut posed,"nodes",move all)
+    for d in [doc.clone(),posed.clone()] {
+        let one = automodel.mesh_data(d,bin,[],std.u64.MAX,"",.Null)?.corners; let two = m.cast(d,bin)?; assert one.len() == 72; assert two.len() == 72
+        for i in 0..72u64 { assert std.f32.abs(one[i]-two[i]) < 0.000001 }
+    }
+    assert std.f32.abs(m.cast(posed,bin)?[48]-m.cast(doc,bin)?[48]) > 0.01
+}
+test "a thing on a plain ground is told from a scene" {
+    let w: u64 = 40; let h: u64 = 30; let px: Vec<u8> = Vec.filled(w*h*4,250u8)
+    for y in 8..22 { for x in 10..30 { for n in 0..3 { px[(y*w+x)*4+n] = 40 } } }; assert on_plain(px,w,h)
+    for y in 0..h { for x in 0..w { px[(y*w+x)*4+3] = 0; px[(y*w+x)*4] = (x*y%251).to_u8() } }; assert on_plain(px,w,h)
+    for y in 0..h { for x in 0..w { px[(y*w+x)*4+3] = 255; px[(y*w+x)*4] = if y > 14 { 90 } else { 210 } } }; assert !on_plain(px,w,h)
+}

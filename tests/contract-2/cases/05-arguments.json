@@ -2,7 +2,7 @@
   {
     "name": "ways to give the same input",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -99,7 +99,7 @@
   {
     "name": "lists",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -162,7 +162,7 @@
   {
     "name": "mistakes",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -231,7 +231,7 @@
   {
     "name": "one or many",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {

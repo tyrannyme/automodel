@@ -1,0 +1,94 @@
+[
+  {
+    "name": "how a pack looks comes first",
+    "env": { "AUTOMODEL_PACK": "Every field" },
+    "steps": [
+      { "write": { "${library}": { "copy": "fixtures/format-2" } } },
+      {
+        "write": {
+          "${library}/packs/00000001-0000-4000-8000-000000000001/remarks/00000001-0015-4000-8000-000000000011.json": "{\"id\": \"00000001-0015-4000-8000-000000000011\", \"createdAt\": \"2026-01-04T03:11:00.000Z\", \"updatedAt\": \"2026-01-04T03:11:00.000Z\", \"state\": \"waiting\", \"text\": \"More worn wood everywhere.\", \"marks\": [], \"picks\": [], \"answers\": []}",
+          "${library}/packs/00000001-0000-4000-8000-000000000001/remarks/00000001-0015-4000-8000-000000000012.json": "{\"id\": \"00000001-0015-4000-8000-000000000012\", \"createdAt\": \"2026-01-04T03:12:00.000Z\", \"updatedAt\": \"2026-01-04T03:12:00.000Z\", \"state\": \"done\", \"text\": \"Settled long ago.\", \"marks\": [], \"picks\": [], \"answers\": []}",
+          "${library}/packs/00000001-0000-4000-8000-000000000001/remarks/00000001-0015-4000-8000-000000000013.json": "{\"id\": \"00000001-0015-4000-8000-000000000013\", \"createdAt\": \"2026-01-04T03:13:00.000Z\", \"updatedAt\": \"2026-01-04T03:13:00.000Z\", \"state\": \"waiting\", \"text\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"marks\": [], \"picks\": [], \"answers\": []}"
+        }
+      },
+      {
+        "run": ["pack", "show"],
+        "out": {
+          "palettes": [
+            {
+              "id": "<id>",
+              "name": "Garden",
+              "colors": { "$has": [{ "name": "<text>", "color": "re:^#[0-9a-f]{6}$" }] }
+            }
+          ],
+          "notes": [{ "id": "<id>", "title": "Planks" }],
+          "references": {
+            "items": { "$has": [{ "name": "Planks", "note": "The grain to copy." }] }
+          },
+          "packRemarks": {
+            "total": 2,
+            "items": [
+              {
+                "id": "00000001-0015-4000-8000-000000000011",
+                "text": "More worn wood everywhere."
+              },
+              { "text": "re:^x{490,500}…?$" }
+            ]
+          },
+          "release": { "license": "CC-BY-4.0", "next": "<none>" }
+        }
+      },
+      {
+        "run": ["pack", "show", "--json"],
+        "text": "re:^\\{\"id\".*\"name\".*\"style\".*\"triangleBudget\".*\"noTextures\".*\"palettes\".*\"notes\":\\[.*\"references\".*\"documents\".*\"packRemarks\".*\"checkpoint\".*\"world\".*\"models\".*\"modules\".*\"scenes\".*\"captures\".*\"release\""
+      },
+      { "run": ["pack", "show", "A new pack"], "out": { "packRemarks": "<none>" } }
+    ]
+  },
+  {
+    "name": "a long licence in short",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      {
+        "write": {
+          "licence.txt": "A licence of our own.\nYou may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. You may use the models in games. "
+        }
+      },
+      {
+        "run": ["pack", "create", "Market", "--license", "@licence.txt"],
+        "out": {
+          "release": {
+            "license": "re:^A licence of our own\\.[^]{180,220}$",
+            "next": "re:pack check"
+          }
+        }
+      },
+      {
+        "run": ["pack", "edit", "--release-notes", "@licence.txt"],
+        "out": {
+          "release": {
+            "notes": "re:^A licence of our own\\.[^]{180,220}$",
+            "next": "re:pack check"
+          }
+        }
+      },
+      {
+        "run": ["pack", "show"],
+        "out": {
+          "release": {
+            "license": "re:^A licence of our own\\.[^]{180,220}$",
+            "next": "re:pack check"
+          }
+        }
+      },
+      {
+        "run": ["pack", "check"],
+        "exit": 8,
+        "out": {
+          "license": "re:^A licence of our own\\.[^]{1000,}$",
+          "releaseNotes": "re:^A licence of our own\\.[^]{1000,}$"
+        }
+      }
+    ]
+  }
+]

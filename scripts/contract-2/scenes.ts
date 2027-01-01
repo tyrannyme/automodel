@@ -49,12 +49,15 @@ const looks = { "colors?": orNull(slotColors), "pose?": orNull(pose) };
 const arrays = list(
   object({
     shape: oneOf("row|grid|circle|chain|spots|map"),
-    "count?": int({ minimum: 1, maximum: 200 }, "Run repetitions for chain, otherwise total."),
+    "count?": int(
+      { minimum: 1, maximum: 200 },
+      "Run repetitions for chain, otherwise total, with the objects copied.",
+    ),
     "spacing?": either(
       [scale, list(scale, { minItems: 2, maxItems: 2 })],
       "Row, grid: metres between origins; a grid also takes [X, Z].",
     ),
-    "axis?": oneOf("x|z", "Row: its direction, x by default."),
+    "axis?": oneOf("x|z", { default: "x" }, "Row: its direction."),
     "columns?": int(
       { minimum: 1, maximum: 200 },
       "Grid: objects per row along X; about √count by default.",
@@ -62,11 +65,11 @@ const arrays = list(
     "radius?": number({ exclusiveMinimum: 0 }, "Circle: metres from the centre."),
     "facing?": oneOf(
       "center|outward",
-      "Circle: turn fronts (+Z) to the centre or away; omit to keep.",
+      "Circle: turn fronts (+Z) to the centre or away; omit to keep. Copied objects stay: the ring lies in front of them, or behind.",
     ),
     "part?": text(
       { minLength: 1 },
-      "One kit node, or * for all separateParts in a row, grid or circle without count.",
+      "One kit node of model, or * for all separateParts in a row, grid or circle without count.",
     ),
     "legend?": names(
       named(),
@@ -125,7 +128,11 @@ const merged = (name: string, ...given: string[]): Schema =>
 const { id: _id, ...skyFields } = saved("look").properties.sky.properties;
 const look = object(
   {
-    "preset?": oneOf("studio|day|warm|dusk|night", "Sets everything but sky, before the rest."),
+    "preset?": oneOf(
+      "studio|morning|golden|sunset|mist|moonlight",
+      { also: { day: "morning", warm: "golden", dusk: "sunset", night: "moonlight" } },
+      "Sets the light, before the rest. Keeps sky, post, floor.show and a chosen floor color.",
+    ),
     "background?": color(),
     "gradient?": orNull(merged("gradient")),
     "sky?": orNull(
@@ -153,7 +160,12 @@ const look = object(
 );
 
 const newId = named("Leave out for a new one.");
-const light = changed(saved("light"), { "id?": newId, "enabled?": bool({ default: true }) });
+const light = changed(saved("light"), {
+  "id?": newId,
+  "decay?": { ...saved("light").properties.decay, default: 2 },
+  "castShadow?": bool({ default: false }),
+  "enabled?": bool({ default: true }),
+});
 const emitter = changed(saved("emitter"), {
   "id?": newId,
   "seed?": int({ default: 1, minimum: 0, maximum: 2147483647 }),
@@ -203,10 +215,13 @@ const seen = {
 };
 const counted = object({ id, name: text(), objects: int() });
 
+const { fps, ...ofFilm } = saved("film").properties;
 const film = {
   ...saved("film"),
+  required: ["seconds"],
   properties: {
-    ...saved("film").properties,
+    ...ofFilm,
+    fps: { ...fps, default: 30 },
     objects: { ...saved("film").properties.objects, items: saved("motion") },
   },
   description:
@@ -296,7 +311,7 @@ export const scenes: Operation[] = [
     listedFields: ["pack", "scene", "clear", "add", "change", "remove"],
     summary: "Place, move, group and light models in a scene, with terrain and water",
     description:
-      'Batch scene edits, all or nothing. Metres, Y up, +Z front, degrees. Place origins or named kit parts. arrays repeats parts or maps tiles. clear removes objects first. look takes { preset }: studio, day, warm, dusk or night. colors uses scene_show { include: ["colors"] } slots, null resets one. View with scene_capture.',
+      'Batch scene edits, all or nothing. Metres, Y up, +Z front, degrees. Place origins or named kit parts. arrays repeats parts or maps tiles. clear removes objects first. look takes { preset }: studio, morning, golden, sunset, mist or moonlight. colors uses scene_show { include: ["colors"] } slots, null resets one. View with scene_capture.',
     input: {
       "scene?": named(),
       "clear?": yes("Remove every object first."),
@@ -378,6 +393,7 @@ export const scenes: Operation[] = [
     rules: [
       "Its parts apply in the order of the fields here.",
       "One call adds at most 1,000 objects. Everything in it is saved, or nothing.",
+      "An array takes model or objects, not both, and only the fields that its shape uses.",
       "An object of add has part or pose, not both.",
       "If scene is left out and the pack has none, it is made, with the name Scene.",
     ],
@@ -397,7 +413,7 @@ export const scenes: Operation[] = [
       align: [{ objects: [A, B], axis: "y", to: "min" }],
       distribute: [{ objects: [A, B], axis: "x", gap: 0.5 }],
       groups: [{ name: "Stall", objects: [A, B] }],
-      look: { preset: "dusk", sun: { elevation: 12, intensity: 2 }, post: { enabled: true } },
+      look: { preset: "sunset", sun: { elevation: 12, intensity: 2 }, post: { enabled: true } },
       terrain: {
         shape: "disc",
         width: 20,
@@ -450,6 +466,7 @@ export const scenes: Operation[] = [
       created: page(changed(shownObject(), { model: undefined })),
       "groups?": list(ref("GroupInList"), "Those the call made or changed."),
       "look?": { ...saved("scene").properties.look, description: "If the call changed it." },
+      "notes?": list(text(), "Such as a light that an object shuts in."),
     }),
   },
   {
@@ -529,7 +546,7 @@ export const scenes: Operation[] = [
     changes: "adds",
     summary: "Render a scene to a picture, or film a shot, saved in the pack and to a file",
     description:
-      "Render a scene from its camera, with traced light, and save the PNG in the pack. shot looks through a saved shot; format webm or gif films it. to also writes the file there.",
+      "Render a scene from its camera, with traced light, and save the PNG in the pack. shot looks through a saved shot; format webm or gif films it, in the quick look that scene_shot shows, or with traced: true in traced light. to also writes the file there.",
     input: {
       "scene?": named(),
       "shot?": named("Instead of the scene's camera."),
@@ -539,6 +556,9 @@ export const scenes: Operation[] = [
         "png|webm|gif",
         { default: "png" },
         "A GIF is far larger than a WebM: film it smaller.",
+      ),
+      "traced?": bool(
+        "Trace the light of every frame of a film, which takes far longer. A PNG always is.",
       ),
       ...writes("Also write it here: a folder, or a file with the format's ending."),
     },

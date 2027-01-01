@@ -1,0 +1,67 @@
+namespace automodel
+
+test "the seeded volume is stable while snow falls and dust rises" {
+    let box=auto.stage.v3(4.0,12.0,2.0)
+    for preset in ["snow","fireflies","embers","dust"] {
+        let seed=124u64
+        let a=weather_dot(mut seed,preset,box,0.1,0.0)
+        let after=seed
+        seed=124
+        let b=weather_dot(mut seed,preset,box,0.1,0.1)
+        assert seed==after
+        assert a.diameter==b.diameter
+        assert a.alpha>=0.0 && b.alpha<=1.0
+        if preset=="snow" { assert b.at.y<a.at.y }
+        if preset=="dust" || preset=="embers" { assert b.at.y>a.at.y }
+    }
+    assert drift(6.0,-3.5)==2.5 && drift(6.0,9.0)== -3.0
+}
+
+test "weather coordinates and light agree with the seeded scene" {
+    let scene=parsed(r##"{"particles":[{"preset":"fireflies","count":2,"seed":7,"size":0.1,"center":[2,1,0],"bounds":[1,1,1],"speed":0.6,"color":"#00ff00"}]}"##)?
+    let points=Vec.new<WeatherDot>()
+    weather_frame(mut points,scene,0.0)
+    assert points.len()==2 && points[0].add
+    assert points[0].color.y==1.0 && points[0].color.x==0.0
+    assert std.f32.abs(points[0].alpha-0.6705158)<0.00001
+    assert std.f32.abs(points[0].diameter-0.0943313)<0.00001
+}
+
+test "billboards scale with depth and keep both blend modes" {
+    let lens=auto.stage.Lens { cam:auto.stage.Camera { eye:auto.stage.v3(0.0,0.0,2.0),at:auto.stage.V3 {} },w:640.0,h:360.0,radius:1.0,fov:90.0 }
+    let c=canvas_axes(lens)
+    let a=WeatherDot { at:auto.stage.V3 {},diameter:1.0,color:auto.stage.v3(1.0,0.0,0.0),alpha:1.0,add:true }
+    let b=a
+    b.add=false
+    let out=Vec.new<Band>()
+    weather_bands(mut out,c,[a,b])
+    assert out.len()==2
+    assert std.f32.abs(out[0].first.half.len()*360.0/4.0-32.0)<0.0001
+    let batch=stage_effects(lens,[a,b],[])
+    assert batch.batches.len()==2 && !batch.batches[0].adds && batch.batches[1].adds
+    assert batch.corners.len()==108 && batch.batches[1].first==6
+}
+
+test "separate ribbons never connect even with interleaved births" {
+    let lens=auto.stage.Lens { cam:auto.stage.Camera { eye:auto.stage.v3(0.0,0.0,2.0),at:auto.stage.V3 {} },w:640.0,h:360.0,radius:1.0,fov:90.0 }
+    let dots=Vec.new<Fleck>()
+    for i in 0..5 {
+        let at=auto.stage.v3((i%2).to_f32(),(i/2).to_f32(),0.0)
+        dots.push(Fleck { shape:"ribbon",at,tail:at,color:auto.stage.v3(255.0,0.0,0.0),radius:0.1,alpha:1.0,turn:0.0,trail:i%2,serial:i })
+    }
+    let out=Vec.new<Band>()
+    effect_bands(mut out,canvas_axes(lens),dots)
+    assert out.len()==3
+    for band in out {
+        assert band.first.center.x==band.last.center.x
+        assert band.last.center.y-band.first.center.y==1.0
+    }
+}
+
+test "only a dielectric that opts out of specular light is dull" {
+    let m=parsed(r#"{"extensions":{"KHR_materials_specular":{"specularFactor":0}}}"#)?
+    let pbr=parsed(r#"{"metallicFactor":0}"#)?
+    assert stage_metal(m,pbr)== -1.0
+    assert stage_metal(object(),pbr)==0.0
+    assert stage_metal(m,object())==1.0
+}

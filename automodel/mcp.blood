@@ -1,0 +1,210 @@
+namespace automodel
+
+fn tools_list(spec: std.json.Value,all: bool) -> std.json.Value {
+    let mcp = field(spec,"mcp")
+    let result = object()
+    let tools = list()
+    if all {
+        for own in rows(mcp,"own") { if string(own,"name") == "guide" { append(mut tools,own.clone()) } }
+        for op in rows(spec,"operations") {
+            if !yes(op,"person") { append(mut tools,tool_entry(op,false)) }
+        }
+        append(mut tools,std.json.Value.parse(r#"{"name":"doctor","description":"Check the installation and the selected library.","inputSchema":{"type":"object","properties":{}}}"#) ?? .Null)
+    } else {
+        for name in rows(mcp,"listed") {
+            let id = name.as_str() ?? ""
+            if find_by(rows(mcp,"own"),"name",id) is .Some(own) { append(mut tools,own.to_owned()) }
+            else if find_by(rows(spec,"operations"),"name",id) is .Some(op) { append(mut tools,tool_entry(op,true)) }
+        }
+    }
+    put(mut result,"tools",move tools)
+    result
+}
+
+fn tool_entry(op: std.json.Value,short: bool) -> std.json.Value {
+    let item = project(op,"name description input=inputSchema")
+    let annotations = field(op,"annotations")
+    if !yes(annotations,"readOnlyHint") { drop_key(mut annotations,"readOnlyHint") }
+    maybe(mut item,"annotations",move annotations)
+    if short && has(op,"listedFields") {
+        let fields = Set.new<str>()
+        for name in rows(op,"listedFields") { let _ = fields.insert(name.as_str() ?? "") }
+        let schema = field(op,"input")
+        let props = object()
+        let first = ""
+        if field(schema,"properties") is .Object { keys,values } {
+            for i in 0..keys.len() {
+                let key = keys.get(i)
+                if fields.contains(key) { put(mut props,key,values.get(i).clone()) }
+                else {
+                    if first == "" { first = key.clone() }
+                    put(mut props,key,project(values.get(i),"type"))
+                }
+            }
+        }
+        put(mut schema,"properties",move props)
+        put(mut item,"inputSchema",move schema)
+        if first != "" {
+            let name = string(op,"name")
+            let suffix = "Fields with no more than a type here have their shape in find_tools { query: \"$name.$first\" }, or all of them in { query: \"$name\" }."
+            put(mut item,"description",text("${string(op,"description")} $suffix"))
+        }
+    }
+    item
+}
+
+fn find_tools(spec: std.json.Value,query: str,home: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let result = object()
+    let tools = list()
+    let scores = Vec.new<std.json.Value>()
+    let words = std.text.lower(query.replace(","," ")).split(" ")
+    for op in rows(spec,"operations") {
+        if yes(op,"person") { continue }
+        let name = string(op,"name")
+        if name == query { return project(op,"name description input annotations") }
+        if query.starts_with("$name.") {
+            let prop = field(field(field(op,"input"),"properties"),query[name.len()+1..])
+            if !prop.is_null() {
+                let item = project(prop,"description")
+                put(mut item,"name",text(query))
+                put(mut item,"input",text(prop.encode()))
+                return item
+            }
+        }
+        let haystack = std.text.lower("$name ${string(op,"summary")} ${string(op,"description")}")
+        let score = 0u64
+        let head = std.text.lower("$name ${string(op,"summary")}")
+        for word in words { if word.len()>=2 && haystack.contains(word) { score += if head.contains(word) { 3 } else { 1 } } }
+        if score>0 {
+            let entry = project(op,"name summary")
+            put(mut entry,"score",num(score))
+            scores.push(move entry)
+        }
+    }
+    scores.sort_by { a,b => index_of(b,"score").cmp(index_of(a,"score")) }
+    for item in scores { if tools.len() < 10 { append(mut tools,project(item,"name summary")) } }
+    put(mut result,"tools",move tools)
+    guide_hits(mut result,home,query,true)?
+    put(mut result,"next",text("Use find_tools with a tool name for its input."))
+    result
+}
+
+fn mcp_call(inv: Invocation,home: str,spec: std.json.Value,params: std.json.Value,mut connections: Vec<Client>) -> std.json.Value needs { Host } fails { Problem } {
+    let name = string(params,"name")
+    let input = if has(params,"arguments") { field(params,"arguments") } else { object() }
+    if name == "call_tool" {
+        check_tool_keys(spec,name,input)?
+        name = required_string(input,"name")?
+        input = if has(input,"input") { field(input,"input") } else { object() }
+        if input.is_str() { input = parsed(input.as_str() ?? "")? }
+    }
+    if !input.is_object() { fail bad("Expected an object") }
+    if name=="guide" || name=="doctor" || name=="find_tools" { check_tool_keys(spec,name,input)? }
+    if name == "find_tools" { return find_tools(spec,string(input,"query"),home)? }
+    if name == "doctor" { return doctor(inv.library,home) }
+    if name == "guide" { return text(guide_text(home,input)?) }
+    if find_by(rows(spec,"operations"),"name",name) is .Some(op) {
+        if yes(op,"person") { fail bad("Unknown tool $name") }
+        check_input(op,mut input,true)?
+    } else if name != "doctor" { fail bad("Unknown tool $name. Use find_tools to search for it.") }
+    let request = object()
+    put(mut request,"name",text(name))
+    put(mut request,"mcp",.Bool(true))
+    if find_by(rows(spec,"operations"),"name",name) is .Some(meta) && is_job(meta,input) { put(mut request,"job",.Bool(true)) }
+    anchor_files(mut input,name)
+    put(mut request,"input",move input)
+    put(mut request,"owner",text(inv.owner))
+    if inv.standalone {
+        let result=standalone(inv.library,home,request)?
+        mcp_steps(mut result,name,field(request,"input"))
+        return result
+    }
+    let client = connections.pop_linear() ?? connect_engine(inv.library,appimage())?
+    if !online(client) {
+        disconnect(move client)
+        client = connect_engine(inv.library,appimage())?
+    }
+    let response = try { await_reply(client,request,true)? } catch {
+        Problem { code,message,next,details } => {
+            disconnect(move client)
+            fail Problem { code,message,next,details }
+        }
+    }
+    connections.push_linear(move client)
+    mcp_steps(mut response,name,field(request,"input"))
+    response
+}
+
+fn mcp_hint(mut result: std.json.Value,params: std.json.Value) {
+    if !has(result,"error") { return }
+    let err=field(result,"error")
+    let name=string(params,"name")
+    if name=="call_tool" { name=string(field(params,"arguments"),"name","call_tool") }
+    let next=string(err,"next")
+    // No tool converts a library: an agent needs the command, or a person, for that.
+    if next!="" && (!next.contains("$COMMAND ") || next.contains("$COMMAND library convert")) { return }
+    let hint=if name=="guide" { r#"Use guide { topic: "list" } to see all topics."# }
+        else if string(err,"code")=="needs_person" { "Ask the person to judge this review." }
+        else if next.contains("$COMMAND model refine") && next.contains("--no-save") { "Use model_refine with the same code and save set to false." }
+        else if next.contains("$COMMAND pack list") || next.contains("$COMMAND pack create") { "Use pack_list {} to check pack names and IDs." }
+        else if next.contains("$COMMAND pack check") { "Use pack_check with the same pack to see each blocker." }
+        else { "Use find_tools { query: ${quoted(name)} } for names and inputs." }
+    put(mut err,"next",text(hint))
+    put(mut result,"error",move err)
+}
+
+fn content_of(move result: std.json.Value) -> std.json.Value needs { std.sys.Fs } {
+    let out = object()
+    if has(result,"error") { put(mut out,"isError",.Bool(true)) }
+    let attached=checked_pictures(mut result,true)
+    let parts = list()
+    let part = object()
+    put(mut part,"type",text("text"))
+    put(mut part,"text",text(result.as_str() ?? result.encode()))
+    append(mut parts,move part)
+    for img in attached { append(mut parts,img.clone()) }
+    put(mut out,"content",move parts)
+    out
+}
+
+fn mcp(move inv: Invocation,home: str,spec: std.json.Value) needs { Host } fails { Problem,std.sys.IoError } {
+    let meta = field(spec,"mcp")
+    let lines = std.io.StdinLineReader.new(std.io.Options { max_line_bytes: 16777216 })
+    let connections = Vec.new_linear<Client>()
+    defer { Vec.drain_with(move connections) { move c => disconnect(move c) } }
+    let random = new_id()?
+    while (lines.next_line() ?? .None) is .Some(line) {
+        let req = std.json.Value.parse(line) ?? .Null
+        if req.is_object() && !has(req,"id") { continue }
+        let method = string(req,"method")
+        let params = field(req,"params")
+        let reply = object()
+        put(mut reply,"jsonrpc",text("2.0"))
+        put(mut reply,"id",field(req,"id"))
+        let answer = object()
+        if method == "initialize" {
+            let info = object()
+            put(mut info,"name",text(COMMAND))
+            put(mut info,"version",text(package_version(home)))
+            put(mut answer,"serverInfo",move info)
+            put(mut answer,"capabilities",parsed(r#"{"tools":{}}"#)?)
+            put(mut answer,"instructions",field(meta,"instructions"))
+            let protocols = rows(meta,"protocols")
+            let chosen = if protocols.is_empty() { "2025-11-25" } else { protocols[0].as_str() ?? "" }
+            for protocol in protocols { if protocol.as_str() == .Some(string(params,"protocolVersion")) { chosen = string(params,"protocolVersion") } }
+            put(mut answer,"protocolVersion",text(chosen))
+            if inv.owner == "shell" { inv.owner = "${string(field(params,"clientInfo"),"name","client")}-${random[0..4]}" }
+        } else if method == "tools/list" { answer = tools_list(spec,inv.all) }
+        else if method == "tools/call" && has(params,"name") {
+            let result = try { mcp_call(inv,home,spec,params,mut connections)? } catch {
+                Problem { code,message,next,details } => error_result(Problem { code,message,next,details })
+            }
+            mcp_hint(mut result,params)
+            answer = content_of(move result)
+        } else if method != "ping" {
+            put(mut reply,"error",parsed(r#"{"code":-32601,"message":"Unknown method or malformed request"}"#)?)
+        }
+        if !has(reply,"error") { put(mut reply,"result",move answer) }
+        std.sys.Stdio.write_out("$reply\n")?
+    }
+}

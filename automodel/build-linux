@@ -1,0 +1,34 @@
+#!/bin/bash
+# Run from anywhere with the pinned helper archive as the only argument.
+set -euo pipefail
+if [[ $# != 1 ]]; then
+    echo 'Usage: build-linux /path/to/small-linux-1a3f2d5.tar.zst' >&2
+    exit 2
+fi
+archive=$(realpath "$1")
+cd "$(dirname "$0")"
+expected=$(awk '$2=="small-linux-1a3f2d5.tar.zst" {print $1}' vendor/SOURCE.md)
+printf '%s  %s\n' "$expected" "$archive" | sha256sum --check -
+# A worker can still have the old code mapped during a rebuild. Stage
+# each file beside the destination and publish it with a rename.
+mkdir -p ../out
+stage=$(mktemp -d ../out/.build.XXXXXXXX)
+trap 'rm -rf -- "$stage"' EXIT
+mkdir -p "$stage/flesh/examples"
+cp ../node_modules/flesh/docs/{guide,moving}.md ../node_modules/flesh/LICENSE* "$stage/flesh/"
+cp ../node_modules/flesh/examples/*.ts "$stage/flesh/examples/"
+source vendor/linux/environment
+BLOOD_CC="$PWD/link-linux" blood build automodel.main --release -o "$stage/automodel"
+wgpu=$(awk -F'"' '/target: "linux-x64"/ {print $6}' pkg/stage/package.blood)
+install -m 755 "${XDG_CACHE_HOME:-$HOME/.cache}/blood/v1/pkgs/native/$wgpu/lib/libwgpu_native.so" "$stage/"
+tar -xf "$archive" -C "$stage" small notices
+vendor/linux/verify-glibc "$stage/automodel" "$stage/small" "$stage/libwgpu_native.so"
+for dir in flesh notices; do
+    while IFS= read -r -d '' file; do
+        dst="../out/${file#"$stage/"}"
+        mkdir -p "$(dirname "$dst")"
+        mv -f -- "$file" "$dst"
+    done < <(find "$stage/$dir" -type f -print0)
+done
+mv -f -- "$stage/libwgpu_native.so" "$stage/small" "$stage/automodel" ../out/
+../out/automodel version --json

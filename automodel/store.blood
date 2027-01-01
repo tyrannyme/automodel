@@ -1,0 +1,90 @@
+namespace automodel
+
+fn store_progress(engine: Engine,done: u64,total: u64,label: str) needs { std.sys.Fs } fails { Problem } {
+    checkpoint()?
+    if engine.queue.is_empty() { return }
+    let state=object()
+    put(mut state,"done",num(done))
+    put(mut state,"total",num(total))
+    put(mut state,"progress",text(label))
+    save_json("${engine.library}/work/jobs/${string(engine.queue[0],"id")}.progress",state)?
+}
+
+fn store_pictures(engine: Engine,folder: str,p: std.json.Value,input: std.json.Value,staged: bool=false) -> std.json.Value needs { Host } fails { Problem } {
+    let scene=release_scene(p)
+    if scene.is_null() {
+        if !rows(p,"scenes").is_empty() { fail bad("The scene needs a visible model") }
+        fail missing("Choose a scene for the store pictures")
+    }
+    let models=Vec.new<std.json.Value>()
+    let paths=object()
+    let manifest=parsed(r#"{"format":"automodel-itch-images","version":1,"cover":"cover.png","grid":"grid.png","spin":"spin.gif"}"#)?
+    put(mut manifest,"pack",field(p,"name"))
+    let pieces=list()
+    for m in rows(p,"models") {
+        if !has(m,"current") || string(m,"role")=="scene-support" { continue }
+        let image="pieces/${release_path(m)}.png"
+        let key=std.text.lower(image)
+        if !backup_path(image) { fail bad("Invalid picture path $image") }
+        if has(paths,key) { fail bad("${string(m,"name")} and ${string(paths,key)} both need $image") }
+        put(mut paths,key,field(m,"name"))
+        let piece=project(m,"name")
+        put(mut piece,"image",text(image))
+        append(mut pieces,move piece)
+        models.push(m.clone())
+    }
+    if models.is_empty() { fail bad("Add models to show in the pictures") }
+    let visible=false
+    for o in rows(scene,"objects") {
+        if yes(o,"hidden") { continue }
+        if find_by(rows(p,"models"),"id",string(o,"model")) is .Some(m) && has(m,"current") { visible=true; break }
+    }
+    if !visible { fail bad("The scene needs a visible model") }
+    let dest=store_path(input,p)?
+    let replace=check_store(dest,yes(input,"overwrite"))?
+    let parent=std.path.parent_in(std.path.host_flavor(),dest) ?? fail bad("Choose a folder for the pictures")
+    let stage="$parent/.pictures-${new_id()?}"
+    directory(stage)?
+    let handed=false
+    defer { if !handed && (present(stage) ?? false) { let _=try discard_tree(stage) } }
+    let total=models.len()+3
+    let notes=list()
+    store_progress(engine,0,total,"Cover")?
+    store_scene(folder,p,scene,"$stage/cover.png",false,mut notes)?
+    let boxes=Vec.new<Bounds>()
+    for i in 0..models.len() {
+        let m=models[i]
+        store_progress(engine,i+1,total,string(m,"name"))?
+        let b=geometry(read_bytes("$folder/models/${string(m,"id")}/${string(m,"current")}.glb")?)?.bounds
+        let file="$stage/pieces/${release_path(m)}.png"
+        directory(std.path.parent_in(std.path.host_flavor(),file) ?? fail bad("Invalid picture path"))?
+        save(file,store_piece(folder,p,m,b)?)?
+        boxes.push(move b)
+        std.sys.Clock.sleep(std.time.millis(16))
+    }
+    store_progress(engine,total-2,total,"Grid")?
+    save("$stage/grid.png",store_grid(folder,p,models,boxes)?)?
+    store_progress(engine,total-1,total,"Turn")?
+    store_scene(folder,p,scene,"$stage/spin.gif",true,mut notes)?
+    put(mut manifest,"pieces",move pieces)
+    save_json("$stage/itch-images.json",manifest)?
+    let out=object()
+    put(mut out,"bytes",num(tree_bytes(stage)?))
+    put(mut out,"models",num(models.len()))
+    put(mut out,"folder",text(dest))
+    let pictures=list()
+    for k in ["cover","grid","spin"] {
+        let file=std.path.join_in(std.path.host_flavor(),dest,string(manifest,k))
+        put(mut out,k,text(file))
+        if k!="spin" { append(mut pictures,text(file)) }
+    }
+    put(mut out,"images",move pictures)
+    maybe(mut out,"notes",move notes)
+    store_progress(engine,total,total,"Saving")?
+    if staged {
+        put(mut out,"_stage",text(stage))
+        put(mut out,"_replace",.Bool(replace))
+        handed=true
+    } else { store_publish(stage,dest,replace)? }
+    out
+}

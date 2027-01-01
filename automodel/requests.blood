@@ -1,0 +1,76 @@
+namespace automodel
+
+fn request_result(mut engine: Engine,request: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let name = string(request,"name")
+    let input = field(request,"input")
+    let owner = string(request,"owner")
+    let request_id = string(input,"requestId")
+    if request_id == "" || name.ends_with("_list") || name.ends_with("_show") || name=="pack_notes" || name=="settings" {
+        return start_request(mut engine,request,name,input,owner)?
+    }
+    let folder = "${engine.library}/work/requests"
+    let per_owner = name.starts_with("claim_") || name.starts_with("remark_")
+    let key = hash(if per_owner { "$owner/$request_id" } else { request_id.clone() })
+    let path = "$folder/$key.json"
+    let body = input.clone()
+    drop_key(mut body,"waitSeconds")
+    drop_key(mut body,"timeoutSeconds")
+    let fingerprint = hash("$name ${canonical(body)}")
+    if present(path)? {
+        let prior = read_json(path)?
+        if string(prior,"expires").cmp(now()) == .Greater {
+            if string(prior,"fingerprint") != fingerprint { fail Problem { code:"conflict",message:"The request ID belongs to a different call" } }
+            let result = field(prior,"result")
+            if !retry_job(engine,result)? {
+                put(mut result,"repeat",.Bool(true))
+                return result
+            }
+        }
+    }
+    directory(folder)?
+    let result = start_request(mut engine,request,name,input,owner)?
+    let saved = object()
+    put(mut saved,"expires",text(deadline(86400)))
+    put(mut saved,"fingerprint",text(fingerprint))
+    put(mut saved,"result",result.clone())
+    save_json(path,saved)?
+    result
+}
+
+fn canonical(v: std.json.Value) -> std.json.Value {
+    if v is .Object { keys,.. } {
+        let names=Vec.new<str>()
+        for key in keys.view_of() { names.push(key.clone()) }
+        names.sort_by { a,b => a.cmp(b) }
+        let out=object()
+        for key in names { put(mut out,key,canonical(field(v,key))) }
+        return out
+    }
+    if v is .List { items } {
+        let out=list()
+        for item in items.view_of() { append(mut out,canonical(item)) }
+        return out
+    }
+    v.clone()
+}
+
+fn start_request(mut engine: Engine,request: std.json.Value,name: str,input: std.json.Value,owner: str) -> std.json.Value needs { Host } fails { Problem } {
+    if engine.shared && yes(request,"job") && name!="model_build" && name!="model_refine" {
+        let pack=if has(input,"pack") { pack_id(mut engine,string(input,"pack"))? } else { "" }
+        return enqueue(mut engine,pack,name,input,owner,yes(request,"mcp"))?
+    }
+    call_engine(mut engine,name,input,owner,yes(request,"mcp"))?
+}
+
+fn is_job(op: std.json.Value,input: std.json.Value) -> bool {
+    let key=string(op,"job")
+    yes(op,"job") || (key!="" && yes(input,key))
+}
+
+fn retry_job(engine: Engine,result: std.json.Value) -> bool needs { Host } fails { Problem } {
+    let key=string(result,"job")
+    if key=="" || string(result,"state")!="queued" { return false }
+    let job=if find_by(engine.queue,"id",key) is .Some(active) { active.to_owned() } else { historical_job(engine.library,key)? }
+    has(job,"finishedAt") && string(job,"state")!="done" && rows(job,"saved").is_empty() &&
+        !has(field(field(job,"error"),"details"),"unsaved")
+}

@@ -1,0 +1,155 @@
+// What agents did, as the engine tells it: it lights up where it is, and is taken back whole.
+namespace automodel.window
+
+const M_CHANGES: u32 = 246; const SHOW_CHANGE: u32 = 566; const TAKE_BACK: u32 = 567; const REOPEN: u32 = 568; const STEP_BACK: u32 = 569; const PIC: u32 = 570      // and the two after it
+const LIGHTS: u64 = 2600000000       // how long it stays lit
+const LISTED: u64 = 16               // as many of them stand in the menu
+
+struct Change { id: str, by: str, words: str, undone: bool = false, raw: std.json.Value }
+/// What is lit now. `until` is 0 until it is on the screen.
+struct Lit { until: u64 = 0, scene: str = "", things: Set<str> = Set.new<str>(), models: Set<str> = Set.new<str>() }
+
+fn many(l: Vec<str>, more: str) -> str { if l.len() == 1 { l[0].clone() } else { "${thousands(l.len())} $more" } }
+fn first_up(s: str) -> str { if s.len() == 0 || s.byte(0) > 127 { s.clone() } else { "${std.text.ascii_upper_str(s[0..1].clone())}${s[1..]}" } }
+fn name_in(raw: std.json.Value, list: str, id: str) -> str { for r in automodel.rows(raw,list) { if automodel.item_key(r) == id { return automodel.string(r,"name",automodel.string(r,"title",id)) } }; "" }
+/// What one change did, in a few words that also stand after "Undone: ".
+fn change_words(v: std.json.Value, raw: std.json.Value) -> str {
+    let out: Vec<str> = []; let l = automodel.rows(v,"touched"); let how: [Vec<str>; 4] = [[],[],[],[]]
+    for x in l {
+        if automodel.string(x,"in") != "models" { continue }; let h = automodel.string(x,"how"); let name = automodel.string(x,"name",name_in(raw,"models",automodel.string(x,"id"))); if name == "" { name = "a model" }
+        let n: u64 = if h == "new" { 0 } else if h == "gone" { 3 } else if automodel.has(x,"version") { 1 } else { 2 }; how[n].push(name)
+    }
+    if how[0].len() > 0 { out.push("${many(how[0],"models")} added") }; if how[1].len() > 0 { out.push(if how[1].len() == 1 { "new version of ${how[1][0]}" } else { "new versions of ${thousands(how[1].len())} models" }) }
+    if how[3].len() > 0 { out.push("${many(how[3],"models")} removed") }; if how[2].len() > 0 { out.push("${many(how[2],"models")} changed") }
+    for x in l {
+        if automodel.string(x,"in") != "scenes" { continue }; let h = automodel.string(x,"how"); let name = automodel.string(x,"name",name_in(raw,"scenes",automodel.string(x,"id"))); if name == "" { name = "a scene" }
+        if h != "" { out.push("scene $name ${if h == "new" { "added" } else { "removed" }}"); continue }
+        let n = count(x,"total"); let things = if automodel.rows(x,"objects").len() > 0 { if n == 1 { "1 object" } else { "${thousands(n)} objects" } } else if n == 1 { "1 thing" } else { "${thousands(n)} things" }
+        if n == 0 { out.push(if automodel.rows(x,"keys").len() == 1 && automodel.rows(x,"keys")[0].as_str() == .Some("look") { "light of $name changed" } else { "$name changed" }) } else if count(x,"added") == n { out.push("$things added to $name") } else if count(x,"removed") == n { out.push("$things removed from $name") } else { out.push("$things changed in $name") }
+    }
+    for (list,one,more) in [("palettes","palette","palettes"),("notes","note","notes"),("references","reference","references"),("documents","document","documents"),("skies","sky","skies"),("effectSets","effects","effects"),("modules","script part","script parts")] {
+        let names: Vec<str> = []; let did = ""; for x in l { if automodel.string(x,"in") == list { let h = automodel.string(x,"how"); let now = if h == "new" { "added" } else if h == "gone" { "removed" } else { "changed" }; did = if did == "" || did == now { now } else { "changed" }; names.push("$one ${automodel.string(x,"name",name_in(raw,list,automodel.string(x,"id")))}") } }
+        if names.len() > 0 { out.push("${many(names,more)} $did") }
+    }
+    for x in l { if automodel.string(x,"in") == "pack" { let keys = automodel.rows(x,"keys"); out.push(if keys.len() == 1 { match keys[0].as_str() ?? "" { "name" => "the pack’s name changed", "style" => "the pack’s style changed", "world" => "the pack’s scale view changed", "leadModels" => "models shown first changed", "favorite" => "favourite changed", _ => "the pack’s settings changed" } } else { "the pack’s settings changed" }) } }
+    if out.len() == 0 { "a change" } else if out.len() == 1 { out[0].clone() } else if out.len() == 2 { "${out[0]}, ${out[1]}" } else { "${out[0]}, ${out[1]} and more" }
+}
+fn Change.of(v: std.json.Value, raw: std.json.Value) -> Change { Change { id: automodel.string(v,"id"), by: automodel.string(v,"by"), words: change_words(v,raw), undone: automodel.yes(v,"undone"), raw: v.clone() } }
+fn Pack.change(p: Pack, id: str) -> Option<Change> { for c in p.changes { if c.id == id { return .Some(c.clone()) } }; .None }
+
+/// It did something to what the person looks at.
+fn Auto.sees_change(t: Auto, c: Change) -> bool {
+    for x in automodel.rows(c.raw,"touched") {
+        let list = automodel.string(x,"in"); let id = automodel.string(x,"id")
+        if match t.place { SCENE => list == "scenes" && id == t.world.id, REVIEW => list == "models" && id == t.model, MODELS => list == "models", PAGE => list != "models" && list != "scenes", _ => false } { return true }
+    }
+    false
+}
+/// Everything it touched that is there lights up together.
+fn Auto.light(mut t: Auto, c: Change) {
+    let l = Lit {}
+    for x in automodel.rows(c.raw,"touched") {
+        let list = automodel.string(x,"in"); let id = automodel.string(x,"id")
+        if list == "models" { let _ = l.models.insert(id) } else if list == "scenes" && (l.scene == "" || id == t.world.id) { l.scene = id; l.things.clear(); for key in ["objects","lights"] { for o in automodel.rows(x,key) { let _ = l.things.insert(if key == "lights" { "lamp ${o.as_str() ?? ""}" } else { o.as_str() ?? "" }) } } }
+    }
+    t.lit = .Some(l); if t.place == MODELS { t.hang() }; if t.on_set { t.stage.marks() }
+}
+/// The light goes out by itself, or when a hand comes to work. True when the picture is another one now.
+fn Auto.lit_goes(mut t: Auto, now: u64, held: bool, shown: bool) -> bool {
+    let .Some(l) = t.lit.clone() else { return false }
+    if l.until == 0 { if shown { t.lit = .Some(Lit { until: now+LIGHTS, ..l }) }; return false }
+    if now < l.until && !held { return false }
+    t.lit = .None; if t.on_set { t.stage.marks() }; if t.place == MODELS { t.hang() }; true
+}
+/// Outlines round what is lit, beside those round what is picked.
+fn Auto.lit_items(t: Auto) -> Vec<auto.stage.Item> {
+    let out: Vec<auto.stage.Item> = []; let .Some(l) = t.lit else { return out }; if !t.on_set || l.scene != t.world.id { return out }
+    for i in 0..std.num.min<u64>(t.world.on.len(),t.stage.set.items.len()) { if t.world.on[i] != "" && l.things.contains(t.world.on[i]) && !t.stage.chosen.contains(i) { out.push(auto.stage.Item { a: 1.0, ..t.stage.set.items[i] }) } }
+    out
+}
+
+/// The step that stands for it: taken back whole, or done again.
+fn Auto.change_step(t: Auto, c: Change) -> Step {
+    let q = automodel.object(); automodel.put(mut q,"pack",automodel.text(t.pack.id)); automodel.put(mut q,"change",automodel.text(c.id)); let a = q.clone(); automodel.put(mut a,"again",.Bool(true))
+    let (did,back) = if c.undone { (q,a) } else { (a,q) }
+    Step { what: c.words.clone(), change: c.id.clone(), acts: [Act { name: "window_undo", input: did, back: .Some(("window_undo",back)) }] }
+}
+/// The pack came again: what agents did since is news, and one step each.
+fn Auto.agents_did(mut t: Auto, mut k: auto.look.Look, was: Vec<Change>) {
+    let next = std.mem.replace(mut t.relight,"")
+    for c in t.pack.changes.clone() {
+        let old = was.find_index { q => q.id == c.id }
+        if c.id == next { t.light(c); t.see_undone(c) }
+        if old is .Some(i) {
+            // a job that goes on, or somebody else took it back
+            for n in 0..t.back.len() { if t.back[n].change == c.id { t.back[n].what = c.words.clone() } }
+            if was[i].undone != c.undone && c.id != next { t.back.retain { s => s.change != c.id }; t.forth.retain { s => s.change != c.id } }
+            if count(was[i].raw,"total") == count(c.raw,"total") { continue }
+        }
+        if c.undone { continue }; let seen = t.sees_change(c)
+        if seen { t.light(c); if old is .None { let s = t.change_step(c); t.push_step(s) } }
+        let version = false; for x in automodel.rows(c.raw,"touched") { if automodel.has(x,"version") { version = true } }
+        if version && t.news is .Some(n) { t.news = .Some(News { change: c.id.clone(), ..n.clone() }) }
+        else { t.news = .Some(News { text: "${short_name(c.by)}: ${c.words}", model: "", change: c.id.clone() }); k.hush() }
+    }
+}
+fn short_name(s: str) -> str { let n: u64 = 0; let o = ""; for c in s.split(" ") { if n+c.len() > 24 { break }; o = if o == "" { c.clone() } else { "$o $c" }; n = o.len() }; if o == "" { "An agent" } else { o } }
+/// Someone who had a version taken back looks at the one that counts, and the other is no news any more.
+fn Auto.see_undone(mut t: Auto, c: Change) {
+    for x in automodel.rows(c.raw,"touched") {
+        let v = automodel.string(x,"version"); if v == "" { continue }; let _ = t.seen.insert(v)
+        let id = automodel.string(x,"id"); if id == t.model { if t.at() is .Some(i) { let m = t.pack.models[i]; if m.versions.len() > 0 && t.with is .None && t.ver != m.current { t.ver = m.current } } }
+    }
+}
+/// Goes to where it is, and lights it up.
+fn Auto.show_change(mut t: Auto, mut k: auto.look.Look, id: str) {
+    let .Some(c) = t.pack.change(id) else { k.tell("This change can’t be shown any more.","",0); return }
+    let scene = ""; let models: Vec<u64> = []; let other = false; let version = ""
+    for x in automodel.rows(c.raw,"touched") {
+        let list = automodel.string(x,"in"); let id = automodel.string(x,"id")
+        if list == "scenes" { if t.pack.has_scene(id) && (scene == "" || id == t.world.id) { scene = id } } else if list == "models" { if t.pack.model(id) is .Some(i) { models.push(i); version = automodel.string(x,"version") } } else { other = true }
+    }
+    if scene != "" { if !t.open_scene(mut k,scene) { return } }
+    else if models.len() == 1 && t.pack.models[models[0]].versions.len() > 0 {
+        let m = t.pack.models[models[0]].clone(); let l = if t.queue.contains(m.id) { t.queue.clone() } else { t.row_of(m.id) }; t.open_model(mut k,m.id.clone(),l); if t.model != m.id || t.place != REVIEW { return }
+        for i in 0..m.versions.len() { if m.versions[i].id == version && !c.undone { t.ver = i } }
+    }
+    else if models.len() > 0 || !other { t.run(mut k,MODELS); if t.place != MODELS { return }; if models.len() > 0 { t.run(mut k,CLEAR); t.wall.show(mut k,wall_id(),models[0]) } }
+    else { t.run(mut k,PAGE); if t.place != PAGE { return } }
+    t.light(c); t.told_of = c.id.clone()
+    k.tell("${first_up(c.words)}, by ${short_name(c.by)}${if c.undone { ". It is taken back" } else { "" }}.",if c.undone { "Do it again" } else { "Undo" },TAKE_BACK)
+}
+/// Takes back the one that was shown last, whatever was done since, or does it again.
+fn Auto.take_back(mut t: Auto, mut k: auto.look.Look) {
+    let .Some(c) = t.pack.change(t.told_of) else { return }; let l = if c.undone { t.forth } else { t.back }
+    let n = l.find_index { s => s.change == c.id } ?? l.len()
+    if n == l.len() { let s = t.change_step(c); if c.undone { t.forth.push(s) } else { t.back.push(s) } }
+    t.unstep(mut k,!c.undone,n)
+}
+/// The engine's answer: what stayed as it was, because someone changed it since or because something needs it now.
+fn Auto.undid(mut t: Auto, mut k: auto.look.Look, a: Act, v: std.json.Value) -> bool {
+    let again = automodel.yes(a.input,"again"); let c = automodel.field(v,"change"); let id = automodel.string(c,"id"); let changed = automodel.yes(v,"already"); let done = automodel.yes(c,"undone") != again
+    let words = change_words(c,t.pack.raw); let kept = t.kept_words(automodel.rows(v,"kept")); if done { t.relight = id.clone(); t.ask_pack(t.pack.id.clone()) }
+    if done && !again { if t.news is .Some(n) { if n.change == id { t.news = .None } } }
+    if changed { k.tell(if again { "This was done again already." } else { "This was taken back already." },"",0) }
+    else if !done { k.tell("Nothing was ${if again { "done again" } else { "taken back" }}: $kept changed since.","",0) }
+    else if kept != "" { k.tell("${if again { "Redone" } else { "Undone" }}: $words. What changed since stays: $kept.","",0) }
+    done
+}
+fn Auto.kept_words(t: Auto, l: [std.json.Value]) -> str {
+    let names: Vec<str> = []
+    for s in l {
+        let at: Vec<str> = []; for a in automodel.rows(s,"at") { at.push(a.as_str() ?? "") }; let name = automodel.string(s,"name")
+        if at.len() >= 4 && at[0] == "scenes" && at[2] == "objects" { for q in automodel.rows(t.pack.raw,"scenes") { if automodel.string(q,"id") == at[1] { if automodel.find_by(automodel.rows(q,"objects"),"id",at[3]) is .Some(o) { name = name_in(t.pack.raw,"models",automodel.string(o,"model")) } } } }
+        else if at.len() >= 3 && at[0] == "scenes" { name = name_in(t.pack.raw,"scenes",at[1]) }
+        else if at.len() >= 2 && name == "" { name = name_in(t.pack.raw,at[0],at[1]) }
+        if name == "" { name = "the pack’s ${if at.len() > 0 { at[0].clone() } else { "settings" }}" }; if !names.contains(name) { names.push(name) }
+    }
+    if names.len() == 0 { "" } else if names.len() <= 3 { std.text.join(names,", ") } else { "${names[0]}, ${names[1]} and ${names.len()-2} more" }
+}
+/// The rows of the menu: the newest first.
+fn Auto.change_rows(t: Auto) -> Vec<auto.look.Item> {
+    let l: Vec<auto.look.Item> = []; let n = t.pack.changes.len()
+    for i in 0..std.num.min<u64>(n,LISTED) { let c = t.pack.changes[n-1-i]; l.push(auto.look.Item { id: SHOW_CHANGE, n: .Some(n-1-i), name: first_up(c.words), key: if c.undone { "Taken back" } else { short_name(c.by) }, icon: if c.undone { auto.look.icon.REDO } else { auto.look.icon.UNDO } }) }
+    l
+}

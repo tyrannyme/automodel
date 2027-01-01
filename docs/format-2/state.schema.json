@@ -1,0 +1,42 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "states/<id>.json, format 2",
+  "description": "The pack as it was at some moment. docs/format-2/pack.md says how to return to it.",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "at",
+    "pack"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "pack.schema.json#/definitions/id"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "note": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1200
+    },
+    "at": {
+      "$ref": "pack.schema.json#/definitions/time"
+    },
+    "by": {
+      "type": "string",
+      "minLength": 1
+    },
+    "release": {
+      "type": "string",
+      "pattern": "^[0-9]{1,4}([.][0-9]{1,4}){0,3}$"
+    },
+    "pack": {
+      "type": "object",
+      "description": "Fits pack.schema.json, with captures, films and releases empty."
+    }
+  }
+}

@@ -1,13 +1,13 @@
 /**
  * Holds a program to docs/contract-2: `node tests/contract-2/run.ts --command PROGRAM`.
- * README.md says what differs from tests/contract, whose runner does the work.
+ * tests/contract runs the cases; README.md says how to write one.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { errorCodes, operationFinder, runFromShell, type Contract } from "../contract/run.ts";
 import type { Schema } from "../contract/schema.ts";
-import { commandIn, operationCommands, operationsFile } from "./commands.ts";
+import { commandIn, operationCommands, operationsFile, stepsOf } from "./commands.ts";
 
 const file = operationsFile();
 const operations: Schema[] = file?.operations ?? [];
@@ -59,6 +59,7 @@ export const contract: Contract = {
   library: "library",
   job: "job",
   inOrder: true,
+  steps: stepsOf,
   left,
   operationOf: (words) => noted(byWords(words), commandIn(words)),
   toolOf: (name) =>
@@ -69,6 +70,10 @@ export const contract: Contract = {
   commandOf: (words) => commandIn(words) ?? words[0]!,
   lacks(need, checks) {
     if (need === "linux") return process.platform === "linux" ? undefined : "It needs Linux.";
+    if (need === "godot") {
+      const godot = checks.find(({ name }) => name === "Godot");
+      return godot?.ok ? undefined : (godot?.detail ?? "`doctor` has no check called Godot.");
+    }
     const drawing = checks.find(({ name }) => name === "Renderer");
     if (need === "no renderer") return drawing?.ok ? "There is a renderer." : undefined;
     if (need !== "renderer") throw new Error(`No case can need ${need}.`);

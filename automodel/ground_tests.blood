@@ -1,0 +1,19 @@
+namespace automodel
+
+test "terrain sides face out in both a picture and a release" {
+    for shape in ["disc","rectangle"] {
+        let t=parsed(r#"{"width":5,"depth":3,"thickness":0.5}"#)?
+        put(mut t,"shape",text(shape))
+        let mesh=land_geometry(t,false)
+        assert mesh.order.len()==mesh.top*4
+        let water=land_geometry(t,true)
+        assert water.order.len()==mesh.top
+        for i in mesh.top/3..mesh.order.len()/3 {
+            let a=collision_point(mesh.corners,mesh.order[3*i])
+            let b=collision_point(mesh.corners,mesh.order[3*i+1])
+            let c=collision_point(mesh.corners,mesh.order[3*i+2])
+            let normal=b.minus(a).cross(c.minus(a))
+            assert normal.dot(a)>0.0
+        }
+    }
+}

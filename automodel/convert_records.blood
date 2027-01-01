@@ -1,0 +1,103 @@
+namespace automodel
+
+fn convert_remark(pack: str, old: std.json.Value) -> std.json.Value fails { Problem } {
+    let r = project(old,"id createdAt updatedAt state text answers")
+    if yes(old,"picture") { put(mut r,"picture",.Bool(true)) }
+    let v = field(old,"view")
+    let scene = string(v,"sceneId")
+    if v.is_object() {
+        let view_data = project(v,"kind sceneId=id scene=name modelId=id model=name revisionId=version")
+        if has(v,"camera") { put(mut view_data,"camera",camera(field(v,"camera"))?) }
+        put(mut r,"view",move view_data)
+    }
+    let picks = list()
+    for o in rows(old,"picks") {
+        let pick = project(o,"modelId=model model=name")
+        if has(o,"objectId") { put(mut pick,"object",text(made_id(pack,"object $scene",string(o,"objectId")))) }
+        append(mut picks,move pick)
+    }
+    put(mut r,"picks",move picks)
+    let marks = list()
+    for m in rows(old,"marks") {
+        let mark = project(m,"mark kind color text box from to at")
+        let points = list()
+        for o in rows(m,"pointsAt") {
+            let point = project(o,"name parts")
+            if has(o,"instanceId") { put(mut point,"object",text(made_id(pack,"object $scene",string(o,"instanceId")))) }
+            append(mut points,move point)
+        }
+        maybe(mut mark,"pointsAt",move points)
+        append(mut marks,move mark)
+    }
+    put(mut r,"marks",move marks)
+    r
+}
+
+fn removed_item(mut items: std.json.Value, key: str, index: u64, move item: std.json.Value, scene: str = "") {
+    if item.is_null() { return }
+    let row = object()
+    put(mut row,"list",text(key))
+    maybe(mut row,"scene",text(scene))
+    put(mut row,"index",num(index))
+    put(mut row,"item",move item)
+    append(mut items,move row)
+}
+
+fn convert_removal(mut c: Conversion, old: std.json.Value, pack: std.json.Value) -> std.json.Value needs { std.sys.Fs, Disk } fails { Problem } {
+    let r = project(old,"id at showcaseSceneId=releaseScene")
+    maybe(mut r,"world",convert_world(c.id,field(old,"world")))
+    let items = list()
+    let links = list()
+    for key in ["palettes","references","documents","skies","models","scenes","captures"] {
+        for row in rows(old,key) {
+            let src = field(row,"item")
+            let i = index_of(row,"index")
+            let item = object()
+            if key == "palettes" {
+                item = project(src,"name colors copiedFrom")
+                put(mut item,"id",text(made_id(c.id,"palette",string(src,"id"))))
+            } else if key == "models" {
+                removed_item(mut items,key,i,convert_model(c,src)?)
+                for ref in rows(src,"references") {
+                    let res = convert_asset(mut c,"references",ref,string(src,"id"))?
+                    removed_item(mut items,"references",rows(pack,"references").len(),move res)
+                }
+                continue
+            } else if key == "scenes" { item = convert_scene(c.id,src)? }
+            else if key == "captures" {
+                let cap = project(row,"name sceneId")
+                put(mut cap,"path",move src)
+                item = convert_asset(mut c,key,cap)?
+                if yes(row,"cover") && !item.is_null() { put(mut r,"cover",field(item,"id")) }
+            } else { item = convert_asset(mut c,key,src,string(row,"modelId"))? }
+            removed_item(mut items,key,i,move item)
+        }
+    }
+    for piece in rows(old,"pieces") {
+        let scene = string(piece,"sceneId")
+        let .Some(s) = find_by(rows(pack,"scenes"),"id",scene) else { continue }
+        for group in rows(piece,"groups") {
+            let g = project(group,"name")
+            put(mut g,"id",text(made_id(c.id,"group $scene",string(group,"id"))))
+            removed_item(mut items,"groups",rows(s,"groups").len(),move g,scene)
+        }
+        for o in rows(piece,"objects") {
+            removed_item(mut items,"objects",index_of(o,"index"),convert_object(c.id,scene,field(o,"item")),scene)
+        }
+        let ordinal = 0u64
+        for e in rows(piece,"effects") {
+            let effect = convert_effect(c.id,scene,e,"${string(old,"id")} $ordinal")
+            removed_item(mut items,"effects",rows(s,"effects").len(),move effect,scene)
+            ordinal += 1
+        }
+        for o in rows(piece,"held") {
+            let link = object()
+            put(mut link,"scene",text(scene))
+            put(mut link,"object",convert_object(c.id,scene,o))
+            append(mut links,move link)
+        }
+    }
+    put(mut r,"items",move items)
+    put(mut r,"links",move links)
+    r
+}

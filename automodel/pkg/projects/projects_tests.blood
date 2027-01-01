@@ -1,0 +1,128 @@
+namespace auto.projects
+
+test "choose the closest whole folder unless the person has chosen" {
+    let root = if std.os.windows() { "C:/work" } else { "/work" }
+    let b = Book { rows: [
+        Project { id: "p1", name: "One", by: "person", made: 0, folders: [root.clone()] },
+        Project { id: "p2", name: "Two", by: "agent", made: 0, folders: ["$root/sub"], aliases: ["p0"] }
+    ] }
+    assert b.infer("$root/sub/f").get()?.id == "p2"
+    assert b.infer("$root/sub/../s").get()?.id == "p1"
+    assert b.infer("$root/submarine").get()?.id == "p1"
+    assert b.infer("${root}ing") is .None
+    assert b.infer("$root/sub","p1").get()?.id == "p1"
+    assert b.infer("$root","p0").get()?.id == "p2"
+    assert b.infer("$root","gone") is .None
+    assert b.resolve(" tWo ").get()?.id == "p2"
+}
+
+test "merge chains, remove, undo, redo and concurrent changes" {
+    provide { std.sys.Host } { provide { std.sys.MemFs } {
+        let f = "new/projects.json"
+        assert read(f)?.list().len() == 0
+        let a = set(f,"Alpha","","person","p000000000001")?
+        let b = set(f,"Beta","","agent")?
+        let c = set(f,"Gamma","","person")?
+        assert set(f,"ALPHA","","initial","p000000000000")?.id == a.id
+        assert read(f)?.list().len() == 3
+        let first = merge(f,a.id,b.id)?
+        let second = merge(f,b.id,c.id)?
+        assert read(f)?.resolve("p000000000000").get()?.id == c.id
+        let gone = remove(f,c.id)?
+        assert read(f)?.resolve(a.id) is .None
+        let redo = undo(f,gone)?
+        assert read(f)?.resolve(b.id).get()?.id == c.id
+        let again = undo(f,redo)?
+        let _ = undo(f,again)?
+        let _ = undo(f,second)?
+        assert read(f)?.resolve(a.id).get()?.id == b.id
+        let _ = rename(f,b.id,"Changed","person")?
+        assert try { let _ = undo(f,first)?; false } catch { e => e is .Changed }
+        assert read(f)?.resolve(b.id).get()?.name == "Changed"
+    } }
+}
+
+test "people can move folders and undo, agents cannot silently reassign them" {
+    provide { std.sys.Host } { provide { std.sys.MemFs } {
+        let file = "test/shared.json"
+        let dir = if std.os.windows() { "C:/kit" } else { "/kit" }
+        let a = set(file,"My project",dir,"person")?
+        let stamp_a = read(file)?.stamp
+        assert stamp_a == stamp(file)? && stamp_a != 0
+        assert try { let _ = set(file,"Other",dir,"agent")?; false } catch { e => e is .Taken }
+        assert read(file)?.list().len() == 1
+        let (b,back) = set_with_undo(file,"Other",dir,"person")?
+        assert read(file)?.infer(dir).get()?.id == b.id
+        let (_,rename_back) = rename_with_undo(file,b.id,"Third","person")?
+        let _ = undo(file,rename_back)?
+        let _ = undo(file,back)?
+        assert read(file)?.infer(dir).get()?.id == a.id
+    } }
+}
+
+test "persisted undo preserves unrelated work but refuses names and folders in use" {
+    provide { std.sys.Host } { provide { std.sys.MemFs } {
+        let file = "one/shared.json"
+        let root = if std.os.windows() { "C:/garden" } else { "/garden" }
+        let a = set(file,"Garden",root,"agent")?
+        let b = set(file,"Books","","agent")?
+        let m = merge(file,a.id,b.id)?
+        let c = set(file,"Desk","","person")?
+        let change = std.json.decode<Undo>(std.json.encode(m))?
+        let back = undo(file,change)?
+        assert read(file)?.list().len() == 3 && read(file)?.list()[2].id == c.id
+        assert read(file)?.infer(root).get()?.id == a.id
+        let _ = rename(file,c.id,"New desk","person")?
+        let _ = undo(file,back)?
+        assert read(file)?.resolve(c.id).get()?.name == "New desk"
+        let deleted = remove(file,b.id)?
+        let _ = set(file,"Far away",root,"person")?
+        assert try { let _ = undo(file,deleted)?; false } catch { e => e is .Changed }
+        assert read(file)?.infer(root).get()?.name == "Far away"
+    } }
+}
+test "an agent can correct its own folder until a person chooses" {
+    provide { std.sys.Host } { provide { std.sys.MemFs } {
+        let file = "two/shared.json"
+        let root = if std.os.windows() { "C:/work" } else { "/work" }
+        assert too_wide(folder_key(root),"$root/home")
+        assert too_wide(folder_key(root),root)
+        assert !too_wide(folder_key("$root/sub"),root)
+        let a = set(file,"Harbour",root,"agent")?
+        let b = set(file,"Garden",root,"agent")?
+        assert read(file)?.resolve(a.id).get()?.folders.is_empty()
+        let _ = set(file,"Garden",root,"person")?
+        let _ = rename(file,b.id,"Park","agent")?
+        assert try { let _ = set(file,"Harbour",root,"agent")?; false } catch { e => e is .Taken }
+        assert read(file)?.resolve(b.id).get()?.folder_by[0] == "person"
+    } }
+}
+
+test "files without folder attribution keep personal choices and root folders are rejected" {
+    let root = if std.os.windows() { "C:/" } else { "/" }
+    let s = "{\"version\":1,\"projects\":[{\"id\":\"p\",\"name\":\"Desk\",\"made\":0,\"by\":\"agent\",\"folders\":[\"${root}work\"],\"aliases\":[]}]}"
+    assert decode(s)?.list()[0].folder_by[0] == "person"
+    assert too_wide(folder_key(root),"")
+}
+
+test "removal saves the authoritative row first and never replaces earlier history" {
+    provide { std.sys.Host } { provide { std.sys.MemFs } {
+        let f = "two/projects.json"; let path = "two/removed.json"
+        let a = set(f,"First","","person")?
+        let b = set(f,"Second","","person")?
+        let _ = merge(f,a.id,b.id)?
+        let _ = rename(f,b.id,"Third","person")?
+        assert try { let _ = remove_saved(f,a.id,"absent/record")?; false } catch { e => e is .Io }
+        assert try { let _ = remove_saved(f,a.id,f)?; false } catch { e => e is .Taken }
+        assert read(f)?.resolve(a.id).get()?.name == "Third"
+        let done = remove_saved(f,a.id,path)?
+        assert read(f)?.list().is_empty()
+        let text = std.sys.Fs.read_text(path)?
+        assert text == std.json.encode(done)
+        let saved = std.json.decode<Removal>(text)?
+        assert saved.project.id == b.id && saved.project.name == "Third"
+        let _ = undo(f,saved.undo)?
+        assert try { let _ = remove_saved(f,b.id,path)?; false } catch { e => e is .Taken }
+        assert std.sys.Fs.read_text(path)? == text && read(f)?.resolve(a.id).get()?.id == b.id
+    } }
+}

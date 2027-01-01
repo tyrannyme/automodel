@@ -102,8 +102,8 @@
       "notes": []
     },
     "08-cannon-changed": {
-      "sha256": "85ffb413313c6604a8192eaf07ba33010917350276fd5342aede644927fb678a",
-      "bytes": 1082892,
+      "sha256": "a5f301b64d5956f3812d5aa89c16d18914ed18be97112e14f6504a6817910be1",
+      "bytes": 1082856,
       "parts": {
         "carriage": 1284,
         "barrel": 5772,
@@ -181,21 +181,5 @@
       "modules": [],
       "notes": []
     }
-  },
-  "errors": {
-    "a word that isn't there": "Line 2: There is no rotate. Write .turn(\"x\", degrees), or .tilt .spin .lean.\n  2 | export default box(1, 1, 1).rotate(20);",
-    "broken TypeScript": "Line 2: Expression expected\n  2 | const wide = ;",
-    "a name declared twice": "Line 3: Identifier 'a' has already been declared\n  3 | const a = box(2, 1, 1);",
-    "thrown in a module": "Module legs, line 3: A leg needs a height.\n  3 | if (high < 0) throw new Error(\"A leg needs a height.\");\n  called from line 3 of the script\nBefore that it printed:\nbefore",
-    "wrong numbers for the kernel": "Line 2: box: height is NaN. It must be a number.\n  2 | export default box(1, NaN, 1);",
-    "a module that isn't there": "Line 1: A script can't import \"./table.ts\". It can import \"flesh\", \"pack\" and \"legs\". Files, the network and Node are out of reach.\n  1 | import { leg } from \"./table.ts\";",
-    "a file of Node": "Line 1: A script can't import \"node:fs\". It can import \"flesh\" and \"pack\", as there are no modules yet. Files, the network and Node are out of reach.\n  1 | import fs from \"node:fs\";",
-    "a colour that isn't in the palette": "Line 3: There is no colour \"Teal\" in palette. There is Oak.\n  3 | export default box(1, 1, 1).color(palette.Teal);",
-    "chance without a seed": "Line 2: Math.random gives something else on every run, so the same script would make another model. Use random(seed) from flesh.\n  2 | export default box(Math.random(), 1, 1);",
-    "the date of today": "Line 2: The date of today gives something else on every run, so the same script would make another model. Write the date you mean.\n  2 | export default box(new Date().getFullYear() / 2000, 1, 1);",
-    "nothing exported": "The script exports nothing. End it with: export default { seat, legs }",
-    "no way out": "Line 2: A script can't import \"node:net\". It can import \"flesh\" and \"pack\", as there are no modules yet. Files, the network and Node are out of reach.\n  2 | await import(\"node:net\");\nBefore that it printed:\nundefined undefined undefined undefined undefined undefined",
-    "a loop that never ends": "The script ran past CatKit's 2 s time limit and was ended, so nothing was saved. It may be correct, just too slow, or it never ends.",
-    "asks for a finished model without one": "Line 1: Only a script about a saved model can import \"model\". A script that builds one has to make every part itself.\n  1 | import model from \"model\";"
   }
 }

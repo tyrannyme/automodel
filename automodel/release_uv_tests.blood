@@ -1,0 +1,17 @@
+namespace automodel
+
+test "game UVs keep all maps attached to their original coordinates" {
+    let doc=parsed(r#"{"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":2,"texCoord":1}},"normalTexture":{"index":3,"extensions":{"KHR_texture_transform":{"texCoord":1}}},"extras":{"index":6}}],"meshes":[{"primitives":[{"material":0,"attributes":{"TEXCOORD_0":3,"TEXCOORD_1":4,"POSITION":2},"targets":[{"TEXCOORD_1":6}]}]}]}"#)?
+    assert color_uv_first(mut doc)
+    let m=rows(doc,"materials")[0]
+    assert !has(field(field(m,"pbrMetallicRoughness"),"baseColorTexture"),"texCoord")
+    assert !has(field(m,"extras"),"texCoord")
+    let n=field(m,"normalTexture")
+    assert index_of(n,"texCoord")==1
+    assert index_of(field(field(n,"extensions"),"KHR_texture_transform"),"texCoord")==0
+    let prim=rows(rows(doc,"meshes")[0],"primitives")[0]
+    assert index_of(field(prim,"attributes"),"TEXCOORD_0")==4
+    assert index_of(field(prim,"attributes"),"TEXCOORD_1")==3
+    assert index_of(rows(prim,"targets")[0],"TEXCOORD_0")==6
+    assert !color_uv_first(mut doc)
+}

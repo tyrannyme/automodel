@@ -1,0 +1,92 @@
+namespace automodel
+
+// Skin matrices already map mesh positions into world space. Multiplying by
+// the mesh node again would move the character twice.
+fn node_matrices(doc: std.json.Value) -> Vec<Matrix> fails { Problem } {
+    let nodes=rows(doc,"nodes")
+    let result=Vec.new<Matrix>()
+    let pending=Vec.new<NodeVisit>()
+    let children=Set.new<u64>()
+    for n in nodes {
+        result.push(Matrix {})
+        for id in rows(n,"children") {
+            let i=id.as_u64() ?? nodes.len()
+            if i>=nodes.len() || !children.insert(i) { fail damaged("Joint hierarchy") }
+        }
+    }
+    for i in 0..nodes.len() { if !children.contains(i) { pending.push(NodeVisit { index:i }) } }
+    let count=0u64
+    while !pending.is_empty() {
+        let item=pending.pop() ?? break
+        let n=nodes[item.index]
+        let world=compose(item.parent,local_matrix(n))
+        result[item.index]=world
+        count+=1
+        for id in rows(n,"children") { pending.push(NodeVisit { index:id.as_u64() ?? 0,parent:world }) }
+    }
+    if count!=nodes.len() { fail damaged("Circular joint hierarchy") }
+    result
+}
+
+fn joint_matrices(doc: std.json.Value,bin: [u8],worlds: [Matrix],node: std.json.Value) -> Vec<Matrix> fails { Problem } {
+    let result=Vec.new<Matrix>()
+    if !has(node,"skin") { return result }
+    let at=index_of(node,"skin")
+    if at>=rows(doc,"skins").len() { fail damaged("Skin index") }
+    let skin=rows(doc,"skins")[at]
+    let inverse=stream(doc,bin,index_of(skin,"inverseBindMatrices"))?
+    for joint in rows(skin,"joints") {
+        let j=joint.as_u64() ?? worlds.len()
+        if j>=worlds.len() { fail damaged("Missing joint") }
+        let bind=Matrix {}
+        if inverse.count!=0 {
+            if result.len()>=inverse.count || inverse.lanes!=16 { fail damaged("Inverse bind matrix") }
+            for k in 0..16 { bind.m[k]=component(bin,inverse,result.len(),k) }
+        }
+        result.push(compose(worlds[j],bind))
+    }
+    result
+}
+
+fn blend_joints(bin: [u8],joints: [Matrix],ids: Stream,weights: Stream,i: u64,fallback: Matrix) -> Matrix fails { Problem } {
+    if joints.is_empty() || ids.count==0 { return fallback }
+    let result=Matrix {}
+    for k in 0..16 { result.m[k]=0.0 }
+    let total=0.0f64
+    for j in 0..4 {
+        let w=component(bin,weights,i,j)
+        if w<=0.0 { continue }
+        let at=unsigned_component(bin,ids,i,j)
+        if at>=joints.len() { fail damaged("Vertex joint") }
+        for k in 0..16 { result.m[k]+=w*joints[at].m[k] }
+        total+=w
+    }
+    if total==0.0 { return fallback }
+    for k in 0..16 { result.m[k]/=total }
+    result
+}
+
+@derive(Copy)
+struct Morph { position: Stream,normal: Stream,weight: f64 }
+
+fn morphs(doc: std.json.Value,bin: [u8],prim: std.json.Value,weights: [std.json.Value],expression: u64) -> Vec<Morph> fails { Problem } {
+    let out=Vec.new<Morph>()
+    let targets=rows(prim,"targets")
+    for j in 0..targets.len() {
+        let w=if expression!=std.u64.MAX { if j+1==expression { 1.0 } else { 0.0 } }
+            else if j<weights.len() { weights[j].as_f64() ?? 0.0 } else { 0.0 }
+        if w==0.0 { continue }
+        let pos=stream(doc,bin,index_of(targets[j],"POSITION"))?
+        let n=stream(doc,bin,index_of(targets[j],"NORMAL"))?
+        out.push(Morph { position:pos,normal:n,weight:w })
+    }
+    out
+}
+
+fn normal_at(world: Matrix,x: f64,y: f64,z: f64) -> auto.stage.V3 {
+    let a=auto.stage.v3(world.m[0].to_f32(),world.m[1].to_f32(),world.m[2].to_f32())
+    let b=auto.stage.v3(world.m[4].to_f32(),world.m[5].to_f32(),world.m[6].to_f32())
+    let c=auto.stage.v3(world.m[8].to_f32(),world.m[9].to_f32(),world.m[10].to_f32())
+    let n=b.cross(c).times(x.to_f32()).plus(c.cross(a).times(y.to_f32())).plus(a.cross(b).times(z.to_f32())).unit()
+    if a.dot(b.cross(c))<0.0 { n.times(-1.0) } else { n }
+}

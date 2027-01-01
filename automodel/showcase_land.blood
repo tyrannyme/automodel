@@ -1,0 +1,81 @@
+namespace automodel
+
+fn land_accessor(mut out: Showcase,start: u64,count: u64,indices: bool) -> std.json.Value fails { Problem } {
+    let view=parsed(r#"{"buffer":0}"#)?
+    put(mut view,"byteOffset",num(start))
+    put(mut view,"byteLength",num(out.bin.len()-start))
+    put(mut view,"target",num(if indices { 34963u64 } else { 34962u64 }))
+    let a=object()
+    put(mut a,"bufferView",num(out.views.len()))
+    append(mut out.views,move view)
+    put(mut a,"count",num(count))
+    put(mut a,"type",text(if indices { "SCALAR" } else { "VEC3" }))
+    put(mut a,"componentType",num(if indices { 5125u64 } else { 5126u64 }))
+    a
+}
+
+// The preview and the released GLB use exactly the same vertices.
+fn showcase_land(mut out: Showcase,t: std.json.Value,water: bool) fails { Problem } {
+    let land=land_geometry(t,water)
+    let count=land.corners.len()/12
+    let position=out.accessors.len()
+    for offset in [0u64,3u64] {
+        let start=out.bin.len()
+        let lo=[std.f32.MAX,std.f32.MAX,std.f32.MAX]
+        let hi=[-std.f32.MAX,-std.f32.MAX,-std.f32.MAX]
+        for i in 0..count {
+            for k in 0..3 {
+                let x=land.corners[12*i+offset+k]
+                lo[k]=std.f32.min(lo[k],x)
+                hi[k]=std.f32.max(hi[k],x)
+                out.bin.push_u32_le(x.to_bits())
+            }
+        }
+        let a=land_accessor(mut out,start,count,false)?
+        if offset==0 {
+            let min=list()
+            let max=list()
+            for k in 0..3 {
+                append(mut min,real(lo[k].to_f64()))
+                append(mut max,real(hi[k].to_f64()))
+            }
+            put(mut a,"min",move min)
+            put(mut a,"max",move max)
+        }
+        append(mut out.accessors,move a)
+    }
+    let primitives=list()
+    let start=0u64
+    for end in [land.top,land.order.len()] {
+        if end==start { continue }
+        let at=out.bin.len()
+        for i in start..end { out.bin.push_u32_le(land.order[i]) }
+        let indices=land_accessor(mut out,at,end-start,true)?
+        let primitive=parsed("{\"attributes\":{\"POSITION\":$position,\"NORMAL\":${position+1}}}")?
+        put(mut primitive,"indices",num(out.accessors.len()))
+        append(mut out.accessors,move indices)
+        put(mut primitive,"material",num(out.materials.len()))
+        let key=if water { "color" } else if start==0 { "topColor" } else { "sideColor" }
+        let tint=scene_color(t,key,0xffffff)
+        let rgba=coordinates(tint)
+        append(mut rgba,real(decimal(t,"opacity",1.0)))
+        let material=object()
+        let pbr=object()
+        put(mut pbr,"baseColorFactor",move rgba)
+        put(mut pbr,"metallicFactor",real(0.0))
+        put(mut pbr,"roughnessFactor",real(if water { 0.2 } else if start==0 { 0.95 } else { 1.0 }))
+        put(mut material,"pbrMetallicRoughness",move pbr)
+        if water { put(mut material,"alphaMode",text("BLEND")); put(mut material,"doubleSided",.Bool(true)) }
+        append(mut out.materials,move material)
+        append(mut primitives,move primitive)
+        start=end
+    }
+    let mesh=object()
+    put(mut mesh,"primitives",move primitives)
+    let node=object()
+    put(mut node,"name",text(if water { "Water" } else { "Terrain" }))
+    put(mut node,"mesh",num(out.meshes.len()))
+    append(mut out.meshes,move mesh)
+    append(mut out.roots,num(out.nodes.len()))
+    append(mut out.nodes,move node)
+}

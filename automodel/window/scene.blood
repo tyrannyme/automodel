@@ -1,0 +1,435 @@
+// The open scene: its objects on the stage, and what a person does to them.
+namespace automodel.window
+
+/// An object of the scene, as the pack has it.
+struct Thing {
+    id: str
+    model: str
+    name: str
+    no: u64                       // which copy of its model it is, from 1
+    group: str
+    to: str                       // the object it is attached to
+    hidden: bool
+    place: [f32; 16]
+    mesh: str                     // the key of what it is drawn with
+    like: str                     // the same for every version of its model
+}
+/// A mesh of the scene on the card.
+struct Prop { key: str, like: str, mesh: u32, bounds: auto.stage.Bounds, textures: Vec<u32>, spots: Vec<Spot> = [], parts: Vec<(u32,str)> = [] }
+/// A mesh the scene needs.
+struct Wanted { key: str, like: str, path: str, clip: str = "", seconds: f64 = 0.0, part: str = "", colors: std.json.Value = .Null, palettes: Vec<std.json.Value> = [], first: str = "" }
+/// Where someone looks from. `tall` is over 0 for a view without perspective.
+@derive(Copy) struct Eye { cam: auto.stage.Camera, fov: f32, tall: f32 }
+/// Models on their way into the scene. They wait until their meshes are read.
+struct Adding { models: Vec<str>, at: Option<auto.stage.V3>, step: u64 = 0 }
+struct World {
+    id: str = ""
+    name: str = ""
+    things: Vec<Thing> = []
+    groups: Vec<(str,str)> = []            // ID and name
+    look: std.json.Value = .Null
+    camera: std.json.Value = .Null
+    terrain: std.json.Value = .Null
+    water: std.json.Value = .Null
+    lights: std.json.Value = .Null
+    drifts: std.json.Value = .Null         // snow, dust and the like
+    effects: std.json.Value = .Null
+    shots: std.json.Value = .Null
+    shot: str = ""                         // the one that is picked
+    lamp: str = ""                         // the lamp that is picked, "lamp ID", or "aim ID" for the mark it is aimed at
+    drift: str = ""
+    effect: str = ""
+    beams: Vec<auto.space.Beam> = []
+    want: Vec<Wanted> = []
+    open: bool = false                     // all of it was read once: it is shown
+    stale: bool = false                    // the stage doesn't show `things` yet
+    on: Vec<str> = []                      // the object each item of the stage is, "" for the land
+    land: Vec<auto.stage.Item> = []
+    land_key: str = ""
+    picked: Vec<str> = []
+    loose: str = ""                        // what was done on the stage that the pack doesn't know yet
+    loose_until: u64 = 0
+    eye: Option<Eye> = .None               // where to look from once it is shown
+    adding: Option<Adding> = .None
+    lit: bool = false                      // a slider of the light is held
+    lamps: [auto.stage.Lamp; 12] = [auto.stage.Lamp {}; 12]
+    around: auto.stage.Around = auto.stage.Around {}     // the sky photo, and whether it is seen too
+    backdrop: bool = false
+    low: f32 = -0.02                       // where the floor lies
+    due: bool = true                       // the land may be another
+    bare: bool = false                     // nobody has put anything in it or changed its light: it stands in Review's room
+    count: u64 = 0
+}
+
+// ---- reading it
+/// "Meadow — Winter" of the pack "Meadow" is only "Winter".
+fn Pack.title(p: Pack, name: str) -> str { let q = "${p.name} — "; if name.starts_with(q) && name.len() > q.len() { name[q.len()..].clone() } else { name.clone() } }
+fn wanted_for(p: Pack, m: Model, o: std.json.Value) -> Wanted {
+    let version = m.versions[m.current].id.clone(); let pose = automodel.field(o,"pose"); let colors = automodel.field(o,"colors"); let part = automodel.string(o,"part")
+    let own = if pose.is_null() && colors.is_null() && part == "" { "" } else { "|$pose|$colors|$part" }
+    Wanted { key: "$version$own", like: "${m.id}$own", path: p.file(m.id,version), clip: automodel.string(pose,"clip"), seconds: automodel.decimal(pose,"seconds"), part, colors }
+}
+fn Wanted.with_palettes(q: Wanted, p: Pack, model: str) -> Wanted {
+    let q = q.clone(); if q.colors.is_null() { return q }
+    for c in automodel.rows(p.raw,"palettes") { q.palettes.push(c.clone()) }; if automodel.find_by(automodel.rows(p.raw,"models"),"id",model) is .Some(r) { q.first = automodel.revision_palette(r) }; q
+}
+fn read_world(p: Pack, id: str) -> Option<World> {
+    let .Some(s) = automodel.find_by(automodel.rows(p.raw,"scenes"),"id",id) else { return .None }
+    let at = Map.new<str,u64>(); for i in 0..p.models.len() { at.insert(p.models[i].id.clone(),i) }
+    let w = World { id: id.clone(), name: p.title(automodel.string(s,"name")), look: automodel.field(s,"look"), camera: automodel.field(s,"camera"), terrain: automodel.field(s,"terrain"), water: automodel.field(s,"water"), lamps: automodel.scene_lamps(s), lights: automodel.field(s,"lights"), drifts: automodel.field(s,"particles"), effects: automodel.field(s,"effects"), shots: automodel.field(s,"shots") }
+    if automodel.has(s,"terrain") { w.low -= automodel.decimal(w.terrain,"thickness").to_f32() }
+    for g in automodel.rows(s,"groups") { w.groups.push((automodel.string(g,"id"),automodel.string(g,"name"))) }
+    let seen = Set.new<str>(); let many = Map.new<str,u64>()
+    for o in automodel.rows(s,"objects") {
+        let model = automodel.string(o,"model"); let n = (many.get_cloned(model) ?? 0)+1; many.insert(model.clone(),n)
+        let x = Thing { id: automodel.string(o,"id"), name: "Object", no: n, group: automodel.string(o,"group"), to: automodel.string(automodel.field(o,"attached"),"to"), hidden: automodel.yes(o,"hidden"), place: automodel.scene_place(o), mesh: "", like: "", model }
+        if at.get_cloned(x.model) is .Some(i) {
+            let m = p.models[i]; x.name = m.name.clone()
+            if m.versions.len() > 0 {
+                let q = wanted_for(p,m,o); x.mesh = q.key.clone(); x.like = q.like.clone(); if seen.insert(x.mesh.clone()) { w.want.push(q.with_palettes(p,m.id)) }
+            }
+        }
+        w.things.push(move x)
+    }
+    .Some(move w)
+}
+/// The pack changed: look at the scene again. The camera, what is picked and what the hand holds stay.
+fn Auto.reread_world(mut t: Auto) {
+    if t.world.id == "" { return }
+    let .Some(n) = read_world(t.pack,t.world.id) else { t.world = World {}; t.last_scene = ""; if t.place == SCENE { t.to_set(false); t.place = MODELS }; return }
+    t.world.name = n.name.clone(); t.world.things = n.things.clone(); t.world.groups = n.groups.clone(); t.world.camera = n.camera.clone(); t.world.want = n.want.clone(); t.world.due = true
+    if !t.world.lit { t.world.look = n.look.clone(); t.world.terrain = n.terrain.clone(); t.world.water = n.water.clone(); t.world.low = n.low; t.world.lights = n.lights.clone(); t.world.lamps = n.lamps; t.world.drifts = n.drifts.clone(); t.world.effects = n.effects.clone(); t.world.shots = n.shots.clone(); if t.world.lamp != "" && t.lamp_raw().is_null() { t.world.lamp = "" } }
+    let here = Set.new<str>(); for x in t.world.things { let _ = here.insert(x.id.clone()) }; t.world.picked.retain { id => here.contains(id) }
+    if t.world.adding is .Some(a) { for id in a.models { t.want_model(id) } }
+    if t.world.open { t.light_up(); t.stand() }
+    if t.side == ADD { t.lay_minis() }
+}
+fn Auto.want_model(mut t: Auto, id: str) {
+    let .Some(i) = t.pack.model(id) else { return }; let m = t.pack.models[i]; if m.versions.len() == 0 { return }
+    let key = m.versions[m.current].id.clone(); for q in t.world.want { if q.key == key { return } }
+    t.world.want.push(Wanted { path: t.pack.file(id,key), like: id.clone(), key })
+}
+fn Auto.prop(t: Auto, key: str) -> Option<u64> { for i in 0..t.props.len() { if t.props[i].key == key { return .Some(i) } }; .None }
+/// How many meshes are still to be read.
+fn Auto.missing(t: Auto) -> u64 { let n: u64 = 0; for q in t.world.want { if t.prop(q.key) is .None && !t.failed.contains(q.key) { n += 1 } }; n }
+
+// ---- the stage: Review and Scene each have one, and `t.stage` is the one in sight
+fn Auto.to_set(mut t: Auto, on: bool) {
+    if t.on_set == on { return }; t.tools = false
+    let a = std.mem.replace(mut t.stage,auto.space.Space {}); t.stage = std.mem.replace(mut t.parked,a); t.on_set = on
+    t.stage.let_go(); t.stage.changed()
+}
+/// A mesh goes to the stage it was read for.
+fn Auto.hold_mesh(mut t: Auto, move m: auto.stage.Mesh, scene: bool) { if scene == t.on_set { t.stage.meshes.push(move m) } else { t.parked.meshes.push(move m) } }
+fn Auto.lose_mesh(mut t: Auto, id: u32) { t.stage.meshes.retain { m => m.id != id }; t.parked.meshes.retain { m => m.id != id } }
+fn pool_of(v: std.json.Value) -> auto.stage.Pool {
+    if v.is_null() { return auto.stage.Pool {} }
+    auto.stage.Pool { x: automodel.number_at(v,"center",0).to_f32(), z: automodel.number_at(v,"center",1).to_f32(), half_x: automodel.decimal(v,"width").to_f32()*0.5, half_z: automodel.decimal(v,"depth").to_f32()*0.5, round: automodel.string(v,"shape") == "disc", height: automodel.decimal(v,"level").to_f32(), color: automodel.scene_color(v,"color",0x3377aa), strength: automodel.decimal(v,"opacity",0.7).to_f32() }
+}
+fn Auto.light_up(mut t: Auto) {
+    let w = t.world.clone(); let at = at3(w.camera,"target"); let b: Option<auto.stage.Bounds> = .None
+    // the light reaches what is round the spot the scene looks at: a ball over a far corner would leave no shadow sharp
+    for x in w.things { if x.hidden { continue }; let p = auto.stage.v3(x.place[12],x.place[13],x.place[14]); if p.minus(at).len() < 26.0 { b = .Some(if b is .Some(q) { q.around(p) } else { auto.stage.Bounds { lo: p, hi: p } }) } }
+    let (middle,radius) = if b is .Some(q) { (q.middle(),std.num.min<f32>(26.0,q.hi.minus(q.lo).len()*0.5+2.0)) } else { (at,6.0f32) }
+    let was = if t.on_set { t.stage.light } else { t.parked.light }; if t.world.count == t.world.things.len() { middle = was.middle; radius = was.radius }
+    t.world.count = t.world.things.len(); let light = automodel.scene_light(w.look,middle,radius); light.lamps = w.lamps; light.around = w.around; if w.backdrop && w.around.id > 0 { light.behind = .Around }; light.pool = pool_of(w.water); light.floor = w.low+0.0001; let floor = automodel.string(automodel.field(w.look,"floor"),"show")
+    // an empty scene shows its grid: else nothing says where the ground is, or that it turns
+    let grid = floor == "grid" || floor == "plain" && w.things.len() == 0; let sky = automodel.scene_color(w.look,"background",0xd9d9dc)
+    // white lines on a dark ground and dark ones on a pale one, quiet and gone well before the horizon. Only those through the middle are stronger
+    let pale = sky.x+sky.y+sky.z > 0.75; let tone: f32 = if pale { 0.0 } else { 1.0 }; light.lines = auto.stage.v3(tone,tone,tone); light.lines_strength = 0.06; light.lines_fifth = 0.0; light.lines_axes = 0.09; light.lines_reach = 3.5
+    let bare = w.is_bare(); if bare != w.bare { t.world.bare = bare; t.world.stale = true }
+    if bare { light = auto.stage.Light { middle, radius, floor: light.floor, lines: light.lines, lines_strength: light.lines_strength, lines_fifth: 0.0, lines_axes: light.lines_axes, lines_reach: light.lines_reach, ..auto.stage.studio(auto.stage.Bounds { lo: at, hi: at }) } }
+    // the pack can change while Review is in sight: that stage keeps its own light
+    if t.on_set { t.stage.light = light; t.stage.look.grid = grid; t.stage.changed() } else { t.parked.light = light; t.parked.look.grid = grid; t.parked.changed() }
+}
+/// Nothing is in it, and its light is the one every new scene has.
+fn World.is_bare(w: World) -> bool {
+    w.lights.len() == 0 && w.drifts.len() == 0 && w.effects.len() == 0 && w.things.len() == 0 && w.terrain.is_null() && w.water.is_null() && w.look == (automodel.lighting("studio") ?? .Null)
+}
+/// Puts the objects on the stage as the pack has them. While the hand holds something they wait.
+fn Auto.stand(mut t: Auto) {
+    if !t.on_set || t.stage.grip.held || t.world.loose != "" { t.world.stale = true; return }
+    t.world.stale = false; let by = Map.new<str,u64>(); let kin = Map.new<str,u64>(); let model = Map.new<str,u64>(); let l: Vec<Vec<u64>> = []
+    for i in 0..t.props.len() { by.insert(t.props[i].key.clone(),i); kin.insert(t.props[i].like.clone(),i); model.insert(t.props[i].like.split("|")[0].clone(),i); l.push([]) }
+    for i in 0..t.world.things.len() {
+        let x = t.world.things[i]; if x.hidden || x.mesh == "" { continue }
+        // until the new version is read, the old one stands there, or the model in other colours
+        let p = by.get_cloned(x.mesh) ?? (kin.get_cloned(x.like) ?? (model.get_cloned(x.model) ?? std.u64.MAX)); if p < l.len() { l[p].push(i) }
+    }
+    let items: Vec<auto.stage.Item> = []; let on: Vec<str> = []; let fixed: Vec<u64> = []; let ground: Vec<u64> = []
+    if !t.world.bare { for q in t.world.land { fixed.push(items.len()); ground.push(items.len()); items.push(q); on.push("") } }
+    for p in 0..l.len() { for i in l[p] { let x = t.world.things[i]; if t.locked.contains(x.id) { fixed.push(items.len()) }; items.push(auto.stage.Item { mesh: t.props[p].mesh, place: x.place }); on.push(x.id.clone()) } }
+    t.show.posed = ""; t.stage.set.items = move items; t.stage.fixed = move fixed; t.stage.background = move ground; t.world.on = move on; t.stand_lamps(); t.stand_rows(); if t.pulled is .Some(p) { t.pulled = .Some(Pulled { shown: false, ..p.clone() }); t.pull_in() }; t.show_picked(); t.stage.changed()
+}
+/// A number that stays with an ID, wherever its thing stands in the list.
+fn number_for(id: str) -> u64 { let n: u64 = 0xcbf29ce484222325; for c in id.chars() { n = (n^c.to_u64()).wrapping_mul(0x100000001b3) }; n|1 }
+fn Auto.show_picked(mut t: Auto) {
+    for i in 0..std.num.min(t.world.on.len(),t.stage.set.items.len()) { if t.world.on[i] != "" { t.stage.set.items[i].id = number_for(t.world.on[i]) } }
+    let s = Set.new<str>(); for id in t.world.picked { let _ = s.insert(id.clone()) }
+    let l: Vec<u64> = []; for i in 0..t.world.on.len() { if t.world.on[i] != "" && (s.contains(t.world.on[i]) || t.world.on[i] == t.world.lamp) { l.push(i) } }
+    t.stage.chosen = move l; t.stage.marks()
+}
+fn Auto.pick(mut t: Auto, ids: Vec<str>) { if ids.len() > 0 { t.end_show() }; t.settle_loose(); t.world.lamp = ""; t.world.picked = ids.clone(); t.show_picked(); t.rows_follow() }
+fn Auto.picked(t: Auto) -> Vec<Thing> { let l: Vec<Thing> = []; if t.world.picked.len() == 0 { return l }; let s = Set.new<str>(); for id in t.world.picked { let _ = s.insert(id.clone()) }; for x in t.world.things { if s.contains(x.id) { l.push(x.clone()) } }; l }
+/// Those of them that aren't locked.
+fn Auto.free(t: Auto) -> Vec<Thing> { let l = t.picked(); l.retain { x => !t.locked.contains(x.id) }; l }
+fn called(l: Vec<Thing>) -> str { if l.len() == 1 { l[0].name.clone() } else { "${thousands(l.len())} objects" } }
+
+// ---- where it is looked at from
+fn Auto.eye_of(t: Auto, k: auto.look.Look, v: std.json.Value) -> Eye {
+    let (w,h) = if t.stage.w > 0.0 { (t.stage.w,t.stage.h) } else { (k.work_wide(t.side != 0),k.h-auto.look.size.BAR) }
+    let high = automodel.decimal(v,"viewHeight").to_f32()
+    Eye { cam: auto.stage.Camera { eye: at3(v,"position"), at: at3(v,"target") }, fov: automodel.decimal(v,"fov",36.0).to_f32(), tall: if high > 0.0 { high*std.num.max<f32>(1.0,1.25*h/std.num.max<f32>(1.0,w)) } else { 0.0 } }
+}
+fn Auto.look_with(mut t: Auto, k: auto.look.Look, e: Eye, slowly: bool) {
+    if slowly && (e.tall > 0.0) == (t.stage.tall > 0.0) && e.fov == t.stage.fov { t.stage.go(k,e.cam); t.stage.tall_to = e.tall; return }
+    t.stage.fov = e.fov; t.stage.tall = e.tall; t.stage.look_from(e.cam)
+}
+fn Auto.eye(t: Auto) -> Eye { Eye { cam: t.stage.cam, fov: t.stage.fov, tall: t.stage.tall } }
+fn eye_as(e: Eye) -> std.json.Value {
+    let o = automodel.object(); automodel.put(mut o,"position",spot3(e.cam.eye)); automodel.put(mut o,"target",spot3(e.cam.at)); automodel.put(mut o,"projection",automodel.text(if e.tall > 0.0 { "orthographic" } else { "perspective" })); automodel.put(mut o,"fov",automodel.real(e.fov.to_f64()))
+    if e.tall > 0.0 { automodel.put(mut o,"viewHeight",automodel.real(e.tall.to_f64())) }
+    o
+}
+fn Auto.open_scene(mut t: Auto, mut k: auto.look.Look, id: str) -> bool {
+    if t.on_set && t.world.id == id && t.place == SCENE { return true }
+    if !t.drop_ask(mut k) { return false }
+    k.hush(); t.open = ""; if !t.on_set { if t.with is .Some(_) { t.compare(.None) }; t.stage.hold = .None }; t.to_set(true); t.place = SCENE; t.last_scene = id.clone(); t.dirty = true
+    if id == "" { return true }
+    if t.world.id == id { return true }
+    t.end_show(); t.settle_loose(); if t.world.open { t.eyes.insert(t.world.id.clone(),t.eye()) }
+    t.stage.let_go(); t.stage.chosen.clear(); t.stage.set.items.clear(); t.world = World { id: id.clone() }; t.reread_world()
+    t.world.eye = .Some(t.eyes.get_cloned(id) ?? t.eye_of(k,t.world.camera)); true
+}
+/// The last mesh is there: show it.
+fn Auto.show_world(mut t: Auto, k: auto.look.Look) {
+    if t.world.eye is .Some(e) { t.look_with(k,e,t.world.open); t.world.eye = .None }
+    if !t.world.open { t.world.open = true; t.light_up(); t.stand() }
+}
+
+// ---- changing it
+/// Steps of a change of the pack, here at once: each path below `under`, and what will be there.
+fn Auto.steps(mut t: Auto, under: Vec<str>, l: Vec<(Vec<str>,std.json.Value)>) -> std.json.Value {
+    let steps = automodel.list()
+    for (p,now) in l {
+        let at = under.clone(); for a in p { at.push(a.clone()) }; let was = t.reach(at,now); if was == now { continue }
+        let s = automodel.object(); let path = automodel.list(); for a in at { automodel.append(mut path,automodel.text(a)) }
+        automodel.put(mut s,"at",move path); if !was.is_null() { automodel.put(mut s,"was",was) }; if !now.is_null() { automodel.put(mut s,"now",now.clone()) }
+        automodel.append(mut steps,move s)
+    }
+    steps
+}
+fn Auto.change_world(mut t: Auto, what: str, l: Vec<(Vec<str>,std.json.Value)>) {
+    let steps = t.steps(["scenes",t.world.id.clone()],l); if steps.len() == 0 { t.world.stale = true; return }
+    let q = automodel.object(); automodel.put(mut q,"pack",automodel.text(t.pack.id)); automodel.put(mut q,"changes",move steps)
+    let a = t.act("window_change",q); t.did(what,[a]); t.pack.count_scenes(); t.reread_world()
+}
+fn round5(v: f32) -> std.json.Value { let n = std.f64.round(v.to_f64()*100000.0)/100000.0; automodel.real(if n == 0.0 { 0.0 } else { n }) }
+fn three(v: auto.stage.V3) -> std.json.Value { numbers_of([round5(v.x),round5(v.y),round5(v.z)]) }
+fn apart(a: auto.stage.V3, b: auto.stage.V3) -> f32 { a.minus(b).len() }
+/// What says that an object stands there now: only the numbers that are others.
+fn placing(mut l: Vec<(Vec<str>,std.json.Value)>, x: Thing, to: [f32; 16]) {
+    let a = auto.space.numbers(x.place); let b = auto.space.numbers(to); let turned: f32 = 0.0
+    for i in 0..3u64 { let p = auto.stage.v3(x.place[i*4],x.place[i*4+1],x.place[i*4+2]).unit(); let q = auto.stage.v3(to[i*4],to[i*4+1],to[i*4+2]).unit(); turned = std.num.max<f32>(turned,apart(p,q)) }
+    if apart(a.at,b.at) > 0.000001 { l.push((["objects",x.id.clone(),"position"],three(b.at))) }
+    if turned > 0.00001 { l.push((["objects",x.id.clone(),"rotation"],three(b.turn))) }
+    if std.f32.abs(a.size-b.size) > 0.000001*a.size { l.push((["objects",x.id.clone(),"scale"],round5(b.size))) }
+}
+fn Auto.index(t: Auto) -> Map<str,u64> { let m = Map.new<str,u64>(); for i in 0..t.world.things.len() { m.insert(t.world.things[i].id.clone(),i) }; m }
+/// Everything attached to what moved, with where it goes by the same change.
+fn Auto.followers(t: Auto, at: Map<str,u64>, now: Map<str,[f32; 16]>) -> Vec<(u64,[f32; 16])> {
+    let out: Vec<(u64,[f32; 16])> = []
+    for i in 0..t.world.things.len() {
+        let x = t.world.things[i]; if x.to == "" || now.contains(x.id) { continue }
+        let up = x.to.clone()
+        for _ in 0..64 {
+            let .Some(j) = at.get_cloned(up) else { break }
+            if now.get_cloned(up) is .Some(p) { out.push((i,auto.stage.mul(auto.stage.mul(p,auto.stage.undone(t.world.things[j].place)),x.place))); break }
+            up = t.world.things[j].to.clone(); if up == "" { break }
+        }
+    }
+    out
+}
+/// What the hand did on the stage goes into the pack: `which` of its items moved, and what hangs from them.
+fn Auto.commit(mut t: Auto, what: str, which: Vec<u64>) {
+    let at = t.index(); let now = Map.new<str,[f32; 16]>(); let l = t.lamps_follow()
+    for i in which { if i >= t.world.on.len() || t.world.on[i] == "" { continue }; if at.get_cloned(t.world.on[i]) is .Some(n) { if t.world.things[n].place != t.stage.set.items[i].place { now.insert(t.world.on[i].clone(),t.stage.set.items[i].place) } } }
+    if now.len() == 0 && l.len() == 0 { if t.world.beams.len() > 0 { t.world.stale = true }; return }
+    for x in t.world.things {
+        let .Some(p) = now.get_cloned(x.id) else { continue }; placing(mut l,x,p)
+        if t.copies.mount is .Some(m) { if m.id == x.id { l.push((["objects",x.id.clone(),"attached"],m.link())); continue } }
+        // moved alone, it hangs from nothing any more
+        if x.to != "" { let up = x.to.clone(); let along = false; for _ in 0..64 { if now.contains(up) { along = true; break }; let .Some(j) = at.get_cloned(up) else { break }; up = t.world.things[j].to.clone(); if up == "" { break } }; if !along { l.push((["objects",x.id.clone(),"attached"],.Null)) } }
+    }
+    for (i,p) in t.followers(at,now) { placing(mut l,t.world.things[i],p) }
+    t.change_world(what,l)
+}
+/// While the hand pulls, what hangs from it comes along.
+fn Auto.pull_along(mut t: Auto) {
+    let _ = t.lamps_follow()
+    let any = false; for x in t.world.things { if x.to != "" { any = true; break } }; if !any { return }
+    let at = t.index(); let now = Map.new<str,[f32; 16]>(); for i in t.stage.can_move() { now.insert(t.world.on[i].clone(),t.stage.set.items[i].place) }
+    let to = Map.new<str,[f32; 16]>(); for (i,p) in t.followers(at,now) { to.insert(t.world.things[i].id.clone(),p) }
+    for i in 0..t.world.on.len() { if to.get_cloned(t.world.on[i]) is .Some(p) { t.stage.set.items[i].place = p } }
+}
+/// Moved by a key or a number. The next one may follow at once: all of it is one step.
+fn Auto.loosen(mut t: Auto, mut k: auto.look.Look, what: str, ms: u64) { t.world.loose = what.clone(); t.world.loose_until = k.now+ms*1000000; k.again(ms+10); t.pull_along(); t.stage.changed() }
+fn Auto.settle_loose(mut t: Auto) { if t.turning is .Some(_) { t.keep_knob() }; if t.world.loose == "" { return }; let what = std.mem.replace(mut t.world.loose,""); let l = t.stage.can_move(); t.commit(what,l); if t.world.stale { t.stand() } }
+fn doing(k: auto.space.Tool) -> str { match k { .Turn => "turn", .Size => "size", _ => "move" } }
+
+fn Auto.heard(mut t: Auto, mut k: auto.look.Look, h: auto.space.Heard) {
+    match h {
+        // moved by the keys it goes exactly where they say: nothing holds it or pulls it to a spot
+        .Moving => { if k.capture { t.copies.mount = .None; t.evenly(mut k) } else { t.snap_on(); if t.copies.mount is .None && !t.through { t.hold_up() } }; t.pull_along() }
+        .Moved { which, was } => { let what = doing(t.stage.tool); if what == "size" { t.even_out(which,was) }; let n = t.back.len(); t.commit(what,which); t.copies.mount = .None; t.one_step(n); if t.world.stale { t.stand() }; k.hush() }
+        .Cancelled => { t.copies.mount = .None; t.placing = .None; let _ = t.lamps_follow(); t.stand(); k.hush() }
+        .Chosen => {
+            t.settle_loose(); let l: Vec<str> = []; for i in t.stage.chosen { if i < t.world.on.len() && t.world.on[i] != "" { l.push(t.world.on[i].clone()) } }
+            // a lamp is picked alone
+            t.world.lamp = ""; if l.len() > 0 { if l[l.len()-1].contains(" ") { t.world.lamp = l[l.len()-1].clone() } }; l.retain { x => !x.contains(" ") }; if t.world.lamp != "" { l.clear() }; t.world.picked = move l; t.show_picked()
+            if t.world.picked.len() > 0 { t.moved_once = true; t.dirty = true }; t.show_row(mut k); if t.world.stale { t.stand() }; t.rows_follow(); k.hush()
+        }
+        .Menu { x, y, on: _, left, top } => {
+            if t.stage.thing(x,y,false) is .Some((i,_)) { let id = t.world.on[i].clone(); if id.contains(" ") { t.pick_lamp(id.split(" ")[1].clone()) } else if id != "" && !t.stage.fixed.contains(i) && !t.world.picked.contains(id) { t.pick([id]) } else if id == "" { t.pick([]) } } else { t.pick([]) }
+            k.open_at(if t.world.lamp != "" { M_ONE_LAMP } else if t.world.picked.len() > 0 { M_THING } else { M_NOTHING },left,top)
+        }
+        .Drawn { shape, points } => { let m = t.stage.hang(shape,points); t.start_ask(mut k,.Some(m)) }
+        _ => ()
+    }
+}
+/// The hand lets go of what it holds, and what it did so far counts.
+fn Auto.let_loose(mut t: Auto, mut k: auto.look.Look) { if t.stage.keys.active || t.stage.keys.boxing { k.capture = false }; let h = t.stage.finish(); t.heard(mut k,h); t.placing = .None; t.settle_loose(); if t.world.stale { t.stand() } }
+fn Auto.need_pick(t: Auto, mut k: auto.look.Look) -> bool { if t.world.picked.len() > 0 { return true }; k.tell("Pick something first.","",0); false }
+fn Auto.raw_object(t: Auto, id: str) -> std.json.Value {
+    let .Some(s) = automodel.find_by(automodel.rows(t.pack.raw,"scenes"),"id",t.world.id) else { return .Null }
+    for o in automodel.rows(s,"objects") { if automodel.string(o,"id") == id { return o.clone() } }; .Null
+}
+fn Auto.duplicate(mut t: Auto, mut k: auto.look.Look) {
+    if !t.need_pick(mut k) { return }
+    if k.by_key { t.place_copies(mut k); return }
+    let l = t.picked(); let step = t.stage.step; let dx = step
+    if t.stage.chosen.len() > 0 { let b = t.stage.box_of(t.stage.chosen); let w = b.hi.x-b.lo.x; dx = std.num.max<f32>(step,if t.stage.snap { std.f32.ceil(w/step-0.000001)*step } else { w }) }
+    let (ids,out) = t.copy_sets(l,[auto.stage.placed(auto.stage.v3(dx,0.0,0.0),auto.stage.V3 {},auto.stage.v3(1.0,1.0,1.0))],"")
+    t.world.picked = ids; t.change_world(if l.len() == 1 { "copy of ${l[0].name}" } else { "${l.len()} copies" },out); k.hush()
+}
+fn Auto.delete_things(mut t: Auto, mut k: auto.look.Look) {
+    let l = t.free(); if l.len() == 0 { k.tell(if t.world.picked.len() > 0 { "This is locked." } else { "Pick something first." },"",0); return }
+    let out: Vec<(Vec<str>,std.json.Value)> = []; for x in l { out.push((["objects",x.id.clone()],.Null)) }
+    t.world.picked = []; t.change_world("removal of ${called(l)}",out); k.hush()
+}
+fn Auto.hide(mut t: Auto, l: Vec<Thing>) {
+    let on = false; for x in l { if !x.hidden { on = true } }; let out: Vec<(Vec<str>,std.json.Value)> = []; for x in l { if x.hidden != on { out.push((["objects",x.id.clone(),"hidden"],if on { .Bool(true) } else { .Null })) } }
+    t.change_world(if on { "hiding ${called(l)}" } else { "showing ${called(l)}" },out)
+}
+/// Locks are the window's own: the pack knows nothing of them.
+fn Auto.lock(mut t: Auto, l: Vec<Thing>) {
+    let on = false; for x in l { if !t.locked.contains(x.id) { on = true } }; let ids: Vec<str> = []; for x in l { if t.locked.contains(x.id) != on { ids.push(x.id.clone()) } }
+    if ids.len() == 0 { return }
+    t.back.push(Step { what: if on { "locking ${called(l)}" } else { "unlocking ${called(l)}" }, acts: [], locks: .Some((ids.clone(),!on)) }); t.forth.clear(); t.set_locks(ids,on)
+}
+fn Auto.set_locks(mut t: Auto, ids: Vec<str>, on: bool) { for id in ids { if on { let _ = t.locked.insert(id.clone()) } else { let _ = t.locked.remove(id) } }; t.dirty = true; t.stand() }
+fn along(v: auto.stage.V3, axis: u64) -> f32 { match axis { 0 => v.x, 1 => v.y, _ => v.z } }
+fn edge_of(b: auto.stage.Bounds, axis: u64, side: u64) -> f32 { match side { 0 => along(b.lo,axis), 1 => along(b.middle(),axis), _ => along(b.hi,axis) } }
+/// Lines them up: `side` 0 for the least, 1 for the middle, 2 for the most.
+fn Auto.line_up(mut t: Auto, mut k: auto.look.Look, axis: u64, side: u64) {
+    let l = t.stage.can_move(); if l.len() < 2 { k.tell("Pick two or more first.","",0); return }
+    let to = edge_of(t.stage.box_of(l),axis,side)
+    for i in l { t.stage.set.items[i].place[12+axis] += to-edge_of(t.stage.box_of([i]),axis,side) }
+    t.commit("lining up",l)
+}
+fn Auto.spread(mut t: Auto, mut k: auto.look.Look, axis: u64) {
+    let l = t.stage.can_move(); if l.len() < 3 { k.tell("Pick three or more first.","",0); return }
+    let at: Vec<(f32,u64)> = []; for i in l { at.push((along(t.stage.box_of([i]).middle(),axis),i)) }
+    at.sort_by { a, b => if a.0 < b.0 { std.Ordering.Less } else if a.0 > b.0 { std.Ordering.Greater } else { std.Ordering.Equal } }
+    let from = at[0].0; let gap = (at[at.len()-1].0-from)/(at.len()-1).to_f32()
+    for j in 0..at.len() { t.stage.set.items[at[j].1].place[12+axis] += from+gap*j.to_f32()-at[j].0 }
+    t.commit("even spacing",l)
+}
+fn Auto.nudge(mut t: Auto, mut k: auto.look.Look, axis: u64, by: f32) {
+    let l = t.stage.can_move(); if l.len() == 0 { return }
+    for i in l { t.stage.set.items[i].place[12+axis] += by*t.stage.step }; t.loosen(mut k,"move",500)
+}
+fn Auto.pick_group(mut t: Auto, mut k: auto.look.Look) {
+    let g = Set.new<str>(); for x in t.picked() { if x.group != "" { let _ = g.insert(x.group.clone()) } }
+    if g.len() == 0 { k.tell("This isn’t in a group.","",0); return }
+    let l: Vec<str> = []; for x in t.world.things { if g.contains(x.group) && !x.hidden && !t.locked.contains(x.id) { l.push(x.id.clone()) } }; t.pick(l)
+}
+
+// ---- adding models
+fn Auto.add(mut t: Auto, models: Vec<str>, at: Option<auto.stage.V3>) {
+    let l: Vec<str> = []; for id in models { if t.pack.model(id) is .Some(i) { if t.pack.models[i].versions.len() > 0 { l.push(id.clone()) } } }
+    if l.len() == 0 { t.said = "Not made yet: there is nothing to add."; return }
+    t.end_show(); for id in l { t.want_model(id) }; t.world.adding = .Some(Adding { models: l, at })
+}
+/// Where a spot of the stage lies in the scene.
+fn Auto.spot_at(t: Auto, x: f32, y: f32) -> auto.stage.V3 {
+    let p = if t.stage.thing(x,y,false) is .Some((_,h)) { h.at } else { t.stage.lens().ray(x,y).level(0.0) ?? t.stage.cam.at }
+    if p.y < 0.0 && p.y >= t.world.low-0.001 { p.y = 0.0 }      // the floor lies a little under the ground, so that nothing flickers
+    p
+}
+fn stepped(v: f32, step: f32) -> f32 { if step > 0.0 { std.f32.round(v/step)*step } else { v } }
+/// Where a model stands when it rests on that spot.
+fn rests(b: auto.stage.Bounds, c: auto.stage.V3, step: f32) -> auto.stage.V3 { auto.stage.v3(stepped(c.x,step),c.y-b.lo.y,stepped(c.z,step)) }
+/// The free ground nearest to the middle of the view, for models that were clicked in rather than dropped on a place.
+fn Auto.free_spot(t: Auto, l: [(u64,auto.stage.Bounds)]) -> auto.stage.V3 {
+    let c = t.stage.lens().ray(t.stage.w*0.5,t.stage.h*0.5).level(0.0) ?? t.stage.cam.at; if c.minus(t.stage.cam.at).len() > t.stage.cam.eye.minus(t.stage.cam.at).len()*2.0 { c = t.stage.cam.at }
+    let wide: f32 = 0.0; let deep: f32 = 0.0; let tall: f32 = 0.0
+    for (_,b) in l { wide += b.hi.x-b.lo.x+(if l.len() > 1 { 0.25f32 } else { 0.0f32 }); deep = std.f32.max(deep,b.hi.z-b.lo.z); tall = std.f32.max(tall,b.hi.y-b.lo.y) }
+    let taken: Vec<auto.stage.Bounds> = []; for i in 0..t.stage.set.items.len() { if t.world.on[i] != "" { taken.push(t.stage.box_of([i])) } }
+    let gap = std.f32.max(wide,deep)*0.08; let first: Option<auto.stage.V3> = .None
+    for k in 0..400u32 {
+        let (s,o) = std.f32.sin_cos(k.to_f32()*2.3999632); let r = std.f32.sqrt(k.to_f32())*std.f32.max(wide,deep)*0.3; let q = auto.stage.v3(c.x+o*r,0.0,c.z+s*r)
+        if auto.stage.under(t.world.land,t.stage.meshes,auto.stage.Ray { from: auto.stage.v3(q.x,1000.0,q.z), dir: auto.stage.v3(0.0,-1.0,0.0) }) is .Some((_,h)) { q.y = h.at.y }
+        if q.y < 0.0 && q.y >= t.world.low-0.001 { q.y = 0.0 }
+        if first is .None { first = .Some(q) }
+        let left = if l.len() > 1 { q.x } else { q.x-wide*0.5 }
+        if !taken.any({ b => b.lo.x < left+wide+gap && b.hi.x > left-gap && b.lo.z < q.z+deep*0.5+gap && b.hi.z > q.z-deep*0.5-gap && b.lo.y < q.y+tall && b.hi.y > q.y+0.01 }) { return q }
+    }
+    first ?? c
+}
+fn Auto.place_added(mut t: Auto) -> bool {
+    if !t.world.open || !t.on_set || t.stage.grip.held { return false }
+    let .Some(a) = t.world.adding.clone() else { return false }; let found: Vec<(u64,auto.stage.Bounds)> = []
+    for id in a.models {
+        let .Some(i) = t.pack.model(id) else { continue }; let key = t.pack.models[i].versions[t.pack.models[i].current].id.clone()
+        if t.prop(key) is .Some(p) { found.push((i,t.props[p].bounds)) } else if !t.failed.contains(key) { return false }
+    }
+    t.world.adding = .None; if found.len() == 0 { t.said = "Its file can’t be read, so there is nothing to add."; return true }
+    t.settle_loose(); let c = a.at ?? t.free_spot(found); let x: f32 = 0.0; let step = if t.stage.snap { t.stage.step } else { 0.0f32 }
+    let ids: Vec<str> = []; let l: Vec<(Vec<str>,std.json.Value)> = []; let many = found.len() > 1
+    for (i,b) in found {
+        let w = b.hi.x-b.lo.x; let id = t.next_id(); let o = automodel.object(); automodel.put(mut o,"id",automodel.text(id)); automodel.put(mut o,"model",automodel.text(t.pack.models[i].id))
+        automodel.put(mut o,"position",three(rests(b,if many { auto.stage.v3(c.x+x+w*0.5,c.y,c.z) } else { c },step))); automodel.put(mut o,"rotation",three(auto.stage.V3 {})); automodel.put(mut o,"scale",automodel.num(1))
+        l.push((["objects",id.clone()],o)); ids.push(id); x += w+0.25
+    }
+    let name = if many { "${found.len()} models" } else { t.pack.models[found[0].0].name.clone() }; t.world.picked = ids; t.moved_once = true
+    if many || t.stage.tool == .Pick { t.stage.tool = .Move }; let n = t.back.len(); t.change_world("adding $name",l); if a.step != 0 && t.back.len() > n { t.join_step(a.step) }; true
+}
+/// What was done last belongs to the step that has this call.
+fn Auto.join_step(mut t: Auto, tag: u64) {
+    let n = t.back.len()-1; let at = t.back.find_index { s => s.acts.any { a => a.tag == tag } } ?? n; if at == n { return }
+    let s = t.back[at].clone(); for a in t.back[n].acts { s.acts.push(a.clone()) }; s.weight = 0; t.back[at] = s; t.back = t.back.slice(0,n)
+}
+
+// ---- the light
+/// A light by its name: what it is made of is the engine's. Here are only the words that find it and the two colours of its button.
+struct Mood { name: str, also: str, azimuth: f64, top: str, low: str }
+fn moods() -> Vec<Mood> { [
+    Mood { name: "Studio", also: "plain neutral", azimuth: -34.0, top: "#3a3a3d", low: "#3a3a3d" }
+    Mood { name: "Morning", also: "day dawn", azimuth: -45.0, top: "#82b9dd", low: "#d7e8ee" }
+    Mood { name: "Golden", also: "warm evening afternoon", azimuth: -55.0, top: "#91bbd1", low: "#f5dab2" }
+    Mood { name: "Sunset", also: "dusk", azimuth: -60.0, top: "#2e4a6b", low: "#f2a27c" }
+    Mood { name: "Mist", also: "fog haze", azimuth: 35.0, top: "#a6c6cb", low: "#e1e7db" }
+    Mood { name: "Moonlight", also: "night moon", azimuth: 120.0, top: "#172943", low: "#647c98" }
+] }
+fn Auto.has_mood(t: Auto, m: Mood) -> bool { let sky = automodel.string(automodel.field(t.world.look,"gradient"),"top"); automodel.decimal(automodel.field(t.world.look,"sun"),"azimuth") == m.azimuth && (if m.name == "Studio" { sky == "" } else { sky == m.top }) }
+fn part(l: std.json.Value, key: str) -> std.json.Value { let v = automodel.field(l,key); if v is .Object { keys: _, values: _ } { v } else { automodel.object() } }
+fn Auto.set_mood(mut t: Auto, m: Mood) { try { let look = automodel.lighting(m.name,t.world.look)?; t.change_world("light ${m.name}",[(["look"],look)]) } catch { _ => () } }
+/// The sun, by its compass and its height.
+fn Auto.on_sun(mut t: Auto, touch: auto.look.Touch) {
+    let sun = part(t.world.look,"sun")
+    if touch.hand is .Down || touch.hand is .Drag {
+        t.world.lit = true; let (turn,far) = touch.dial(); automodel.put(mut sun,"azimuth",automodel.real(std.f64.round(turn.to_f64()))); automodel.put(mut sun,"elevation",automodel.real(std.f64.round(90.0-far.to_f64()*85.0)))
+        automodel.put(mut t.world.look,"sun",sun); t.light_up()
+    } else if touch.hand is .Up { t.world.lit = false; t.change_world("sun",[(["look","sun","azimuth"],automodel.field(sun,"azimuth")),(["look","sun","elevation"],automodel.field(sun,"elevation"))]) }
+}

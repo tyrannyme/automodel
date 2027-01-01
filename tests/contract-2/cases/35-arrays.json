@@ -1,0 +1,815 @@
+[
+  {
+    "name": "rows, grids and circles of a model",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["model", "import", "--sample", "lantern", "--sample", "cart"] },
+      { "run": ["scene", "create", "Yard"] },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"grid\", \"model\": \"Street lantern\", \"count\": 5, \"spacing\": [2, 3], \"position\": [1, 0, -4], \"rotation\": [0, 60, 0], \"group\": true}]"
+        ],
+        "out": {
+          "created": {
+            "total": 5,
+            "items": [
+              {
+                "position": [
+                  { "$about": -1, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -5.5, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 60, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              },
+              {
+                "position": [
+                  { "$about": 1, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -5.5, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 60, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              },
+              {
+                "position": [
+                  { "$about": 3, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -5.5, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 60, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              },
+              {
+                "position": [
+                  { "$about": -1, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -2.5, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 60, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              },
+              {
+                "position": [
+                  { "$about": 1, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -2.5, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 60, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              }
+            ]
+          },
+          "groups": [{ "name": "Street lantern grid", "objects": 5 }]
+        }
+      },
+      { "run": ["scene", "arrange", "Yard", "--clear"], "out": { "objects": 0 } },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"circle\", \"model\": \"Street lantern\", \"count\": 4, \"radius\": 2, \"position\": [1, 0, -4], \"facing\": \"outward\"}]"
+        ],
+        "out": {
+          "created": {
+            "total": 4,
+            "items": [
+              {
+                "position": [
+                  { "$about": 1, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -2, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              },
+              {
+                "position": [
+                  { "$about": 3, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -4, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 90, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              },
+              {
+                "position": [
+                  { "$about": 1, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -6, "$within": 0.002 }
+                ]
+              },
+              {
+                "position": [
+                  { "$about": -1, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -4, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -90, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      { "run": ["scene", "arrange", "Yard", "--clear"], "out": { "objects": 0 } },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"circle\", \"model\": \"Street lantern\", \"count\": 4, \"radius\": 2, \"position\": [1, 0, -4], \"facing\": \"center\"}]"
+        ],
+        "out": {
+          "created": {
+            "total": 4,
+            "items": [
+              {
+                "position": [
+                  { "$about": 1, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -2, "$within": 0.002 }
+                ]
+              },
+              {
+                "position": [
+                  { "$about": 3, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -4, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -90, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              },
+              {
+                "position": [
+                  { "$about": 1, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -6, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              },
+              {
+                "position": [
+                  { "$about": -1, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -4, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 90, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      { "run": ["scene", "arrange", "Yard", "--clear"], "out": { "objects": 0 } },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"circle\", \"model\": \"Street lantern\", \"count\": 4, \"radius\": 2, \"position\": [1, 0, -4], \"rotation\": [0, 60, 0]}]"
+        ],
+        "out": {
+          "created": {
+            "total": 4,
+            "items": [
+              {
+                "position": [
+                  { "$about": 1, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -2, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 60, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              },
+              {
+                "position": [
+                  { "$about": 3, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -4, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 60, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              },
+              {
+                "position": [
+                  { "$about": 1, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -6, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 60, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              },
+              {
+                "position": [
+                  { "$about": -1, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -4, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 60, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the same chance each time",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["model", "import", "--sample", "lantern", "--sample", "cart"] },
+      { "run": ["scene", "create", "Yard"] },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"row\", \"model\": \"Street lantern\", \"count\": 3, \"spacing\": 2, \"position\": [1, 0, -4], \"jitter\": {\"position\": 0.5, \"rotation\": 30, \"scale\": 0.1, \"seed\": 7}}]"
+        ],
+        "out": {
+          "created": {
+            "total": 3,
+            "items": [
+              {
+                "position": [
+                  { "$about": -1.438, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -3.5231, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -29.2977, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ],
+                "scale": { "$about": 1.0398, "$within": 0.002 }
+              },
+              {
+                "position": [
+                  { "$about": 0.9055, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -4.0338, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 1.2867, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ],
+                "scale": { "$about": 0.948, "$within": 0.002 }
+              },
+              {
+                "position": [
+                  { "$about": 3.2298, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -4.2422, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 3.1995, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ],
+                "scale": { "$about": 0.9312, "$within": 0.002 }
+              }
+            ]
+          }
+        }
+      },
+      { "run": ["scene", "arrange", "Yard", "--clear"], "out": { "objects": 0 } },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"row\", \"model\": \"Street lantern\", \"count\": 3, \"spacing\": 2, \"position\": [1, 0, -4], \"jitter\": {\"position\": 0.5, \"rotation\": 30, \"scale\": 0.1, \"seed\": 7}}]"
+        ],
+        "out": {
+          "created": {
+            "total": 3,
+            "items": [
+              {
+                "position": [
+                  { "$about": -1.438, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -3.5231, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -29.2977, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ],
+                "scale": { "$about": 1.0398, "$within": 0.002 }
+              },
+              {
+                "position": [
+                  { "$about": 0.9055, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -4.0338, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 1.2867, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ],
+                "scale": { "$about": 0.948, "$within": 0.002 }
+              },
+              {
+                "position": [
+                  { "$about": 3.2298, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -4.2422, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 3.1995, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ],
+                "scale": { "$about": 0.9312, "$within": 0.002 }
+              }
+            ]
+          }
+        }
+      },
+      { "run": ["scene", "arrange", "Yard", "--clear"], "out": { "objects": 0 } },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"row\", \"model\": \"Street lantern\", \"count\": 3, \"spacing\": 2, \"position\": [1, 0, -4], \"jitter\": {\"position\": 0.5}}]"
+        ],
+        "out": {
+          "created": {
+            "total": 3,
+            "items": [
+              {
+                "position": [
+                  { "$about": -0.8729, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -4.4973, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ],
+                "scale": { "$about": 1, "$within": 0.002 }
+              },
+              {
+                "position": [
+                  { "$about": 1.0274, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -3.5189, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ],
+                "scale": { "$about": 1, "$within": 0.002 }
+              },
+              {
+                "position": [
+                  { "$about": 3.4684, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -4.2189, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ],
+                "scale": { "$about": 1, "$within": 0.002 }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "copies of what is there",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["model", "import", "--sample", "lantern", "--sample", "cart"] },
+      { "run": ["scene", "create", "Yard"] },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--clear",
+          "--add",
+          "[{\"model\": \"Street lantern\", \"position\": [1, 0, 1], \"rotation\": [0, 90, 0]}, {\"model\": \"Market cart\", \"position\": [2, 0, 1], \"scale\": 2}]"
+        ],
+        "save": { "a": "created.items.0.id", "b": "created.items.1.id" }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"circle\", \"objects\": [\"${a}\"], \"count\": 4, \"radius\": 2, \"facing\": \"center\", \"group\": \"Ring\"}]"
+        ],
+        "out": {
+          "created": {
+            "total": 3,
+            "items": [
+              {
+                "position": [
+                  { "$about": 3, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 3, "$within": 0.002 }
+                ]
+              },
+              {
+                "position": [
+                  { "$about": 5, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 1, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -90, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              },
+              {
+                "position": [
+                  { "$about": 3, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -1, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              }
+            ]
+          },
+          "objects": 5,
+          "groups": [{ "name": "Ring", "objects": 4 }]
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--clear",
+          "--add",
+          "[{\"model\": \"Street lantern\", \"position\": [1, 0, 1], \"rotation\": [0, 90, 0]}, {\"model\": \"Market cart\", \"position\": [2, 0, 1], \"scale\": 2}]"
+        ],
+        "save": { "a": "created.items.0.id", "b": "created.items.1.id" }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"circle\", \"objects\": [\"${a}\"], \"count\": 4, \"radius\": 2}]"
+        ],
+        "out": {
+          "created": {
+            "total": 3,
+            "items": [
+              {
+                "position": [
+                  { "$about": 3, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -1, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 90, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              },
+              {
+                "position": [
+                  { "$about": 1, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -3, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 90, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              },
+              {
+                "position": [
+                  { "$about": -1, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -1, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 90, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ]
+              }
+            ]
+          },
+          "groups": "<none>"
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--clear",
+          "--add",
+          "[{\"model\": \"Street lantern\", \"position\": [1, 0, 1], \"rotation\": [0, 90, 0]}, {\"model\": \"Market cart\", \"position\": [2, 0, 1], \"scale\": 2}]"
+        ],
+        "save": { "a": "created.items.0.id", "b": "created.items.1.id" }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"row\", \"axis\": \"z\", \"objects\": [\"${a}\", \"${b}\"], \"count\": 2, \"spacing\": 3}]"
+        ],
+        "out": {
+          "created": {
+            "total": 2,
+            "items": [
+              {
+                "position": [
+                  { "$about": 1, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 4, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 90, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ],
+                "scale": { "$about": 1, "$within": 0.002 }
+              },
+              {
+                "position": [
+                  { "$about": 2, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 4, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ],
+                "scale": { "$about": 2, "$within": 0.002 }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--clear",
+          "--add",
+          "[{\"model\": \"Street lantern\", \"position\": [1, 0, 1], \"rotation\": [0, 90, 0]}, {\"model\": \"Market cart\", \"position\": [2, 0, 1], \"scale\": 2}]"
+        ],
+        "save": { "a": "created.items.0.id", "b": "created.items.1.id" }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"circle\", \"objects\": [\"${a}\", \"${b}\"], \"count\": 2, \"radius\": 3, \"facing\": \"outward\", \"group\": true}]"
+        ],
+        "out": {
+          "created": {
+            "total": 2,
+            "items": [
+              {
+                "position": [
+                  { "$about": 2, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -5, "$within": 0.002 }
+                ],
+                "rotation": [
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -90, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 }
+                ],
+                "scale": { "$about": 1, "$within": 0.002 }
+              },
+              {
+                "position": [
+                  { "$about": 1, "$within": 0.002 },
+                  { "$about": 0, "$within": 0.002 },
+                  { "$about": -5, "$within": 0.002 }
+                ],
+                "scale": { "$about": 2, "$within": 0.002 }
+              }
+            ]
+          },
+          "groups": [{ "name": "Set ring", "objects": 4 }]
+        }
+      }
+    ]
+  },
+  {
+    "name": "arrays that can't be",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["model", "import", "--sample", "lantern", "--sample", "cart"] },
+      { "run": ["scene", "create", "Yard"] },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--clear",
+          "--add",
+          "[{\"model\": \"Street lantern\", \"position\": [1, 0, 1], \"rotation\": [0, 90, 0]}, {\"model\": \"Market cart\", \"position\": [2, 0, 1], \"scale\": 2}]"
+        ],
+        "save": { "a": "created.items.0.id", "b": "created.items.1.id" }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"row\", \"objects\": [\"${a}\"], \"count\": 1, \"spacing\": 2}]"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"row\", \"objects\": [\"${a}\"], \"model\": \"Street lantern\", \"count\": 2, \"spacing\": 2, \"position\": [0, 0, 0]}]"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"row\", \"count\": 2, \"spacing\": 2, \"position\": [0, 0, 0]}]"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"row\", \"objects\": [\"${a}\"], \"count\": 2, \"spacing\": 2, \"rotation\": [0, 90, 0]}]"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"row\", \"model\": \"Street lantern\", \"count\": 2, \"spacing\": 2}]"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"row\", \"model\": \"Street lantern\", \"count\": 2, \"position\": [0, 0, 0]}]"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"row\", \"model\": \"Street lantern\", \"count\": 2, \"spacing\": [2, 3], \"position\": [0, 0, 0]}]"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"row\", \"model\": \"Street lantern\", \"count\": 2, \"spacing\": 2, \"facing\": \"center\", \"position\": [0, 0, 0]}]"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"circle\", \"model\": \"Street lantern\", \"count\": 2, \"position\": [0, 0, 0]}]"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"map\", \"legend\": {\"c\": \"Market cart\", \"l\": \"Street lantern\"}, \"rows\": [\"c c\", \"c\"], \"position\": [0, 0, 0]}]"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\": \"map\", \"legend\": {\"c\": \"Market cart\"}, \"rows\": [\"c x\"], \"position\": [0, 0, 0]}]"
+        ],
+        "error": "bad_input"
+      },
+      { "run": ["scene", "show", "Yard"], "out": { "objects": { "total": 2 } } }
+    ]
+  }
+]

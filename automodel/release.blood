@@ -1,0 +1,201 @@
+namespace automodel
+
+struct ReleaseZip {
+    archive: zip.Archive
+    files: u64=0
+    made: u64=0
+    reused: u64=0
+    models: std.json.Value
+    entries: Vec<std.json.Value> = []
+    pieces: std.json.Value
+    textures: Map<str,u64> = Map.new<str,u64>()
+    texture_paths: Set<str> = Set.new<str>()
+    colors: bool=false
+    rigged: bool=false
+    expressions: bool=false
+    animated: bool=false
+    blend: bool=false
+}
+
+fn include_file(mut z: ReleaseZip,path: str,bytes: [u8],kind: str,src: str="",model: std.json.Value=.Null) fails { Problem } {
+    if !(kind=="godot-ignore" && path=="Blend/.gdignore") && !backup_path(path) { fail bad("Invalid release path $path") }
+    z.archive.put(path,bytes,if kind=="preview" || kind=="scene-picture" || kind=="atlas" { .Stored } else { .Deflated }) ?? fail failed("Cannot add $path")
+    z.files+=1
+    if kind=="manifest" { return }
+    let row=project(model,"id=modelId current=revisionId")
+    put(mut row,"path",text(path))
+    put(mut row,"kind",text(kind))
+    put(mut row,"bytes",num(bytes.len()))
+    put(mut row,"sha256",text(hash(bytes)))
+    if src!="" { put(mut row,"sourcePath",text(src)) }
+    z.entries.push(move row)
+}
+
+fn include_piece(mut z: ReleaseZip,engine: Engine,folder: str,m: std.json.Value,fbx: bool,keep_names: bool) needs { Host } fails { Problem } {
+    let stem=release_path(m)
+    let current=string(m,"current")
+    let version=rows(m,"versions")[find_version(m,current)?]
+    let base="$folder/models/${string(m,"id")}/$current"
+    let glb=read_bytes("$base.glb")?
+    let shape=string(m,"collision")
+    let shipped=with_collision(glb,shape,!has(m,"collision"),stem,keep_names,has(field(m,"acceptance"),"edges"))?
+    let digest=hash(glb)
+    let doc=glb_data(glb)?
+    let piece=piece_info(m,version,doc,glb,shipped,keep_names)?
+    z.animated=z.animated || has(piece,"clips")
+    z.expressions=z.expressions || has(piece,"expressions")
+    z.colors=z.colors || yes(piece,"vertexColors")
+    let files=list()
+    include_file(mut z,"GLB/$stem.glb",shipped,"glb","",m)?
+    append(mut files,text("GLB/$stem.glb"))
+    if fbx {
+        let target="${engine.library}/cache/fbx/uv2-zlib-$digest.fbx"
+        if !present(target)? {
+            let _=export_file(engine.home,folder,m,object(),target,"fbx",keep_names)?
+            z.made+=1
+        } else { z.reused+=1 }
+        include_file(mut z,"FBX/$stem.fbx",read_bytes(target)?,"fbx","",m)?
+        append(mut files,text("FBX/$stem.fbx"))
+    }
+    for ext in ["vox","blend"] {
+        if !yes(version,ext) { continue }
+        let dir=if ext=="vox" { "VOX" } else { "Blend" }
+        if ext=="blend" && !z.blend {
+            include_file(mut z,"Blend/.gdignore","","godot-ignore")?
+            z.blend=true
+        }
+        include_file(mut z,"$dir/$stem.$ext",read_bytes("$base.$ext")?,ext,"models/${string(m,"id")}/$current.$ext",m)?
+        append(mut files,text("$dir/$stem.$ext"))
+    }
+    let path=model_image(engine.library,m,glb,"turnaround")?
+    include_file(mut z,"Previews/$stem.png",read_bytes(path)?,"preview","",m)?
+    append(mut files,text("Previews/$stem.png"))
+    include_textures(mut z,doc,glb,"GLB/$stem.glb")?
+    put(mut piece,"files",move files)
+    append(mut z.pieces,move piece)
+    let item=project(m,"id name current=version")
+    put(mut item,"number",num(find_version(m,current)?+1))
+    put(mut item,"note",field(version,"note"))
+    put(mut item,"sha256",text(hash(shipped)))
+    put(mut item,"collision",text(shape))
+    append(mut z.models,move item)
+}
+
+fn pack_release(mut engine: Engine,id: str,mut p: std.json.Value,input: std.json.Value,mcp: bool=false,staged: bool=false) -> std.json.Value needs { Host } fails { Problem } {
+    let folder="${engine.library}/packs/$id"
+    let wip=yes(input,"wip")
+    let partial=has(input,"models") || has(input,"folder")
+    if partial && !wip {
+        let next=if mcp { "Use pack_create then pack_copy for a separate release. See guide { topic: \"releases\" }." } else { "Create a separate pack with $COMMAND pack create, then use $COMMAND pack copy. See $COMMAND guide releases." }
+        fail Problem { code:"bad_input",message:"Only a draft can contain selected models",next }
+    }
+    let settings=field(p,"release")
+    let version=string(input,"version",next_version(p))
+    if !wip && has(input,"state") && find_by(rows(p,"releases"),"version",version).is_some() { fail Problem { code:"conflict",message:"Release $version already exists" } }
+    let parts=version.split(".")
+    if parts.len()>4 { fail bad("A version has at most four numbers") }
+    for n in parts { if n.len()>4 || (std.num.parse_u64(n) ?? 10000)>9999 { fail bad("Use a numeric release version") } }
+    let label=if partial { "$version-wip-partial" } else if wip { "$version-wip" } else { version.clone() }
+    let stem=string(p,"name").replace(" ","")
+    let file=output_file(input,"${stem}_v$label","zip")?
+    if present(file)? && !yes(input,"overwrite") { fail Problem { code:"conflict",message:"$file exists" } }
+    let check=pack_check(engine,id,p,object(),false,mcp)?
+    if !wip && !yes(check,"ready") {
+        fail Problem { code:"checks_failed",message:"This pack cannot be released",next:check_again(id,mcp),details:.Some(check) }
+    }
+    let z=ReleaseZip { archive:zip.Archive.new(),models:list(),pieces:list() }
+    let models=rows(p,"models")
+    let selected=Set.new<u64>()
+    for query in rows(input,"models") { let _=selected.insert(resolve(models,query.as_str() ?? "","model")?) }
+    let support=list()
+    let problems=list()
+    let omitted=list()
+    let all=Set.new<str>()
+    let fbx=yes(input,"fbx",yes(settings,"fbx",true))
+    for i in 0..models.len() {
+        checkpoint()?
+        let m=models[i]
+        if string(m,"role")=="scene-support" { append(mut support,field(m,"name")); continue }
+        if (has(input,"models") && !selected.contains(i)) ||
+            (has(input,"folder") && !"${string(m,"folder")}/".starts_with("${string(input,"folder")}/")) {
+            append(mut omitted,field(m,"name"))
+            continue
+        }
+        if status_of(m)!="ready" { append(mut problems,text("${string(m,"name")} is not ready.")) }
+        if !has(m,"current") { append(mut omitted,field(m,"name")); continue }
+        if !all.insert(std.text.lower(release_path(m))) { fail bad("Repeated release path ${release_path(m)}") }
+        include_piece(mut z,engine,folder,m,fbx,yes(settings,"keepPartNames"))?
+    }
+    if z.models.len()==0 { fail Problem { code:"checks_failed",message:"No built models to include" } }
+    let manifest=parsed(r#"{"format":"automodel-store-pack","version":1}"#)?
+    put(mut manifest,"pack",field(p,"name"))
+    put(mut manifest,"release",text(label))
+    put(mut manifest,"pieces",z.pieces.clone())
+    put(mut manifest,"wip",.Bool(wip))
+    let left=omitted.len()
+    if !fbx { put(mut manifest,"hasFbx",.Bool(false)) }
+    if left>0 || partial {
+        let scope=object()
+        put(mut scope,"models",num(z.models.len()))
+        put(mut scope,"of",num(z.models.len()+left))
+        put(mut scope,"leftOut",move omitted)
+        put(mut manifest,"partial",move scope)
+    }
+    maybe(mut manifest,"sceneSupport",move support)
+    maybe(mut manifest,"problems",move problems)
+    if !partial {
+        if has(check,"scene") { include_showcase(mut z,folder,p,mut manifest)? }
+        include_effects(mut z,engine.home,folder,p,mut manifest)?
+    }
+    release_text(mut z,engine.home,p,manifest,fbx)?
+    put(mut manifest,"files",array_of(z.entries.clone()))
+    include_file(mut z,"manifest.json",manifest.encode(),"manifest")?
+    let data=z.archive.to_bytes()
+    let out=project(manifest,"wip")
+    put(mut out,"version",text(version))
+    put(mut out,"file",text(file))
+    put(mut out,"models",num(z.models.len()))
+    if left>0 { put(mut out,"leftOut",num(left)) }
+    put(mut out,"files",num(z.files))
+    if string(settings,"license").trim()=="" {
+        let notes=list()
+        let edit=if mcp { "pack_edit { pack: ${quoted(id)}, license: \"LICENSE\" }" } else { "$COMMAND pack edit --license LICENSE --pack $id" }
+        append(mut notes,text("No license is set. The ZIP omits LICENSE.txt. Set one with $edit."))
+        put(mut out,"notes",move notes)
+    }
+    put(mut out,"bytes",num(data.len()))
+    let counts=object()
+    put(mut counts,"made",num(z.made))
+    put(mut counts,"reused",num(z.reused))
+    put(mut out,"fbx",move counts)
+    if !wip {
+        let record=project(out,"version bytes")
+        put(mut record,"createdAt",text(now()))
+        put(mut record,"path",text(file))
+        put(mut record,"fileName",text(std.path.file_name_in(std.path.host_flavor(),file) ?? file.clone()))
+        put(mut record,"sha256",text(hash(data)))
+        put(mut record,"models",move z.models)
+        if !staged {
+            if has(input,"state") { p=load_pack(mut engine,id)? }
+            else { let _=keep_state(mut engine,id,p,version,"",version,true)? }
+        }
+        add_release(mut p,record)
+        valid_pack(mut engine.checks,engine.schema,p)?
+        if staged { put(mut out,"_release",move record) }
+    }
+    stage_archive(mut out,file,data,staged)?
+    if !wip && !staged { store_pack(mut engine,id,p)? }
+    out
+}
+
+// A release records the exact versions shipped, including when the person
+// has edited a scene or built another version since work began.
+fn add_release(mut p: std.json.Value,record: std.json.Value) needs { std.sys.Clock } {
+    let releases=list()
+    for r in rows(p,"releases") {
+        if string(r,"version")!=string(record,"version") { append(mut releases,r.clone()) }
+    }
+    append(mut releases,record.clone())
+    put(mut p,"releases",move releases)
+    put(mut p,"updatedAt",text(now()))
+}

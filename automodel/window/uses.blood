@@ -1,0 +1,85 @@
+// Which models use a colour of the pack. A model says so in one of three ways: one of its materials has the colour's name,
+// its paint is a strip of shades whose middle is that colour, or a flat part of its painted picture is. Of any other model
+// nothing is said.
+namespace automodel.window
+
+const ASK_DYE: u32 = 560; const DYES_AT_ONCE: u64 = 20; const MOST_ALIASES: u64 = 200
+/// What the file of a version is painted with.
+@derive(Eq) struct Dyes { names: Vec<str> = [], hexes: Vec<str> = [] }
+/// A colour that was changed here. Models made before still have it as it was.
+struct Alias { palette: str, now: str, was: str, hex: str }
+struct Dyed { name: str, hex: str, was: str, models: Vec<(str,str)> }
+
+fn dyes_in(bytes: [u8]) -> Dyes fails { automodel.Problem } {
+    let doc = automodel.glb_data(bytes)?; let bin = bytes[28+std.bytes.load_u32_le(bytes,12).to_u64()..]; let out = Dyes {}
+    for m in automodel.rows(doc,"materials") { let (name,hexes,_) = dye_of(doc,bin,m)?; if hexes.len() > 0 { for h in hexes { if !out.hexes.contains(h) { out.hexes.push(h.clone()) } } } else if name != "" && !out.names.contains(name) { out.names.push(name) } }
+    out
+}
+/// The name of a material, the colours on its strip or in its picture if it has one, and that picture.
+fn dye_of(doc: std.json.Value, bin: [u8], m: std.json.Value) -> (str,Vec<str>,Option<image.Image>) fails { automodel.Problem } {
+    let l: Vec<str> = []; let drawn: Option<image.Image> = .None; let map = automodel.field(automodel.field(m,"pbrMetallicRoughness"),"baseColorTexture")
+    if automodel.has(map,"index") { let img = automodel.map_pixels(doc,bin,map)?; let r = automodel.ramps(img,32); if r.len() == 0 { r = automodel.ramps(img,4) }; for x in r { l.push("#${std.enc.hex_str(x.mid)}") }; if r.len() == 0 { l = inks(img); drawn = .Some(img) } }
+    (automodel.string(m,"name"),l,drawn)
+}
+fn alike(a: str, b: str) -> bool { let p = auto.look.rgb(a) ?? return false; let q = auto.look.rgb(b) ?? return false; for s in [0u32,8,16] { let x = (p >> s & 255u32).to_i64()-(q >> s & 255u32).to_i64(); if x > 3 || x < -3 { return false } }; true }
+
+/// The names and values a colour of a palette had, the ones it has now first.
+fn Auto.known_as(t: Auto, palette: str, c: std.json.Value) -> Vec<(str,str)> { let name = automodel.string(c,"name"); let l: Vec<(str,str)> = [(name.clone(),automodel.string(c,"color"))]; for a in t.aliases { if a.palette == palette && a.now == name { l.push((a.was.clone(),a.hex.clone())) } }; l }
+/// The version of a model that counts was made with this palette, or doesn't say with which.
+fn made_with(m: std.json.Value, palette: str) -> bool { let p = automodel.revision_palette(m); p == "" || p == palette }
+/// The approved models whose files have not been looked at yet: their versions.
+fn Auto.not_seen(t: Auto) -> Vec<(str,str)> { let l: Vec<(str,str)> = []; for m in t.pack.models { if m.stands == .Yes && m.versions.len() > 0 && !t.worn.contains(m.versions[m.current].id) { l.push((m.versions[m.current].id.clone(),t.pack.file(m.id,m.versions[m.current].id))) } }; l }
+/// Counts them again when something is different. Until every file was looked at nothing is counted.
+fn Auto.count_uses(mut t: Auto) {
+    let id = t.palette_on(); let key = "${t.pack.id} ${automodel.string(t.pack.raw,"updatedAt")} $id ${t.aliases.len()} ${t.worn.len()} ${t.pack.models.len()}"; if key == t.uses_of { return }; t.uses_of = key; t.uses.clear(); if t.not_seen().len() > 0 { return }
+    let raw = Map.new<str,u64>(); let all = automodel.rows(t.pack.raw,"models"); for i in 0..all.len() { raw.insert(automodel.string(all[i],"id"),i) }
+    for c in t.kept_colors(id) {
+        let known = t.known_as(id,c); let l: Vec<(str,str)> = []
+        for m in t.pack.models { if m.stands != .Yes || m.versions.len() == 0 { continue }; let .Some(d) = t.worn.get_cloned(m.versions[m.current].id) else { continue }; if raw.get_cloned(m.id) is .Some(i) { if !made_with(all[i],id) { continue } }
+            if known.any({ k => d.names.contains(k.0) || d.hexes.any({ h => alike(h,k.1) }) }) { l.push((m.id.clone(),m.name.clone())) } }
+        t.uses.insert(automodel.string(c,"name"),l)
+    }
+}
+/// " · 42 models", for the tip of a colour.
+fn Auto.uses_said(t: Auto, name: str) -> str { let .Some(l) = t.uses.get_cloned(name) else { return "" }; if l.len() == 0 { return "" }; " · ${if l.len() == 1 { "1 model" } else { "${l.len()} models" }}" }
+/// A colour changed. The models that have it stay as they are, and this says so.
+fn Auto.say_uses(mut t: Auto, mut k: auto.look.Look, name: str) {
+    let l = t.uses.get_cloned(name) ?? []; if l.len() == 0 { return }; let hex = ""; let was = ""; for a in t.aliases { if a.now == name { was = a.hex.clone() } }; for c in t.dyed_last { if automodel.string(c,"name") == name { hex = automodel.string(c,"color") } }
+    t.dye_ask = .Some(Dyed { name: name.clone(), hex, was, models: l.clone() }); k.tell("${if l.len() == 1 { "1 model uses" } else { "${l.len()} models use" }} $name. ${if l.len() == 1 { "It changes" } else { "They change" }} when your agent updates ${if l.len() == 1 { "it" } else { "them" }}.","Ask your agent",ASK_DYE)
+}
+/// A colour of a palette was `was` and is `now`: what is painted with the old one is still known by it.
+fn Auto.renamed(mut t: Auto, was: std.json.Value, now: std.json.Value, palette: str) {
+    let (a,b) = (automodel.string(was,"name"),automodel.string(now,"name")); let hex = automodel.string(was,"color"); if a == b && hex == automodel.string(now,"color") { return }
+    for i in 0..t.aliases.len() { if t.aliases[i].palette == palette && t.aliases[i].now == a { t.aliases[i].now = b.clone() } }
+    t.aliases.retain { x => !(x.palette == palette && x.now == b && x.was == a && x.hex == hex) }; t.aliases.push(Alias { palette: palette.clone(), now: b.clone(), was: a.clone(), hex }); while t.aliases.len() > MOST_ALIASES { let _ = t.aliases.remove(0) ?? break }
+    if t.uses.get_cloned(a) is .Some(l) { t.uses.insert(b.clone(),l) }; t.dyed_last = [now.clone()]; t.dirty = true
+}
+/// Tells the agent to bring the models up to the colour that was changed last.
+fn Auto.ask_dye(mut t: Auto, mut k: auto.look.Look) {
+    let .Some(d) = t.dye_ask.clone() else { return }; t.dye_ask = .None; if t.asking is .Some(_) || !t.on_page() { return }; let n = d.models.len()
+    let text = "“${d.name}” is ${std.text.ascii_upper_str(d.hex)} now${if d.was != "" && d.was != d.hex { ", it was ${std.text.ascii_upper_str(d.was)}" } else { "" }}. Update the ${if n == 1 { "model that uses" } else { "$n models that use" }} it."
+    t.start_ask(mut k,.None); if t.asking.clone() is .Some(a) { let words = auto.look.Text.of(text); t.asking = .Some(Asking { text: words, of: if n <= MOST_IN_ONE { d.models.clone() } else { [] }, ..a }); t.send(mut k) }
+}
+/// How to paint models with the colours as they show now: a palette in which every value a colour ever had has its name,
+/// and what is different under each name.
+fn Auto.paints(t: Auto) -> (std.json.Value,Vec<(str,std.json.Value)>) {
+    let id = t.palette_on(); let kept = t.kept_colors(id); let now = t.colors_now(); let l = automodel.list(); let edits: Vec<(str,std.json.Value)> = []; let later: Vec<(str,str)> = []
+    for i in 0..kept.len() {
+        let name = automodel.string(kept[i],"name"); let known = t.known_as(id,kept[i]); let o = automodel.object(); automodel.put(mut o,"name",automodel.text(name)); automodel.put(mut o,"color",automodel.text(known[0].1)); automodel.append(mut l,o)
+        for j in 1..known.len() { later.push((name.clone(),known[j].1.clone())) }
+        if known.len() == 1 && tones_of(kept[i]) == tones_of(now[i]) { continue }
+        let (base,shade,light) = tones_of(now[i]); let e = automodel.object(); for (key,c) in [("color",base),("shadow",shade),("highlight",light)] { automodel.put(mut e,key,automodel.text(auto.look.hexed(c))) }
+        for (n,_) in known { edits.push((n.clone(),e.clone())) }
+    }
+    for (name,hex) in later { let o = automodel.object(); automodel.put(mut o,"name",automodel.text(name)); automodel.put(mut o,"color",automodel.text(hex)); automodel.append(mut l,o) }
+    let p = automodel.object(); automodel.put(mut p,"id",automodel.text(id)); automodel.put(mut p,"colors",l); (p,edits)
+}
+/// Which colour of the palette has this name, or had it.
+fn Auto.color_named(t: Auto, name: str) -> Option<u64> { let id = t.palette_on(); let l = t.kept_colors(id); for i in 0..l.len() { if automodel.string(l[i],"name") == name { return .Some(i) } }; for i in 0..l.len() { for (n,_) in t.known_as(id,l[i]) { if n == name { return .Some(i) } } }; .None }
+
+// ---- what is remembered of it
+fn Auto.put_dyes(t: Auto, mut o: std.json.Value) { if t.aliases.len() == 0 { return }; let l = automodel.list(); for a in t.aliases { let q = automodel.list(); for s in [a.palette.clone(),a.now.clone(),a.was.clone(),a.hex.clone()] { automodel.append(mut q,automodel.text(s)) }; automodel.append(mut l,q) }; automodel.put(mut o,"dyed",l) }
+fn Auto.recall_dyes(mut t: Auto, v: std.json.Value) { for a in automodel.rows(v,"dyed") { let l: Vec<str> = []; if a is .List { items } { for i in 0..items.len() { l.push(items[i].as_str() ?? "") } }; if l.len() == 4 { t.aliases.push(Alias { palette: l[0].clone(), now: l[1].clone(), was: l[2].clone(), hex: l[3].clone() }) } } }
+fn texts(l: Vec<str>) -> std.json.Value { let o = automodel.list(); for s in l { automodel.append(mut o,automodel.text(s)) }; o }
+fn Auto.worn_file(t: Auto) -> std.json.Value { let o = automodel.object(); for k in t.worn.keys() { let d = t.worn.get_cloned(k) ?? Dyes {}; let q = automodel.object(); if d.names.len() > 0 { automodel.put(mut q,"names",texts(d.names)) }; if d.hexes.len() > 0 { automodel.put(mut q,"hexes",texts(d.hexes)) }; automodel.put(mut o,k,q) }; o }
+fn Auto.recall_worn(mut t: Auto, v: std.json.Value) { if v is .Object { keys, values } { for i in 0..keys.len() { let d = Dyes {}; for x in automodel.rows(values[i],"names") { d.names.push(x.as_str() ?? "") }; for x in automodel.rows(values[i],"hexes") { d.hexes.push(x.as_str() ?? "") }; t.worn.insert(keys[i].clone(),d) } } }

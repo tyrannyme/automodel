@@ -1,0 +1,46 @@
+namespace automodel
+
+fn corrected(key: str,fields: std.json.Value,flag: bool=false) -> str {
+    if key=="height" && has(fields,"elevation") { return "height (use elevation in degrees)" }
+    if key=="from" && has(fields,"old") { return "from (use old, the exact original text)" }
+    if key=="to" && has(fields,"new") { return "to (use new, its replacement)" }
+    let names=Vec.new<str>()
+    if fields is .Object { keys,.. } {
+        for k in keys.view_of() { names.push(if flag { flag_name(k) } else { k.clone() }) }
+    }
+    if flag {
+        for shared in ["--input","--json","--text","--library","--wait","--no-wait","--standalone","--images","--as"] { names.push(shared.clone()) }
+    }
+    let nearest=auto.command.nearest(key,names) ?? ""
+    if nearest=="" { key.clone() } else { "$key (did you mean $nearest?)" }
+}
+
+// Walk only rejected values. Map keys like material names belong to the caller.
+fn misspellings(rule: std.json.Value,v: std.json.Value,path: str,mut errors: Vec<str>) {
+    if v is .List { items } {
+        let child=field(rule,"items")
+        for i in 0..items.len() { misspellings(child,items.get(i),"item ${i+1} of $path",mut errors) }
+    } else if v is .Object { keys,values } {
+        for branch in rows(rule,"anyOf") {
+            if string(branch,"type")=="object" { misspellings(branch,v,path,mut errors); return }
+        }
+        let props=field(rule,"properties")
+        let extra=field(rule,"additionalProperties")
+        let prefix=if path=="" { "" } else { "$path, " }
+        for i in 0..keys.len() {
+            let k=keys.get(i)
+            if props.get_view(k) is .Some(child) { misspellings(child,values.get(i),"$prefix$k",mut errors) }
+            else if extra.is_object() { misspellings(extra,values.get(i),"$prefix$k",mut errors) }
+            else if extra is .Bool(false) { errors.push("$prefix${corrected(k,props)}") }
+        }
+    }
+}
+
+fn check_tool_keys(spec: std.json.Value,name: str,input: std.json.Value) fails { Problem } {
+    let fields=if find_by(rows(field(spec,"mcp"),"own"),"name",name) is .Some(tool) { field(field(tool,"inputSchema"),"properties") } else { object() }
+    let problems=Vec.new<str>()
+    if input is .Object { keys,.. } {
+        for key in keys.view_of() { if !has(fields,key) { problems.push(corrected(key,fields)) } }
+    }
+    if !problems.is_empty() { fail bad("Unknown field in $name: ${std.text.join(problems,", ")}") }
+}

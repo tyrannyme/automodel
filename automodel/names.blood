@@ -1,0 +1,88 @@
+namespace automodel
+
+fn bad(message: str) -> Problem { Problem { code: "bad_input", message: message.clone() } }
+fn missing(message: str) -> Problem { Problem { code: "not_found", message: message.clone() } }
+
+struct Candidate { index: u64, distance: u64 }
+
+fn rank(item: std.json.Value, query: str, folded: str) -> u64 {
+    let id = string(item, "id")
+    if id == query { return 0 }
+    let name = std.text.lower(string(item, "name"))
+    if name == folded { return 1 }
+    let ext=string(item,"type")
+    if ext=="jpg" && "$name.jpeg"==folded { return 2 }
+    if (ext=="png" || ext=="jpg" || ext=="webp" || ext=="hdr" || ext=="exr") && "$name.$ext"==folded { return 2 }
+    if folded.contains("/") {
+        let folder = std.text.lower(string(item, "folder"))
+        if "/$folder/$name".ends_with("/$folded") { return 2 }
+    }
+    if query.len() >= 4 && id.starts_with(query) { return 3 }
+    4
+}
+
+// Only the pack's own name and a spaced dash can be left off a scene.
+fn short_scene_name(name: str,pack: str) -> str {
+    if pack=="" || !name.starts_with("$pack ") { return "" }
+    let tail=name[pack.len()..].trim()
+    for dash in ["— ","– ","- "] {
+        if tail.starts_with(dash) { return tail[dash.len()..].trim().clone() }
+    }
+    ""
+}
+
+// What has a command that lists it.
+const LISTED: str = " pack project model palette scene capture reference remark review "
+
+// Return the position, so callers needn't copy or deserialize the item again.
+// Approximate matches are for the error only.
+fn resolve(items: [std.json.Value], query: str, kind: str, pack: str="") -> u64 fails { Problem } {
+    let folded = std.text.lower(query)
+    let prefix = if kind=="scene" || kind=="scenes" { std.text.lower(pack) } else { "" }
+    let best = 4u64
+    let choices = Vec.new<Candidate>()
+    for i in 0..items.len() {
+        let priority = rank(items[i], query, folded)
+        let short = if priority>2 && prefix!="" { short_scene_name(std.text.lower(string(items[i],"name")),prefix) } else { "" }
+        if short!="" && short==folded { priority=2 }
+        if priority > best { continue }
+        if priority < best { choices.clear(); best = priority }
+        if priority < 4 { choices.push(Candidate { index: i, distance: 0 }) }
+        else {
+            let name = std.text.lower(string(items[i], "name"))
+            let distance=std.text.damerau_levenshtein(name,folded,12) ?? 13
+            if short!="" { distance=std.num.min(distance,std.text.damerau_levenshtein(short,folded,12) ?? 13) }
+            if distance<=12 {
+                choices.push(Candidate { index: i, distance })
+            }
+        }
+    }
+    if best < 4 && choices.len() == 1 { return choices[0].index }
+    if kind=="pack" && best==1 {
+        for c in choices {
+            let item=items[c.index]
+            if has(item,"olderOf") { continue }
+            let same=true
+            for other in choices {
+                if other.index!=c.index && string(items[other.index],"olderOf")!=string(item,"id") { same=false }
+            }
+            if same { return c.index }
+        }
+    }
+    choices.sort_by { a, b => a.distance.cmp(b.distance) }
+    let candidates = list()
+    for i in 0..std.num.min(5u64, choices.len()) {
+        let item = items[choices[i].index]
+        let suggestion = object()
+        put(mut suggestion, "id", text(string(item,"id",string(item,"name"))))
+        put(mut suggestion, "name", text(string(item,"name",string(item,"id"))))
+        append(mut candidates, move suggestion)
+    }
+    let details = object()
+    put(mut details, "candidates", move candidates)
+    let one = if kind=="skies" { "sky" } else if kind=="effectSets" { "effect set" } else if kind.ends_with("s") { kind[..kind.len()-1].clone() } else { kind.clone() }
+    let code = if best == 4 { "not_found" } else { "ambiguous" }
+    let message = if best == 4 { "No $one named $query." } else { "Several match $query." }
+    let next = if best<4 { "Use a full $one ID." } else if kind=="model" { "$COMMAND model plan ${quoted(query)}" } else if LISTED.contains(" $one ") { "Check the name with $COMMAND $one list." } else if choices.len()>0 { "Use one of the candidates' names or IDs." } else { "Check the name." }
+    fail Problem { code, message, next, details: .Some(move details) }
+}

@@ -1,0 +1,132 @@
+namespace automodel
+
+fn piece_root(mut parent: Vec<u64>,v: u64) -> u64 {
+    let i=v
+    while i!=parent[i] { parent[i]=parent[parent[i]]; i=parent[i] }
+    i
+}
+
+// The point is rounded in the remark. A hit may lie just beyond an edge.
+fn surface_gap(p: auto.stage.V3,a: auto.stage.V3,b: auto.stage.V3,c: auto.stage.V3) -> f32 {
+    let n=b.minus(a).cross(c.minus(a))
+    let inside=n.dot(n)>0.0
+    let best=std.f32.MAX
+    for (from,to) in [(a,b),(b,c),(c,a)] {
+        let edge=to.minus(from)
+        let here=p.minus(from)
+        if edge.cross(here).dot(n)<0.0 { inside=false }
+        let along=if edge.dot(edge)>0.0 { std.f32.clamp(here.dot(edge)/edge.dot(edge),0.0,1.0) } else { 0.0 }
+        let gap=here.minus(edge.times(along))
+        best=std.f32.min(best,gap.dot(gap))
+    }
+    if inside {
+        let height=p.minus(a).dot(n)
+        return height*height/n.dot(n)
+    }
+    best
+}
+
+fn marked_mesh(bytes: [u8],part: str) -> MeshData fails { Problem } {
+    let _=geometry(bytes)?
+    let doc=glb_data(bytes)?
+    let bin=bytes[28+std.bytes.load_u32_le(bytes,12).to_u64()..]
+    let mesh=mesh_data(doc,bin,[],std.u64.MAX,part,.Null,true,true)?
+    if mesh.parts.len()!=1 { fail missing("No unique part $part") }
+    mesh
+}
+
+// Weld positions across UV and normal seams, then number the connected
+// components in first-face order. Pose moves a hit, never its piece number.
+fn locate_piece(rest: MeshData,shown: [f32],place: auto.stage.V3) -> std.json.Value {
+    let indices=rest.parts[0].indices
+    if indices.len()%3!=0 || shown.len()!=rest.corners.len() { return .Null }
+    let same=Map.new<str,u64>()
+    let parent=Vec.new<u64>()
+    for v in 0..rest.positions.len() {
+        let p=rest.positions[v]
+        let key="${p[0]+0.0}/${p[1]+0.0}/${p[2]+0.0}"
+        let first=same.lookup(key) ?? v
+        if first==v { same.insert(key.clone(),v) }
+        parent.push(first)
+    }
+    for t in 0..(indices.len()/3) {
+        let a=piece_root(mut parent,indices[t*3].to_u64())
+        for k in 1..3 {
+            let b=piece_root(mut parent,indices[t*3+k].to_u64())
+            parent[b]=a
+        }
+    }
+    let names=Map.new<u64,u64>()
+    let boxes=Vec.new<auto.stage.Bounds>()
+    let best=std.f32.MAX
+    let hit=0u64
+    for t in 0..(indices.len()/3) {
+        let a=indices[t*3]
+        let b=indices[t*3+1]
+        let c=indices[t*3+2]
+        let root=piece_root(mut parent,a.to_u64())
+        let number=names.lookup(root) ?? boxes.len()
+        if number==boxes.len() {
+            let v=collision_point(rest.corners,a)
+            boxes.push(auto.stage.Bounds { lo:v,hi:v })
+            names.insert(root,number)
+        }
+        for i in [a,b,c] { boxes[number]=boxes[number].around(collision_point(rest.corners,i)) }
+        let gap=surface_gap(place,collision_point(shown,a),collision_point(shown,b),collision_point(shown,c))
+        if gap<best { best=gap; hit=number }
+    }
+    if boxes.len()<2 || best>0.00000004 { return .Null }
+    let piece=object()
+    put(mut piece,"of",num(boxes.len()))
+    put(mut piece,"number",num(hit+1))
+    let center=boxes[hit].middle()
+    let size=boxes[hit].hi.minus(boxes[hit].lo)
+    put(mut piece,"center",measured_size([center.x.to_f64(),center.y.to_f64(),center.z.to_f64()]))
+    put(mut piece,"size",measured_size([size.x.to_f64(),size.y.to_f64(),size.z.to_f64()]))
+    piece
+}
+
+fn marked_piece(folder: str,p: std.json.Value,view: std.json.Value,mark: std.json.Value,at: std.json.Value) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let parts=rows(at,"parts")
+    if parts.is_empty() || !has(mark,"place") { return .Null }
+    let part=parts[0].as_str() ?? return .Null
+    let id=string(view,"id")
+    let pose=field(view,"pose")
+    let place=xyz(mark,"place")
+    let version=string(view,"version")
+    if string(view,"kind")=="scene" {
+        let scene=find_by(rows(p,"scenes"),"id",id) ?? return .Null
+        let o=find_by(rows(scene,"objects"),"id",string(at,"object")) ?? return .Null
+        if !has(at,"place") { return .Null }
+        place=xyz(at,"place")
+        pose=field(o,"pose")
+        id=string(o,"model")
+        version=""
+    }
+    let m=find_by(rows(p,"models"),"id",id) ?? return .Null
+    if version=="" { version=built_version(m)? }
+    let _=find_version(m,version)?
+    let bytes=read_bytes("$folder/models/$id/$version.glb")?
+    let rest=marked_mesh(bytes,part)?
+    if !has(pose,"clip") { return locate_piece(rest,rest.corners,place) }
+    let motion=Movement {}
+    let posed=sample_pose(bytes,string(pose,"clip"),decimal(pose,"seconds"),mut motion)?
+    let shown=marked_mesh(posed,part)?
+    locate_piece(rest,shown.corners,place)
+}
+
+fn mark_pieces(folder: str,p: std.json.Value,r: std.json.Value,mut detail: std.json.Value) needs { std.sys.Fs } {
+    let view=field(r,"view")
+    let marks=rows(r,"marks")
+    for i in 0..marks.len() {
+        let targets=rows(marks[i],"pointsAt")
+        if targets.is_empty() { continue }
+        let piece=marked_piece(folder,p,view,marks[i],targets[0]) ?? continue
+        if piece.is_null() { continue }
+        let hit=targets[0].clone()
+        put(mut hit,"piece",move piece)
+        let mark=marks[i].clone()
+        replace_row(mut mark,"pointsAt",0,move hit)
+        replace_row(mut detail,"marks",i,move mark)
+    }
+}

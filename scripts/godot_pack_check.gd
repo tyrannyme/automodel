@@ -1,5 +1,5 @@
 # Measures GLB and FBX pieces as Godot imports them, and plays their animation
-# clips. CatKit applies the pack rules.
+# clips. Automodel applies the pack rules.
 #
 # Usage: godot --headless --path PROJECT --script godot_pack_check.gd -- INPUT OUTPUT
 # INPUT is {"pieces": [{"id": ..., "file": ...}], "shared": [{"id": ..., "source": ...}]}.
@@ -145,7 +145,7 @@ func _collision(root: Node, followers: Array) -> Dictionary:
 	return {"shapes": shapes, "min": [low.x, low.y, low.z], "max": [high.x, high.y, high.z]}
 
 
-# A moving shape and the part it should follow. CatKit names the body "<part>
+# A moving shape and the part it should follow. Automodel names the body "<part>
 # collision", so the part is found by that name wherever Godot put it; a body named
 # otherwise follows its parent when that is a mesh, else the first mesh beside it.
 func _follower(root: Node, shape: CollisionShape3D, entry: Dictionary) -> Dictionary:
@@ -448,11 +448,11 @@ func _play_shared(player: AnimationPlayer, source_player: AnimationPlayer, skele
 		library.add_animation(name, animation)
 		names.append(name)
 		result.clips.append({"name": name, "unbound": unbound, "lowest": INF, "groundDifference": 0.0})
-	player.add_animation_library("catkit_shared", library)
+	player.add_animation_library("automodel_shared", library)
 	var target_root_node := player.get_node(player.root_node)
 	for clip: Dictionary in result.clips:
 		var own := _lowest_points(player, clip.name, target_root_node)
-		var shared := _lowest_points(player, "catkit_shared/" + clip.name, target_root_node)
+		var shared := _lowest_points(player, "automodel_shared/" + clip.name, target_root_node)
 		for sample in own.size():
 			clip.lowest = minf(clip.lowest, shared[sample])
 			clip.groundDifference = maxf(clip.groundDifference, absf(shared[sample] - own[sample]))

@@ -1,0 +1,33 @@
+namespace automodel
+
+test "emission keeps its linear intensity above white until tone mapping" {
+    let a=parsed(r#"{"emissiveFactor":[1,0.5,0.25]}"#)?
+    assert emission(a).y==0.5
+    put(mut a,"extensions",parsed(r#"{"KHR_materials_emissive_strength":{"emissiveStrength":9}}"#)?)
+    let light=emission(a)
+    assert light.x==9.0 && light.y==4.5 && light.z==2.25
+    assert emission(object()).x==0.0
+}
+
+test "glass bends light with either thickness or attenuation distance" {
+    let doc=parsed(r#"{"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"material":0}]}],"accessors":[{"componentType":5126,"type":"VEC3","count":3,"bufferView":0}],"bufferViews":[{"buffer":0,"byteLength":36}],"buffers":[{"byteLength":36}]}"#)?
+    let bin=std.bytes.Bytes.new()
+    for x in [0.0f32,0.0,0.0,1.0,0.0,0.0,0.0,1.0,0.0] { bin.push_u32_le(x.to_bits()) }
+    for (volume,thick,distance) in [
+        ("{}",false,0.0f32)
+        (r#"{"thicknessFactor":1}"#,true,0.0)
+        (r#"{"attenuationDistance":2}"#,true,2.0)
+    ] {
+        let extensions=parsed(r#"{"KHR_materials_transmission":{"transmissionFactor":1}}"#)?
+        put(mut extensions,"KHR_materials_volume",parsed(volume)?)
+        let material=object()
+        put(mut material,"extensions",move extensions)
+        let materials=list()
+        append(mut materials,move material)
+        put(mut doc,"materials",move materials)
+        let file=read_mesh(glb_bytes(doc,bin.view_of()))?
+        let skin=file.data.parts[0].skin
+        assert skin.clear==1.0 && !skin.casts
+        assert skin.thick==thick && skin.murk_far==distance
+    }
+}

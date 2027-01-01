@@ -1,0 +1,62 @@
+namespace automodel
+
+// Each worker owns one unpublished folder. Re-read the old manifest after
+// copying so a save in the old app cannot leave files from two versions.
+fn stage_pack(p: LegacyPack,dest: str,schema: std.json.Value,batch: bool=false) -> StagedPack needs { std.sys.Fs, Disk } fails { Problem } {
+    let id=string(p.data,"id")
+    let data=p.data.clone()
+    let checks=Checks { unicode:true }
+    loop {
+        if string(data,"id")!=id { fail damaged(p.folder) }
+        let scenes=if has(data,"captureScenes") { field(data,"captureScenes") } else { object() }
+        let c=Conversion { batch,id:id.clone(),source:p.folder.clone(),target:dest.clone(),capture_scenes:move scenes }
+        convert_one(mut c,data,schema,mut checks)?
+        let latest=load_v1("${p.folder}/pack.json")?
+        if string(data,"updatedAt")==string(latest,"updatedAt") {
+            return StagedPack { id:id.clone(),name:string(data,"name"),bytes:tree_bytes(dest)?,notes:move c.left }
+        }
+        discard_tree(dest)?
+        data=move latest
+    }
+}
+
+fn stage_packs(old: LegacyLibrary,staged: str,schema: std.json.Value,progress: bool,mut batch: ImportSet) needs { Host } fails { Problem } {
+    let pending=Vec.new<u64>()
+    for i in 0..old.packs.len() {
+        let p=old.packs[i]
+        let id=string(p.data,"id")
+        if id==(std.path.file_name_in(std.path.host_flavor(),p.folder) ?? "") && !batch.skipped.contains(id) { pending.push(i) }
+    }
+    let width=std.num.min(8u64,std.num.max(1u64,std.tasks.Tasks.width().saturating_sub(2)))
+    let start=0u64
+    while start<pending.len() {
+        let n=std.num.min(width,pending.len()-start)
+        let group=pending[start..start+n]
+        let first=old.packs[group[0]].data
+        if progress { conversion_progress(batch.ready.len()+batch.failed.len(),batch.total,batch.failed.len(),string(first,"name",string(first,"id")))? }
+        let results=std.tasks.for_n_bounded(n,width,|i| {
+            let p=old.packs[group[i]]
+            try stage_pack(p,"$staged/packs/${string(p.data,"id")}",schema,true)
+        })
+        let i=0u64
+        for result in move results {
+            let data=old.packs[group[i]].data
+            let id=string(data,"id")
+            if progress && i>0 { conversion_progress(batch.ready.len()+batch.failed.len(),batch.total,batch.failed.len(),string(data,"name",id))? }
+            match move result {
+                .Ok(pack) => batch.ready.push(move pack)
+                .Err(problem) => {
+                    if problem.code=="failed" || problem.code=="io" { fail move problem }
+                    let dest="$staged/packs/$id"
+                    if present(dest)? { discard_tree(dest)? }
+                    let report=object()
+                    put(mut report,"id",text(id))
+                    put(mut report,"problem",text(problem.message))
+                    append(mut batch.failed,move report)
+                }
+            }
+            i+=1
+        }
+        start+=n
+    }
+}

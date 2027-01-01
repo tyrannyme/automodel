@@ -1,0 +1,75 @@
+namespace automodel
+
+test "ISO times have three decimal places" {
+    assert iso(std.time.Timestamp { ns: 0 }) == "1970-01-01T00:00:00.000Z"
+    assert iso(std.time.Timestamp { ns: 1345600000 }) == "1970-01-01T00:00:01.345Z"
+}
+
+test "replacing, adding and removing fields keeps order and precision" {
+    let pack = parsed(r#"{"name":"first","extra":1.500,"gone":true}"#)?
+    put(mut pack, "name", text("next"))
+    let a = list()
+    append(mut a, num(2))
+    put(mut pack, "models", move a)
+    drop_key(mut pack, "gone")
+    assert pack.encode() == r#"{"name":"next","extra":1.500,"models":[2]}"#
+}
+
+test "all example format 2 packs meet the same read and write checks" {
+    provide { std.sys.Host, std.tasks.PoolTasks, auto.stage.Card, auto.webp.Encoder, Disk } {
+        let schema = read_json("../docs/format-2/pack.schema.json")?
+        let checks = Checks { unicode: true }
+        let packs = "../fixtures/format-2/packs"
+        for e in entries(packs)? {
+            let p = read_json("$packs/${e.name}/pack.json")?
+            valid_pack(mut checks,schema,p)?
+        }
+    }
+}
+
+test "the pack picture prefers a chosen cover, then the last capture of a populated scene" {
+    let pack=parsed(r#"{"scenes":[{"id":"showcase","objects":[{}]},{"id":"playground","objects":[]}],"captures":[{"id":"first","scene":"showcase"},{"id":"second","scene":"showcase"},{"id":"empty","scene":"playground"}],"models":[{"id":"crate","current":"v1"}]}"#)?
+    assert standing_for(pack)==parsed(r#"{"cover":"second"}"#)?
+    put(mut pack,"cover",text("empty"))
+    assert standing_for(pack)==parsed(r#"{"cover":"empty"}"#)?
+}
+
+test "the pack picture falls back to a built model, then any last capture" {
+    let pack=parsed(r#"{"scenes":[{"id":"playground","objects":[]}],"captures":[{"id":"empty","scene":"playground"},{"id":"lost","scene":"removed"},{"id":"old"}],"models":[{"id":"planned"},{"id":"crate","current":"v1"}]}"#)?
+    assert standing_for(pack)==parsed(r#"{"model":"crate","version":"v1"}"#)?
+    put(mut pack,"models",parsed(r#"[{"id":"planned"}]"#)?)
+    assert standing_for(pack)==parsed(r#"{"cover":"old"}"#)?
+    put(mut pack,"captures",list())
+    assert standing_for(pack)==object()
+}
+
+test "the pack picture follows built leads in order and otherwise prefers regular models" {
+    let pack=parsed(r#"{"models":[{"id":"floor","role":"scene-support","current":"v1"},{"id":"crate","current":"v2"},{"id":"planned"},{"id":"gate","current":"v3"}],"leadModels":["planned","gate","crate"]}"#)?
+    assert standing_for(pack)==parsed(r#"{"model":"gate","version":"v3"}"#)?
+    put(mut pack,"leadModels",parsed(r#"["floor","crate"]"#)?)
+    assert standing_for(pack)==parsed(r#"{"model":"floor","version":"v1"}"#)?
+    put(mut pack,"leadModels",parsed(r#"["planned"]"#)?)
+    assert standing_for(pack)==parsed(r#"{"model":"crate","version":"v2"}"#)?
+    drop_key(mut pack,"leadModels")
+    put(mut pack,"models",parsed(r#"[{"id":"floor","role":"scene-support","current":"v1"},{"id":"sky","role":"scene-support","current":"v2"}]"#)?)
+    assert standing_for(pack)==parsed(r#"{"model":"floor","version":"v1"}"#)?
+}
+
+test "an empty scene is never the one that shows the pack" {
+    let none=parsed(r#"{"release":{"scene":"a"},"scenes":[{"id":"a","objects":[]},{"id":"b","objects":[{"hidden":true}]}]}"#)?
+    assert release_scene(none).is_null()
+    let p=parsed(r#"{"release":{"scene":"a"},"scenes":[{"id":"a","objects":[]},{"id":"b","objects":[{}]},{"id":"c","objects":[{}]}]}"#)?
+    assert string(release_scene(p),"id")=="b"
+    let chosen=parsed(r#"{"release":{"scene":"c"},"scenes":[{"id":"b","objects":[{}]},{"id":"c","objects":[{}]}]}"#)?
+    assert string(release_scene(chosen),"id")=="c"
+}
+
+test "an untouched empty scene of format 1 comes in our neutral light, any other keeps its own" {
+    let fresh=parsed(r#"{"id":"a","name":"Playground","objects":[],"background":"cream","ground":"plain","lighting":"studio","camera":[5.5,4.5,7]}"#)?
+    assert field(convert_scene("p",fresh)?,"look")==lighting("studio")?
+    for (key,value) in [("lighting",text("warm")),("background",text("sky")),("ground",text("grid")),("environment",parsed(r#"{"exposure":1.2}"#)?),("objects",parsed(r#"[{"id":"o","modelId":"m","position":[0,0,0],"rotation":[0,0,0],"scale":1}]"#)?)] {
+        let lit=fresh.clone()
+        put(mut lit,key,value.clone())
+        assert field(convert_scene("p",lit)?,"look")==look("p",lit)?
+    }
+}

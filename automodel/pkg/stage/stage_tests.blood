@@ -1,0 +1,180 @@
+namespace auto.stage
+fn near(a: f32, b: f32, by: f32 = 0.01) -> bool { std.f32.abs(a-b) < by }
+fn box() -> Bounds { Bounds { lo: v3(-0.5,0.0,-0.25), hi: v3(0.5,1.6,0.25) } }
+fn lens(tall: f32) -> Lens {
+    let b = box(); let points: Vec<V3> = []
+    for i in 0..8u64 { points.push(v3(if i%2 == 0 { b.lo.x } else { b.hi.x },if (i/2)%2 == 0 { b.lo.y } else { b.hi.y },if i/4 == 0 { b.lo.z } else { b.hi.z })) }
+    Lens { cam: fit(points,b,Side.Corner.dir(),1600.0,956.0,Pads {}), w: 1600.0, h: 956.0, radius: b.radius(), tall }
+}
+test "a pixel leads back to the point it shows, in both kinds of view" {
+    for tall in [0.0f32,3.0] {
+        let l = lens(tall); let p = v3(0.3,1.2,0.1); let q = l.pixel(p); let r = l.ray(q.x,q.y)
+        let along = p.minus(r.from).dot(r.dir)
+        assert r.from.plus(r.dir.times(along)).minus(p).len() < 0.001
+    }
+}
+test "a fitted model stays between the bars" {
+    let l = lens(0.0); let b = box()
+    for i in 0..8u64 {
+        let q = l.pixel(v3(if i%2 == 0 { b.lo.x } else { b.hi.x },if (i/2)%2 == 0 { b.lo.y } else { b.hi.y },if i/4 == 0 { b.lo.z } else { b.hi.z }))
+        assert q.y > l.pads.top && q.y < l.h-l.pads.bottom && q.x > 0.0 && q.x < l.w
+    }
+    assert l.cam.side() is .Some(.Corner)
+}
+test "undoing a place gives the point back" {
+    let m = placed(v3(3.0,-2.0,1.0),v3(20.0,130.0,-45.0),v3(2.0,0.5,1.5)); let p = v3(0.4,-0.7,1.1)
+    assert at(undone(m),at(m,p)).minus(p).len() < 0.0001
+}
+test "a turn takes the short way and ends where it should" {
+    let a = Camera { eye: v3(0.1,0.0,-3.0), at: V3 {} }; let b = Camera { eye: v3(-0.1,0.0,-3.0), at: V3 {} }
+    let t = Turn { from: a, to: b }
+    assert t.at(0.5).eye.z < -2.9 && near(t.at(1.0).eye.x,-0.1)
+}
+test "dragging and the wheel" {
+    let l = lens(0.0); let c = l.cam.orbit(0.0,5000.0,l.h) // never over the top
+    assert c.eye.y > c.at.y && near(c.eye.minus(c.at).len(),l.cam.eye.minus(l.cam.at).len())
+    assert l.zoom(1.0).eye.minus(l.cam.at).len() < l.cam.eye.minus(l.cam.at).len()
+    let p = l.pixel(l.cam.at); let s = Lens { cam: l.slide(40.0,-25.0), ..l }; let q = s.pixel(l.cam.at)
+    assert near(q.x-p.x,40.0,0.1) && near(q.y-p.y,-25.0,0.1)
+}
+test "pointing hits the front of a mesh, not the back, and misses beside it" {
+    let corners: Vec<f32> = []
+    for z in [0.0f32,-1.0] { for (x,y) in [(-1.0f32,-1.0f32),(1.0,-1.0),(0.0,1.0)] { for k in [x,y,z,0.0,0.0,1.0,0.0,0.0,1.0,1.0,1.0,1.0] { corners.push(k) } } }
+    let m = Mesh { id: 0, corners, order: [0,1,2,3,4,5], points: [], bounds: Bounds { lo: v3(-1.0,-1.0,-1.0), hi: v3(1.0,1.0,0.0) } }
+    let place = placed(v3(5.0,0.0,0.0),V3 {},v3(1.0,1.0,1.0))
+    let .Some(h) = m.hit(place,Ray { from: v3(5.0,0.0,4.0), dir: v3(0.0,0.0,-1.0) }) else { assert false; return }
+    assert h.three == 0
+    let .Some(b) = m.hit(place,Ray { from: v3(5.0,0.0,-4.0), dir: v3(0.0,0.0,1.0) }) else { assert false; return }
+    assert b.three == 1
+    assert near(h.at.z,0.0) && near(h.normal.z,1.0) && near(h.far,4.0)
+    assert m.hit(place,Ray { from: v3(5.9,0.9,4.0), dir: v3(0.0,0.0,-1.0) }) is .None
+}
+test "fog colour and thickness occupy their original four floats" {
+    let l = lens(0.0)
+    let light = studio(box())
+    let clear = view(l,light)
+    assert clear.len() == 384 && clear[115] == 0.0
+    let mist = view(l,Light { fog: v3(0.25,0.5,0.75), thick: 0.02, ..light })
+    assert mist.len() == 384
+    for i in 0..112u64 { assert clear[i] == mist[i] }
+    assert mist[112] == 0.25 && mist[113] == 0.5 && mist[114] == 0.75 && mist[115] == 0.02
+}
+test "what the card is told about a light has the length it expects, and lamps share the shadow maps in order" {
+    let light = outdoors(V3 {},5.0,-35.0,50.0); light.lamps[0] = Lamp { reach: 4.0, outside: 30.0, inside: 20.0 }; light.lamps[1] = Lamp { reach: 4.0, casts: false }
+    for i in 2..8u64 { light.lamps[i] = Lamp { reach: 4.0 } }
+    let v = view(lens(0.0),light); assert v.len() == 384 && v[143] == 8.0
+    let sheets: [f32; 6] = [0.0,-1.0,1.0,7.0,13.0,-1.0] // 24 maps, 6 for each lamp that shines all round
+    for i in 0..6u64 { assert v[144+i*16+13] == sheets[i] }
+}
+test "the way back from the picture meets the point it shows, in both kinds of view" {
+    for tall in [0.0f32,3.0] {
+        let l = lens(tall); let v = view(l,studio(box())); let p = v3(0.3,1.2,0.1); let q = l.pixel(p); let sx = q.x/l.w*2.0-1.0; let sy = 1.0-q.y/l.h*2.0
+        let n = v3(v[16]*sx+v[20]*sy+v[28],v[17]*sx+v[21]*sy+v[29],v[18]*sx+v[22]*sy+v[30]); let forward = v3(v[100],v[101],v[102])
+        let way = if tall > 0.0 { forward } else { n.minus(l.cam.eye).unit() }; let along = p.minus(n).dot(way); assert n.plus(way.times(along)).minus(p).len() < 0.001
+    }
+}
+test "what lies behind the camera's end is outside the picture's depth" {
+    for tall in [0.0f32,3.0] {
+        let l = Lens { far: 40.0, ..lens(tall) }; let v = view(l,studio(box())); assert v[131] == 40.0
+        for (along,seen) in [(39.0f32,true),(41.0,false)] {
+            let p = l.cam.eye.plus(v3(v[100],v[101],v[102]).times(along)); let z = v[2]*p.x+v[6]*p.y+v[10]*p.z+v[14]; let w = v[3]*p.x+v[7]*p.y+v[11]*p.z+v[15]
+            assert (z >= 0.0 && z <= w) == seen
+        }
+    }
+}
+test "a window and a finished picture show an effect, but not behind a wall" {
+    provide { Card } {
+        if Card.open(0) != 1 { return } // no card here
+        let corners: Vec<f32> = []; for (x,y) in [(-1.0f32,-1.0f32),(1.0,-1.0),(1.0,1.0),(-1.0,1.0)] { for k in [x,y,0.0,0.0,0.0,1.0,0.0,0.0,1.0,1.0,1.0,1.0] { corners.push(k) } }
+        let .Some(m) = load(move corners,[0,1,2,0,2,3]) else { assert false; return }; assert m.part(0,6,Skin { r: 0.0, g: 0.0, b: 0.0, metal: -1.0 })
+        let l = Lens { cam: Camera { eye: v3(0.0,0.0,5.0), at: V3 {} }, w: 64.0, h: 64.0, pads: Pads { top: 0.0, bottom: 0.0 }, radius: 2.0 }
+        let light = Light { behind: .Color(V3 {}), ..outdoors(V3 {},2.0,-35.0,50.0) }
+        for fine in [false,true] { for (z,seen) in [(1.0f32,true),(-1.0,false)] {
+            let set = Set { items: [Item { mesh: m.id, place: still() }] }
+            for (x,y) in [(-1.0f32,-1.0f32),(1.0,-1.0),(1.0,1.0),(-1.0,-1.0),(1.0,1.0),(-1.0,1.0)] { for k in [x*0.3,y*0.3,z,4.0,0.0,0.0,1.0,x*0.5+0.5,y*0.5+0.5] { set.effects.corners.push(k) } }
+            set.effects.batches.push(Batch { first: 0, count: 6, round: true, adds: true })
+            // Drop one unfinished trace, then draw the same scene on the same card.
+            if fine && seen {
+                let numbers: Vec<f32> = []; let which: Vec<u32> = []
+                set.items[0].write(mut numbers,mut which)
+                let started = Card.trace(view(l,light),numbers,which,64,64,8)
+                if started == 1 {
+                    assert Card.trace_step() == 1
+                    Card.trace_drop()
+                    assert Card.trace_step() < 0
+                } else { assert started == -2 }
+            }
+            let .Some(px) = picture(l,light,set,Look {},fine,2) else { assert false; return }
+            let k = (32*64+32)*4; assert (px[k].to_u32() > px[k+1].to_u32()+60u32) == seen
+            if fine { continue }
+            assert !settle(l,light,set,Look {},2) // not the next step
+            for i in 1..=SETTLES { let w: u32 = 0; let h: u32 = 0; assert settle(l,light,set,Look {},i) && Card.take(mut px,mut w,mut h,1) == 1 }
+            assert (px[k].to_u32() > px[k+1].to_u32()+60u32) == seen && !settle(l,light,set,Look {},SETTLES+1)
+        } }
+    }
+}
+test "ground grid defaults and the scene ink reach the shader" {
+    let l = lens(0.0); let t = studio(box()); let a = view(l,t)
+    assert a[92]==1.0 && a[93]==1.0 && a[94]==1.0 && a[95]==0.05
+    assert a[347]==1.2 && a[351]==0.0 && near(a[91],11.0*t.radius)
+    t.lines = tint(0x9aa5a5); t.lines_strength = 0.26
+    t.lines_fifth = 0.0; t.lines_axes = 0.04; t.lines_reach = 3.0
+    let b = view(l,t)
+    assert b[347]==0.0 && b[351]==0.04 && near(b[91],3.0*t.radius)
+    assert b[92]==t.lines.x && b[93]==t.lines.y && b[94]==t.lines.z && b[95]==0.26
+}
+
+test "an off-centre crop leaves rays through the same points" {
+    for tall in [0.0f32,3.0] {
+        let whole=lens(tall)
+        let crop=Lens { crop:Crop { left:0.35,top:0.1,span:0.5 },..whole }
+        let p=v3(0.3,1.2,0.1)
+        let a=whole.pixel(p)
+        let b=crop.pixel(p)
+        assert near(b.x,(a.x-whole.w*0.35)*2.0) && near(b.y,(a.y-whole.h*0.1)*2.0)
+        let r=crop.ray(b.x,b.y)
+        assert r.from.plus(r.dir.times(p.minus(r.from).dot(r.dir))).minus(p).len()<0.001
+    }
+}
+
+test "outlines keep a settled scene and the next sample, including its grid" {
+    provide { Card } {
+        if Card.open(0) != 1 { return }
+        let corners: Vec<f32> = []
+        for (x,y) in [(-1.0f32,0.0f32),(1.0,0.0),(0.0,1.0)] {
+            for k in [x,y,0.0,0.0,0.0,1.0,0.0,0.0,1.0,1.0,1.0,1.0] { corners.push(k) }
+        }
+        let .Some(m) = load(move corners,[0,1,2]) else { assert false; return }
+        defer Card.drop_mesh(m.id)
+        assert m.part(0,3,Skin { both: true })
+        let l = Lens { cam: Camera { eye: v3(0.0,1.5,4.0), at: V3 {} }, w: 96.0, h: 96.0, pads: Pads { top: 0.0, bottom: 0.0 }, radius: 2.0 }
+        let light = outdoors(V3 {},2.0,-35.0,50.0)
+        let item = Item { mesh: m.id, place: still() }
+        let set = Set { items: [item] }
+        let px = Vec.filled(96*96*4,0u8); let out = px.clone(); let w = 0u32; let h = 0u32
+        for grid in [false,true] {
+            let look = Look { grid }
+            assert draw(l,light,set,look) && Card.take(mut px,mut w,mut h,1) == 1
+            for i in 1..=SETTLES {
+                assert settle(l,light,set,look,i) && Card.take(mut px,mut w,mut h,1) == 1
+                if i != 10 && i != SETTLES { continue }
+                assert !marks(Lens { tall: 3.0, ..l },light,set,look)
+                assert !marks(l,light,Set {},look)
+                set.picked = [item]
+                assert marks(l,light,set,look) && Card.take(mut out,mut w,mut h,1) == 1
+                assert px != out
+                set.picked.clear()
+                assert marks(l,light,set,look) && Card.take(mut out,mut w,mut h,1) == 1
+                assert px == out
+            }
+        }
+        let xyz: [f32;9] = [0.0,0.0,0.0, 2.0,0.0,0.0, 1.0,1.0,0.0]
+        let up: [f32;9] = [0.0,0.0,1.0, 0.0,0.0,1.0, 0.0,0.0,1.0]
+        assert !m.pose(xyz,up[0..6])
+        assert m.pose(xyz,up)
+        assert m.bounds.hi.x == 2.0 && m.points[1].x == 2.0 && m.corner(0).x == 0.0
+        assert !marks(l,light,set,Look { grid: true })
+        assert draw(l,light,set,Look { grid: true }) && Card.take(mut out,mut w,mut h,1) == 1
+        assert px != out
+    }
+}

@@ -1,0 +1,153 @@
+namespace automodel
+
+fn index_of(v: std.json.Value, key: str) -> u64 { field(v, key).as_u64() ?? std.u64.MAX }
+fn number_at(v: std.json.Value, key: str, i: u64, fallback: f64 = 0.0) -> f64 {
+    let a = rows(v, key)
+    if i < a.len() { a[i].as_f64() ?? fallback } else { fallback }
+}
+
+// Column-major affine transform. GLB uses metres, Y up, just like a scene.
+@derive(Copy)
+struct Matrix { m: [f64; 16] = [1.0,0.0,0.0,0.0, 0.0,1.0,0.0,0.0, 0.0,0.0,1.0,0.0, 0.0,0.0,0.0,1.0] }
+
+fn local_matrix(node: std.json.Value) -> Matrix {
+    let a = Matrix {}
+    if rows(node, "matrix").len() == 16 {
+        for i in 0..16 { a.m[i] = number_at(node, "matrix", i) }
+        return a
+    }
+    let x = number_at(node, "rotation", 0)
+    let y = number_at(node, "rotation", 1)
+    let z = number_at(node, "rotation", 2)
+    let w = number_at(node, "rotation", 3, 1.0)
+    a.m = [1.0-2.0*(y*y+z*z), 2.0*(x*y+w*z), 2.0*(x*z-w*y), 0.0,
+           2.0*(x*y-w*z), 1.0-2.0*(x*x+z*z), 2.0*(y*z+w*x), 0.0,
+           2.0*(x*z+w*y), 2.0*(y*z-w*x), 1.0-2.0*(x*x+y*y), 0.0,
+           0.0,0.0,0.0,1.0]
+    for col in 0..3 {
+        let scale = number_at(node, "scale", col, 1.0)
+        for row in 0..3 { a.m[col*4+row] *= scale }
+        a.m[12+col] = number_at(node, "translation", col)
+    }
+    a
+}
+
+fn compose(parent: Matrix, child: Matrix) -> Matrix {
+    let a = Matrix {}
+    for i in 0..16 {
+        let n = 0.0f64
+        for k in 0..4 { n += parent.m[k*4+i%4]*child.m[(i/4)*4+k] }
+        a.m[i] = n
+    }
+    a
+}
+
+@derive(std.Json)
+struct Bounds { min: Vec<f64> = [0.0,0.0,0.0], max: Vec<f64> = [0.0,0.0,0.0], size: Vec<f64> = [0.0,0.0,0.0] }
+@derive(std.Json)
+struct Geometry {
+    meshCount: u64 = 0
+    vertices: u64 = 0
+    triangles: u64 = 0
+    materialCount: u64
+    imageCount: u64
+    meshesWithoutUV: u64 = 0
+    fileBytes: u64
+    bounds: Bounds = Bounds {}
+}
+
+fn measure_vertices(mut g: Geometry, doc: std.json.Value, bin: [u8], pos: std.json.Value, world: Matrix) fails { Problem } {
+    let views = rows(doc, "bufferViews")
+    let index = index_of(pos, "bufferView")
+    if index >= views.len() || index_of(pos, "componentType") != 5126 || string(pos, "type") != "VEC3" { fail damaged("GLB positions") }
+    let layout = views[index]
+    let count = index_of(pos, "count")
+    let stride = field(layout, "byteStride").as_u64() ?? 12
+    let offset = field(layout, "byteOffset").as_u64() ?? 0
+    let start = field(pos, "byteOffset").as_u64() ?? 0
+    if count > 50000000 - g.vertices || stride < 12 || stride > 252 || offset > bin.len() || start > bin.len() { fail damaged("GLB vertex layout") }
+    if count == 0 || offset + start + stride*(count-1) + 12 > bin.len() { fail damaged("GLB vertex data") }
+    for i in 0..count {
+        let at = offset + start + stride*i
+        let x = std.f32.from_bits(std.bytes.load_u32_le(bin, at)).to_f64()
+        let y = std.f32.from_bits(std.bytes.load_u32_le(bin, at+4)).to_f64()
+        let z = std.f32.from_bits(std.bytes.load_u32_le(bin, at+8)).to_f64()
+        for j in 0..3 {
+            let p = world.m[j]*x + world.m[j+4]*y + world.m[j+8]*z + world.m[j+12]
+            if !p.is_finite() { fail damaged("non-finite GLB position") }
+            if g.vertices == 0 || p < g.bounds.min[j] { g.bounds.min[j] = p }
+            if g.vertices == 0 || p > g.bounds.max[j] { g.bounds.max[j] = p }
+        }
+        g.vertices += 1
+    }
+}
+
+struct NodeVisit { index: u64, parent: Matrix = Matrix {} }
+
+fn geometry(bytes: [u8]) -> Geometry fails { Problem } {
+    if bytes.len() < 28 || bytes.len() > 83886080 || !std.bytes.starts_with(bytes, "glTF") ||
+        std.bytes.load_u32_le(bytes, 4) != 2 || std.bytes.load_u32_le(bytes, 8).to_u64() != bytes.len() ||
+        std.bytes.load_u32_le(bytes, 16) != 0x4e4f534a { fail damaged("GLB header") }
+    let end = 20 + std.bytes.load_u32_le(bytes, 12).to_u64()
+    if end+8 > bytes.len() || std.bytes.load_u32_le(bytes, end+4) != 0x004e4942 ||
+        std.bytes.load_u32_le(bytes, end).to_u64() != bytes.len()-end-8 { fail damaged("GLB binary chunk") }
+    let doc = try { std.json.Value.parse_bytes(bytes[20..end])? } catch { _ => fail damaged("GLB JSON") }
+    let nodes = rows(doc, "nodes")
+    let meshes = rows(doc, "meshes")
+    let scenes = rows(doc, "scenes")
+    let accessors = rows(doc, "accessors")
+    let scene = field(doc, "scene").as_u64() ?? 0
+    if scene >= scenes.len() { fail damaged("GLB scene") }
+    let g = Geometry { materialCount: rows(doc, "materials").len(), imageCount: rows(doc, "images").len(), fileBytes: bytes.len() }
+    let pending = Vec.new<NodeVisit>()
+    let visited = Set.new<u64>()
+    for id in rows(scenes[scene], "nodes") { pending.push(NodeVisit { index: id.as_u64() ?? std.u64.MAX }) }
+    while !pending.is_empty() {
+        let visit = pending.pop() ?? NodeVisit { index: std.u64.MAX }
+        if visit.index >= nodes.len() || !visited.insert(visit.index) { fail damaged("GLB node hierarchy") }
+        let node = nodes[visit.index]
+        let world = compose(visit.parent, local_matrix(node))
+        for child in rows(node, "children") { pending.push(NodeVisit { index: child.as_u64() ?? std.u64.MAX, parent: world }) }
+        if node.get_view("mesh").is_none() { continue }
+        let index = index_of(node, "mesh")
+        if index >= meshes.len() { fail damaged("GLB mesh") }
+        g.meshCount += 1
+        let no_uv = false
+        for prim in rows(meshes[index], "primitives") {
+            let attrs = field(prim, "attributes")
+            if attrs.get_view("TEXCOORD_0").is_none() { no_uv = true }
+            let position = index_of(attrs, "POSITION")
+            let indices = if has(prim,"indices") { index_of(prim,"indices") } else { position }
+            if position >= accessors.len() || indices >= accessors.len() { fail damaged("GLB accessor") }
+            let corners = index_of(accessors[indices], "count")
+            if corners > 50000000 || corners % 3 != 0 { fail damaged("GLB triangles") }
+            g.triangles += corners/3
+            measure_vertices(mut g, doc, bytes[end+8..], accessors[position], world)?
+        }
+        if no_uv { g.meshesWithoutUV += 1 }
+    }
+    for i in 0..3 { g.bounds.size[i] = g.bounds.max[i]-g.bounds.min[i] }
+    g
+}
+
+// Round reported measurements only. Meshes and acceptance checks use full precision.
+fn metres(x: f64) -> f64 {
+    let n=(x*10000.0).round()
+    if n==0.0 { 0.0 } else { n/10000.0 }
+}
+
+fn measured_size(v: [f64]) -> std.json.Value {
+    let out=list()
+    for x in v { append(mut out,real(metres(x))) }
+    out
+}
+
+fn reported_geometry(g: Geometry) -> std.json.Value fails { Problem } {
+    let out=parsed(std.json.encode(g))?
+    let b=object()
+    put(mut b,"min",measured_size(g.bounds.min))
+    put(mut b,"max",measured_size(g.bounds.max))
+    put(mut b,"size",measured_size(g.bounds.size))
+    put(mut out,"bounds",move b)
+    out
+}

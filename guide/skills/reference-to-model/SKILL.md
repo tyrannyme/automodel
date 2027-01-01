@@ -9,7 +9,7 @@ A front that convinces says nothing about the back, the depth or the size.
 
 ## Read the picture
 
-Open it with `read_reference_image`, and write into the brief:
+Open it with `reference_show`, and write into the brief:
 
 - the few features of the outline that make it recognisable;
 - the main ratios: handle to body, the opening's width, wheel to wheel, in heads for a figure;
@@ -31,7 +31,7 @@ A silhouette of a few hundred triangles that wears its drawing. The sheet decide
 one scale, on a plain ground, feet and heads on the same lines, arms off the body, no perspective, no shadows on the
 ground. Ask an image model or the user for exactly that. Check that the three views agree before you build.
 
-Give the sheet in `referenceIds`. `sheet` cuts it into views and measures them:
+Give the sheet in `references` of the build. `sheet` cuts it into views and measures them:
 
 ```ts
 import { box, paint, sheet } from "flesh";

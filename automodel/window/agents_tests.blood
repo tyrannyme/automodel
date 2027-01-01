@@ -1,0 +1,93 @@
+namespace automodel.window
+// What agents did stands among the person's own steps, and none of them is lost to it.
+
+fn told(id: str, more: str) -> std.json.Value fails { automodel.Problem } { automodel.parsed("{'id':'$id','at':'2026-01-03T00:00:00.000Z','by':'Builder',$more}".replace("'","\""))? }
+fn moved(id: str) -> std.json.Value fails { automodel.Problem } { told(id,"'total':2,'touched':[{'in':'scenes','id':'${id_of(3)}','total':2,'objects':['${id_of(12)}','${id_of(13)}']}]")? }
+/// The pack comes again with what agents did.
+fn Yard.brings(mut y: Yard, l: Vec<std.json.Value>) {
+    let v = automodel.object(); automodel.put(mut v,"id",automodel.text(id_of(9))); automodel.put(mut v,"pack",y.truth.clone()); let all = automodel.list(); for c in l { automodel.append(mut all,c.clone()) }
+    automodel.put(mut v,"changes",move all); y.t.asked_at = y.t.sent; y.t.take_pack(mut y.k,Pack.of(v)); y.settles()
+}
+/// The call the window sent for a step that the engine takes back.
+fn Yard.asked_back(mut y: Yard) -> Option<Call> { for c in std.mem.replace(mut y.t.out,[]) { if c.name == "window_undo" { return .Some(c.clone()) } }; .None }
+
+test "what an agent did in one go is one step in its place among the person's" {
+    let y = yard()?; y.brings([]); y.t.pick([id_of(12)]); y.runs(DUPLICATE); y.types("x3"); y.presses(13); y.engine()?; assert y.t.back.len() == 1
+    y.brings([moved("a")?]); assert y.t.back.len() == 2; let .Some(l) = y.t.lit.clone() else { assert false; return }; assert l.things.len() == 2
+    y.brings([moved("a")?]); assert y.t.back.len() == 2        // told again, and still one
+    y.runs(UNDO); let .Some(c) = y.asked_back() else { assert false; return }; assert automodel.string(c.input,"change") == "a" && !automodel.yes(c.input,"again")
+    let done = moved("a")?; automodel.put(mut done,"undone",.Bool(true)); let r = automodel.object(); automodel.put(mut r,"change",done.clone()); y.t.answered(mut y.k,c.tag,c.name,r); y.brings([done])
+    assert y.t.back.len() == 1; assert y.t.forth.len() == 1; assert y.t.back[0].change == ""
+    y.runs(REDO); let .Some(c) = y.asked_back() else { assert false; return }; assert automodel.yes(c.input,"again")
+}
+test "what was done elsewhere is news, and no step" {
+    let y = yard()?; y.brings([]); y.brings([told("b","'total':1,'touched':[{'in':'models','id':'${id_of(1)}','name':'Box','version':'${id_of(2)}'}]")?])
+    assert y.t.back.len() == 0; assert y.t.news is .Some(_)
+}
+test "one that was taken back by somebody else is no step any more" {
+    let y = yard()?; y.brings([]); y.brings([moved("a")?]); assert y.t.back.len() == 1
+    let c = moved("a")?; automodel.put(mut c,"undone",.Bool(true)); y.brings([c]); assert y.t.back.len() == 0
+}
+test "a refusal of the engine loses no step of the person" {
+    let y = yard()?; y.brings([]); y.t.pick([id_of(12)]); y.runs(DUPLICATE); y.types("x3"); y.presses(13); y.engine()?; y.brings([moved("a")?]); y.runs(UNDO); let .Some(c) = y.asked_back() else { assert false; return }
+    let r = automodel.object(); automodel.put(mut r,"change",moved("a")?); automodel.put(mut r,"kept",automodel.parsed("[{\"at\":[\"scenes\",\"${id_of(3)}\",\"objects\",\"${id_of(12)}\"],\"why\":\"changed\"}]")?); y.t.answered(mut y.k,c.tag,c.name,r)
+    assert y.t.back.len() == 1 && y.t.forth.len() == 0
+}
+test "steps are few enough and light enough, and the last one always stays" {
+    let y = yard()?; let heavy = automodel.object(); automodel.put(mut heavy,"text",automodel.text("words ".repeat(1000000)))
+    let act = Act { name: "window_change", input: heavy.clone() }
+    for _ in 0..12 { y.t.push_step(Step { what: "heavy", acts: [act.clone()] }) }; assert y.t.back.len() == 5
+    automodel.put(mut heavy,"text",automodel.text("words ".repeat(7000000))); y.t.push_step(Step { what: "more than all", acts: [Act { name: "window_change", input: heavy }] })
+    assert y.t.back.len() == 1; assert y.t.back[0].what == "more than all"
+    y.t.push_step(Step { what: "small", acts: [] }); assert y.t.back.len() == 1; assert y.t.back[0].what == "small"
+    for i in 0..700 { y.t.push_step(Step { what: "$i", acts: [] }) }; assert y.t.back.len() == STEPS_KEPT; assert y.t.back[STEPS_KEPT-1].what == "699"
+}
+test "the words for what was done are short" {
+    let raw = automodel.object(); assert change_words(moved("a")?,raw) != ""
+    assert change_words(told("c","'touched':[{'in':'models','id':'x','name':'Crate','how':'new'}]")?,raw) == "Crate added"
+    assert change_words(told("c","'touched':[]")?,raw) == "a change"
+}
+/// Where one looks from, and at what.
+fn Yard.view(y: Yard) -> [f32; 7] { let l = y.t.stage.lens(); [l.cam.eye.x,l.cam.eye.y,l.cam.eye.z,l.cam.at.x,l.cam.at.y,l.cam.at.z,l.tall] }
+test "undo takes back the move, and leaves where one looks from and what is picked alone" {
+    let y = yard()?; let first = scenes_of(y.truth); y.t.pick([id_of(12)]); y.runs(MOVE); y.types("x3"); y.presses(13); y.engine()?; assert y.t.back.len() == 1; assert scenes_of(y.truth) != first
+    let seen: Vec<[f32; 7]> = []
+    for side in [FRONT,SIDE,TOP,CORNER] { y.runs(side); y.k.now += 2000000000; y.t.stage.stands(y.k,ui.Rect.new(0.0,0.0,960.0,556.0)); seen.push(y.view()); assert y.t.back.len() == 1 && y.t.world.picked == [id_of(12)] }
+    for i in 0..seen.len() { for j in 0..i { assert seen[i] != seen[j] } }
+    for id in [UNDO,REDO,UNDO] {
+        y.runs(id); y.engine()?; y.settles(); y.k.now += 2000000000; y.t.stage.stands(y.k,ui.Rect.new(0.0,0.0,960.0,556.0))
+        assert y.view() == seen[3]; assert y.t.world.picked == [id_of(12)]; assert (scenes_of(y.truth) == first) == (id == UNDO)
+    }
+}
+/// The engine's answers to what was asked of it: each file came in under an ID of its own.
+fn Yard.takes_files(mut y: Yard, bad: str) fails { automodel.Problem } {
+    let no: u64 = 200
+    for c in std.mem.replace(mut y.t.out,[]) {
+        if c.name != "window_call" { continue }; let what = automodel.string(c.input,"name"); let l = automodel.list(); let r = automodel.object()
+        for f in automodel.rows(automodel.field(c.input,"input"),"files") {
+            no += 1; let x = automodel.object(); automodel.put(mut x,"file",f.clone()); if (f.as_str() ?? "?") == bad { automodel.put(mut x,"error",automodel.parsed("{\"message\":\"This file is not a model\"}")?) } else { automodel.put(mut x,"id",automodel.text(id_of(no))); if what == "reference_add" { automodel.put(mut x,"type",automodel.text("image")) } }; automodel.append(mut l,x)
+        }
+        if what == "sky_add" { automodel.put(mut r,"id",automodel.text(id_of(3000))) } else { automodel.put(mut r,"items",l) }; y.t.answered(mut y.k,c.tag,c.name,r)
+    }
+}
+test "files of every kind that were dropped together are one step" {
+    let y = yard()?; y.t.place = MODELS; let l: Vec<str> = ["/a/one.glb","/a/two.FBX","/a/bad.glb","/a/a.png","/a/list.pdf","/a/sky.hdr"]
+    y.t.bring(mut y.k,l,""); assert y.t.back.len() == 1; assert y.t.back[0].what == "3 new models, new reference, new document, new sky photo"; y.takes_files("/a/bad.glb")?
+    assert y.t.back.len() == 1; assert y.t.back[0].acts.len() == 3; assert y.t.trouble != ""; y.t.trouble = ""; assert y.t.back[0].what == "2 new models, new reference, new document, new sky photo"
+    y.runs(UNDO); let gone: u64 = 0; for c in y.t.out { if automodel.string(c.input,"name") == "pack_remove" { for key in ["models","references","documents","skies"] { for x in automodel.rows(automodel.field(c.input,"input"),key) { assert x.as_str() is .Some(_); gone += 1 } } } }
+    assert gone == 5; assert y.t.back.len() == 0 && y.t.forth.len() == 1
+}
+test "more files than one call takes are still one step" {
+    let y = yard()?; y.t.place = MODELS; let l: Vec<str> = []; for i in 0..250 { l.push("/a/$i.glb"); if i < 60 { l.push("/a/$i.png") } }
+    y.t.bring(mut y.k,l,""); assert y.t.back.len() == 1; assert y.t.back[0].acts.len() == 5; assert y.t.back[0].what == "250 new models, 60 new references"
+}
+test "when none of the files comes in there is no step" {
+    let y = yard()?; y.t.place = MODELS; y.t.bring(mut y.k,["/a/bad.glb","/a/bad.glb"],""); y.takes_files("/a/bad.glb")?; assert y.t.back.len() == 0; assert y.t.trouble != ""
+    y.t.bring(mut y.k,["/a/notes.xyz"],""); assert y.t.back.len() == 0
+}
+test "models that were dropped on a scene are one step with their places in it" {
+    let y = yard()?; y.brings([]); let before = y.t.world.things.len(); y.t.bring(mut y.k,["/a/one.glb","/a/two.glb"],""); y.takes_files("")?
+    for i in 201..203u64 { let m = automodel.parsed("{\"id\":\"${id_of(i)}\",\"name\":\"New $i\",\"versions\":[{\"id\":\"${id_of(2)}\",\"createdAt\":\"2026-01-02T03:03:00.000Z\"}],\"current\":\"${id_of(2)}\"}")?; let l = automodel.field(y.truth,"models"); automodel.append(mut l,m); automodel.put(mut y.truth,"models",l) }
+    y.brings([]); assert y.t.place_added(); assert y.t.world.things.len() == before+2; assert y.t.back.len() == 1; assert y.t.back[0].acts.len() == 2; y.engine()?
+    y.runs(UNDO); assert y.t.back.len() == 0; assert y.t.world.things.len() == before
+}

@@ -1,0 +1,112 @@
+namespace automodel
+
+fn remark_crop(r: std.json.Value,input: std.json.Value,mut out: std.json.Value,next: str) -> auto.stage.Crop fails { Problem } {
+    if !yes(input,"close") && !has(input,"mark") { return auto.stage.Crop {} }
+    let (left,top,right,bottom)=(100.0f64,100.0f64,0.0f64,0.0f64)
+    for mark in rows(r,"marks") {
+        if has(input,"mark") && index_of(mark,"mark")!=index_of(input,"mark") { continue }
+        for key in ["box","from","to","at"] {
+            let points=rows(mark,key)
+            for i in 0..(points.len()/2) {
+                let x=number_at(mark,key,i*2)
+                let y=number_at(mark,key,i*2+1)
+                left=std.f64.min(left,x)
+                top=std.f64.min(top,y)
+                right=std.f64.max(right,x)
+                bottom=std.f64.max(bottom,y)
+            }
+        }
+    }
+    if left>right { fail Problem { code:"bad_input",message:"No such mark to look at",next:next.clone() } }
+    let span=std.f64.clamp(2.0*std.f64.max(right-left,bottom-top),25.0,100.0)
+    left=std.f64.clamp((left+right-span)/2.0,0.0,100.0-span)
+    top=std.f64.clamp((top+bottom-span)/2.0,0.0,100.0-span)
+    let box=list()
+    for v in [left,top,left+span,top+span] { append(mut box,real(v)) }
+    let close=object()
+    put(mut close,"box",move box)
+    put(mut out,"close",move close)
+    auto.stage.Crop { left:(left/100.0).to_f32(),top:(top/100.0).to_f32(),span:(span/100.0).to_f32() }
+}
+
+fn remark_size(path: str) -> (u64,u64) needs { std.sys.Fs } {
+    let bytes=read_bytes(path) ?? return (1280,720)
+    if bytes.len()<24 || !std.bytes.starts_with(bytes[1..],"PNG") { return (1280,720) }
+    let w=std.bytes.load_u32_be(bytes,16).to_u64()
+    let h=std.bytes.load_u32_be(bytes,20).to_u64()
+    let longest=std.num.max(w,h)
+    if w==0 || h==0 { return (1280,720) }
+    (std.num.max(1u64,(1280*w+longest/2)/longest),std.num.max(1u64,(1280*h+longest/2)/longest))
+}
+
+fn view_model(mut data: ViewData,folder: str,p: std.json.Value,view: std.json.Value,input: std.json.Value,mut out: std.json.Value) needs { Host } fails { Problem } {
+    let id=string(view,"id")
+    let m=find_by(rows(p,"models"),"id",id) ?? fail missing("No model $id")
+    let requested=field(input,"version")
+    let which=if requested.is_null() { built_version(m)? } else { requested.as_str() ?? requested.encode() }
+    let version=string(rows(m,"versions")[find_version(m,which)?],"id")
+    put(mut out,"model",project(m,"id name"))
+    put(mut out,"version",version_ref(m,version))
+    let glb=read_bytes("$folder/models/$id/$version.glb")?
+    let pose=field(view,"pose")
+    if has(pose,"clip") {
+        let clip=string(pose,"clip")
+        if find_by(rows(glb_data(glb)?,"animations"),"name",clip).is_some() {
+            let motion=Movement {}
+            glb=sample_pose(glb,clip,decimal(pose,"seconds"),mut motion)?
+            put(mut out,"pose",pose.clone())
+        } else {
+            let notes=list()
+            append(mut notes,text("This version has no clip $clip. Shown at rest."))
+            put(mut out,"notes",move notes)
+        }
+    }
+    if auto.stage.Card.open(0)<1 { fail no_renderer() }
+    let mesh=stage_mesh(glb,mut data.textures)?
+    data.bounds=mesh.bounds
+    data.set.items.push(auto.stage.Item { mesh:mesh.id,place:auto.stage.still() })
+    data.meshes.push(move mesh)
+}
+
+fn remark_view(root: str,pack: str,p: std.json.Value,r: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let folder="$root/packs/$pack"
+    let id=string(r,"id")
+    let view=field(r,"view")
+    let scene=string(view,"kind")=="scene"
+    let name=string(view,"name")
+    let next=if !has(r,"view") { "$COMMAND remark show $id" } else if scene { "$COMMAND scene show \"$name\" --picture" } else { "$COMMAND model inspect \"$name\"" }
+    if !has(view,"camera") { fail Problem { code:"bad_input",message:"This remark has no camera",next } }
+    let camera=field(view,"camera")
+    let out=object()
+    let crop=remark_crop(r,input,mut out,next)?
+    let (w,h)=if yes(r,"picture") { remark_size("$folder/remarks/$id.png") } else { (1280u64,720u64) }
+    let data=ViewData {}
+    defer release_view(data)
+    if scene {
+        if has(input,"version") { fail bad("Only a model has versions") }
+        let s=find_by(rows(p,"scenes"),"id",string(view,"id")) ?? fail missing("No scene $name")
+        put(mut out,"scene",project(s,"id name"))
+        load_view(mut data,folder,p,s)?
+    } else { view_model(mut data,folder,p,view,input,mut out)? }
+    let lens=auto.stage.Lens { crop,cam:auto.stage.Camera { eye:xyz(camera,"position"),at:xyz(camera,"target") },
+        w:w.to_f32(),h:h.to_f32(),pads:auto.stage.Pads { top:0.0,bottom:0.0 },radius:data.bounds.radius(),
+        fov:decimal(camera,"fov",28.0).to_f32(),tall:decimal(camera,"viewHeight").to_f32() }
+    let pixels=draw_environment(data,lens,data.look)?
+    let bytes=image.png_encode(image.Image { w:w.to_u32(),h:h.to_u32(),pixels }) ?? fail no_renderer()
+    let dir="$root/cache/pictures"
+    directory(dir)?
+    let path="$dir/${new_id()?}.png"
+    save(path,bytes)?
+    images(mut out,path)
+    if has(input,"to") {
+        let dest=output_file(input,"remark-$id","png")?
+        if present(dest)? { fail Problem { code:"conflict",message:"File already exists: $dest" } }
+        save(dest,bytes)?
+        put(mut out,"file",text(dest))
+    }
+    put(mut out,"width",num(w))
+    put(mut out,"height",num(h))
+    put(mut out,"camera",camera.clone())
+    put(mut out,"remark",text(id))
+    out
+}

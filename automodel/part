@@ -1,0 +1,18 @@
+#!/bin/bash
+# part NAME FOLDER: bring one of the files that the build needs and that isn't source here, check it, put it in FOLDER and say
+# where it is. NAME is the beginning of its name in parts.sha256, such as small-linux.
+# AUTOMODEL_PARTS names a folder that has them already. Else they come from where `place` says: that line is the only one to change.
+set -euo pipefail
+place=https://github.com/tyrannyme/auto-blood/releases/download/v0.4.45
+read -r sum name < <(awk -v n="${1:?give a name of the list}" 'index($2,n)==1' "$(dirname "$0")/parts.sha256") || { echo "$1 isn't in parts.sha256" >&2; exit 2; }
+to=${2:?give a folder}
+case $name in
+    appimage-tools-runtime-20251108.tar.gz) place=https://github.com/electron-userland/electron-builder-binaries/releases/download/appimage%401.0.3 ;;
+    nsis-3.0.4.1.7z) place=https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1 ;;
+esac
+mkdir -p "$to"
+if [[ -n ${AUTOMODEL_PARTS:-} && -f $AUTOMODEL_PARTS/$name ]]; then cp "$AUTOMODEL_PARTS/$name" "$to/$name"
+else curl -fsSL --retry 4 --retry-all-errors -o "$to/$name" "$place/$name"; fi
+if command -v sha256sum >/dev/null; then check=(sha256sum -c -); else check=(shasum -a 256 -c -); fi
+(cd "$to"; echo "$sum  $name" | "${check[@]}" >&2) || { rm -f "$to/$name"; exit 1; }
+echo "$to/$name"

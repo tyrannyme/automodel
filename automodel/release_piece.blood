@@ -1,0 +1,161 @@
+namespace automodel
+
+fn piece_info(m: std.json.Value,version: std.json.Value,doc: std.json.Value,bytes: [u8],shipped: [u8],keep_names: bool) -> std.json.Value fails { Problem } {
+    let g=geometry(bytes)?
+    let piece=project(m,"id=modelId name current=revisionId provenance")
+    merge(mut piece,project(version,"note=revisionNote createdAt=revisionCreatedAt source polyhaven"))
+    put(mut piece,"triangles",num(g.triangles))
+    put(mut piece,"materials",num(g.materialCount))
+    put(mut piece,"hasBlend",.Bool(yes(version,"blend")))
+    let final=glb_data(shipped)?
+    if keep_names {
+        let scene=field(final,"scene").as_u64() ?? 0
+        if scene<rows(final,"scenes").len() { maybe(mut piece,"rootName",field(rows(final,"scenes")[scene],"name")) }
+    }
+    let parts=list()
+    let spots=list()
+    let worlds=node_matrices(doc)?
+    maybe(mut piece,"expressions",expression_names(doc))
+    if !rows(doc,"skins").is_empty() && humanoid(doc,worlds) { put(mut piece,"skeleton",text("humanoid")) }
+    let nodes=rows(final,"nodes")
+    for i in 0..nodes.len() {
+        let name=string(nodes[i],"name")
+        if name=="" || i>=worlds.len() { continue }
+        if name.starts_with("socket_") || name.starts_with("spot_") {
+            let spot=project(nodes[i],"name")
+            let pos=list()
+            for k in 12..15 { append(mut pos,real(worlds[i].m[k])) }
+            put(mut spot,"position",move pos)
+            append(mut spots,move spot)
+        } else if has(nodes[i],"mesh") { append(mut parts,text(name)) }
+    }
+    put(mut piece,"parts",move parts)
+    maybe(mut piece,"spots",move spots)
+    let clips=list()
+    let bin=bytes[28+std.bytes.load_u32_le(bytes,12).to_u64()..]
+    let criteria=field(m,"acceptance")
+    if has(criteria,"edges") {
+        try { put(mut piece,"tile",release_tile(doc,bin,criteria)?) }
+        catch { Problem { message,.. } => put(mut piece,"tileOmission",text(message)) }
+    }
+    for clip in rows(doc,"animations") {
+        let item=project(clip,"name")
+        put(mut item,"seconds",real((clip_length(doc,clip,bin)?*1000.0).round()/1000.0))
+        if has(piece,"skeleton") { maybe(mut item,"rootMotion",root_motion(doc,bin,worlds,clip)?) }
+        put(mut item,"loop",.Bool(yes(field(clip,"extras"),"loop")))
+        append(mut clips,move item)
+    }
+    maybe(mut piece,"clips",move clips)
+    for mesh in rows(doc,"meshes") {
+        for prim in rows(mesh,"primitives") {
+            if has(field(prim,"attributes"),"COLOR_0") { put(mut piece,"vertexColors",.Bool(true)) }
+        }
+    }
+    let shapes=field(field(final,"extensions"),"OMI_physics_shape")
+    let collision=object()
+    let moving=list()
+    for node in rows(final,"nodes") {
+        let body=field(field(node,"extensions"),"OMI_physics_body")
+        let k=index_of(field(body,"collider"),"shape")
+        if k>=rows(shapes,"shapes").len() { continue }
+        let shape=rows(shapes,"shapes")[k]
+        let kind=string(shape,"type")
+        let name=string(node,"name")
+        let spec=project(field(shape,kind),"size radius height")
+        put(mut spec,"shape",text(kind))
+        put(mut spec,"node",text(name))
+        if string(field(body,"motion"),"type")=="kinematic" {
+            if kind=="capsule" {
+                let diameter=decimal(spec,"radius")*2.0
+                put(mut spec,"size",vector3(diameter,decimal(spec,"height"),diameter))
+            }
+            append(mut moving,move spec)
+        } else if name.ends_with(" collision") {
+            put(mut spec,"part",text(name.replace(" collision","")))
+            append(mut moving,move spec)
+        } else { collision=move spec }
+    }
+    if moving.len()==0 && !has(collision,"shape") { put(mut collision,"shape",text("none")) }
+    maybe(mut collision,"moving",move moving)
+    put(mut piece,"collision",move collision)
+    piece
+}
+
+fn release_slug(title: str,fallback: str="model") -> str {
+    let value=std.text.ascii_lower_str(title)
+    let slug=""
+    let gap=false
+    for i in 0..value.len() {
+        if slug.len()>=80 { break }
+        let c=value.byte(i)
+        if (c>=97 && c<=122) || (c>=48 && c<=57) {
+            if gap && slug!="" { slug.push("-") }
+            if slug.len()<80 { slug.push(value[i..i+1]) }
+            gap=false
+        } else { gap=true }
+    }
+    if slug=="" { return fallback.clone() }
+    if backup_path(slug) { slug } else { "$slug-asset" }
+}
+
+fn include_textures(mut z: ReleaseZip,doc: std.json.Value,bytes: [u8],glb: str) fails { Problem } {
+    z.rigged=z.rigged || skinned(doc)
+    let used=Set.new<str>()
+    let views=rows(doc,"bufferViews")
+    let imgs=rows(doc,"images")
+    let bin=bytes[28+std.bytes.load_u32_le(bytes,12).to_u64()..]
+    for i in 0..imgs.len() {
+        let uses=texture_uses(doc,i)
+        if uses is .List { items } && !among(items.view_of(),text("color")) { continue }
+        let k=index_of(imgs[i],"bufferView")
+        if k>=views.len() { fail damaged("Texture buffer") }
+        let at=field(views[k],"byteOffset").as_u64() ?? 0
+        let n=index_of(views[k],"byteLength")
+        if at>bin.len() || n>bin.len()-at { fail damaged("Texture length") }
+        let data=texture_data(bin[at..at+n])
+        let id=hash(data)
+        if !used.insert(id.clone()) { continue }
+        let index=z.textures.get(id) ?? z.entries.len()
+        if index==z.entries.len() {
+            let ext=match string(imgs[i],"mimeType") { "image/jpeg"=>"jpg","image/webp"=>"webp",_=>"png" }
+            let stem=release_slug(string(imgs[i],"name","Texture ${i+1}"),"texture")
+            let path="Textures/$stem.$ext"
+            let copy=2u64
+            while !z.texture_paths.insert(path.clone()) {
+                path="Textures/$stem-$copy.$ext"
+                copy+=1
+            }
+            include_file(mut z,path,data,"atlas")?
+            let _=z.textures.insert(id,index)
+        }
+        let _=append_field(mut z.entries[index],"extractedFrom",text(glb))
+    }
+}
+
+fn release_names(mut doc: std.json.Value,stem: str,keep: bool) {
+    let used=Set.new<str>()
+    for node in rows(doc,"nodes") { let _=used.insert(string(node,"name")) }
+    let root=stem.clone()
+    if used.contains(stem) {
+        let base=if keep { "${stem}_root" } else { "${stem}_part" }
+        let name=base.clone()
+        let n=2u64
+        while used.contains(name) { name="$base$n"; n+=1 }
+        if keep { root=name.clone() }
+        else {
+            let nodes=list()
+            for node in rows(doc,"nodes") {
+                let part=node.clone()
+                if has(node,"mesh") && string(node,"name")==stem { put(mut part,"name",text(name)) }
+                append(mut nodes,move part)
+            }
+            put(mut doc,"nodes",move nodes)
+        }
+    }
+    let i=field(doc,"scene").as_u64() ?? 0
+    if i<rows(doc,"scenes").len() {
+        let scene=rows(doc,"scenes")[i].clone()
+        put(mut scene,"name",text(root))
+        replace_row(mut doc,"scenes",i,move scene)
+    }
+}

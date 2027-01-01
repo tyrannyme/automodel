@@ -1,0 +1,162 @@
+namespace automodel
+
+fn catalog(p: std.json.Value,captures: bool) -> Vec<std.json.Value> {
+    let items = Vec.new<std.json.Value>()
+    for key in ["captures","films","references","documents"] {
+        if (key=="captures" || key=="films")!=captures { continue }
+        for entry in rows(p,key) {
+            let row = project(entry,"id name note type seconds pages")
+            if has(entry,"model") { put(mut row,"model",named(p,"models",string(entry,"model"))) }
+            if key=="captures" { put(mut row,"type",text("png")) }
+            if has(entry,"scene") {
+                if find_by(rows(p,"scenes"),"id",string(entry,"scene")) is .Some(scene) {
+                    put(mut row,"scene",project(scene,"id name"))
+                    if has(entry,"shot") { maybe(mut row,"shot",named(scene,"shots",string(entry,"shot"))) }
+                }
+            }
+            items.push(move row)
+        }
+    }
+    items
+}
+
+fn catalog_read(folder: str,p: std.json.Value,name: str,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let capture = name.starts_with("capture_")
+    let items = catalog(p,capture)
+    let query = std.text.lower(string(input,"query"))
+    if name.ends_with("_list") {
+        let selected = Vec.new<std.json.Value>()
+        let model = ""
+        if has(input,"model") {
+            let models = rows(p,"models")
+            model = string(models[resolve(models,string(input,"model"),"model")?],"id")
+        }
+        for item in items {
+            if model!="" && string(field(item,"model"),"id")!=model { continue }
+            if query!="" && !std.text.lower(item.encode()).contains(query) { continue }
+            selected.push(item.clone())
+        }
+        let pack = std.path.file_name_in(std.path.host_flavor(),folder) ?? ""
+        return page(selected,offset(input),"${name.replace("_"," ")} --pack $pack")
+    }
+    let key = if capture { "capture" } else if name=="reference_read" { "document" } else { "reference" }
+    let item = items[resolve(items,string(input,key),key)?]
+    let id = string(item,"id")
+    let ext = string(item,"type")
+    if name=="reference_read" {
+        if !is_document(item) { fail bad("Choose a document") }
+        return read_document(folder,item,input,query)?
+    }
+    if is_document(item) { fail bad("Use reference read for a document") }
+    let dir = if capture { if ext=="png" { "captures" } else { "films" } } else { "references" }
+    let path = "$folder/$dir/$id.$ext"
+    if !present(path)? { fail missing("Missing file $path") }
+    let out = project(item,"id name note scene model")
+    if has(input,"to") {
+        let dest = output_file(input,string(item,"name",id),ext)?
+        if present(dest)? && !yes(input,"overwrite") { fail Problem { code:"conflict",message:"File already exists" } }
+        directory(std.path.parent_in(std.path.host_flavor(),dest) ?? ".")?
+        save(dest,read_bytes(path)?)?
+        path = dest.clone()
+    }
+    put(mut out,"file",text(path))
+    if dir!="films" { images(mut out,path) }
+    out
+}
+
+fn catalog_edit(mut p: std.json.Value,input: std.json.Value,captures: bool) -> std.json.Value fails { Problem } {
+    let items = catalog(p,captures)
+    let at = resolve(items,string(input,if captures { "capture" } else { "reference" }),"item")?
+    let key = if captures { if string(items[at],"type")=="png" { "captures" } else { "films" } }
+        else if is_document(items[at]) { "documents" } else { "references" }
+    let values = rows(p,key)
+    let i = resolve(values,string(items[at],"id"),key)?
+    let item = values[i].clone()
+    adjust(mut item,input,"name","name")
+    merge(mut item,project(input,"note"))
+    let out = project(item,"id name note")
+    if key=="captures" && has(input,"cover") {
+        if yes(input,"cover") { put(mut p,"cover",field(item,"id")); put(mut out,"cover",.Bool(true)) }
+        else if string(p,"cover")==string(item,"id") { drop_key(mut p,"cover") }
+    }
+    replace_row(mut p,key,i,move item)
+    out
+}
+
+fn add_reference(folder: str,mut p: std.json.Value,path: str,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    if !present(path)? { fail missing("No file $path") }
+    let extension = std.text.ascii_lower_str(suffix(path))
+    let ext=if extension=="jpeg" { "jpg" } else { extension.clone() }
+    let file = std.path.file_name_in(std.path.host_flavor(),path) ?? path.clone()
+    let document=ext=="md" || ext=="pdf"
+    let title=if !document && file.len()>extension.len()+1 { file[0..file.len()-extension.len()-1].clone() } else { file.clone() }
+    // Prefer the stem, then the original filename if that stem already
+    // names a picture. Keep repeated imports individually addressable.
+    let name=string(input,"name",title)
+    if !document && !has(input,"name") {
+        let used=Set.new<str>()
+        for other in rows(p,"references") { let _=used.insert(std.text.lower(string(other,"name"))) }
+        if used.contains(std.text.lower(name)) { name=file.clone() }
+        let n=2u64
+        while used.contains(std.text.lower(name)) {
+            name="$title ($n)"
+            n+=1
+        }
+    }
+    let id = new_id()?
+    let item = object()
+    put(mut item,"name",text(name))
+    put(mut item,"id",text(id))
+    put(mut item,"type",text(ext))
+    put(mut item,"note",text(string(input,"note")))
+    put(mut item,"createdAt",text(now()))
+    let key = "references"
+    if ext=="pdf" {
+        key="documents"
+        save_pdf("$folder/documents/$id",path)?
+    } else if ext=="md" {
+        key = "documents"
+        put(mut item,"pages",num(save_markdown("$folder/documents/$id",path)?))
+    } else {
+        if ext!="png" && ext!="webp" && ext!="jpg" { fail bad("Expected a picture, Markdown file or PDF") }
+        if has(input,"model") {
+            let models = rows(p,"models")
+            let at = resolve(models,string(input,"model"),"model")?
+            put(mut item,"model",field(models[at],"id"))
+        }
+        let bytes = read_bytes(path)?
+        let _ = try { image.decode(bytes,image.Caps {})? } catch { _ => fail bad("Invalid picture") }
+        directory("$folder/references")?
+        save("$folder/references/$id.$ext",bytes)?
+    }
+    let index = rows(p,key).len()
+    let entry = project(item,"id name type")
+    put(mut entry,"file",text(path))
+    replace_row(mut p,key,index,move item)
+    entry
+}
+
+fn add_references(folder: str,mut p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let paths = Vec.new<str>()
+    for file in rows(input,"files") { paths.push(absolute(file.as_str() ?? "")) }
+    for capture in rows(input,"captures") {
+        let captures = rows(p,"captures")
+        let at = resolve(captures,capture.as_str() ?? "","capture")?
+        paths.push("$folder/captures/${string(captures[at],"id")}.png")
+    }
+    if paths.is_empty() { fail bad("Choose files or captures") }
+    let answer = list()
+    for path in paths {
+        let item = try { add_reference(folder,mut p,path,input)? } catch {
+            Problem { code,message,next,details } => {
+                let problem = Problem { code,message,next,details }
+                if paths.len()==1 { fail problem }
+                let error = error_result(problem)
+                put(mut error,"file",text(path))
+                error
+            }
+        }
+        append(mut answer,move item)
+    }
+    items_result(move answer)
+}

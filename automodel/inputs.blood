@@ -1,0 +1,127 @@
+namespace automodel
+
+fn input_rule(rule: std.json.Value,limits: std.json.Value,path: str) -> std.json.Value {
+    let out = rule.clone()
+    let limit = field(limits,path)
+    merge(mut out,project(limit,"minLength maxLength minimum maximum minItems maxItems"))
+    if string(rule,"type")=="object" && has(rule,"properties") {
+        let fields = object()
+        if field(rule,"properties") is .Object { keys,values } {
+            for i in 0..keys.len() {
+                let k = keys.get(i)
+                let child = if path=="" { k.clone() } else { "$path.$k" }
+                put(mut fields,k,input_rule(values.get(i),limits,child))
+            }
+        }
+        put(mut out,"properties",move fields)
+        if !has(rule,"additionalProperties") { put(mut out,"additionalProperties",.Bool(false)) }
+    }
+    if has(rule,"items") { put(mut out,"items",input_rule(field(rule,"items"),limits,"$path[]")) }
+    if field(rule,"additionalProperties") is .Object {
+        put(mut out,"additionalProperties",input_rule(field(rule,"additionalProperties"),limits,path))
+    }
+    if has(rule,"anyOf") {
+        let choices=list()
+        for choice in rows(rule,"anyOf") { append(mut choices,input_rule(choice,limits,path)) }
+        put(mut out,"anyOf",move choices)
+    }
+    if yes(limit,"null") {
+        let wrapped = object()
+        let choices = list()
+        append(mut choices,move out)
+        let none = object()
+        put(mut none,"type",text("null"))
+        append(mut choices,move none)
+        put(mut wrapped,"anyOf",move choices)
+        return wrapped
+    }
+    out
+}
+
+fn check_input(op: std.json.Value,mut input: std.json.Value,mcp: bool=false) fails { Problem } {
+    let path = string(field(op,"cli"),"path")
+    if path=="scene arrange" && has(input,"look") {
+        let look=field(input,"look")
+        if field(look,"preset").as_str() is .Some(name) {
+            let aliases=field(field(field(op,"limits"),"look.preset"),"also")
+            let key=std.text.lower(name)
+            put(mut look,"preset",text(string(aliases,key,key)))
+            put(mut input,"look",move look)
+        }
+    }
+    let data = input.clone()
+    drop_key(mut data,"requestId")
+    drop_key(mut data,"waitSeconds")
+    let schema = input_rule(field(op,"input"),field(op,"limits"),"")
+    let help="Run $COMMAND $path --help for flags and JSON examples."
+    let checks=Checks { unicode:true }
+    try { validate(mut checks,schema,schema,data,"")? }
+    catch { Problem { .. } => {
+        let name=string(op,"name")
+        let reason=explain_input(schema,data,"",string(field(op,"cli"),"items"),mcp)
+        let errors=Vec.new<str>()
+        misspellings(schema,data,"",mut errors)
+        if !errors.is_empty() { reason="Unknown field: ${std.text.join(errors,", ")}" }
+        if mcp {
+            let next=if !has(data,"pack") && required(schema,"pack") { "Use pack_list {} and supply pack by name or ID." }
+                else if name=="review_submit" && has(data,"pack") { "Omit pack. The review ID selects it. Pass review and verdicts to review_submit." }
+                else { "Use find_tools { query: ${quoted(name)} } for the input." }
+            fail Problem { code:"bad_input",message:"$name: $reason",next }
+        }
+        let missing_pack=!has(data,"pack") && required(schema,"pack")
+        if missing_pack { help="Run $COMMAND pack list and pass --pack NAME to $COMMAND $path." }
+        if !has(data,"text") && required(schema,"text") {
+            help=if missing_pack { "$help Include --text=WORDS." } else { "Use --text=WORDS to supply the text." }
+        }
+        fail Problem { code:"bad_input",message:"$COMMAND $path: $reason",next:help }
+    } }
+}
+
+// Walk only a rejected request. Library validation keeps its exact JSON paths.
+fn explain_input(rule: std.json.Value,v: std.json.Value,where: str,batch: str,mcp: bool) -> str {
+    if v.is_object() {
+        for req in rows(rule,"required") {
+            let name=req.as_str() ?? ""
+            if !has(v,name) {
+                if mcp && where=="" { return "Give $name." }
+                if where=="" && name=="text" { return "The text is missing." }
+                if where=="" && name==batch { return "Give ${flag_name(name)} or the fields for one item." }
+                if where=="" { return "Give ${flag_name(name)}." }
+                if name=="old" || name=="new" { return "$where needs both old (the exact original text) and new (its replacement)." }
+                return "$where needs $name."
+            }
+        }
+        if v is .Object { keys,values } {
+            for i in 0..keys.len() {
+                let k=keys.get(i)
+                let label=if where=="" { if mcp { k.clone() } else { flag_name(k) } } else { "$k in $where" }
+                if member(rule,"properties",k) is .Some(child) {
+                    let c=Checks { unicode:true }
+                    try { validate(mut c,child,child,values.get(i),"")? }
+                    catch { Problem { .. } => return explain_input(child,values.get(i),label,batch,mcp) }
+                } else if field(rule,"additionalProperties") is .Bool(false) {
+                    return "Unknown field $label."
+                }
+            }
+        }
+    }
+    if v is .List { items } && has(rule,"items") {
+        let child=field(rule,"items")
+        for i in 0..items.len() {
+            let c=Checks { unicode:true }
+            try { validate(mut c,child,child,items.get(i),"")? }
+            catch { Problem { .. } => return explain_input(child,items.get(i),"item ${i+1} of $where",batch,mcp) }
+        }
+    }
+    for key in ["minLength","minItems","minimum","maxLength","maxItems","maximum"] {
+        if !has(rule,key) { continue }
+        let what=if key.contains("Length") { " characters" } else if key.contains("Items") { " items" } else { "" }
+        let count=if v.is_number() { v.as_f64() ?? 0.0 } else { v.len().to_f64() }
+        let under=key.starts_with("min")
+        if (under && count<decimal(rule,key)) || (!under && count>decimal(rule,key)) {
+            let limit=if under { "at least" } else { "at most" }
+            return "$where needs $limit ${field(rule,key)}$what."
+        }
+    }
+    "Invalid value $v for $where. Use ${shape(rule)}."
+}

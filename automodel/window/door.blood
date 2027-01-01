@@ -1,0 +1,39 @@
+// One window for each place where windows keep what they remember. A second one hands over what it was to open, and leaves.
+namespace automodel.window
+
+const PATIENCE: u64 = 10000000000    // ns a second window waits for the first to answer
+
+fn post_of(home: str) -> str { "$home/open.json" }
+
+/// Holds the place for this window. None with `leave` when another window has taken `wish` over, or none with `leave` false
+/// when the place can't be held at all: then this window opens all the same.
+fn hold_place(home: str, wish: str, mut leave: bool) -> Option<std.os.Fd> needs { automodel.Host, auto.desktop.Launcher } {
+    let post = post_of(home); let until = std.perf.now_ns()+PATIENCE; let asked = false
+    loop {
+        let fd = try { automodel.directory(home)?; std.sys.Fs.open("$home/window.lock",.ReadWriteCreateNoFollow)? } catch { _ => return .None }
+        let taken = false
+        try { std.sys.Fs.lock(fd,.ExclusiveNonBlocking)?; try { std.sys.Fs.remove(post)? } catch { _ => () }; return .Some(fd) } catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => taken = true
+            _ => ()
+        }
+        std.sys.Fs.close_quiet(move fd); if !taken { return .None }
+        if !asked {
+            asked = true; let o = automodel.object(); automodel.put(mut o,"pack",automodel.text(wish)); let text = std.bytes.of_str("$o")
+            try { std.sys.Fs.write_atomic(post,text)? } catch { _ => return .None }
+        } else if !(automodel.present(post) ?? true) { leave = true; return .None }
+        if std.perf.now_ns() > until {
+            leave = true; say_outside("Automodel is open already, but doesn’t answer. Close it, then start it again."); return .None
+        }
+        std.sys.Clock.sleep(std.time.millis(20))
+    }
+}
+/// Hears what later windows hand over, as long as this one is open.
+fn doorbell(home: str, host: u64, calls: std.sync.Channel<Call>, came: std.sync.Channel<Came>) needs { std.sys.Fs, std.sys.Clock, auto.desktop.Wake } {
+    if host == 0 { return }; let post = post_of(home)
+    while !calls.is_closed() {
+        std.sys.Clock.sleep(std.time.millis(100)); if !(automodel.present(post) ?? false) { continue }
+        let pack = automodel.string(automodel.read_json(post) ?? .Null,"pack"); try { std.sys.Fs.remove(post)? } catch { _ => () }
+        let _ = came.send(.Open { pack }); auto.desktop.wake(host)
+    }
+}
+fn let_place_go(move fd: Option<std.os.Fd>) needs { std.sys.Fs } { if move fd is .Some(f) { std.sys.Fs.close_quiet(move f) } }

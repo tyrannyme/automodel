@@ -1,0 +1,18 @@
+Package {
+    name: "auto.update"
+    caps: []
+    ffi: .Some { value: Ffi { symbols: ["au_*"]
+        links: [
+            Link { c_sources: ["transfer.c"] }
+            Link {
+                target: "macos"
+                c_sources: ["bundle.m"]
+                c_flags: ["-fobjc-arc"]
+                libs: ["curl"]
+                frameworks: ["Foundation", "Security"]
+            }
+            Link { target: "linux", libs: ["dl", "crypto", "pthread"] }
+            Link { target: "windows", libs: ["winhttp", "bcrypt", "crypt32"] }
+        ]
+    } }
+}

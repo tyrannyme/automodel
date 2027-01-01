@@ -1,0 +1,101 @@
+namespace automodel
+
+fn chain_array(p: std.json.Value,mut objects: Vec<std.json.Value>,mut added: Set<str>,array: std.json.Value) needs { Host } fails { Problem } {
+    let run=rows(array,"run")
+    let n=field(array,"count").as_u64() ?? 1
+    if n<1 || n>1000 { fail bad("Repeat the chain between 1 and 1000 times.") }
+    let start=objects.len()
+    for repeat in 0..n {
+        for i in 0..std.num.max(1u64,run.len()) {
+            let part=if run.is_empty() { array.clone() } else { run[i].clone() }
+            let count=if run.is_empty() { 1u64 } else { index_of(part,"count") }
+            if count<1 || count>1000 { fail bad("Give each run a count from 1 to 1000.") }
+            for j in 0..count {
+                let edit=array.clone()
+                put(mut edit,"model",text(required_string(part,"model")?))
+                if objects.len()>start {
+                    let link=project(array,"spot with")
+                    put(mut link,"to",field(objects[objects.len()-1],"id"))
+                    put(mut edit,"attach",move link)
+                }
+                add_object(p,mut objects,mut added,edit)?
+            }
+        }
+    }
+}
+
+fn spots_array(folder: str,p: std.json.Value,mut objects: Vec<std.json.Value>,mut added: Set<str>,array: std.json.Value) needs { Host } fails { Problem } {
+    let models=rows(p,"models")
+    let onto=models[resolve(models,required_string(array,"onto")?,"model")?]
+    let id=string(onto,"id")
+    let doc=glb_data(read_bytes("$folder/models/$id/${built_version(onto)?}.glb")?)?
+    let pattern=required_string(array,"spot")?
+    let names=Vec.new<str>()
+    for node in rows(doc,"nodes") {
+        let name=string(node,"name")
+        if name.starts_with("socket_") && (name==pattern || (pattern.ends_with("*") && name.starts_with(pattern[0..pattern.len()-1]))) { names.push(name.clone()) }
+    }
+    if names.is_empty() { fail missing("No spot matches $pattern") }
+    let count=objects.len()
+    for i in 0..count {
+        if string(objects[i],"model")!=id { continue }
+        for target in names {
+            let used=false
+            for child in objects {
+                let attached=field(child,"attached")
+                if string(attached,"to")==string(objects[i],"id") && string(attached,"spot")==target { used=true; break }
+            }
+            if used { continue }
+            let link=project(array,"with")
+            put(mut link,"to",field(objects[i],"id"))
+            put(mut link,"spot",text(target.clone()))
+            let edit=array.clone()
+            put(mut edit,"attach",move link)
+            add_object(p,mut objects,mut added,edit)?
+        }
+    }
+}
+
+fn tile_map(folder: str,p: std.json.Value,mut objects: Vec<std.json.Value>,mut added: Set<str>,array: std.json.Value) needs { Host } fails { Problem } {
+    let legend=field(array,"legend")
+    let models=rows(p,"models")
+    let lines=rows(array,"rows")
+    if lines.is_empty() || !has(array,"position") || !has(array,"legend") { fail bad("A map needs rows, legend and position") }
+    let width=0u64
+    let sizes=Set.new<str>()
+    let dx=decimal(array,"spacing")
+    let dz=number_at(array,"spacing",1,dx)
+    dx=number_at(array,"spacing",0,dx)
+    for row in 0..lines.len() {
+        let x=0u64
+        for cell in (lines[row].as_str() ?? "").split(" ") {
+            if cell=="" { continue }
+            let col=x
+            x+=1
+            if cell=="." { continue }
+            let key=cell.clone()
+            let turn=0u64
+            for t in 1..4 {
+                if cell.ends_with("$t") && !has(legend,cell) { key=cell[0..cell.len()-1].clone(); turn=t; break }
+            }
+            if !has(legend,key) { fail bad("Map row ${row+1} column ${col+1} needs a tile for $key.") }
+            let model=string(legend,key)
+            if sizes.insert(model.clone()) {
+                let m=models[resolve(models,model,"model")?]
+                let grid=field(field(m,"acceptance"),"grid")
+                let g=geometry(read_bytes("$folder/models/${string(m,"id")}/${built_version(m)?}.glb")?)?
+                let size=decimal(grid,"x",g.bounds.size[0])
+                if dx!=0.0 && std.f64.abs(dx-size)>0.00001 { fail bad("Tile size differs at row ${row+1} column ${col+1}") }
+                dx=size
+                dz=size
+            }
+            let edit=array.clone()
+            put(mut edit,"model",text(model))
+            put(mut edit,"position",vector3(number_at(array,"position",0)+col.to_f64()*dx,number_at(array,"position",1),number_at(array,"position",2)+row.to_f64()*dz))
+            put(mut edit,"rotation",vector3(0.0,turn.to_f64()*90.0,0.0))
+            add_object(p,mut objects,mut added,edit)?
+        }
+        if row==0 { width=x }
+        if x!=width { fail bad("Map row ${row+1} differs at column ${std.num.min(width,x)+1}") }
+    }
+}

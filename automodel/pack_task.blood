@@ -1,0 +1,123 @@
+namespace automodel
+
+// The child has its own graphics device. Only the server publishes its work or
+// updates pack.json. Model versions, skies and references have immutable paths.
+fn is_pack_task(job: std.json.Value) -> bool {
+    let name=string(job,"operation")
+    name=="pack pictures" || name=="pack backup" || name=="pack release" || name=="pack check"
+}
+
+fn prepare_task(mut engine: Engine,job: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let id=string(job,"pack")
+    let p=load_pack(mut engine,id)?
+    let request=project(job,"id pack operation input mcp")
+    let owner=string(job,"owner")
+    record_heartbeat(engine.library,owner)?
+    if string(job,"operation")=="pack backup" {
+        put(mut request,"files",backup_snapshot("${engine.library}/packs/$id")?)
+    }
+    if string(job,"operation")=="pack pictures" || string(job,"operation")=="pack release" {
+        let _=claims(engine.library,id,p,string(job,"operation").replace(" ","_"),field(job,"input"),owner)?
+    }
+    if has(field(job,"input"),"state") { p=for_delivery(mut engine,id,p,field(job,"input"))? }
+    put(mut request,"library",text(engine.library))
+    put(mut request,"snapshot",move p)
+    request
+}
+
+fn task_result(home: str,request: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let id=string(request,"pack")
+    if string(request,"operation")=="bring" {
+        return bring_files(request,read_json("$home/docs/format-2/pack.schema.json")?)?
+    }
+    let key=string(request,"id")
+    if !id36(id) || !key.starts_with("job-") || key.len()!=16 || !safe_path(key) || key.contains("/") { fail bad("Invalid pack job") }
+    let root=string(request,"library")
+    let engine=Engine { library:root.clone(),home:home.clone(),schema:read_json("$home/docs/format-2/pack.schema.json")? }
+    engine.queue.push(project(request,"id"))
+    let p=field(request,"snapshot")
+    let input=field(request,"input")
+    let mcp=yes(request,"mcp")
+    match string(request,"operation") {
+        "pack pictures" => store_pictures(engine,"$root/packs/$id",p,input,true)?
+        "pack backup" => backup_pack(mut engine,id,p,input,false,field(request,"files"))?
+        "pack check" => pack_check(engine,id,p,input,true,mcp,true)?
+        "pack release" => pack_release(mut engine,id,mut p,input,mcp,true)?
+        _ => fail bad("Expected a pack job")
+    }
+}
+
+// The server holds stdin open until it has installed the result. Cancellation
+// and a dead server both close the pipe, even while a renderer is between frames.
+fn task_main(home: str) needs { Host } fails { Problem } {
+    let reader=std.io.StdinLineReader.new(std.io.Options { max_line_bytes: 536870912 })
+    let line=(reader.next_line() ?? .None) ?? fail bad("Missing pack job")
+    let request=parsed(line)?
+    let result=scope {
+        let cancel=std.tasks.scope_token()
+        scope {
+            let watch=fork {
+                let _=try std.sys.Stdio.read_all_bytes(1)
+                cancel.cancel()
+            }
+            let reply=try { task_result(home,request)? } catch {
+                Problem { code,message,next,details } => error_result(Problem { code,message,next,details })
+            }
+            let _=try command_output("$reply\n")
+            std.tasks.Task.join_ok(move watch)
+            reply
+        }
+    }
+    if string(request,"operation")=="bring" && id36(string(request,"id")) {
+        let path=import_stage(request)
+        if present(path) ?? false { discard_tree(path) ?? () }
+        return
+    }
+    let path=string(result,"_stage")
+    if path!="" && (present(path) ?? false) {
+        if has(result,"folder") { let _=try discard_tree(path) }
+        else { std.sys.Fs.remove(path) ?? () }
+    }
+}
+
+fn stage_archive(mut out: std.json.Value,path: str,data: [u8],staged: bool) needs { Host } fails { Problem } {
+    directory(parent_dir(path))?
+    if !staged { save(path,data)?; return }
+    let temp="${parent_dir(path)}/.archive-${new_id()?}.tmp"
+    save(temp,data)?
+    put(mut out,"_stage",text(temp))
+}
+
+fn install_task(mut engine: Engine,job: std.json.Value,mut result: std.json.Value,snapshot: std.json.Value) needs { Host } fails { Problem } {
+    if has(result,"_godot") {
+        let id=string(job,"pack")
+        let path="${engine.library}/cache/godot/$id.json"
+        let latest=load_pack(mut engine,id)?
+        save_json(path,field(result,"_godot"))?
+        drop_key(mut result,"_godot")
+        put(mut result,"godot",godot_summary(latest,id,path)?)
+        return
+    }
+    let stage=string(result,"_stage")
+    if stage=="" { return }
+    if has(result,"folder") {
+        store_publish(stage,string(result,"folder"),yes(result,"_replace"))?
+        drop_key(mut result,"_replace")
+    } else {
+        let file=string(result,"file")
+        if !yes(field(job,"input"),"overwrite") && present(file)? { fail Problem { code:"conflict",message:"$file exists" } }
+        if has(result,"_release") && !has(field(job,"input"),"state") {
+            let version=string(result,"version")
+            let _=keep_state(mut engine,string(job,"pack"),snapshot,version,"",version,true)?
+        }
+        publish(stage,file)?
+        if has(result,"_release") {
+            let id=string(job,"pack")
+            let latest=load_pack(mut engine,id)?
+            add_release(mut latest,field(result,"_release"))
+            store_pack(mut engine,id,latest)?
+            drop_key(mut result,"_release")
+        }
+    }
+    drop_key(mut result,"_stage")
+}

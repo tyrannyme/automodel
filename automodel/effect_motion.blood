@@ -1,0 +1,80 @@
+namespace automodel
+
+// All distances in the player are metres. Only the file uses millimetres.
+struct Spark {
+    kind: str, age: u64=0, life: u64, variation: f32, trail: u64, serial: u64
+    at: auto.stage.V3, speed: auto.stage.V3, inherited: auto.stage.V3
+    local: bool=false, seed: u64
+}
+struct EmitterClock { credit: u64=0, number: u64=0, trail: u64=0 }
+struct Player {
+    kinds: std.json.Value, effect: std.json.Value, size: f32, seed: u64
+    clock: Vec<EmitterClock> = [], live:Vec<Spark> = [], serial: u64=0
+}
+@derive(Copy)
+struct Mount { pose: Matrix=Matrix {}, speed: auto.stage.V3=auto.stage.V3 {} }
+
+fn turned_vector(m: Matrix,p: auto.stage.V3) -> auto.stage.V3 {
+    bone_column(m,0).times(p.x).plus(bone_column(m,4).times(p.y)).plus(bone_column(m,8).times(p.z))
+}
+
+fn spark_position(p: Spark,m: Mount) -> auto.stage.V3 {
+    if p.local { bone_column(m.pose,12).plus(turned_vector(m.pose,p.at)) } else { p.at }
+}
+
+fn spark_speed(p: Spark,m: Mount) -> auto.stage.V3 {
+    if p.local { m.speed.plus(turned_vector(m.pose,p.speed)) } else { p.speed }
+}
+
+fn player(data: std.json.Value,effect: std.json.Value,input: std.json.Value) -> Player {
+    let seed=(field(effect,"seed").as_u64() ?? 1)*65536+(field(input,"seed").as_u64() ?? 0)
+    let fx=Player { kinds:field(data,"kinds"),effect:effect.clone(),size:decimal(input,"size",1.0).to_f32(),seed }
+    for _ in rows(effect,"emit") { fx.clock.push(EmitterClock {}) }
+    fx
+}
+
+fn birth(mut fx: Player,id: str,at: auto.stage.V3,speed: auto.stage.V3,inherited: auto.stage.V3,
+    local: bool,trail: u64,seed: u64,variation: f32,m: Mount,depth: u64=0) fails { Problem } {
+    if depth>=64 || fx.live.len()>=100000 { fail bad("Too many particles in one effect") }
+    let kind=field(fx.kinds,id)
+    if kind.is_null() { fail bad("Unknown particle kind $id") }
+    let seed=seed
+    let life=choose(mut seed,kind,"life").round()
+    if life<1.0 || life>3600.0 { fail bad("Invalid particle lifetime") }
+    let scale=variation*(1.0+decimal(kind,"vary").to_f32()*0.001*(random_fraction(mut seed)*2.0-1.0))
+    fx.serial+=1
+    let p=Spark { kind:id.clone(),life:life.to_u64(),variation:scale,trail,serial:fx.serial,at,speed,inherited,local,seed }
+    let leaves=field(kind,"leaves")
+    if has(leaves,"kind") {
+        birth(mut fx,string(leaves,"kind"),spark_position(p,m),auto.stage.V3 {},auto.stage.V3 {},false,p.serial,seed,scale,m,depth+1)?
+    }
+    fx.live.push(move p)
+}
+
+fn blow(kind: std.json.Value,wind: auto.stage.V3) -> auto.stage.V3 {
+    wind.times(decimal(kind,"wind").to_f32()*0.001)
+}
+
+fn advance(mut fx: Player,move p: Spark,m: Mount,wind: auto.stage.V3) fails { Problem } {
+    let kind=field(fx.kinds,p.kind)
+    let up=if p.local { auto.stage.v3(m.pose.m[1].to_f32(),m.pose.m[5].to_f32(),m.pose.m[9].to_f32()) } else { auto.stage.v3(0.0,1.0,0.0) }
+    let damping=1.0-decimal(kind,"drag").to_f32()*0.001
+    p.speed=p.speed.plus(up.times(decimal(kind,"rise").to_f32()*fx.size/60000.0)).times(damping)
+    p.inherited=p.inherited.times(damping)
+    let motion=if p.local { p.speed } else { p.speed.plus(blow(kind,wind)) }
+    p.at=p.at.plus(motion.times(1.0/60.0))
+    p.age+=1
+    let leaves=field(kind,"leaves")
+    let every=field(leaves,"every").as_u64() ?? 0
+    let child_seed=(p.seed+p.age*104729)%4294967296
+    if p.age>=p.life {
+        if has(kind,"becomes") {
+            birth(mut fx,string(kind,"becomes"),spark_position(p,m),spark_speed(p,m),if p.local { m.speed } else { p.inherited },false,p.serial,child_seed,p.variation,m)?
+        }
+    } else {
+        if every>0 && p.age%every==0 {
+            birth(mut fx,string(leaves,"kind"),spark_position(p,m),auto.stage.V3 {},auto.stage.V3 {},false,p.serial,child_seed,p.variation,m)?
+        }
+        fx.live.push(move p)
+    }
+}

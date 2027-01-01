@@ -1,0 +1,121 @@
+namespace automodel
+
+fn project_book() -> auto.projects.Book needs { Host } fails { Problem } {
+    auto.projects.read(auto.projects.path()) ?? fail damaged("the shared projects list")
+}
+
+fn named_project(p: auto.projects.Project) -> std.json.Value {
+    let result=object()
+    put(mut result,"id",text(p.id))
+    put(mut result,"name",text(p.name))
+    result
+}
+
+fn membership(book: auto.projects.Book,item: std.json.Value) -> std.json.Value {
+    let id=string(item,"project")
+    if id=="" || id=="none" { return object() }
+    let p=book.resolve(id) ?? return object()
+    if p.id!=id && !p.aliases.contains(id) { return object() }
+    named_project(p)
+}
+
+fn choose_project(book: auto.projects.Book,input: std.json.Value,by: str) -> std.json.Value needs { Host } fails { Problem } {
+    if input.get_view("project").is_none() {
+        if yes(input,"newProject") { fail bad("Give the project to create") }
+        let p=book.infer(string(input,"_folder")) ?? return object()
+        return named_project(p)
+    }
+    if !has(input,"project") {
+        if yes(input,"newProject") { fail bad("Give the project to create") }
+        return object()
+    }
+    let name=required_string(input,"project")?
+    if book.resolve(name) is .Some(p) { return named_project(p) }
+    if yes(input,"newProject") {
+        let p=auto.projects.set(auto.projects.path(),name,"",by) ?? fail failed("Could not add the project $name")
+        return named_project(p)
+    }
+    let names=Vec.new<str>()
+    for p in book.list() { names.push(p.name.clone()) }
+    let near=auto.command.nearest(name,names) ?? ""
+    let message=if near=="" { "No project named $name" } else { "No project named $name. Did you mean $near?" }
+    let next=if has(input,"packs") { "$COMMAND pack sort '${field(input,"packs").encode()}'" }
+        else if has(input,"name") { "$COMMAND pack create ${quoted(string(input,"name"))}" } else { "$COMMAND pack list" }
+    if has(input,"packs") || has(input,"name") { next.push(" --project ${quoted(name)} --new-project") }
+    fail Problem { code:"not_found",message,next }
+}
+
+fn project_place(p: std.json.Value) -> std.json.Value {
+    let place=object()
+    put(mut place,"project",text(string(p,"id","none")))
+    place
+}
+
+fn pack_sort(mut engine: Engine,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let group=input.get_view("project").is_some()
+    let move_back=input.get_view("olderOf").is_some()
+    let front=yes(input,"front")
+    let packs=rows(input,"packs")
+    if (group && move_back) || (group || move_back)==front || (yes(input,"newProject") && !group) { fail bad("Choose one of project, olderOf or front") }
+    if packs.is_empty() || packs.len()>500 || (front && packs.len()!=1) { fail bad("Choose one pack for front, or up to 500 to sort") }
+    let broken=list()
+    let all=pack_index(mut engine,"",mut broken)?
+    let selected=Set.new<str>()
+    let known=Map.new<str,u64>()
+    let repeated=Set.new<str>()
+    for i in 0..all.len() {
+        let key=std.text.lower(string(all[i],"name"))
+        if known.contains(key) { let _=repeated.insert(key.clone()) }
+        known.insert(key,i)
+    }
+    for i in 0..all.len() {
+        known.insert(string(all[i],"id"),i)
+    }
+    let chosen=object()
+    let prior=object()
+    for word in packs {
+        let query=word.as_str() ?? ""
+        let key=std.text.lower(query)
+        let i=if !repeated.contains(key) && known.lookup(key) is .Some(at) { at } else { resolve(all,query,"pack")? }
+        let item=all[i]
+        let head=front_of(all,item)
+        if front { chosen=project(item,"id name"); prior=head.clone() }
+        let _=selected.insert(string(if move_back { item } else { head },"id"))
+    }
+    let out=object()
+    let place=object()
+    if group {
+        let project_value=choose_project(project_book()?,input,if engine.doing.by==PERSON { "person" } else { "agent" })?
+        place=project_place(project_value)
+        maybe(mut out,"project",move project_value)
+    } else if has(input,"olderOf") {
+        let head=front_of(all,all[resolve(all,string(input,"olderOf"),"pack")?])
+        if selected.contains(string(head,"id")) { fail bad("A pack cannot stand behind itself") }
+        chosen=project(head,"id name")
+    }
+    maybe(mut out,"front",chosen.clone())
+    let steps=list()
+    for item in all {
+        let id=string(item,"id")
+        let direct=selected.contains(id)
+        let before=steps.len()
+        if group {
+            if direct { sort_step(mut steps,item,place) }
+        } else if !has(chosen,"id") {
+            if direct && has(item,"olderOf") { sort_step(mut steps,item,project(front_of(all,item),"project")) }
+        } else if direct || selected.contains(string(item,"olderOf")) {
+            let next=if id==string(chosen,"id") { project(prior,"project") } else { behind(string(chosen,"id")) }
+            sort_step(mut steps,item,next)
+        }
+        if before==steps.len() && has(item,"olderOf") && string(front_of(all,item),"id")==id {
+            sort_step(mut steps,item,project(item,"project"))
+        }
+    }
+    put(mut out,"changed",num(steps.len()))
+    if steps.len()>0 {
+        save_sort(engine.library,steps,engine.doing.by,mut out)?
+        announce_sort(mut engine,steps)
+        put(mut out,"next",text("$COMMAND pack unsort ${string(out,"sort")}"))
+    }
+    out
+}

@@ -1,0 +1,470 @@
+// Review: one model, its versions, what was said about it, and the verdict.
+namespace automodel.window
+
+fn words_id() -> ui.Id { auto.look.ask_words(auto.look.work().child("ask at"),"ask") }
+
+// ---- which model, which version
+fn Auto.open_model(mut t: Auto, mut k: auto.look.Look, id: str, queue: Vec<str>) {
+    if !t.drop_ask(mut k) { return }
+    let .Some(i) = t.pack.model(id) else { return }
+    k.hush(); t.leave_set(mut k); let l = queue.clone(); if !l.contains(id) { l = t.row_of(id) }; if l != t.queue { t.only_these = false }
+    let from = t.place != REVIEW || t.model == ""; let hung = t.place == MODELS
+    if t.place != REVIEW { t.tools = false }; t.queue = move l; t.model = id.clone(); t.ver = t.pack.models[i].current; t.compare(.None); t.stage.hold = .None; t.open = ""; t.place = REVIEW; t.wall.last = .Some(i); t.since = k.now; t.dirty = true; t.budget = .None
+    if from { t.shown = ""; t.shown_model = "" }
+    // its picture travels from the wall, to where the model already stands if it is read
+    if hung { if t.loaded(t.version_id()) is .Some(n) { t.put_up(n) } else { t.stage.set.items = []; t.stage.changed() }; t.stage.arrive(mut k,stage_id(),t.face_of(t.pack.models[i]),t.wall.spot(wall_id(),i)) }
+    let m = t.pack.models[i].clone(); t.see(m); t.hang()
+}
+fn Auto.go(mut t: Auto, mut k: auto.look.Look, by: i64) {
+    let at = (t.in_queue() ?? 0).to_i64()+by
+    if at >= t.queue.len().to_i64() { if t.following() is .Some(m) { if !t.queue.contains(m.id) { t.go_on(mut k); return } }; k.tell(if t.all_waiting().len() == 0 { "This is the last one. Nothing waits for you any more." } else { "This is the last one." },"All models",MODELS); return }
+    if at < 0 { k.tell("This is the first one.","All models",MODELS); return }
+    let l = t.queue.clone(); t.open_model(mut k,l[at.to_u64()],l)
+}
+/// The next one that waits: after this one, before it, or anywhere in the pack.
+fn Auto.following(t: Auto) -> Option<Model> {
+    let at = t.in_queue() ?? return .None; let l: Vec<str> = []; for i in at+1..t.queue.len() { l.push(t.queue[i].clone()) }; for i in 0..at { l.push(t.queue[i].clone()) }
+    if !t.only_these { for q in t.all_waiting() { if q != t.model { l.push(q.clone()) } } }
+    for q in l { if t.pack.model(q) is .Some(j) { let m = t.pack.models[j]; if m.stands == .Waits && !m.support { return .Some(m.clone()) } } }
+    .None
+}
+fn Auto.go_on(mut t: Auto, mut k: auto.look.Look) { if t.following() is .Some(m) { if !t.queue.contains(m.id) { t.queue.push(m.id.clone()) }; let l = t.queue.clone(); t.open_model(mut k,m.id,l) } }
+/// Every model that waits for the person, in the order they hang.
+fn Auto.all_waiting(t: Auto) -> Vec<str> { t.all_ids().filter { id => if t.pack.model(id) is .Some(i) { t.pack.models[i].stands == .Waits && !t.pack.models[i].support } else { false } } }
+/// Those among which this one is looked at: those that wait when it does, else all.
+fn Auto.row_of(t: Auto, id: str) -> Vec<str> { let l = t.all_waiting(); if l.contains(id) { l } else { t.all_ids() } }
+fn Auto.see_version(mut t: Auto, mut k: auto.look.Look, n: u64) {
+    if n >= t.now().versions.len() { k.tell("This is the newest version.","",0); return }
+    if !t.drop_ask(mut k) { return }
+    k.hush(); if t.with == .Some(n) { t.compare(.Some(t.ver)) }
+    t.ver = n; t.open = ""; t.since = k.now
+    if n+1 == t.now().versions.len() { t.see(t.now()) }
+}
+fn Auto.compare(mut t: Auto, with: Option<u64>) {
+    t.with = with; t.stage.alone = with is .None; t.other.alone = false; if with is .Some(_) { t.motion.on = false }; t.stage.pads = if with is .Some(_) { auto.stage.Pads { top: 66.0 } } else { auto.stage.Pads {} }; t.other.pads = t.stage.pads; t.stage.changed(); t.beside = ""
+    if with is .Some(_) { t.other.follow(t.stage); t.other.changed(); t.stage.points_at = false; t.other.points_at = false } else { t.stage.points_at = true }
+}
+
+// ---- remarks
+fn Auto.start_ask(mut t: Auto, mut k: auto.look.Look, m: Option<auto.space.Mark>) {
+    if t.asking is .None { t.asking = .Some(Asking { cam: t.stage.cam, fov: t.stage.fov, tall: t.stage.tall, whole: t.on_page(), version: if t.on_set || t.on_page() { "" } else { t.version_id() }, scene: if t.on_set { t.world.id.clone() } else { "" } }) }
+    if t.asking is .Some(a) {
+        let l = a.marks.clone()
+        // a click shows where. Once there are words for that spot, the next click is one more
+        if l.len() == 1 && l[0].auto && a.text.is_empty() { l.clear() }
+        let next = Asking { cam: if l.len() == 0 { t.stage.cam } else { a.cam }, tall: if l.len() == 0 { t.stage.tall } else { a.tall }, ..a.clone() }
+        if m is .Some(x) {
+            // one picture goes with a remark, so one side has to show all of its marks
+            l.push(x.clone()); if !seen_from(next.cam,l) || !all_in(t.lens_of(next),l) { if seen_from(t.stage.cam,l) { next.cam = t.stage.cam; next.tall = t.stage.tall } else if !seen_from(next.cam,l) { k.tell("Your other marks are on the other side. Send this remark first, then draw the next one here.","",0); k.focus_on(words_id()); return } }
+        }
+        next.marks = l; t.asking = .Some(next)
+    }
+    t.open = ""; k.hush(); t.stage.let_go(); t.motion.playing = false; k.focus_on(words_id()); t.dirty = true
+}
+fn Auto.end_ask(mut t: Auto, mut k: auto.look.Look) { t.asking = .None; t.stage.hold = .None; k.let_go(); t.dirty = true }
+/// Something is written or drawn. A spot that a click made is nothing yet.
+fn Auto.begun(t: Auto, a: Asking) -> bool { let _ = t; if !a.text.is_empty() { return true }; for m in a.marks { if !m.auto { return true } }; false }
+/// The person throws the remark away. It can come back as long as that is offered.
+fn Auto.throw_ask(mut t: Auto, mut k: auto.look.Look) { let was = t.asking.clone(); t.end_ask(mut k); if was is .Some(a) { if t.begun(a) { t.thrown = was; k.tell("The remark is thrown away.","Bring it back",UNTHROW) } } }
+/// Leaving with words written: don't lose them.
+fn Auto.drop_ask(mut t: Auto, mut k: auto.look.Look) -> bool {
+    if t.asking is .Some(a) { if t.begun(a) { k.tell("Your remark isn’t sent yet.","Send it",SEND); k.focus_on(words_id()); return false }; t.end_ask(mut k) }
+    true
+}
+/// The verdict on a version whose change is asked for. An approval of it ends. It waits for the remark `after`, if that is still on its way.
+fn Auto.revise(mut t: Auto, model: str, version: str, why: str, after: str = "") -> Act {
+    let j = automodel.object(); automodel.put(mut j,"pack",automodel.text(t.pack.id)); automodel.put(mut j,"model",automodel.text(model)); automodel.put(mut j,"version",automodel.text(version)); automodel.put(mut j,"verdict",automodel.text("revise")); automodel.put(mut j,"why",automodel.text(why)); let a = if after == "" { t.act("window_judge",j) } else { t.sent += 1; Act { tag: t.hold("after $after","window_judge",j), name: "window_judge", input: j.clone() } }
+    let _ = t.reach(["models",model.clone(),"versions",version.clone(),"ready"],.Null); t.reread(model); a
+}
+fn Auto.send(mut t: Auto, mut k: auto.look.Look) {
+    let .Some(a) = t.asking.clone() else { return }
+    if a.text.is_empty() { k.tell("Write what should change first.","",0); k.focus_on(words_id()); return }
+    if !a.whole { if a.marks.len() == 0 { a.cam = t.stage.cam; a.tall = t.stage.tall }; a = t.framed(a) }
+    let m = t.now(); let text = a.text.text.trim().clone(); let no = t.pack.remarks.len()+1; let id = "new ${t.tag}"
+    if a.whole {
+        let r = automodel.object(); automodel.put(mut r,"text",automodel.text(text)); automodel.put(mut r,"marks",automodel.list()); let picks = automodel.list(); for x in a.of { let p = automodel.object(); automodel.put(mut p,"model",automodel.text(x.0)); automodel.put(mut p,"name",automodel.text(x.1)); automodel.append(mut picks,p) }; automodel.put(mut r,"picks",picks); let q = automodel.object(); automodel.put(mut q,"pack",automodel.text(t.pack.id)); automodel.put(mut q,"act",automodel.text("make")); automodel.put(mut q,"remark",r); let first = t.act("window_remark",q); t.posted.push(Posted { key: id.clone(), tag: first.tag, ask: a.clone() }); let acts: Vec<Act> = [first]; for x in a.of { if t.pack.model(x.0) is .Some(i) { let m = t.pack.models[i].clone(); if m.stands == .Yes { acts.push(t.revise(m.id,m.versions[m.current].id,text,id)) } } }
+        let mine = Remark { id, no, text, state: .Waiting }; t.pending.push(mine.clone()); t.pack.remarks.push(mine); t.pack.settle(); t.did("remark $no",acts); t.hang(); if a.of.len() > 0 { t.wall.choose_none() }; t.end_ask(mut k); k.tell("Sent. Your agent finds it when it asks what to do.","",0); return
+    }
+    let l = t.lens_of(a)
+    let marks = automodel.list(); let n: u64 = 0
+    for x in a.marks { n += 1; let p = marked(l,x); let o = mark_of(l,x.shape,p,n); t.aim(l,x.shape,p,mut o); automodel.append(mut marks,o) }
+    let view = automodel.object(); automodel.put(mut view,"kind",automodel.text("model")); automodel.put(mut view,"id",automodel.text(m.id)); automodel.put(mut view,"name",automodel.text(m.name)); automodel.put(mut view,"version",automodel.text(a.version)); automodel.put(mut view,"camera",camera_as(a.cam)); if t.moment() is .Some(p) { automodel.put(mut view,"pose",p) }
+    let on = a.scene != ""; let picks = automodel.list()
+    if on {
+        view = automodel.object(); automodel.put(mut view,"kind",automodel.text("scene")); automodel.put(mut view,"id",automodel.text(a.scene)); automodel.put(mut view,"name",automodel.text(t.whole_name(a.scene))); automodel.put(mut view,"camera",eye_as(Eye { cam: a.cam, fov: a.fov, tall: a.tall }))
+        let some = t.picked(); for i in 0..some.len() { if i >= 50 { break }; let p = automodel.object(); automodel.put(mut p,"model",automodel.text(some[i].model)); automodel.put(mut p,"name",automodel.text(some[i].name)); automodel.put(mut p,"object",automodel.text(some[i].id)); automodel.append(mut picks,p) }
+    }
+    let r = automodel.object(); automodel.put(mut r,"text",automodel.text(text)); automodel.put(mut r,"view",view); automodel.put(mut r,"marks",marks); automodel.put(mut r,"picks",picks)
+    let q = automodel.object(); automodel.put(mut q,"pack",automodel.text(t.pack.id)); automodel.put(mut q,"act",automodel.text("make")); automodel.put(mut q,"remark",r)
+    t.sent += 1; let path = "${t.home}/send/$id.png".replace(" ","-"); let acts: Vec<Act> = []
+    let kept = q.clone(); automodel.put(mut q,"picture",automodel.text(path))
+    t.prints.push(Print { key: id.clone(), path, version: a.version.clone(), lens: l, marks: a.marks.clone(), scene: if on || t.motion.meshes.len() > 0 { .Some((t.as_seen(),t.stage.light,t.stage.look)) } else { .None } }); let tag = t.hold(id,"window_remark",q); t.posted.push(Posted { key: id.clone(), tag, ask: a.clone() }); acts.push(Act { tag, name: "window_remark", input: kept })
+    // someone waits for a verdict on this version, or it had one: this is it
+    let ready = false; for v in m.versions { if v.id == a.version && v.ready { ready = true } }
+    if !on && (ready || t.pack.asked.contains(m.name)) {
+        acts.push(t.revise(m.id,a.version,text,id))
+    }
+    let mine = Remark { id: id.clone(), no, text, state: .Waiting, model: if on { "" } else { m.id.clone() }, version: a.version.clone(), scene: a.scene.clone(), about: if on { t.world.name.clone() } else { m.name.clone() } }
+    t.hung.insert(id,a.marks.clone()); t.pending.push(mine.clone()); t.pack.remarks.push(mine); t.pack.settle(); t.did("remark $no",acts); t.learnt = true; t.end_ask(mut k); t.hang()
+    k.tell("Sent. Your agent finds it when it asks what to do.",if !on && t.following() is .Some(_) { "Next model" } else { "" },GO_ON)
+}
+fn Auto.on_stage(t: Auto) -> Vec<Remark> { if t.on_set { let l: Vec<Remark> = []; for r in t.pack.remarks { if r.scene != "" && r.scene == t.world.id { l.push(r.clone()) } }; return l }; let v = t.version_id(); let out: Vec<Remark> = []; for r in t.pack.remarks { if r.model == t.model && (r.version == v || r.id == t.open && t.answer_to(r) is .Some((_,b)) && b == t.ver) { out.push(r.clone()) } }; out }
+fn Auto.remark(t: Auto, no: u64) -> Option<Remark> { for r in t.pack.remarks { if r.no == no { return .Some(r.clone()) } }; .None }
+fn Auto.said_state(t: Auto, r: Remark) -> str { let _ = t; match r.state { .Waiting => if r.taken != "" { "${r.taken} works on it" } else { "Waits for the agent" }, .Answered => "Answered, your turn", .Done => "Done" } }
+fn Auto.under(t: Auto, r: Remark) -> Vec<str> { let l: Vec<str> = [t.said_state(r)]; for a in r.answers { l.push(a.clone()) }; l }
+fn Auto.marks_of(t: Auto, id: str) -> Vec<auto.space.Mark> { t.hung.get_cloned(id) ?? [] }
+fn Auto.finish_remark(mut t: Auto, mut k: auto.look.Look, no: u64) {
+    let .Some(r) = t.remark(no) else { return }; if r.id.starts_with("new ") { return }
+    let was = r.state == .Done; let acts: Vec<Act> = [t.remark_act(r.id,if was { "reopen" } else { "done" })]
+    if was { if t.pack.model(r.model) is .Some(i) { for v in t.pack.models[i].versions.clone() { if v.id == r.version && v.ready { acts.push(t.revise(r.model,v.id,r.text)) } } } }
+    for i in 0..t.pack.remarks.len() { if t.pack.remarks[i].id == r.id { t.pack.remarks[i].state = if was { .Waiting } else { .Done } } }
+    let more = t.then(no); if was { more = .None }; t.pack.settle(); t.did("remark $no",acts); t.open = ""; t.hang()
+    if more is .Some(q) { if t.place == REVIEW { t.open_remark(mut k,q.no,false) } }
+    k.tell(if was { "Remark $no is open again." } else { "Remark $no is done." },"Undo",UNDO)
+}
+fn Auto.remove_remark(mut t: Auto, mut k: auto.look.Look, no: u64) {
+    let .Some(r) = t.remark(no) else { return }; if r.id.starts_with("new ") { return }
+    let a = t.remark_act(r.id,"delete"); t.pack.remarks.retain { q => q.id != r.id }; t.pack.settle(); t.did("removal of remark $no",[a]); t.open = ""; t.hang(); k.tell("Remark $no removed.","Undo",UNDO)
+}
+fn Auto.open_remark(mut t: Auto, mut k: auto.look.Look, no: u64, stay: bool) {
+    if !t.drop_ask(mut k) { return }
+    let .Some(r) = t.remark(no) else { return }
+    if r.scene == "" && r.model == "" { let to = if t.open == r.id { "" } else { r.id.clone() }; if !t.on_page() || t.page.part != .Said || t.album.open != "" { t.to_page(mut k,.Said); t.album.open = "" }; t.open = to; return }
+    if r.scene != "" {
+        let there_ = false; for s in t.pack.scenes { if s.id == r.scene { there_ = true } }; if !there_ { k.tell("The scene this was about is gone.","",0); return }
+        if !t.open_scene(mut k,r.scene) { return }
+        t.open = r.id.clone(); if !stay && r.camera is .Object { keys: _, values: _ } { t.world.eye = .Some(t.eye_of(k,r.camera)) }; return
+    }
+    let .Some(i) = t.pack.model(r.model) else { k.tell(if r.scene != "" { "" } else { "The model this was about is gone." },"",0); return }
+    if t.model != r.model || t.place != REVIEW { let l = if t.queue.contains(r.model) { t.queue.clone() } else { t.row_of(r.model) }; t.open_model(mut k,r.model,l) }
+    t.compare(.None); let here = false
+    // what was answered is looked at in the version that came with it, from where it was said
+    let l = t.pack.models[i].versions; let to = t.answer_to(r); if stay { to = .None }; for j in 0..l.len() { if l[j].id == r.version { here = true; let j = if to is .Some((_,b)) { b } else { j }; if t.ver != j { t.ver = j; t.since = k.now } } }
+    if to is .Some(_) { t.see(t.pack.models[i].clone()) }
+    t.open = r.id.clone()
+    if !here { k.tell("The version this was about is gone.","",0) }
+    if here { t.go_to_moment(automodel.field(automodel.field(r.raw,"view"),"pose")) }
+    if !stay && r.camera is .Object { keys: _, values: _ } { t.look_from = .Some(camera_of(r.camera)) }
+}
+/// The version that came after what was said, if one did.
+fn Auto.answer_to(t: Auto, r: Remark) -> Option<(u64,u64)> {
+    let .Some(i) = t.pack.model(r.model) else { return .None }; let l = t.pack.models[i].versions
+    for j in 0..l.len() { if l[j].id == r.version && r.state != .Waiting && j+1 < l.len() { return .Some((j,l.len()-1)) } }
+    .None
+}
+
+/// The answers about this model that wait for the person, in the order they were said.
+fn Auto.to_judge(t: Auto) -> Vec<Remark> { let l: Vec<Remark> = []; for r in t.pack.remarks { if r.model == t.model && r.state == .Answered { if t.answer_to(r) is .Some(_) { l.push(r.clone()) } } }; l }
+/// Which of them is open.
+fn Auto.answer_at(t: Auto) -> Option<u64> { let open = t.open.clone(); t.to_judge().find_index { r => r.id == open } }
+/// The one after this, and round to the first.
+fn Auto.then(t: Auto, no: u64) -> Option<Remark> { let l = t.to_judge(); for r in l { if r.no > no { return .Some(r.clone()) } }; if l.len() > 0 && l[0].no != no { .Some(l[0].clone()) } else { .None } }
+/// Goes between the version a remark is about and the one that came after it. The camera stays.
+fn Auto.other_side(mut t: Auto, k: auto.look.Look, no: u64) { if t.remark(no) is .Some(r) { if t.answer_to(r) is .Some((a,b)) { t.ver = if t.ver == a { b } else { a }; t.since = k.now; t.open = r.id.clone() } } }
+/// The version to flip to: the other side of the remark that is open, else the one before.
+fn Auto.flips_to(t: Auto) -> u64 {
+    for r in t.pack.remarks { if r.id == t.open { if t.answer_to(r) is .Some((a,b)) { return if t.ver == a { b } else { a } } } }
+    if t.ver > 0 { t.ver-1 } else { 1 }
+}
+
+/// The agent's answer that this version came with, and the number of the first remark it answers.
+fn Auto.said_of_this(t: Auto) -> Option<(str,u64)> {
+    let n: u64 = 0; let last = ""; let no: u64 = 0
+    for r in t.pack.remarks {
+        if r.model != t.model || r.state != .Answered { continue }; let .Some((_,b)) = t.answer_to(r) else { continue }; if b != t.ver { continue }
+        n += 1; if no == 0 { no = r.no }; for a in r.answers { if !a.starts_with("You: ") { last = a.clone() } }
+    }
+    if n == 0 { return .None }
+    .Some((if n > 1 { "$n of your remarks are answered" } else if last == "" { "Your remark is answered" } else { "“${shortened(last,72)}”" },no))
+}
+fn shortened(s: str, most: u64) -> str {
+    let l = s.replace("\n"," "); let n: u64 = 0; let end: u64 = 0
+    for w in l.split(" ") { let next = end+w.len()+(if end > 0 { 1 } else { 0 }); if n > 0 && next > most { return "${l[0..end]}…" }; end = next; n += 1 }
+    l
+}
+
+// ---- marks in the file: percent of the picture, on the version's own camera
+fn marked(l: auto.stage.Lens, m: auto.space.Mark) -> Vec<(f32,f32)> { let p = l.pixel(m.at); let g = l.grain(m.at); let out: Vec<(f32,f32)> = []; for (x,y) in m.points { out.push((p.x+x*g,p.y+y*g)) }; out }
+fn percent(v: f32, of: f32) -> std.json.Value { automodel.real(std.f64.round(std.num.min<f64>(100.0,std.num.max<f64>(0.0,(v/of).to_f64()*100.0))*100.0)/100.0) }
+fn numbers_of(l: Vec<std.json.Value>) -> std.json.Value { let o = automodel.list(); for v in l { automodel.append(mut o,v.clone()) }; o }
+fn spot2(l: auto.stage.Lens, q: (f32,f32)) -> std.json.Value { numbers_of([percent(q.0,l.w),percent(q.1,l.h)]) }
+fn mark_of(l: auto.stage.Lens, s: auto.space.Shape, p: Vec<(f32,f32)>, n: u64) -> std.json.Value {
+    let o = automodel.object(); automodel.put(mut o,"mark",automodel.num(n)); let b = auto.space.box_of(p)
+    let kind = match s { .Pin => "note", .Ring => "circle", .Line => "box", .Arrow => "arrow" }
+    automodel.put(mut o,"kind",automodel.text(kind)); automodel.put(mut o,"color",automodel.text("yellow"))
+    match s {
+        .Pin => automodel.put(mut o,"at",spot2(l,p[0]))
+        .Arrow => { automodel.put(mut o,"from",spot2(l,p[0])); automodel.put(mut o,"to",spot2(l,p[1])) }
+        _ => automodel.put(mut o,"box",numbers_of([percent(b.x,l.w),percent(b.y,l.h),percent(b.x+b.w,l.w),percent(b.y+b.h,l.h)]))
+    }
+    o
+}
+fn spot3(v: auto.stage.V3) -> std.json.Value { numbers_of([automodel.real(v.x.to_f64()),automodel.real(v.y.to_f64()),automodel.real(v.z.to_f64())]) }
+fn camera_as(c: auto.stage.Camera) -> std.json.Value { let o = automodel.object(); automodel.put(mut o,"position",spot3(c.eye)); automodel.put(mut o,"target",spot3(c.at)); automodel.put(mut o,"projection",automodel.text("perspective")); automodel.put(mut o,"fov",automodel.real(auto.stage.FOV.to_f64())); o }
+fn at3(v: std.json.Value, key: str) -> auto.stage.V3 { auto.stage.v3(automodel.number_at(v,key,0).to_f32(),automodel.number_at(v,key,1).to_f32(),automodel.number_at(v,key,2).to_f32()) }
+/// A camera of a file, moved so that this window's lens shows as much.
+fn camera_of(v: std.json.Value) -> auto.stage.Camera {
+    let eye = at3(v,"position"); let at = at3(v,"target"); let d = eye.minus(at); let half = std.f32.tan(auto.stage.FOV*std.f32.PI/360.0)
+    let far = if automodel.has(v,"viewHeight") { automodel.decimal(v,"viewHeight",1.0).to_f32()*0.5/half } else { d.len()*std.f32.tan(automodel.decimal(v,"fov",auto.stage.FOV.to_f64()).to_f32()*std.f32.PI/360.0)/half }
+    auto.stage.Camera { eye: at.plus(d.unit().times(far)), at }
+}
+fn on_page(m: std.json.Value, key: str, W: f32) -> (f32,f32) { (automodel.number_at(m,key,0).to_f32()*W,automodel.number_at(m,key,1).to_f32()*10.0) }
+/// Hang a remark's marks on the model that is on the stage, seen as it was seen then.
+fn Auto.rehang(mut t: Auto, r: Remark, wide: f32) {
+    let was = (t.stage.cam,t.stage.w,t.stage.h,t.stage.pads); let lens = (t.stage.fov,t.stage.tall); let out: Vec<auto.space.Mark> = []
+    t.stage.cam = camera_of(r.camera); if t.on_set { t.stage.cam = auto.stage.Camera { eye: at3(r.camera,"position"), at: at3(r.camera,"target") }; t.stage.fov = automodel.decimal(r.camera,"fov",36.0).to_f32(); t.stage.tall = automodel.decimal(r.camera,"viewHeight").to_f32() }; t.stage.h = 1000.0; t.stage.w = 1000.0*wide; t.stage.pads = auto.stage.Pads { top: 0.0, bottom: 0.0 }
+    let W = t.stage.w/100.0
+    for m in automodel.rows(r.raw,"marks") {
+        let x0 = automodel.number_at(m,"box",0).to_f32()*W; let y0 = automodel.number_at(m,"box",1).to_f32()*10.0; let x1 = automodel.number_at(m,"box",2).to_f32()*W; let y1 = automodel.number_at(m,"box",3).to_f32()*10.0
+        out.push(match automodel.string(m,"kind") {
+            "arrow" => t.stage.hang(.Arrow,[on_page(m,"from",W),on_page(m,"to",W)])
+            "note" => t.stage.hang(.Pin,[on_page(m,"at",W)])
+            "circle" => t.stage.hang(.Ring,auto.space.oval((x0+x1)*0.5,(y0+y1)*0.5,(x1-x0)*0.5,(y1-y0)*0.5))
+            _ => t.stage.hang(.Line,[(x0,y0),(x1,y0),(x1,y1),(x0,y1),(x0,y0)])
+        })
+    }
+    t.stage.cam = was.0; t.stage.w = was.1; t.stage.h = was.2; t.stage.pads = was.3; t.stage.fov = lens.0; t.stage.tall = lens.1; t.hung.insert(r.id.clone(),out)
+}
+
+// ---- what a command does here
+fn Auto.touched(mut t: Auto, mut k: auto.look.Look, id: u32, e: auto.look.Touch) {
+    if id == CUBE { if t.stage.touch_cube(e) is .Some(s) { if t.on_set { t.look_from_side(k,s) } else { t.stage.side(k,s) } }; return }
+    if id != STAGE && id != OTHER { return }
+    // a film lets go of the view when the hand takes it
+    if t.on_show() && e.hand is .Down { t.show.playing = false }
+    if t.on_set { let k2 = k.clone(); let h = t.stage.touch(k2,e); t.through = e.alt; t.heard(mut k,h); return }
+    if id == STAGE { t.pointing(e) }
+    let heard = if id == OTHER { t.other.touch(k,e) } else { t.stage.touch(k,e) }
+    if t.with is .Some(_) { if id == OTHER { if e.hand == .Drag || e.hand == .Wheel { t.stage.cam = t.other.cam; t.stage.changed() } } }
+    match heard {
+        .Menu { x: _, y: _, on: _, left, top } => k.open_at(M_STAGE,left,top)
+        .Tap { x, y, on, shift: _ } => {
+            if t.with is .Some(_) { return }
+            if !on { if t.asking is .Some(a) { if !t.begun(a) { t.end_ask(mut k) } } else { t.open = "" }; return }
+            let m = t.stage.hang(.Pin,[(x,y)]); m.auto = true; t.start_ask(mut k,.Some(m))
+        }
+        .Drawn { shape, points } => { let m = t.stage.hang(shape,points); t.start_ask(mut k,.Some(m)) }
+        _ => ()
+    }
+}
+/// While something is being said, undo takes back the last mark of it.
+fn Auto.last_mark(mut t: Auto, mut k: auto.look.Look) -> bool {
+    let .Some(a) = t.asking.clone() else { return false }; if a.marks.len() == 0 { return false }
+    let l = a.marks.slice(0,a.marks.len()-1); if l.len() == 0 && a.text.is_empty() { t.end_ask(mut k) } else { t.asking = .Some(Asking { marks: l, ..a }); k.focus_on(words_id()) }
+    true
+}
+/// True when the command was one of Review's.
+fn Auto.run_review(mut t: Auto, mut k: auto.look.Look, id: u32) -> bool {
+    if t.place != REVIEW && id != GO_ON { return false }
+    let n = t.now().versions.len()
+    match id {
+        BEFORE => t.go(mut k,-1)
+        AFTER => t.go(mut k,1)
+        GO_ON => t.go_on(mut k)
+        ANSWER_BEFORE | ANSWER_AFTER => { let l = t.to_judge(); let to = if t.answer_at() is .Some(i) { if id == ANSWER_BEFORE { if i == 0 { return true }; i-1 } else { i+1 } } else { 0 }; if to < l.len() { t.open_remark(mut k,l[to].no,false) } }
+        APPROVE | NEXT => {
+            if t.flipped { return true }
+            if t.asking is .Some(a) { if t.begun(a) { let _ = t.drop_ask(mut k) } else { k.tell("Write what should change, or press **Esc** to leave the remark.","",0); k.focus_on(words_id()) }; return true }
+            let m = t.now(); let v = t.version_id(); let more = !(t.following() is .None)
+            if t.is_yes() { if id == APPROVE { let _ = t.judge("approval of ${m.name}",[(m.id.clone(),v)],false); k.hush() } else if more { t.go_on(mut k) } else { t.go(mut k,1) }; return true }
+            let shut = closed(t.judge("approval of ${m.name}",[(m.id.clone(),v)],true)); k.hush(); if id == NEXT && more { t.go_on(mut k) }
+            if !more { k.tell("Approved. $shut${if t.all_waiting().len() == 0 { "Nothing waits for you any more." } else { "That was the last of ${t.queue.len()}." }}","All models",MODELS) } else if shut != "" { k.tell("${m.name} approved. $shut","Undo",UNDO) }
+        }
+        TURN => { if t.drop_ask(mut k) { t.stage.hold = .None } }
+        DRAW | ARROW | PIN | AS_RING | AS_ARROW | AS_SPOT => {
+            t.compare(.None); t.stage.let_go(); t.open = ""
+            t.stage.hold = match id { DRAW | AS_RING => .Some(auto.space.Shape.Line), ARROW | AS_ARROW => .Some(auto.space.Shape.Arrow), PIN => if t.asking is .Some(_) { .None } else { .Some(auto.space.Shape.Pin) }, _ => .None }
+            if t.asking is .Some(_) { k.focus_on(words_id()) }
+        }
+        WRITE => { t.compare(.None); t.stage.hold = .None; t.start_ask(mut k,.None) }
+        NEWER => t.see_version(mut k,t.ver+1)
+        OLDER => if t.ver == 0 { k.tell("This is the first version.","",0) } else { t.see_version(mut k,t.ver-1) }
+        COMPARE | STOP => {
+            if t.with is .Some(_) { t.compare(.None); return true }
+            if n < 2 { k.tell("There is only one version of this model.","",0); return true }
+            if !t.drop_ask(mut k) { return true }
+            t.stage.hold = .None; t.open = ""; t.compare(.Some(if t.ver > 0 { t.ver-1 } else { 1 }))
+        }
+        FLIP => t.flipped = true
+        CORNER => { if t.stage.auto_flat { t.stage.perspective() }; t.stage.side(k,.Corner) }
+        FRONT => t.stage.side(k,.Front)
+        SIDE => t.stage.side(k,.Right)
+        TOP => t.stage.side(k,.Top)
+        FIT => t.stage.fit(k)
+        WIRE => { t.stage.look.lines = !t.stage.look.lines; t.stage.changed(); if t.with is .Some(_) { t.other.follow(t.stage); t.other.changed() } }
+        GRID => { t.stage.look.grid = !t.stage.look.grid; t.stage.changed(); if t.with is .Some(_) { t.other.follow(t.stage); t.other.changed() } }
+        TOOLS => { t.tools = !t.tools; t.dirty = true }
+        PANEL => { if t.panel != 0 { t.last = t.panel; t.panel = 0 } else { t.panel = t.last }; t.dirty = true }
+        VERSIONS | REMARKS | FACTS | REFS => { if t.panel == id { t.last = id; t.panel = 0 } else { t.panel = id }; t.dirty = true }
+        UNDO => return t.last_mark(mut k)
+        SAVE => t.save = true
+        SEND => t.send(mut k)
+        CANCEL => t.throw_ask(mut k)
+        LEAVE => t.open = ""
+        OLD_A => if t.with is .Some(i) { t.compare(.Some(i-1)) }
+        NEW_A => if t.with is .Some(i) { t.compare(.Some(i+1)) }
+        OLD_B => { t.ver -= 1; t.since = k.now }
+        NEW_B => { t.ver += 1; t.since = k.now }
+        USE => if t.with is .Some(i) { t.ver = i; t.compare(.None); t.since = k.now }
+        _ => return false
+    }
+    true
+}
+
+// ---- what is on the stage
+fn Auto.review(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    if t.model == "" { return }
+    let m = t.now(); let s = t.stage; let n = m.versions.len(); let bad = t.failed.contains(t.version_id()) || n == 0
+    if t.with is .Some(o) { t.halves(k,mut v,o) } else if bad { t.only_picture(k,mut v) } else {
+        auto.space.stage(mut v,k,"stage",STAGE,s)
+        if !t.flipped { t.skeleton(mut v); if !t.alone_here() { t.over(k,mut v) } }
+    }
+    if t.alone_here() { auto.look.dock(mut v,k,"") { mut v => () }; return }
+    let open: u64 = 0; for r in t.pack.remarks { if r.model == m.id && r.state != .Done { open += 1 } }; let refs = t.sheets(m.id).len()
+    let sees: Vec<auto.look.Handle> = [auto.look.Handle { id: VIEW, sub: if s.cam.side() is .Some(x) { auto.space.name(x) } else { "Free" }, menu: M_VIEWS }]
+    if t.reel() is .Some(_) { sees.push(auto.look.Handle { id: ANIMATION, on: t.motion.on, sub: if t.moving() is .Some(_) { if t.motion.clip == "" { "At rest" } else { t.motion.clip.clone() } } else { "" } }) }
+    auto.look.tools(mut v,k,"tools",auto.look.Tools {
+        left: [[
+            auto.look.Handle { id: WIRE, on: s.look.lines }
+            auto.look.Handle { id: COMPARE, on: t.with is .Some(_), sub: if t.with is .Some(o) { "${o+1} and ${t.ver+1}" } else if n > 1 { "" } else { "One version" } }
+            auto.look.Handle { id: VERSIONS, on: t.panel == VERSIONS, sub: if n == 0 { "None yet" } else { "${t.ver+1} of $n" } }
+        ]]
+        rest: [
+            sees
+            [auto.look.Handle { id: REMARKS, on: t.panel == REMARKS, sub: if open > 0 { "$open open" } else { "" } }, auto.look.Handle { id: FACTS, on: t.panel == FACTS }, auto.look.Handle { id: REFS, on: t.panel == REFS, sub: if refs > 0 { "$refs" } else { "" } }]
+            [auto.look.Handle { id: auto.look.SEARCH }]
+        ]
+        more: TOOLS, open: t.tools
+    }) { mut v => if t.with is .None && !bad { auto.space.cube(mut v,k,"cube",CUBE,s) } }
+    let yes = t.is_yes(); let hint = if n == 0 { "Not made yet. Your agent finds it in the pack’s plan." } else if bad { "The file of this version can’t be read. Ask your agent to build it again." } else if t.asking is .Some(_) || t.with is .Some(_) || t.moving() is .Some(_) && s.hold is .None { "" } else if s.hold == .Some(auto.space.Shape.Line) { "Draw a circle round it. Esc to stop" } else if s.hold == .Some(auto.space.Shape.Arrow) { "Drag an arrow to it. Esc to stop" } else if s.hold is .Some(_) { "Click the spot you mean. Esc to stop" } else if !yes && !t.learnt && t.open == "" { "Click the part you want changed" } else { "" }
+    // what the agent says about the version you look at, until you have judged it
+    let word = ""; let d = auto.look.Does { what: .Run { id: LEAVE } }; if !bad && s.hold is .None && t.asking is .None && t.with is .None && t.moving() is .None && t.open == "" { if t.said_of_this() is .Some((said,no)) { hint = said; word = "Show"; d = auto.look.Does { what: .Nth { id: THEN, n: no } } } }
+    auto.look.hinted(mut v,k,hint,word,d) { mut v =>
+        if t.asking is .Some(_) || bad { return }
+        if t.with is .Some(_) { auto.look.few(mut v,k,"stop",[auto.look.Few { name: "Stop comparing", does: auto.look.Does { what: .Run { id: STOP }, tip: "Stop comparing||Esc" } }]); return }
+        if t.moving() is .None { t.answers(k,mut v,yes); return }
+        v.col("moving",ui.Box { w: .Hug, h: .Hug, align: .Center, gap: auto.look.gap.LINE }) { mut v => t.motion_bar(k,mut v); v.row("answers",ui.Box { w: .Hug, h: .Hug, gap: auto.look.gap.ANSWERS }) { mut v => t.answers(k,mut v,yes) } }
+    }
+}
+fn Auto.answers(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, yes: bool) {
+    auto.look.answer(mut v,k,"say",auto.look.icon.WRITE,"Say what to change",.Mark,auto.look.does_as(k,WRITE,"Say what to change"))
+    let d = auto.look.does(k,APPROVE); if yes { d.tip = "Approved|Click to take it back|${k.command(APPROVE).key}" }
+    auto.look.answer(mut v,k,"yes",auto.look.icon.APPROVE,if yes { "Approved" } else { "Approve" },if yes { .Given } else { .Plain },d)
+    if yes { if t.following() is .Some(x) { auto.look.answer(mut v,k,"after",auto.look.icon.RIGHT,"Next: ${x.name}",.Plain,auto.look.Does { what: .Run { id: GO_ON }, tip: "The next one that waits||${k.command(NEXT).key}" }) } }
+}
+fn Auto.only_picture(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    let st = v.style(ui.Style { bg: .Some(auto.look.color.work()) }); let p = t.picture_of(t.version_id()); let side = std.num.min<f32>(256.0,k.h*0.5)
+    v.col("alone",ui.Box { h: .Fill, align: .Center, justify: .Center, style: st, pad: ui.Insets { bottom: 92.0 } }) { mut v => if !p.is_none() { v.image("i",ui.Size { w: side, h: side },p) } }
+}
+/// The ring, the marks and the boxes beside them.
+fn Auto.over(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    let s = t.stage
+    auto.space.ring(mut v,"ring",s,if t.learnt || t.asking is .Some(_) { "" } else { "Change this" })
+    if t.asking is .Some(a) {
+        auto.space.marks(mut v,"mark",s,a.marks,false); auto.space.mark_numbers(mut v,"mark no",s,a.marks); auto.space.drawing(mut v,"line",s)
+        let shown = false; for m in a.marks { if !m.auto { shown = true } }
+        let under = if a.arrived > t.ver+1 { "Version ${a.arrived} just came. This is about version ${t.ver+1}." } else if shown { "" } else if s.hold == .Some(auto.space.Shape.Line) { "Draw a circle round it." } else if s.hold == .Some(auto.space.Shape.Arrow) { "Drag an arrow to it." } else if a.marks.len() > 0 { "" } else if t.on_set { "Draw what you mean, or just write." } else { "Click the part you mean, or just write." }
+        let box = auto.look.Ask { id: WORDS, text: a.text.clone(), hint: "What should change here?", ways: if t.on_set { [AS_RING,AS_ARROW] } else { [AS_SPOT,AS_RING,AS_ARROW] }, under, send: SEND, cancel: CANCEL }
+        let p: Vec<(f32,f32)> = []; for m in a.marks { for q in s.points(m) { p.push(q) } }
+        let h = auto.look.ask_tall(mut v,box); let (x,y) = s.beside(p,auto.look.size.NOTE,h,(16.0,16.0,74.0))
+        auto.look.rises(mut v,"ask at",x-1.0,y-1.0) { mut v => auto.look.ask(mut v,k,"ask",box) }
+        return
+    }
+    auto.space.drawing(mut v,"line",s)
+    if !t.on_set && t.shown != t.version_id() { return }
+    let all: Vec<auto.space.Said> = []
+    for r in t.on_stage() {
+        let marks = t.marks_of(r.id)
+        if t.open == r.id {
+            auto.space.marks(mut v,"open${r.no} ",s,marks,false); auto.space.mark_numbers(mut v,"open no",s,marks); let under = t.under(r)
+            let p: Vec<(f32,f32)> = []; for m in marks { if s.faces(m) { for q in s.points(m) { p.push(q) } } }
+            let of = t.to_judge().len(); let which: Option<auto.look.Which> = if t.answer_at() is .Some(at) { if of > 1 { .Some(auto.look.Which { at, of, before: ANSWER_BEFORE, after: ANSWER_AFTER }) } else { .None } } else { .None }
+            let h = auto.look.said_tall(mut v,r.no,r.text,under,which); let (x,y) = s.beside(p,auto.look.size.NOTE,h,(16.0,16.0,74.0))
+            let few: Vec<auto.look.Few> = []; let to = t.answer_to(r); if to is .Some((a,_)) { few.push(auto.look.Few { name: if t.ver == a { "After" } else { "Before" }, does: auto.look.Does { what: .Nth { id: ANSWERED, n: r.no }, tip: "Or hold the key||B" } }) }
+            few.push(auto.look.Few { name: if r.state == .Done { "Open again" } else { "Done" }, does: auto.look.Does { what: .Nth { id: DONE, n: r.no } } }); if to is .None || r.state != .Answered { few.push(auto.look.Few { name: "Remove", does: auto.look.Does { what: .Nth { id: REMOVE, n: r.no } } }) }
+            auto.look.rises(mut v,"said at",x-1.0,y-1.0) { mut v => auto.look.opened(mut v,k,"said",r.no,r.text,under,few,LEAVE,which) }
+            continue
+        }
+        if r.state == .Done { continue }
+        auto.space.marks(mut v,"r${r.no} ",s,marks,t.open != "")
+        all.push(auto.space.Said { no: r.no, text: r.text.clone(), state: t.said_state(r), marks, does: auto.look.Does { what: .Nth { id: OPEN_REMARK, n: r.no } } })
+    }
+    auto.space.says(mut v,k,"says",s,all,t.open != "",(16.0,16.0))
+}
+fn to(id: u32, i: u64, by: i64, not: u64, n: u64, tip: str) -> auto.look.Does { let j = i.to_i64()+by; auto.look.Does { what: .Run { id }, tip: tip.clone(), off: j < 0 || j >= n.to_i64() || j == not.to_i64() } }
+fn Auto.halves(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, n: u64) {
+    let all = t.now().versions.len(); let W = k.w-(if t.panel != 0 { k.panel } else { 0.0 }); let H = k.h-auto.look.size.BAR; let half = std.f32.floor(W*0.5)
+    v.row("halves",ui.Box { h: .Fill }) { mut v =>
+        v.stack("a",ui.Box { w: .Fixed(half), h: .Fill }) { mut v => auto.space.stage(mut v,k,"stage",OTHER,t.other) }
+        v.stack("b",ui.Box { w: .Fill, h: .Fill }) { mut v => auto.space.stage(mut v,k,"stage",STAGE,t.stage) }
+    }
+    auto.look.at(mut v,"mid",half,0.0) { mut v => let st = v.style(ui.Style { bg: .Some(auto.look.color.line()) }); v.rect("l",ui.Box { w: .Fixed(1.0), h: .Fixed(H), style: st }) }
+    auto.look.caption(mut v,k,"cap a",W*0.25,51.0,"Version ${n+1}",to(OLD_A,n,-1,t.ver,all,"Older version"),to(NEW_A,n,1,t.ver,all,"Newer version"),"Use this one",auto.look.Does { what: .Run { id: USE } })
+    auto.look.caption(mut v,k,"cap b",W*0.75,51.0,"Version ${t.ver+1}",to(OLD_B,t.ver,-1,n,all,"Older version"),to(NEW_B,t.ver,1,n,all,"Newer version"),if t.is_yes() { "Approved" } else { "Approve" },auto.look.Does { what: .Run { id: APPROVE } })
+}
+
+// ---- the panel
+fn size_of(n: u64) -> str { if n >= 1000000 { let t = (n+50000)/100000; "${t/10}.${t%10} MB" } else { "${(n+500)/1000} KB" } }
+fn Auto.remark_rows(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, w: f32) {
+    let parts: [(str,Said); 3] = [("Answered, your turn",.Answered),("Waiting for the agent",.Waiting),("Done",.Done)]; let last: u64 = 9
+    for i in 0..3 { for r in t.pack.remarks { if r.state == parts[i].1 { last = i } } }
+    for i in 0..3 {
+        let l: Vec<Remark> = []; for r in t.pack.remarks { if r.state == parts[i].1 { l.push(r.clone()) } }
+        if l.len() == 0 { continue }
+        auto.look.section(mut v,"s$i",parts[i].0,i == last) { mut v => for r in l {
+            let about = r.about.clone(); if t.pack.model(r.model) is .Some(j) { let m = t.pack.models[j]; about = m.name.clone(); for q in 0..m.versions.len() { if m.versions[q].id == r.version { about = "${m.name}, version ${q+1}" } } }
+            let whole = r.model == "" && r.scene == ""; if whole { about = "The whole pack" } else if about == "" { about = "Something that is gone" }; let on = t.open == r.id
+            let u: Vec<str> = [about]; if on && whole { for x in r.answers { u.push(x.clone()) } } else if r.answers.len() > 0 { u.push(r.answers[r.answers.len()-1].clone()) }
+            auto.look.remark(mut v,k,"r${r.no}",r.no,r.text,u,on,w,auto.look.Does { what: .Nth { id: SHOW, n: r.no } })
+            if on && whole { v.row("do${r.no}",ui.Box { h: .Fixed(32.0), gap: 6.0, pad: ui.Insets { left: 37.0, top: 2.0 } }) { mut v => auto.look.button(mut v,k,"done",if r.state == .Done { "Open again" } else { "Done" },false,auto.look.Does { what: .Nth { id: DONE, n: r.no } }); auto.look.button(mut v,k,"gone","Remove",false,auto.look.Does { what: .Nth { id: REMOVE, n: r.no } }) } }
+        } }
+    }
+    if t.pack.remarks.len() == 0 { v.row("none",ui.Box { h: .Hug, pad: ui.Insets.xy(10.0,12.0) }) { mut v => let _ = auto.look.lines(mut v,"t",if t.on_page() { "No remarks yet. What you say about the pack, a model or a scene stands here." } else { "No remarks yet. Draw on the model to make one." },auto.look.type.BODY,auto.look.color.soft(),w-20.0,0) } }
+}
+fn Auto.review_panel(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, w: f32) {
+    let m = t.now(); let n = m.versions.len()
+    match if t.panel != 0 { t.panel } else { t.last } {        // it still shows while it slides away
+        VERSIONS => {
+            auto.look.head(mut v,k,"Versions",m.name,w,PANEL)
+            let w = k.list_wide(auto.look.list_in("all"),w); auto.look.list(mut v,k,"all") { mut v =>
+                for j in 0..n { let i = n-1-j; let x = m.versions[i]; let said = false; for r in t.pack.remarks { if r.model == m.id && r.version == x.id && r.state != .Done { said = true } }
+                    auto.look.shot(mut v,k,"v$i",t.picture_of(x.id),"Version ${i+1}",if m.stands == .Yes && m.current == i { "${x.day}, approved" } else { x.day.clone() },x.note,if said { .Some(auto.look.State.Remark) } else { .None },i == t.ver,w,auto.look.Does { what: .Nth { id: GO, n: i } }) }
+            }
+        }
+        REFS => { auto.look.head(mut v,k,"References",m.name,w,PANEL); let w = k.list_wide(auto.look.list_in("all"),w); auto.look.list(mut v,k,"all") { mut v => t.reference_rows(k,mut v,w) } }
+        REMARKS => { let open: u64 = 0; for r in t.pack.remarks { if r.state != .Done { open += 1 } }; auto.look.head(mut v,k,"Remarks","$open open in the pack",w,PANEL); let w = k.list_wide(auto.look.list_in("all"),w); auto.look.list(mut v,k,"all") { mut v => t.remark_rows(k,mut v,w) } }
+        _ => {
+            auto.look.head(mut v,k,"Facts",m.name,w,PANEL)
+            let w = k.list_wide(auto.look.list_in("all"),w); auto.look.list(mut v,k,"all") { mut v =>
+                auto.look.section(mut v,"a","",false) { mut v =>
+                    auto.look.told(mut v,"state","State",waits(m.stands))
+                    let f: Option<Facts> = if t.loaded(t.version_id()) is .Some(i) { .Some(t.loads[i].facts.clone()) } else { .None }
+                    auto.look.told(mut v,"tris","Triangles",if f is .Some(x) { thousands(x.triangles) } else { "" })
+                    auto.look.fact(mut v,"budget","Budget") { mut v => auto.look.field(mut v,k,"f",BUDGET,"None",t.budget ?? m.budget,w-102.0) }
+                    auto.look.told(mut v,"mats","Materials",if f is .Some(x) { "${x.materials}" } else { "" }); auto.look.told(mut v,"tex","Textures",if f is .Some(x) { "${x.textures}" } else { "" }); auto.look.told(mut v,"file","File",if f is .Some(x) { size_of(x.bytes) } else { "" }); auto.look.told(mut v,"made","Made",if n > 0 { m.versions[t.ver].day.clone() } else { "" })
+                }
+                auto.look.section(mut v,"b","",false) { mut v => auto.look.fact(mut v,"folder","Folder") { mut v => auto.look.choice(mut v,k,"f",if m.folder == "" { "None" } else { m.folder.replace("/"," / ") },M_FOLDERS,w-102.0) } }
+                auto.look.section(mut v,"c","Brief",false) { mut v => auto.look.paper(mut v,k,"brief",BRIEF,t.brief,"What it is, and what it’s for",w,9) }
+                let refs = t.sheets(m.id).len(); auto.look.section(mut v,"d","",false) { mut v => auto.look.row(mut v,k,"refs",auto.look.icon.PICTURE,"References",if refs > 0 { "$refs" } else { "None" },false,w,auto.look.does_as(k,REFS,"Pictures it is made to match")) }; t.more_facts(k,mut v,w)
+            }
+        }
+    }
+}
+/// The words of the hand are the last ones: undo brings back what an agent wrote meanwhile.
+fn Auto.keep_brief(mut t: Auto) {
+    if !t.brief_wrote { return }; t.brief_wrote = false; let .Some(i) = t.pack.model(t.brief_of) else { return }; let m = t.pack.models[i].clone(); let now = t.brief.text.trim().clone()
+    if now != m.brief.trim() { t.change("brief of ${m.name}",[m.id.clone()],"brief",[if now == "" { .Null } else { automodel.text(now) }]) }
+}
+/// What was typed in Facts goes to the engine once the keyboard has left it.
+fn Auto.facts_done(mut t: Auto, k: auto.look.Look) {
+    if t.detail.typed is .Some(_) { if !k.is_writing() { t.keep_detail() } }; t.see_details()
+    let .Some(i) = t.at() else { return }; let m = t.pack.models[i].clone()
+    if t.brief_of != m.id { t.keep_brief(); t.brief_of = m.id.clone(); t.brief = auto.look.Text.of(m.brief); return }
+    if !k.is_writing() { if t.brief_wrote { t.keep_brief() } else if t.brief.text.trim() != m.brief.trim() { t.brief = auto.look.Text.of(m.brief) } }
+    if t.budget is .Some(b) {
+        if k.has_focus(auto.look.words_in("all","a","budget","f")) { return }
+        let digits = ""; for c in b.chars() { let u: u32 = c; if u >= 48 && u < 58 && digits.len() < 9 { digits.push("${u-48}") } }
+        let to = std.num.parse_u64(digits) ?? 0; t.budget = .None; let text = if to == 0 { "" } else { "$to" }
+        if text != m.budget { t.change("budget of ${m.name}",[m.id.clone()],"triangleBudget",[if to == 0 { .Null } else { automodel.num(to) }]) }
+    }
+}

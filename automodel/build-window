@@ -1,0 +1,12 @@
+#!/bin/bash
+# Builds the window to out/automodel-window, beside the command, with the kit's own build. Run it from anywhere, after build-linux.
+# `build-window windows` prepares out/win-automodel-window instead: run its finish.ps1 on Windows, as build.md says.
+# AUTO_DEVICE_DIR is the unpacked device bundle that vendor/SOURCE.md names: the window and its stage share the graphics card with it.
+set -euo pipefail
+cd "$(dirname "$0")"
+if [[ ${1:-} == windows ]]; then
+    shift
+    shared=(); if [[ -n ${AUTO_DEVICE_DIR:-} ]]; then shared=(--shared-dx12 "$AUTO_DEVICE_DIR"); fi
+    exec tools/build automodel-window automodel.window.main --out ../out --release --windows --emit-only --gui "${shared[@]}" "$@"
+fi
+exec tools/build automodel-window automodel.window.main --out ../out --release "$@"

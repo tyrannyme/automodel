@@ -1,0 +1,52 @@
+namespace automodel
+
+const MANUAL_REVIEWER: str = "The person, by hand"
+
+fn reserved_owner(owner: str) -> bool {
+    let name=std.text.lower(owner.trim())
+    name=="person" || name==std.text.lower(PERSON) || name==std.text.lower(MANUAL_REVIEWER)
+}
+
+// Reference files, like model versions, have immutable IDs. Their names,
+// notes and assignments can change while the review is open.
+fn review_keys(p: std.json.Value,m: std.json.Value,version: str,mode: str) -> std.json.Value {
+    let inputs=project(p,"style noTextures")
+    merge(mut inputs,project(m,"brief acceptance"))
+    put(mut inputs,"budget",budget(p,m))
+    let references=list()
+    for r in rows(p,"references") {
+        if has(r,"model") && string(r,"model")!=string(m,"id") { continue }
+        append(mut references,project(r,"id model name note type"))
+    }
+    put(mut inputs,"references",move references)
+    let brief=hash(canonical(inputs).encode())
+    let result=object()
+    put(mut result,"briefKey",text(brief))
+    put(mut result,"key",text(hash("$brief\n$version\n$mode")))
+    result
+}
+
+fn earlier_verdict(m: std.json.Value,item: std.json.Value,mode: str,key: str) -> Option<std.json.Value> {
+    let history=rows(m,"reviews")
+    let i=history.len()
+    while i>0 {
+        i-=1
+        let row=history[i]
+        if string(row,"mode")!=mode || string(row,"version")!=string(field(item,"version"),"id") { continue }
+        if string(row,"key")!=key { return .None }
+        let result=project(item,"id name version")
+        merge(mut result,project(row,"verdict defects face reviewer"))
+        put(mut result,"status",text(status_of(m)))
+        put(mut result,"reason",text("earlier"))
+        return .Some(move result)
+    }
+    .None
+}
+
+fn stale_verdict(item: std.json.Value,reason: str) -> std.json.Value {
+    let result=project(item,"id name version")
+    put(mut result,"verdict",text("unavailable"))
+    put(mut result,"defects",list())
+    put(mut result,"reason",text(reason))
+    result
+}

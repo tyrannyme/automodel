@@ -2,7 +2,7 @@
   {
     "name": "pictures and documents",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -150,7 +150,7 @@
   {
     "name": "for one model, and from a capture",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "steps": [
       {
@@ -211,7 +211,7 @@
   {
     "name": "palettes",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -376,7 +376,7 @@
   {
     "name": "effects saved",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {

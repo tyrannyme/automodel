@@ -1,0 +1,238 @@
+// Every value of the look, once. A part takes its value from here by the name of its job.
+// There is one theme, and it is dark.
+
+/// Colours. The ground a thing stands on decides which one it takes.
+namespace auto.look.color
+fn hex(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb,1.0) }
+
+// Grounds, from the back to the front
+pub fn work() -> ui.Color { hex(0x212123) }        // behind the work
+pub fn ground() -> ui.Color { hex(0x29292a) }      // panels, menus, boxes
+pub fn plate() -> ui.Color { hex(0x28282a) }       // under a tool's icon
+pub fn head() -> ui.Color { hex(0x1d1d1e) }        // the head of a panel or a group
+pub fn field() -> ui.Color { hex(0x161617) }       // where you type or set a value
+pub fn bar() -> ui.Color { hex(0x333334) }         // the title bar
+pub fn tile() -> ui.Color { hex(0x232324) }        // a picture on the wall
+pub fn tile_on() -> ui.Color { hex(0x3f3f42) }     // the same, picked
+pub fn tape() -> ui.Color { hex(0x1f1f20) }        // where there is no time any more: before the start and after the end
+pub fn thing() -> ui.Color { hex(0x3b3b3e) }       // something in time, under the pointer, and picked in `picked`
+pub fn thing_over() -> ui.Color { hex(0x48484b) }
+pub fn wave() -> ui.Color { hex(0xc4c4c8) }        // how loud it is
+pub fn tip() -> ui.Color { hex(0x0d0d0e) }
+// Lines between grounds
+pub fn line() -> ui.Color { hex(0x0b0b0c) }        // the dark one, 1 px
+pub fn tip_line() -> ui.Color { hex(0x4a4a4d) }
+pub fn rim() -> ui.Color { hex(0x000000) }         // round what floats
+// Text and icons
+pub fn text() -> ui.Color { hex(0xf1f1f2) }
+pub fn soft() -> ui.Color { hex(0xa4a4a7) }        // second to the text
+pub fn thumb(ground: ui.Color) -> ui.Color { ui.Color.over_srgb(ground,hex(0x7b7b80),0.4) }   // what a list scrolls with
+pub fn dim() -> ui.Color { hex(0x717175) }         // off
+pub fn tip_soft() -> ui.Color { hex(0xbdbdc0) }
+// Buttons
+pub fn button() -> ui.Color { hex(0x464648) }
+pub fn button_over() -> ui.Color { hex(0x545456) }
+pub fn small() -> ui.Color { hex(0x414144) }        // a small one in a box that floats
+pub fn small_over() -> ui.Color { hex(0x545457) }
+pub fn block() -> ui.Color { hex(0x38383c) }       // one of a size of its own, on the work or in a player
+pub fn block_over() -> ui.Color { hex(0x505055) }
+pub fn block_on() -> ui.Color { hex(0x505053) }
+pub fn block_row() -> ui.Color { hex(0x323236) }   // a row on the work, under the pointer
+pub fn block_off() -> ui.Color { hex(0x58585f) }   // the bars of an instrument that rests
+pub fn block_rest() -> ui.Color { hex(0xa4a4a9) }  // and its name
+pub fn block_way() -> ui.Color { hex(0x555559) }   // what a fader runs in
+pub fn block_told() -> ui.Color { hex(0xccccd0) }  // its value
+pub fn block_soft() -> ui.Color { hex(0xaeafb3) }  // second to the text there
+pub fn answer() -> ui.Color { hex(0xececee) }      // the big answers, a menu's chosen row, a tick
+pub fn answer_over() -> ui.Color { hex(0xffffff) }
+pub fn on_answer() -> ui.Color { hex(0x101014) }   // text on it
+pub fn picked() -> ui.Color { hex(0x55555a) }      // the place you are in, a tool that is on
+pub fn chosen() -> ui.Color { hex(0x3b5f8f) }       // words picked in a field
+pub fn close_over() -> ui.Color { hex(0xc93a34) }
+pub fn photo() -> ui.Color { hex(0x1b1b1d) }       // behind a picture on a page that doesn't fill its place
+pub fn hollow() -> ui.Color { part(work(),hex(0xffffff),0.012) }   // a place of a page where nothing stands yet
+pub fn dashes() -> ui.Color { part(work(),hex(0xffffff),0.25) }    // and the line round it
+pub fn aside() -> ui.Color { hex(0xb2b2b5) }       // second to the words of a page: how many, how old
+pub fn way() -> ui.Color { hex(0x49494c) }         // what is still to do, in a `track`
+pub fn done() -> ui.Color { hex(0xc7d7a4) }        // and what is done
+pub fn leaf() -> ui.Color { hex(0x1c1c1e) }        // a large sheet to read and write on
+pub fn sheet() -> ui.Color { hex(0x28282b) }       // a sheet over the page
+pub fn sheet_head() -> ui.Color { hex(0x323234) }  // its head, which is light as the bar is
+pub fn sheet_rim() -> ui.Color { hex(0x4a4a4c) }
+pub fn sheet_line() -> ui.Color { hex(0x181819) }  // under that head
+pub fn write_hint() -> ui.Color { hex(0xc6c6cb) }  // what stands on a page where words could be
+pub fn write_edge() -> ui.Color { hex(0xaaaaaa) }  // round words of a page while they are written
+// The one colour that calls: remarks
+pub fn mark() -> ui.Color { hex(0xffd91a) }
+pub fn mark_edge() -> ui.Color { hex(0x101014) }
+// Directions: x red, y green, z blue
+pub fn axis(i: u64) -> ui.Color { hex([0xe87a76u32,0x6fb877,0x7ba4f5][i%3]) }         // in fields
+pub fn cube_axis(i: u64) -> ui.Color { hex([0xe05252u32,0x5aa75f,0x5b8def][i%3]) }    // at the view cube
+pub fn handle(i: u64) -> u32 { [0xe5484du32,0x3f9b4b,0x3e7bfa,0xffffff][i%4] }        // on the stage
+// The view cube's sides, from away from the light to straight on
+pub fn cube_side(lit: f32) -> ui.Color { ui.Color.mix_srgb(hex(0x3a3a3d),hex(0x8a8a90),lit) }
+pub fn cube_line() -> ui.Color { hex(0x101012) }
+pub fn cube_over() -> ui.Color { hex(0xf0f0f2) }
+
+/// White laid over a ground: under the pointer, or as the light edge.
+pub fn over(ground: ui.Color) -> ui.Color { ui.Color.over_srgb(ground,hex(0xffffff),0.078) }
+/// What is pressed, light or dark: darker than it is at rest.
+pub fn down(ground: ui.Color) -> ui.Color { ui.Color.over_srgb(ground,hex(0x000000),if ground.g > 0.3 { 0.24 } else { 0.36 }).with_alpha(ground.a) }
+pub fn edge(ground: ui.Color) -> ui.Color { ui.Color.over_srgb(ground,hex(0xffffff),0.071) }
+/// `top` at `share` over `ground`, the way a browser mixes them.
+pub fn part(ground: ui.Color,top: ui.Color,share: f32) -> ui.Color { ui.Color.over_srgb(ground,top,share) }
+
+/// Each tool's own colour. It is on the fold of its mark and nowhere else. A tool that has none yet gets grey.
+pub fn tool(name: str) -> ui.Color {
+    hex(match name { "automedia" => 0xe8302cu32, "autoasset" => 0xeba04a, "automocap" => 0x7f55f2, "automusic" => 0x12b5a5, "automodel" => 0xffd91a, _ => 0x9c9ca0 })
+}
+
+/// Sizes, in points.
+namespace auto.look.size
+// The window
+pub const WAY: f32 = 10.0        // where the bar to scroll with stands
+pub const BAR: f32 = 44.0
+pub const LOGO: f32 = 20.0
+pub const WINDOW_BUTTON: f32 = 44.0
+pub const PLACES: f32 = 30.0       // the box round the places
+pub const PLACE: f32 = 26.0
+// What you press
+pub const ANSWER: f32 = 48.0
+pub const ANSWER_ICON: f32 = 46.0  // the square before its words
+pub const ANSWER_SMALL: f32 = 42.0       // the same where the window is small
+pub const ANSWER_SMALL_ICON: f32 = 37.0
+pub const BUTTON: f32 = 24.0
+pub const SMALL: f32 = 26.0        // an icon alone: 28 wide, this high
+pub const TILES: f32 = 46.0        // the tools beside the answers: with their rim as high as those
+pub const TOOL_WIDE: f32 = 38.0    // the icon of a tool in a strip
+// Rows
+pub const ROW: f32 = 24.0          // menus, lists, objects
+pub const ICON_LINE: f32 = 31.0    // a menu row with an icon
+pub const PICTURE_ROW: f32 = 34.0  // found things, with a picture
+pub const SCENE_ROW: f32 = 54.0    // a menu row with a picture
+pub const FACT: f32 = 26.0
+pub const HEAD: f32 = 30.0         // the head of a panel or a group
+pub const FIELD: f32 = 26.0        // a search field
+pub const VALUE: f32 = 22.0        // a field in a row
+// What floats or stands beside the work
+pub const PANEL: f32 = 272.0
+pub const PANEL_MIN: f32 = 220.0
+pub const WORK_MIN: f32 = 280.0            // a panel that would leave less than this takes the whole window
+pub const FIND: f32 = 380.0
+pub const FIND_TALL: f32 = 640.0
+pub const MENU_TALL: f32 = 408.0  // a menu one can search in
+pub const NOTE: f32 = 280.0
+pub const SAID: f32 = 244.0
+pub const TIP: f32 = 240.0
+pub const DIALOG: f32 = 380.0
+// Icons
+pub const ICON_ANSWER: f32 = 22.0
+pub const ICON_TOOL: f32 = 20.0
+pub const ICON: f32 = 16.0         // in the bar
+pub const ICON_WAY: f32 = 15.0
+pub const ICON_ROW: f32 = 14.0
+pub const ICON_CHECK: f32 = 13.0
+pub const ICON_TINY: f32 = 12.0
+pub const ICON_MORE: f32 = 11.0    // a menu row that opens another
+// 3D
+pub const CUBE: f32 = 88.0
+pub const CUBE_HALF: f32 = 19.0    // from its middle to a side
+pub const RING: f32 = 26.0         // the ring under the pointer
+// The wall
+pub const STRIP: f32 = 44.0
+pub const TILE: f32 = 160.0
+pub const TILE_MIN: f32 = 84.0
+pub const TILE_MAX: f32 = 280.0
+pub const TICK: f32 = 20.0
+pub const DOT: f32 = 8.0
+pub const NEAR: f32 = 12.0         // so near counts as on it, for the news
+pub const GHOST: f32 = 64.0
+
+/// Corners grow with size. An inner corner is the outer one minus the gap between them.
+/// What is docked to the window or to the next row stays straight. Dots are round.
+namespace auto.look.corner
+pub const KEY: f32 = 3.0           // up to 20 high
+pub const TOOL: f32 = 5.0          // buttons, fields, tiles
+pub const BIG: f32 = 8.0           // the answers
+pub const FLOAT: f32 = 8.0         // what floats over the work
+pub fn inside(outer: f32,gap: f32) -> f32 { if outer > gap { outer-gap } else { 0.0 } }
+
+/// Gaps.
+namespace auto.look.gap
+pub const EDGE: f32 = 8.0          // between groups
+pub const AWAY: f32 = 16.0         // from the window's side to what floats: nothing touches it
+pub const DOCK: f32 = 18.0         // under the answers and the tools beside them
+pub const UNDER: f32 = 122.0       // what must stay in sight ends this far above the window's foot: the answers and their line are there
+pub const LINE: f32 = 10.0         // between the line of words and the answers
+pub const ANSWERS: f32 = 6.0
+pub const ROW: f32 = 10.0          // left and right in a row
+pub const MENU: f32 = 4.0          // round a menu's rows
+pub const TIP: f32 = 8.0
+pub const NOTE: f32 = 12.0
+
+/// Type: Instrument Sans in three weights, and one more for large words. A size always comes with its line.
+namespace auto.look.type
+@derive(Copy) pub struct Type { face: u8, size: f32, line: f32 }
+pub const BODY: Type = Type { face: 16, size: 12.0, line: 16.0 }
+pub const SMALL: Type = Type { face: 16, size: 11.0, line: 14.0 }     // the second line of a thing
+pub const KEY: Type = Type { face: 16, size: 11.0, line: 16.0 }       // a shortcut
+pub const TINY: Type = Type { face: 16, size: 10.5, line: 13.0 }      // under a small picture
+pub const CAPTION: Type = Type { face: 16, size: 11.5, line: 14.0 }   // under a picture
+pub const PLAIN: Type = Type { face: 16, size: 11.5, line: 15.0 }     // running text in a list
+pub const NOTE: Type = Type { face: 16, size: 13.0, line: 18.0 }      // words you read or write
+pub const SAID: Type = Type { face: 16, size: 13.0, line: 17.0 }
+pub const TOLD: Type = Type { face: 16, size: 13.0, line: 20.0 }      // what just happened
+pub const BLOCK: Type = Type { face: 17, size: 13.0, line: 17.0 }
+pub const UNDER: Type = Type { face: 16, size: 11.0, line: 15.0 }     // a value under its fader
+pub const HINT: Type = Type { face: 16, size: 14.0, line: 20.0 }      // what to do here
+pub const PAPER: Type = Type { face: 16, size: 12.0, line: 17.0 }     // several lines you write in a panel
+pub const STRONG: Type = Type { face: 17, size: 12.0, line: 16.0 }
+pub const STRONG_SMALL: Type = Type { face: 17, size: 11.5, line: 14.0 }
+pub const HEAD: Type = Type { face: 17, size: 11.0, line: 16.0 }      // over a part of a list
+pub const NAME: Type = Type { face: 16, size: 12.5, line: 16.0 }      // beside the name in the bar
+pub const BAR: Type = Type { face: 17, size: 12.5, line: 16.0 }       // Menu, places, the name
+pub const TOOL: Type = Type { face: 17, size: 13.0, line: 14.0 }
+pub const ANSWER: Type = Type { face: 17, size: 15.0, line: 16.0 }
+pub const MARK: Type = Type { face: 18, size: 11.0, line: 18.0 }      // a remark's number
+pub const MARK_BIG: Type = Type { face: 18, size: 12.0, line: 18.0 }  // the same on a remark's box
+pub const SAYS: Type = Type { face: 17, size: 18.0, line: 24.0 }      // a page that only says one thing
+pub const PART: Type = Type { face: 17, size: 16.0, line: 22.0 }      // the name of a part of a page
+pub const PART_SMALL: Type = Type { face: 17, size: 14.0, line: 18.0 }
+pub const COUNT: Type = Type { face: 16, size: 14.0, line: 22.0 }     // how many are in it
+pub const COUNT_SMALL: Type = Type { face: 16, size: 12.0, line: 18.0 }
+/// One large sentence that leads a page, `size` high.
+pub fn large(size: f32) -> Type { Type { face: 22, size, line: size*1.13 } }
+/// Words one reads on a page, `size` high.
+pub fn read(size: f32) -> Type { Type { face: 16, size, line: size*1.44 } }
+pub const CUBE: Type = Type { face: 17, size: 9.5, line: 12.0 }
+pub const AXIS: Type = Type { face: 17, size: 8.0, line: 10.0 }
+
+/// Shadows. Only what floats has one.
+namespace auto.look.shade
+@derive(Copy) pub struct Shade { down: f32, blur: f32, dark: f32 }
+pub const FLOAT: Shade = Shade { down: 6.0, blur: 20.0, dark: 0.6 }   // menus, boxes, search
+pub const ANSWER: Shade = Shade { down: 6.0, blur: 22.0, dark: 0.4 }
+pub const PICKED: Shade = Shade { down: 5.0, blur: 18.0, dark: 0.533 }   // the box that says how many are picked
+pub const SAID: Shade = Shade { down: 3.0, blur: 12.0, dark: 0.333 }
+pub const TIP: Shade = Shade { down: 4.0, blur: 14.0, dark: 0.533 }
+
+/// Movement. Every part takes one of these three, so that all of a window moves as one thing. None of them bounces.
+/// The first is for coming, the second, shorter one for going.
+namespace auto.look.time
+pub const QUICK: motion.Token = motion.Token { enter: motion.Spring { duration: 0.14, bounce: 0.0 }, exit: motion.Spring { duration: 0.12, bounce: 0.0 } }    // a light, a fade, what goes away
+pub const COME: motion.Token = motion.Token { enter: motion.Spring { duration: 0.24, bounce: 0.0 }, exit: motion.Spring { duration: 0.18, bounce: 0.0 } }     // what opens: a menu, a box, a page
+pub const GO: motion.Token = motion.Token { enter: motion.Spring { duration: 0.36, bounce: 0.0 }, exit: motion.Spring { duration: 0.3, bounce: 0.0 } }        // what travels: the panel, a picture, the camera
+pub const NOW: motion.Token = motion.Token { enter: motion.Spring { duration: 0.01, bounce: 0.0 }, exit: motion.Spring { duration: 0.01, bounce: 0.0 } }      // under the hand
+pub const LIGHT: motion.Token = motion.Token { enter: motion.Spring { duration: 0.01, bounce: 0.0 }, exit: motion.Spring { duration: 0.16, bounce: 0.0 } }   // under the pointer: there at once, and gone softly
+pub const PRESS: motion.Token = motion.Token { enter: motion.Spring { duration: 0.01, bounce: 0.0 }, exit: motion.Spring { duration: 0.24, bounce: 0.0 } }   // under the finger: down at once, and up again softly
+// In milliseconds
+pub const DOWN: u64 = 90           // how long a press shows at least, however quick the click
+pub const TIP: u64 = 500           // before the first tip
+pub const TIP_NEXT: u64 = 0       // before the next one
+pub const TIP_WARM: u64 = 250      // how long "the next one" lasts
+pub const MENU_DRAG: u64 = 300     // a quick slip across a row boundary is still the opening click
+pub const RISE: u64 = 120          // before a slider comes up over its button, so that it stays down for a mouse on its way elsewhere
+pub const RISEN: u64 = 1200        // how long it shows after a key changed it
+pub const TOLD: u64 = 7000         // how long a line of news stays
+pub const STAYS: u64 = 2000        // and how long after the mouse has left it
+pub const WINK: u64 = 1600         // the agent's light, in two steps

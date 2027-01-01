@@ -1,0 +1,103 @@
+namespace automodel
+
+linear struct Worker {
+    child: std.sys.IoChild
+    output: std.bytes.Bytes
+    plan: Prepared
+    expires: u64
+}
+
+fn abort_worker(move w: Worker) needs { std.sys.Process } {
+    let Worker { child,.. } = move w
+    std.sys.IoChild.abort(move child)
+}
+
+fn start_item(mut engine: Engine,mut job: std.json.Value) -> Worker needs { Host } fails { Problem } {
+    let input = field(job,"input")
+    let pack = string(job,"pack")
+    let models = rows(input,"models")
+    let at = rows(job,"answers").len()
+    let item = models[at]
+    if !has(job,"startedAt") { put(mut job,"startedAt",text(now())) }
+    put(mut job,"state",text("running"))
+    drop_key(mut job,"ahead")
+    put(mut job,"progress",text("${at+1} of ${models.len()}: ${string(item,"model")}"))
+    job_record(engine.library,job)?
+    let p = load_pack(mut engine,pack)?
+    let plan = prepare_model(engine,pack,p,item,string(job,"operation")=="model refine")?
+    let seconds = field(input,"timeoutSeconds").as_u64() ?? 180
+    let child = start_helper(helper_path(engine.home),plan.job,seconds)?
+    Worker { child:move child,output:std.bytes.Bytes.new(),plan,expires:std.sys.Clock.now()+seconds*1000000000 }
+}
+
+fn ready_worker(mut w: Worker) -> bool needs { std.sys.Clock } fails { Problem } {
+    if std.sys.Clock.now() > w.expires { fail Problem { code:"script_timeout",message:"Script took too long" } }
+    for read in 0..64 {
+        let n = try { w.child.read_stdout_within(mut w.output,0)? } catch {
+            std.sys.IoError { kind:.TimedOut,.. } => return false
+            _ => fail damaged("model helper")
+        }
+        if w.output.len()>134217728 { fail bad("The helper's answer is too large") }
+        if n==0 { return (w.child.try_wait() ?? .None).is_some() }
+    }
+    false
+}
+
+fn finish_item(mut engine: Engine,job: std.json.Value,move worker: Worker) -> std.json.Value needs { Host } fails { Problem } {
+    let Worker { child,output,plan,.. } = move worker
+    check_helper_exit(close_child(move child,"Model helper")?)?
+    let reply = try { auto.models.unpack(output.view_of())? } catch { _ => fail damaged("model helper output") }
+    let built = decode_build(move reply)?
+    let pack = string(job,"pack")
+    let p = load_pack(mut engine,pack)?
+    let input = field(job,"input")
+    let models = rows(input,"models")
+    let at = rows(job,"answers").len()
+    finish_model(mut engine,pack,mut p,models[at],move plan,built,input)?
+}
+
+fn step_job(mut engine: Engine,mut workers: Vec<Worker>,index: u64=0) needs { Host } fails { Problem } {
+    if engine.queue.is_empty() { return }
+    let job = engine.queue[index].clone()
+    engine.doing = Doing { by:string(job,"owner"),what:string(job,"operation").replace(" ","_"),job:string(job,"id") }
+    if has(job,"finishedAt") {
+        let _ = engine.under.remove(string(job,"id"))
+        if workers.len_linear()>0 { let w = workers.pop_linear() ?? return; abort_worker(move w) }
+        let _ = engine.queue.try_remove(index)
+        return
+    }
+    let result = try {
+        if workers.len_linear()==0 {
+            let worker = start_item(mut engine,mut job)?
+            workers.push_linear(move worker)
+            engine.queue[index] = move job
+            return
+        }
+        let w = workers.pop_linear() ?? return
+        let ready = try { ready_worker(mut w)? } catch {
+            Problem { code,message,next,details } => { abort_worker(move w); fail Problem { code,message,next,details } }
+        }
+        if !ready { workers.push_linear(move w); return }
+        finish_item(mut engine,job,move w)?
+    } catch { Problem { code,message,next,details } => error_result(Problem { code,message,next,details }) }
+    if has(result,"error") && rows(field(job,"input"),"models").len()>1 {
+        let input = field(job,"input")
+        let name = string(rows(input,"models")[rows(job,"answers").len()],"model")
+        put(mut result,"name",text(name))
+        let p = load_pack(mut engine,string(job,"pack"))?
+        if (try resolve(rows(p,"models"),name,"model")) is .Ok(i) { merge(mut result,project(rows(p,"models")[i],"id name")) }
+    }
+    record_item(mut job,move result)
+    if has(job,"finishedAt") && yes(field(job,"input"),"preview",true) {
+        let answer=field(job,"result")
+        let _=try build_sheets(engine.library,string(job,"pack"),mut answer)
+        put(mut job,"result",move answer)
+    }
+    job_record(engine.library,job)?
+    engine.queue[index] = move job
+}
+
+fn is_script_job(job: std.json.Value) -> bool {
+    let name=string(job,"operation")
+    name=="model build" || name=="model refine"
+}

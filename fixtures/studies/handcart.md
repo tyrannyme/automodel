@@ -1,6 +1,6 @@
 # Handcart: an assembly of plain parts with real gaps
 
-A small prop built in CatKit from a brief asking for chunky wheels with dark
+A small prop built in Automodel from a brief asking for chunky wheels with dark
 rims, a visible axle, a deep open bed with plank gaps, two shafts and restrained
 iron corner fittings, within 900 triangles and one material: a model for
 minimal props. Measured export: 640 triangles, 1,224

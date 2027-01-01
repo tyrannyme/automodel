@@ -1,0 +1,295 @@
+namespace auto.wall
+fn hung() -> Wall {
+    let s = Wall { size: 100.0, w: 460.0, h: 300.0 }; let n: u64 = 0
+    for (name,many) in [("Waiting",3u64),("Done",6u64)] { let g = Group { name: name.clone(), state: .Waits, tiles: [] }; for _ in 0..many { g.tiles.push(Tile { n, name: "t$n" }); n += 1 }; s.groups.push(move g) }
+    s
+}
+test "a spot leads to the picture under it, across heads and rows" {
+    let s = hung()                                       // four in a row, each 112.5 wide
+    assert s.at(5.0,HEAD-1.0) is .None                   // on a head
+    let .Some((a,x,y)) = s.at(120.0,HEAD+10.0) else { assert false; return }
+    assert a == 1 && x == 7.5 && y == 10.0
+    assert s.at(455.0,HEAD+10.0) is .None                // where it scrolls
+    assert s.at(400.0,HEAD+10.0) is .None                // the empty end of a row
+    let .Some((b,_,_)) = s.at(5.0,HEAD*2.0+112.5*2.0+1.0) else { assert false; return }
+    assert b == 7                                        // the second row of the second group
+}
+test "Shift takes a stretch, Ctrl one more or one less, and what is gone is forgotten" {
+    let s = hung(); s.choose(1,false,false); s.choose(4,true,false)
+    assert s.all_chosen() == [1u64,2,3,4]
+    s.choose(2,false,true); assert s.all_chosen() == [1u64,3,4]
+    s.groups = [s.groups[1].clone()]; s.tidy(); assert s.chosen == [3u64,4] && s.picking
+    s.choose_none(); assert !s.picking
+}
+test "pointer tips match the wall across clipped rows, sticky heads and partial final rows" {
+    let s = hung(); s.groups[1].tiles[4].about = "a model"
+    for off in [0.0f32,30.0,110.25,112.5,130.0,152.0,225.0] {
+        let seen = s.sight(off)
+        for y in [0.0f32,HEAD-1.0,HEAD,HEAD+0.5,100.0,142.5,172.5,250.0,299.5] {
+            for x in [-1.0f32,0.0,112.5,237.25,449.9,450.0] {
+                let spot: Option<(u64,f32,f32)> = if y < HEAD { .None } else { s.at(x,y+off) }
+                if spot is .Some((n,a,b)) {
+                    let .Some((m,u,v,tip)) = seen.at(x,y) else { assert false; return }
+                    assert m==n && u==a && v==b
+                    assert tip == (if n == 7 { "t7|a model|" } else { "t$n||" })
+                } else { assert seen.at(x,y) is .None }
+            }
+        }
+    }
+}
+test "a deep scroll only captures the tiles in sight" {
+    let s = Wall { size: 100.0, w: 410.0, h: HEAD+200.0 }
+    let tiles: Vec<Tile> = []
+    for n in 0..40000u64 { tiles.push(Tile { n, name: "tile $n" }) }
+    s.groups = [Group { name: "Models", tiles: move tiles }]
+    let sight = s.sight(990000.0)
+    assert sight.bands.len()==1 && sight.bands[0].tips.len()==8
+    let .Some((n,_,_,tip)) = sight.at(310.0,HEAD+199.0) else { assert false; return }
+    assert n==39607 && tip=="tile 39607||"
+    let me = ui.key("wall"); let k = seen(990000.0)
+    let first = s.visible(k,me); let more = s.visible(k,me,2)
+    assert first.len() == 8 && first[0] == 39600 && first[7] == 39607
+    assert more.len() == 24 && more[8] == 39608 && more[12] == 39596
+    s.groups[0].tiles[39600].n = 90001
+    s.groups[0].tiles[39601].wide = 96
+    let jobs = s.wants(k,me,2)
+    assert jobs.len() == 23 && jobs[0].0 == 90001 && jobs[1].0 == 39602
+}
+test "only the tiles inside the window, even across a group boundary" {
+    let s = hung(); let k = auto.look.Look { w: 800.0,h: 600.0 }
+    assert s.visible(k,ui.key("wall")) == [0,1,2,3,4,5,6,7,8]
+    s.h = HEAD+110.0; assert s.visible(k,ui.key("wall")) == [0,1,2]
+}
+test "the keyboard walks over the wall, ticks and opens" {
+    let s = hung(); let k = auto.look.Look { w: 800.0,h: 600.0 }; let me = ui.key("wall"); let to = auto.look.Touch { hand: .Leave, keyed: .Step }
+    to.x = 1.0; let _ = s.touch(mut k,me,to); let _ = s.touch(mut k,me,to); assert s.stood() == .Some(2)
+    to.keyed = .Tick; let _ = s.touch(mut k,me,to); assert s.chosen.contains(2)
+    to.keyed = .Enter; let h = s.touch(mut k,me,to); assert if h is .Open { n } { n == 2 } else { false }
+}
+test "carry and drop keep the group as it was on press" {
+    let s = hung(); let k = auto.look.Look { w: 460.0, h: 300.0, now: 1 }
+    s.chosen = [1,4]
+    let t = auto.look.Touch { hand: .Down, x: 155.0, y: HEAD+50.0 }
+    let _ = s.touch(mut k,ui.NO_KEY,t)
+    s.choose_none(); s.groups = [s.groups[1].clone(),s.groups[0].clone()]
+    t.hand = .Drag; t.x += 50.0
+    let .Carry { all } = s.touch(mut k,ui.NO_KEY,t) else { assert false; return }
+    assert all == [1u64,4]
+    s.choose_all(); t.hand = .Up
+    let .Drop { all: dropped } = s.touch(mut k,ui.NO_KEY,t) else { assert false; return }
+    assert dropped == all
+}
+fn long(many: u64) -> Wall { let s = Wall { size: 100.0, usual: 100.0, w: 1210.0, h: 700.0 }; for g in 0..3u64 { let l: Vec<Tile> = []; for i in 0..many { l.push(Tile { n: g*1000+i, name: "t" }) }; s.groups.push(Group { name: "g", tiles: move l }) }; s }
+// The window as the base keeps it: where the list is, and the clock.
+fn seen(off: f32) -> auto.look.Look { auto.look.Look { w: 1210.0, h: 700.0, now: 1000000000, scrolls: [auto.look.Scrolled { id: ui.key("wall").child("list"), off, tall: 700.0, most: 100000.0 }] } }
+fn at(w: f32) -> ui.Rect { ui.Rect.new(0.0,0.0,w,700.0) }
+fn turn(mut s: Wall, mut k: auto.look.Look, wheel: f32, fine: bool, x: f32, y: f32) { let _ = s.touch(mut k,ui.key("wall"),auto.look.Touch { hand: .Wheel, ctrl: true, fine, wheel, x, y, w: 1210.0, h: 700.0 }) }
+// Round after round until it stands, 60 in a second. The list goes where the wall sends it.
+fn stand(mut s: Wall, mut k: auto.look.Look) { for _ in 0..200u64 { k.now += 16666667; let _ = s.tick(mut k,ui.key("wall"),.Some(ui.Rect.new(0.0,0.0,1210.0,700.0))); if s.moves is .Some(m) { k.scrolls[0].off = m.lays[nearest_stop(m,m.to)].off } else { return } }; assert false }
+test "the picture under the mouse stays under it at every size, whichever way the wheel turns" {
+    for (x,y) in [(300.0f32,350.0f32),(1190.0,90.0),(20.0,640.0)] { for back in [false,true] {
+        let s = long(4000); let k = seen(20321.0); let _ = s.tick(mut k,ui.key("wall"),.None); let .Some((n,_,_)) = s.at(x,y+20321.0) else { assert false; return }
+        for i in 0..6u64 {
+            turn(mut s,mut k,if (i < 3) == back { 120.0 } else { -120.0 },false,x,y); stand(mut s,mut k)
+            let .Some((m,_,_)) = s.at(x,y+k.scrolls[0].off) else { assert false; return }; assert m == n
+        }
+        assert std.f32.abs(k.scrolls[0].off-20321.0) < 2.0          // as many back as forth: it hangs as it did
+    } }
+}
+test "two fingers hold it anywhere, and it goes to a whole number in a row once they rest" {
+    let s = long(400); let k = seen(4321.0); let _ = s.tick(mut k,ui.key("wall"),.None); let was = s.lay().z
+    turn(mut s,mut k,-9.0,true,300.0,350.0); assert s.sizing() && s.wants(k,ui.key("wall")).len() == 0
+    let .Some(m) = s.moves else { assert false; return }; let b = s.between(m,m.p); assert std.f32.abs(b.z-was*std.f32.exp(0.09)) < 0.5
+    stand(mut s,mut k); let l = s.lay(); assert !s.sizing() && std.f32.abs(l.z*l.cols.to_f32()-s.room()) < 0.1
+}
+test "pictures are asked for once the size stands, those in sight only, and never twice" {
+    let s = long(400); let k = seen(0.0); let me = ui.key("wall"); let _ = s.tick(mut k,me,.None); let first = s.wants(k,me); assert first.len() == s.visible(k,me).len() && first[0].1 == 96
+    for g in 0..3u64 { for i in 0..400u64 { s.groups[g].tiles[i].wide = 96; s.groups[g].tiles[i].picture = ui.ImageId { raw: 9 } } }
+    assert s.wants(k,me).len() == 0
+    for _ in 0..4u64 { turn(mut s,mut k,-120.0,false,300.0,350.0); assert s.wants(k,me).len() == 0 }
+    stand(mut s,mut k); let more = s.wants(k,me); let sight = s.visible(k,me); assert more.len() == sight.len() && more[0].1 >= 192; for (n,_) in more { assert sight.contains(n) }
+}
+test "fifty steps of one job ask for no other picture, and the picks and the place stay" {
+    let s = long(400); let k = seen(4321.0); let me = ui.key("wall"); let _ = s.tick(mut k,me,.None)
+    for g in 0..3u64 { for i in 0..400u64 { s.groups[g].tiles[i].wide = 96; s.groups[g].tiles[i].picture = ui.ImageId { raw: 9 } } }
+    s.choose(900,false,false); let picks = s.all_chosen(); let job = s.visible(k,me)[0]
+    for i in 0..50u64 {
+        for g in 0..3u64 { for j in 0..400u64 { if s.groups[g].tiles[j].n == job { s.groups[g].tiles[j].news = "${i*2} %" } } }
+        k.now += 16666667; let _ = s.tick(mut k,me,.None); assert s.wants(k,me).len() == 0 && k.scrolls[0].off == 4321.0
+    }
+    assert s.all_chosen() == picks
+    // its new picture is the only one that is asked for
+    for g in 0..3u64 { for j in 0..400u64 { if s.groups[g].tiles[j].n == job { s.groups[g].tiles[j].wide = 0 } } }
+    let w = s.wants(k,me); assert w.len() == 1 && w[0].0 == job
+}
+test "two stretches that don't touch stay picked while a group is still being made" {
+    let s = hung(); s.groups[0].tiles[0].picture = ui.ImageId { raw: 9 }; s.choose(0,false,false); s.choose(1,true,false); s.choose(5,false,true); s.choose(7,true,true)
+    assert s.all_chosen() == [0u64,1,5,6,7]
+    // one of them is made, and goes to the other group
+    let t = s.groups[1].tiles[2].clone(); s.groups[1].tiles = s.groups[1].tiles.filter { q => q.n != 5 }; t.picture = ui.ImageId { raw: 9 }; s.groups[0].tiles = [t,s.groups[0].tiles[0].clone(),s.groups[0].tiles[1].clone(),s.groups[0].tiles[2].clone()]; s.tidy()
+    let l = s.all_chosen(); for n in [0u64,1,5,6,7] { assert l.contains(n) }; assert l.len() == 5
+}
+test "what one looks at stays where it is when others arrive or go above it, and when the window gets another width" {
+    let s = long(400); let k = seen(4321.0); let me = ui.key("wall"); let _ = s.tick(mut k,me,.Some(at(1210.0)))
+    let .Some(at_first) = s.eye else { assert false; return }; let e = at_first.clone(); let y = e.top-k.scrolls[0].off
+    for i in 0..70u64 { let l = s.groups[0].tiles.clone(); s.groups[0].tiles = [Tile { n: 9000+i, name: "new" }]; for q in l { s.groups[0].tiles.push(q.clone()) }; k.now += 16666667; let _ = s.tick(mut k,me,.Some(at(1210.0))); let .Some(top) = s.top_of(e.n) else { assert false; return }; assert std.f32.abs(top-k.scrolls[0].off-y) < 2.0 }
+    let gone: Vec<Tile> = []; for i in 40..s.groups[0].tiles.len() { gone.push(s.groups[0].tiles[i].clone()) }; s.groups[0].tiles = move gone; let _ = s.tick(mut k,me,.Some(at(1210.0)))
+    for w in [1100.0f32,900.0,500.0,1400.0,1210.0] {
+        let .Some(now) = s.eye else { assert false; return }; let q = now.clone(); let was = q.top-k.scrolls[0].off
+        let _ = s.tick(mut k,me,.Some(at(w))); let .Some(top) = s.top_of(q.n) else { assert false; return }; assert std.f32.abs(top-k.scrolls[0].off-was) < 2.0
+    }
+    // and when that very picture goes, its neighbour stays
+    let .Some(last) = s.eye else { assert false; return }; let q = last.clone(); let (m,top) = q.next[0]; let was = top-k.scrolls[0].off; let g = q.g; s.groups[g].tiles = s.groups[g].tiles.filter { t => t.n != q.n }
+    let _ = s.tick(mut k,me,.Some(at(1210.0))); let .Some(now) = s.top_of(m) else { assert false; return }; assert std.f32.abs(now-k.scrolls[0].off-was) < 2.0
+    // at the very top one sees what is new
+    k.scrolls[0].off = 0.0; let _ = s.tick(mut k,me,.Some(at(1210.0))); s.groups[0].tiles = [Tile { n: 9999, name: "new" }]; let _ = s.tick(mut k,me,.Some(at(1210.0))); assert k.scrolls[0].off == 0.0
+}
+test "a group can go while the size still moves" {
+    let s = long(400); let k = seen(20000.0); let me = ui.key("wall"); let _ = s.tick(mut k,me,.None); turn(mut s,mut k,120.0,false,300.0,350.0); s.groups = [s.groups[0].clone()]; let _ = s.tick(mut k,me,.None); assert !s.sizing() || s.groups.len() > 0
+}
+test "the keys work round the picture they are on, and Ctrl 0 comes home" {
+    let s = long(400); let k = seen(3700.0); let me = ui.key("wall"); let _ = s.tick(mut k,me,.None); s.from = .Some(1060)
+    for id in [SMALLER,SMALLER,LARGER,LARGER,LARGER,LARGER,USUAL] { assert s.run(50,50+id); stand(mut s,mut k); let .Some(top) = s.top_of(1060) else { assert false; return }; let y = top-k.scrolls[0].off; assert y >= HEAD-1.0 && y+s.lay().z <= 701.0 }
+    assert s.lay().cols == cols(100.0,s.room()) && !s.run(50,53)
+}
+test "what goes away under the finger opens nothing, and nothing that takes its place either" {
+    let me = ui.key("wall"); let at = auto.look.Touch { hand: .Down, x: 155.0, y: HEAD+50.0 }
+    for how in 0..3u64 {
+        let s = hung(); let k = auto.look.Look { w: 460.0, h: 300.0, now: 1 }; let t = at; let _ = s.touch(mut k,me,t); t.hand = .Up
+        if how == 1 { s.groups[0].tiles = s.groups[0].tiles.filter { q => q.n != 1 } }                 // it is gone
+        if how == 2 { s.groups[0].tiles = [Tile { n: 77, name: "new" },Tile { n: 78, name: "new" }] }     // others hang there
+        let h = s.touch(mut k,me,t); assert (h is .Open { n } && n == 1) == (how == 0)
+    }
+    let s = hung(); let k = auto.look.Look { w: 460.0, h: 300.0, now: 1 }; s.chosen = [1,4]; let t = at; let _ = s.touch(mut k,me,t); t.hand = .Drag; t.x += 50.0; let _ = s.touch(mut k,me,t)
+    s.groups[1].tiles = s.groups[1].tiles.filter { q => q.n != 4 }; t.hand = .Up; let .Drop { all } = s.touch(mut k,me,t) else { assert false; return }; assert all.len() == 0 && k.drop() is .None
+}
+fn three_projects() -> Projects { Projects { total: 9, loose: 2, w: 1200.0, h: 600.0, all: [Project { n: 1, name: "Harbour", count: 4, changed: 5 },Project { n: 2, name: "attic", count: 2, changed: 9 },Project { n: 3, name: "Winter", count: 1, changed: 7 }] } }
+test "projects stand by their last change or by name, whatever case the names are in" {
+    let p = three_projects(); assert sorted(p.all,false) == [2u64,3,1]; assert sorted(p.all,true) == [2u64,1,3]
+    // one that has nothing here is only offered, after the others, unless someone is in it
+    p.all[1].elsewhere = true; assert sorted(p.here(),true) == [1u64,3] && p.offered() == [1u64,3,2]; p.at = .In { n: 2 }; assert p.here().len() == 3
+}
+test "things go only where the person said, and a name is there once" {
+    let p = three_projects(); let k = auto.look.Look { w: 1200.0, h: 760.0 }; let none: Vec<u64> = []
+    // nothing was picked: a move does nothing
+    assert p.hears(mut k,100,none.clone(),.Nth { id: 100+TO, n: 1 }) is .Some(.Nothing)
+    assert p.hears(mut k,100,[7u64,8],.Run { id: 100+MOVE }) is .Some(.Nothing)
+    let .Some(.Move { all, to }) = p.hears(mut k,100,none.clone(),.Nth { id: 100+TO, n: 3 }) else { assert false; return }
+    assert all == [7u64,8] && to == .Some(3)
+    let _ = p.hears(mut k,100,none.clone(),.Run { id: 100+NEW_PROJECT })
+    for (name,free) in [("",false),("HARBOUR",false),(" winter ",false),("no project",false),("Orchard",true)] { p.text = name.clone(); assert (p.wrong() == "") == free }
+    let .Some(.New { name, all }) = p.hears(mut k,100,none.clone(),.Enter { id: 100+WORDS }) else { assert false; return }
+    assert name == "Orchard" && all.len() == 0
+    assert p.hears(mut k,100,none.clone(),.Run { id: 99 }) is .None && p.hears(mut k,100,none,.Run { id: 100+PROJECTS }) is .None
+}
+test "someone in a project that goes is taken to where its things went" {
+    let p = three_projects(); let k = auto.look.Look { w: 1200.0, h: 760.0 }; let none: Vec<u64> = []; p.at = .In { n: 1 }
+    let _ = p.hears(mut k,100,none.clone(),.Nth { id: 100+MERGE, n: 1 }); let _ = p.hears(mut k,100,none.clone(),.Nth { id: 100+INTO, n: 2 })
+    assert p.hears(mut k,100,none.clone(),.Run { id: 100+OK }) is .Some(.Merge { from: 1, into: 2 }) && p.at == (At.In { n: 2 })
+    let _ = p.hears(mut k,100,none.clone(),.Nth { id: 100+APART, n: 2 }); assert p.hears(mut k,100,none,.Run { id: 100+OK }) is .Some(.Apart { n: 2 }) && p.at == .Loose
+}
+test "in a small window the list is closed until it is asked for, and goes when a project is chosen" {
+    let p = three_projects(); let k = auto.look.Look { w: 1200.0, h: 760.0 }; let none: Vec<u64> = []; assert p.shown(); p.w = 420.0; assert !p.shown()
+    let _ = p.hears(mut k,100,none.clone(),.Run { id: 100 }); assert p.shown() && p.open
+    let _ = p.hears(mut k,100,none,.Nth { id: 100+GO, n: 3 }); assert !p.shown() && p.at == (At.In { n: 3 }); p.w = 1200.0; assert p.shown()
+}
+test "its rows fill the list, so that none is cut through" { let p = three_projects(); for h in [97.0f32,300.0,497.0,611.0] { let z = p.tall(h); let n = (h-8.0)/z; assert std.f32.abs(n-std.f32.round(n)) < 0.01 && z > 24.0 && z < 38.0 } }
+fn row_of(from: u64, n: u64) -> Vec<Group> { let l: Vec<Tile> = []; for i in from..from+n { l.push(Tile { n: i, name: "m$i" }) }; [Group { name: "All", tiles: l }] }
+test "a place comes back as it was left: after another place, a search, a restart, and with more pictures" {
+    let s = Wall { size: 200.0, place: "all" }; let me = ui.key("wall"); let k = seen(0.0); let at: Option<ui.Rect> = .Some(ui.Rect.new(0.0,0.0,1210.0,700.0))
+    s.groups = row_of(0,200); let _ = s.tick(mut k,me,at); assert k.scrolls[0].off == 0.0
+    k.scrolls[0].off = 900.0; let _ = s.tick(mut k,me,at)
+    // a small project, scrolled to its top. It stands there before anything of it is drawn
+    s.place = "small"; s.groups = row_of(500,2); assert s.tick(mut k,me,at) && k.scroll_of(me.child("list")) == 0.0; k.scrolls = []; let _ = s.tick(mut k,me,at)
+    s.place = "all"; s.groups = row_of(0,200); assert s.tick(mut k,me,at) && k.scroll_of(me.child("list")) == 900.0
+    k.scrolls = [auto.look.Scrolled { id: me.child("list"), off: 900.0, tall: 700.0, most: 100000.0 }]; let _ = s.tick(mut k,me,at)
+    // each word begins at the top, without one it is as before
+    for w in ["m","m1","m"] { s.words = w.clone(); let _ = s.tick(mut k,me,at); assert k.scrolls[0].off == 0.0; k.scrolls[0].off = 300.0; let _ = s.tick(mut k,me,at) }
+    s.words = ""; let _ = s.tick(mut k,me,at); assert k.scrolls[0].off == 900.0
+    // the next day, with two new rows over it
+    let kept = s.left_at(); let t = Wall { size: 200.0, place: "all" }; t.comes_back(kept); t.groups = row_of(300,12); for q in row_of(0,200)[0].tiles { t.groups[0].tiles.push(q.clone()) }
+    let j = seen(0.0); let _ = t.tick(mut j,me,at); assert std.f32.abs(j.scrolls[0].off-900.0-2.0*t.lay().z) < 1.0
+    // what was kept by someone else, or half, does no harm
+    t.comes_back("x\n1\t2\n\t\t\t\t\tall\n1\t99\t99\t0\t1e30\tall"); t.here = .None; let _ = t.tick(mut j,me,at); assert j.scrolls[0].off <= t.lay().most(t)
+    // a tool that names no place is left alone
+    let u = Wall { size: 200.0 }; u.groups = row_of(0,200); let i = seen(700.0); let _ = u.tick(mut i,me,at); assert i.scrolls[0].off == 700.0 && i.moves.stands.len() == 0
+}
+fn pic(n: u32) -> ui.ImageId { ui.ImageId { raw: n } }
+fn rounds(mut s: Wall, mut k: auto.look.Look, most: u64) -> u64 { let n: u64 = 0; while n < most { k.now += 16666667; let _ = s.tick(mut k,ui.key("wall"),.Some(at(1210.0))); if s.turn is .None { return n }; n += 1 }; n }
+test "a thing that is a wall itself: its picture leads in, waits for the pictures there, and goes back into its place" {
+    let s = long(20); let k = seen(0.0); let me = ui.key("wall"); let _ = s.tick(mut k,me,.Some(at(1210.0))); s.groups[0].tiles[3].picture = pic(7)
+    let outer = s.groups.clone(); s.goes_in(mut k,me,3); s.waits = true; s.groups = []
+    let .Some(q) = s.turn else { assert false; return }; assert q.cell.x == 300.0 && q.cell.y == HEAD
+    let _ = rounds(mut s,mut k,8); let .Some(q) = s.turn else { assert false; return }; assert !q.came && q.page.is == 0.0 && q.g.is > 0.0 && q.shows() == 1.0
+    s.groups = [Group { name: "Inside", tiles: [Tile { n: 90, name: "a" },Tile { n: 91, name: "b", words: "Empty" }] }]; s.waits = false
+    let _ = rounds(mut s,mut k,1); if s.turn is .Some(q) { assert !q.came }; s.groups[0].tiles[0].picture = pic(9)
+    let _ = rounds(mut s,mut k,1); if s.turn is .Some(q) { assert q.came } else { assert false }
+    assert rounds(mut s,mut k,200) < 60
+    // and back: nothing is left lying on the wall
+    s.comes_out(mut k,me,3); s.groups = outer.clone(); let _ = rounds(mut s,mut k,3); let .Some(q) = s.turn else { assert false; return }; assert q.tile is .Some(_) && q.evenly && q.g.is < 1.0
+    assert s.returning(3) && !s.returning(2)
+    // someone turns round on the way: it goes on from where it is, as clear as it was
+    let _ = rounds(mut s,mut k,6); let .Some(q) = s.turn else { assert false; return }; let (far,clear) = (q.g.is,q.shows()); s.goes_in(mut k,me,3); let .Some(q) = s.turn else { assert false; return }; assert q.g.is == far && q.shows() >= clear && !s.returning(3)
+    assert rounds(mut s,mut k,200) < 60
+}
+test "no picture that never comes holds up a wall, and with a key or without its tile in sight nothing flies" {
+    let s = long(20); let k = seen(0.0); let me = ui.key("wall"); let _ = s.tick(mut k,me,.Some(at(1210.0))); s.groups[0].tiles[3].picture = pic(7)
+    s.goes_in(mut k,me,3); s.waits = true; assert rounds(mut s,mut k,200) < 70
+    s.waits = false; s.goes_in(mut k,me,4); if s.turn is .Some(q) { assert q.wall } else { assert false }        // it has no picture
+    s.goes_in(mut k,me,2015); if s.turn is .Some(q) { assert q.wall } else { assert false }                      // far below
+    let still = seen(0.0); still.still = true; s.goes_in(mut still,me,3); if s.turn is .Some(q) { assert q.wall } else { assert false }
+    s.comes_out(mut still,me,3); assert !s.returning(3)
+    let cut = seen(0.0); cut.cuts = true; s.goes_in(mut cut,me,3); assert s.turn is .None
+}
+test "the right button picks for its menu only" {
+    let s = hung(); let k = auto.look.Look { w: 460.0, h: 300.0, now: 1 }; let me = ui.key("wall"); let all: Option<ui.Rect> = .Some(ui.Rect.new(0.0,0.0,460.0,300.0))
+    s.chosen = [1,4]; let t = auto.look.Touch { hand: .Down, right: true, x: 5.0, y: HEAD+50.0 }
+    let .Menu { on, left: _, top: _ } = s.touch(mut k,me,t) else { assert false; return }; assert on && s.chosen == [0u64]
+    let _ = s.tick(mut k,me,all); assert s.chosen == [1u64,4]                             // no menu is open any more
+    let _ = s.touch(mut k,me,t); s.choose_none(); let _ = s.tick(mut k,me,all); assert s.chosen.len() == 0       // its command picked none
+    s.chosen = [1,4]; t.x = 155.0; let _ = s.touch(mut k,me,t); let _ = s.tick(mut k,me,all); assert s.chosen == [1u64,4]      // on what is picked it is for all of it
+}
+test "rows beyond what is in sight come after it, the nearest first, and none while someone drags through" {
+    let s = long(2000); let k = seen(3000.0); let me = ui.key("wall"); let _ = s.tick(mut k,me,.Some(at(1210.0)))
+    let seen_now = s.visible(k,me); let more = s.visible(k,me,2); assert more.len() == seen_now.len()+48
+    for i in 0..seen_now.len() { assert more[i] == seen_now[i] }; for n in more.slice(seen_now.len(),more.len()) { assert !seen_now.contains(n) }
+    let want = s.wants(k,me,2); assert want.len() == more.len() && want[0].0 == more[0]
+    k.now += 1000000000; for i in 0..3u64 { k.now += 16666667; k.scrolls[0].off += 2000.0; let _ = s.tick(mut k,me,.Some(at(1210.0))); assert (s.wants(k,me).len() == 0) == (i > 0) }
+    k.now += 100000000; assert s.tick(mut k,me,.Some(at(1210.0))) && s.wants(k,me).len() > 0
+}
+test "a picture that isn't square hangs whole, in the middle of its place" {
+    let q = pictured(Tile { n: 0, name: "" },101.0,101.0,0.0,0.0); let wide = pictured(Tile { n: 0, name: "", shape: 2.0 },101.0,101.0,0.0,0.0); let tall = pictured(Tile { n: 0, name: "", shape: 0.5 },101.0,101.0,0.0,0.0)
+    assert q.w == 84.0 && q.h == 84.0 && wide.w == 84.0 && wide.h == 42.0 && std.f32.abs(wide.y+21.0-tall.y-tall.h*0.5) < 0.01 && tall.h == 92.0 && std.f32.abs(tall.w-46.0) < 0.01
+}
+test "from one wall into another in another place: the picture begins where its tile hung, and turns round on the way" {
+    let a = long(20); let b = Wall { size: 200.0 }; let k = seen(0.0); let one = ui.key("wall"); let two = ui.key("inside"); a.groups[0].tiles[3].picture = pic(7); a.x = 0.0
+    let _ = a.tick(mut k,one,.Some(ui.Rect.new(200.0,84.0,1210.0,800.0))); b.groups = [Group { name: "Inside", tiles: [Tile { n: 90, name: "a", words: "Empty" }] }]; let .Some((_,cell)) = a.cell_of(3,0.0) else { assert false; return }
+    b.comes_from(mut k,a,one,3); let .Some(q) = b.turn else { assert false; return }; assert q.from == .Some((200.0,84.0)) && q.cell == cell && !q.wall
+    let there: Option<ui.Rect> = .Some(ui.Rect.new(0.0,44.0,1410.0,840.0)); k.now += 16666667; let _ = b.tick(mut k,two,there)
+    let .Some(q) = b.turn else { assert false; return }; assert q.from is .None && q.cell.x == cell.x+200.0 && q.cell.y == cell.y+40.0
+    for _ in 0..8u64 { k.now += 16666667; let _ = b.tick(mut k,two,there) }; let .Some(q) = b.turn else { assert false; return }; let far = q.g.is; assert far > 0.0 && far < 1.0
+    a.comes_out_of(mut k,b,3); let .Some(q) = a.turn else { assert false; return }; assert q.g.is == far && !q.into && a.returning(3)
+    let _ = rounds(mut a,mut k,200); assert a.turn is .None && !a.returning(3)
+    // what was left on the way isn't gone on with an hour later
+    k.now += 3600000000000; assert b.tick(mut k,two,there) && b.turn is .None
+}
+test "a picture sent to a wall that was never drawn, or had another width, finds its tile" {
+    let s = long(20); s.w = 0.0; s.h = 0.0; let k = seen(0.0); let me = ui.key("wall"); let stage = ui.key("stage"); let sent = s.spot(me,7)
+    assert k.fly(ui.ImageId { raw: 1 },stage,sent); let _ = s.tick(mut k,me,.Some(at(1210.0))); let one = s.spot(me,7)
+    assert one != sent && k.lands(sent) == 1.0 && k.lands(one) == 0.0
+    let _ = s.tick(mut k,me,.Some(at(610.0))); let two = s.spot(me,7); assert two != one && k.lands(one) == 1.0 && k.lands(two) == 0.0
+}
+test "picks that a search hides stay picked, and go along" {
+    let s = long(10); s.keeps = true; let all = s.groups.clone(); let k = seen(0.0); let me = ui.key("wall"); let there: Option<ui.Rect> = .Some(at(1210.0)); let _ = s.tick(mut k,me,there)
+    s.choose(1,false,true); s.choose(2,false,true); s.groups = [Group { name: "Found", tiles: all[0].tiles.slice(5,8) }]; s.tidy(); assert s.chosen == [1u64,2]
+    s.choose(6,false,true); assert s.all_chosen() == [6u64,1,2]
+    // the right button on another one is for that one only, and then all three are back
+    let t = auto.look.Touch { hand: .Down, right: true, x: 5.0, y: HEAD+50.0 }; let _ = s.touch(mut k,me,t); assert s.all_chosen() == [5u64]; let _ = s.tick(mut k,me,there); assert s.all_chosen() == [6u64,1,2]
+    // the keyboard only goes along the results, and Space ticks
+    s.focus_first(mut k,me); s.step(mut k,me,2,0); assert s.all_chosen() == [6u64,1,2]; let _ = s.touch(mut k,me,auto.look.Touch { hand: .Up, keyed: .Tick }); assert s.all_chosen() == [6u64,7,1,2]
+    s.chosen = [1,2,6]; s.picking = true
+    // carrying one carries them all, and none is lost on the way
+    let _ = s.touch(mut k,me,auto.look.Touch { hand: .Down, x: 150.0, y: HEAD+50.0 }); let h = s.touch(mut k,me,auto.look.Touch { hand: .Drag, x: 250.0, y: HEAD+90.0 }); if h is .Carry { all } { assert all == [6u64,1,2] } else { assert false }
+    let h = s.touch(mut k,me,auto.look.Touch { hand: .Up, x: 250.0, y: HEAD+90.0 }); if h is .Drop { all } { assert all == [6u64,1,2] } else { assert false }
+    s.groups = all.clone(); s.tidy(); assert s.all_chosen() == [1u64,2,6]; s.choose_none(); assert s.all_chosen().len() == 0
+}

@@ -1,0 +1,102 @@
+namespace automodel
+
+// A palette is a row of ramps, 64 pixels high. Check all the pixels before
+// treating a texture as one. Ordinary images can have the same dimensions.
+@derive(Copy)
+struct Ramp { low:[u8;3], mid:[u8;3], high:[u8;3], flipped:bool=false }
+
+fn light_byte(value: u8) -> f32 {
+    let x=value.to_f32()/255.0
+    if x<=0.04045 { x/12.92 } else { std.f32.pow((x+0.055)/1.055,2.4) }
+}
+fn paint_byte(v: f32) -> u8 {
+    let x=std.f32.min(1.0,std.f32.max(0.0,v))
+    std.f32.round(255.0*(if x<=0.0031308 { x*12.92 } else { 1.055*std.f32.pow(x,1.0/2.4)-0.055 })).to_u8()
+}
+fn brightness(rgb: [u8;3]) -> f32 {
+    0.2126*light_byte(rgb[0])+0.7152*light_byte(rgb[1])+0.0722*light_byte(rgb[2])
+}
+fn ramp_value(r: Ramp,y: u64,c: u64) -> f32 {
+    let t=std.f32.min(1.0,std.f32.max(0.0,(y.to_f32()-2.0)/59.0))
+    if t<=0.5 { r.low[c].to_f32()*(1.0-2.0*t)+r.mid[c].to_f32()*2.0*t }
+    else { r.high[c].to_f32()*(2.0*t-1.0)+r.mid[c].to_f32()*(2.0-2.0*t) }
+}
+fn ramps(img: image.Image,strip: u64) -> Vec<Ramp> {
+    let w=img.w.to_u64()
+    if img.h!=64 || w%strip!=0 || w/strip<2 || w/strip>32 { return [] }
+    let found=Vec.new<Ramp>()
+    for col in 0..w/strip {
+        let x=4*col*strip
+        let r=Ramp { low:[0,0,0],mid:[0,0,0],high:[0,0,0] }
+        for c in 0..3 {
+            r.low[c]=img.pixels[x+c]
+            r.high[c]=img.pixels[x+c+4*63*w]
+            let sum=img.pixels[x+c+4*31*w].to_f32()+img.pixels[x+c+4*32*w].to_f32()
+            let mid=(59.0*sum-r.low[c].to_f32()-r.high[c].to_f32())/116.0
+            r.mid[c]=std.f32.round(std.f32.max(0.0,std.f32.min(255.0,mid))).to_u8()
+            for y in 0..64 {
+                let i=x+c+4*y*w
+                let a=img.pixels[i].to_f32()
+                if std.f32.abs(a-ramp_value(r,y,c))>3.0 { return [] }
+                for j in 1..strip { if std.f32.abs(a-img.pixels[i+4*j].to_f32())>2.0 { return [] } }
+            }
+        }
+        if brightness(r.low)>brightness(r.high) {
+            let temp=r.low
+            r.low=r.high
+            r.high=temp
+            r.flipped=true
+        }
+        found.push(r)
+    }
+    found
+}
+
+fn slot_name(palettes: [std.json.Value],first: str,mid: [u8;3]) -> str {
+    for preferred in [true,false] {
+        for palette in palettes {
+            if (string(palette,"id")==first)!=preferred { continue }
+            for color in rows(palette,"colors") {
+                let rgb=std.enc.hex_decode_vec(string(color,"color").replace("#","")) ?? continue
+                if rgb.len()!=3 { continue }
+                let same=true
+                for i in 0..3 { if std.f32.abs(mid[i].to_f32()-rgb[i].to_f32())>3.0 { same=false } }
+                if same { return string(color,"name") }
+            }
+        }
+    }
+    "#${std.enc.hex_str(mid)}"
+}
+
+fn swatch_tone(edit: std.json.Value,key: str,mid: [u8;3],ratio: f32) -> [u8;3] {
+    let rgb=std.enc.hex_decode_vec(string(edit,key).replace("#","")) ?? []
+    if rgb.len()==3 {
+        return [rgb[0],rgb[1],rgb[2]]
+    }
+    let result=mid
+    for c in 0..3 { result[c]=paint_byte(light_byte(mid[c])*ratio) }
+    result
+}
+
+fn dye_atlas(mut img: image.Image,swatches: [Ramp],colors: std.json.Value,palettes: [std.json.Value],first: str) -> bool {
+    let w=img.w.to_u64()
+    let strip=w/swatches.len()
+    let changed=false
+    for i in 0..swatches.len() {
+        let r=swatches[i]
+        let edit=field(colors,slot_name(palettes,first,r.mid))
+        if !has(edit,"color") { continue }
+        let mid=swatch_tone(edit,"color",r.mid,1.0)
+        let base=std.f32.max(0.0001,brightness(r.mid))
+        let tones=Ramp { mid,low:swatch_tone(edit,"shadow",mid,brightness(r.low)/base),high:swatch_tone(edit,"highlight",mid,brightness(r.high)/base) }
+        for y in 0..64 {
+            let at=4*((if r.flipped { 63-y } else { y })*w+i*strip)
+            for c in 0..3 {
+                let value=std.f32.round(ramp_value(tones,y,c)).to_u8()
+                for j in 0..strip { img.pixels[at+4*j+c]=value }
+            }
+        }
+        changed=true
+    }
+    changed
+}

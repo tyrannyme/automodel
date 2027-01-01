@@ -1,0 +1,131 @@
+namespace automodel
+
+const MCP_PICTURE_BYTES: u64 = 6291456
+
+fn single_colour(img: image.Image,x: u64,y: u64,w: u64,h: u64) -> bool {
+    let stride=img.w.to_u64()
+    if x>=stride || y>=img.h.to_u64() || w==0 || h==0 || w>stride-x || h>img.h.to_u64()-y { return false }
+    let low=[255u8,255u8,255u8,255u8]
+    let high=[0u8,0u8,0u8,0u8]
+    for row in y..y+h {
+        for i in stride*row+x..stride*row+x+w {
+            for c in 0..4 {
+                let v=img.pixels[4*i+c]
+                if v<low[c] { low[c]=v }
+                if v>high[c] { high[c]=v }
+                if high[c]-low[c]>2 { return false }
+            }
+        }
+    }
+    true
+}
+
+// Test the rendered area without its label, even on a sheet with several good views.
+fn blank_panels(img: image.Image,result: std.json.Value,n: u64) -> std.json.Value {
+    let labels=list()
+    let layout=field(result,"layout")
+    if has(layout,"panels") && index_of(layout,"width")==img.w.to_u64() && index_of(layout,"height")==img.h.to_u64() {
+        for tile in rows(layout,"panels") {
+            if single_colour(img,index_of(tile,"x"),index_of(tile,"y"),index_of(tile,"width"),index_of(tile,"height")) {
+                append(mut labels,field(tile,"view"))
+            }
+        }
+    } else if n<rows(result,"sheets").len() {
+        let items=rows(result,"items")
+        for i in 0..12 {
+            let j=12*n+i
+            if j>=items.len() { break }
+            if !has(items[j],"error") && single_colour(img,i%4*288,i/4*318,288,288) {
+                append(mut labels,text("${j+1}. ${string(items[j],"name")}"))
+            }
+        }
+    } else if (has(result,"rubric") || string(result,"view")=="review") && img.w==1152 && img.h==828 {
+        let views=["perspective","front","side","back","low","thumbnail"]
+        for i in 0..views.len() {
+            if single_colour(img,i%3*384,i/3*414,384,384) { append(mut labels,text(views[i])) }
+        }
+    }
+    labels
+}
+
+fn picture_hint(result: std.json.Value,n: u64,mcp: bool) -> str {
+    let id=string(result,"id")
+    let items=rows(result,"items")
+    let shown=rows(result,"shown")
+    if has(result,"rubric") || has(result,"shown") {
+        let fx=id.starts_with("fx-")
+        let at=if fx { n/2 } else { n }
+        let name=if at<shown.len() { shown[at].as_str() ?? "" } else if at<items.len() { string(items[at],"name") } else { "" }
+        let view=if fx { "playback" } else { "review" }
+        if name!="" {
+            if mcp { return "review_view { review: ${quoted(id)}, items: [${quoted(name)}], view: ${quoted(view)} }" }
+            return "$COMMAND review view $id ${quoted(name)} $view"
+        }
+    }
+    let scene=string(field(result,"scene"),"id")
+    if scene!="" && has(result,"camera") {
+        if mcp { return "scene_capture { scene: ${quoted(scene)}, width: 480, height: 320 } with the same pack." }
+        return "$COMMAND scene capture $scene --width 480 --height 320 --pack PACK"
+    }
+    let model=if has(result,"version") && has(result,"view") { id.clone() }
+        else if has(result,"built") && n*12<items.len() { string(items[n*12],"id") } else { "" }
+    if model!="" {
+        if mcp { return "model_inspect { model: ${quoted(model)}, view: \"front\" } with the same pack." }
+        return "$COMMAND model inspect $model --view front --pack PACK"
+    }
+    "Open the file at the given path. If it is missing or unreadable, recreate it first."
+}
+
+fn picture_warning(path: str,reason: str,next: str) -> std.json.Value {
+    let warning=object()
+    put(mut warning,"path",text(path))
+    put(mut warning,"reason",text(reason))
+    if reason!="one_color" { put(mut warning,"omitted",.Bool(true)) }
+    put(mut warning,"next",text(next))
+    warning
+}
+
+// Read the files where they are handed to the caller. A cached job may outlive its pictures.
+fn checked_pictures(mut result: std.json.Value,mcp: bool) -> Vec<std.json.Value> needs { std.sys.Fs } {
+    let attached=Vec.new<std.json.Value>()
+    if rows(result,"images").is_empty() { return attached }
+    let files=list()
+    let warnings=if has(result,"imageWarnings") { field(result,"imageWarnings") } else { list() }
+    let used=0u64
+    let sources=rows(result,"images")
+    for n in 0..sources.len() {
+        let path=sources[n].as_str() ?? ""
+        let next=picture_hint(result,n,mcp)
+        let data=try { std.sys.Fs.read(path)? } catch {
+            std.sys.IoError { kind,.. } => {
+                append(mut warnings,picture_warning(path,if kind==.NotFound { "missing" } else { "unreadable" },next))
+                continue
+            }
+        }
+        let img=try { image.decode(data,image.Caps {})? } catch {
+            _ => { append(mut warnings,picture_warning(path,"unreadable",next)); continue }
+        }
+        append(mut files,text(path))
+        let panels=blank_panels(img,result,n)
+        if panels.len()>0 || single_colour(img,0,0,img.w.to_u64(),img.h.to_u64()) {
+            let warning=picture_warning(path,"one_color",next)
+            maybe(mut warning,"panels",panels)
+            append(mut warnings,move warning)
+        }
+        if !mcp { continue }
+        if used+data.len()>MCP_PICTURE_BYTES {
+            append(mut warnings,picture_warning(path,"too_large",next))
+            continue
+        }
+        used+=data.len()
+        let part=object()
+        put(mut part,"type",text("image"))
+        put(mut part,"mimeType",text(if suffix(path)=="jpg" { "image/jpeg" } else { "image/${suffix(path)}" }))
+        put(mut part,"data",text(std.enc.base64_str(data,.Standard)))
+        attached.push(move part)
+    }
+    drop_key(mut result,"images")
+    maybe(mut result,"images",move files)
+    maybe(mut result,"imageWarnings",move warnings)
+    attached
+}

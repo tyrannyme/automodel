@@ -1,0 +1,109 @@
+namespace automodel
+
+struct TileCell { mask: u32=0,kind: str="" }
+
+// A released tile is a height field. Shared corners must agree on height
+// and each square must contain exactly two triangles with a common diagonal.
+fn release_tile(doc: std.json.Value,bin: [u8],acceptance: std.json.Value) -> std.json.Value fails { Problem } {
+    let grid=field(acceptance,"grid")
+    let size=decimal(grid,"x")
+    if size<=0.0 || size!=decimal(grid,"z") { fail bad("Ground tiles need equal grid.x and grid.z in metres.") }
+    let mesh=mesh_data(doc,bin,[],std.u64.MAX,"",.Null)?
+    let indices=0u64
+    for part in mesh.parts { indices+=part.indices.len() }
+    let n=std.f64.sqrt(indices.to_f64()/6.0).to_u64()
+    let incomplete="Expected a square grid with two triangles per cell."
+    if n==0 || n*n*6!=indices { fail bad(incomplete) }
+    let cells=Vec.new<TileCell>()
+    let heights=Vec.new<f64>()
+    for _ in 0..n*n { cells.push(TileCell {}) }
+    for _ in 0..(n+1)*(n+1) { heights.push(1e100) }
+    for part in mesh.parts {
+        let id=part.material
+        let kind=if id<rows(doc,"materials").len() { string(rows(doc,"materials")[id],"name","$id") } else { "default" }
+        for i in 0..part.indices.len()/3 {
+            let cols: [u64;3]=[0,0,0]
+            let rows_at: [u64;3]=[0,0,0]
+            let x=n
+            let y=n
+            for j in 0..3 {
+                let v=collision_point(mesh.corners,part.indices[3*i+j])
+                let u=(v.x.to_f64()/size+0.5)*n.to_f64()
+                let w=(0.5-v.z.to_f64()/size)*n.to_f64()
+                for a in [u,w] {
+                    if a.round()<0.0 || a.round()>n.to_f64() || std.f64.abs(a-a.round())>0.0001 { fail bad("Vertices must lie on an evenly spaced square grid.") }
+                }
+                cols[j]=u.round().to_u64()
+                rows_at[j]=w.round().to_u64()
+                x=std.num.min(x,cols[j])
+                y=std.num.min(y,rows_at[j])
+                let h=v.y.to_f64()*16.0
+                if std.f64.abs(h-h.round())>0.0001 { fail bad("Tile heights must be multiples of 1/16 m.") }
+                let p=rows_at[j]*(n+1)+cols[j]
+                if heights[p]!=1e100 && heights[p]!=h.round() { fail bad("A grid point has more than one height.") }
+                heights[p]=h.round()
+            }
+            if x>=n || y>=n { fail bad(incomplete) }
+            let mask=0u32
+            for j in 0..3 {
+                if cols[j]>x+1 || rows_at[j]>y+1 { fail bad(incomplete) }
+                mask=mask | (1u32 << (cols[j]-x+2*(rows_at[j]-y)).to_u32())
+            }
+            if mask!=7 && mask!=11 && mask!=13 && mask!=14 { fail bad(incomplete) }
+            let k=y*n+x
+            let prev=cells[k].mask
+            if prev!=0 {
+                let diagonal=mask & prev
+                if (mask | prev)!=15 || (diagonal!=6 && diagonal!=9) { fail bad(incomplete) }
+                if cells[k].kind!=kind { fail bad("A grid cell has two materials.") }
+            }
+            cells[k].mask=mask | prev
+            cells[k].kind=kind.clone()
+        }
+    }
+    let kinds=list()
+    for i in 0..n {
+        let row=list()
+        for j in 0..n {
+            if cells[i*n+j].mask!=15 { fail bad(incomplete) }
+            append(mut row,text(cells[i*n+j].kind))
+        }
+        append(mut kinds,move row)
+    }
+    let levels=list()
+    for i in 0..n+1 {
+        let row=list()
+        for j in 0..n+1 { append(mut row,real(heights[i*(n+1)+j])) }
+        append(mut levels,move row)
+    }
+    let tile=object()
+    put(mut tile,"size",real(size))
+    put(mut tile,"quads",num(n))
+    put(mut tile,"heights",move levels)
+    put(mut tile,"kinds",move kinds)
+    put(mut tile,"edges",project(field(acceptance,"edges"),"xMin xMax zMax=yMin zMin=yMax"))
+    tile
+}
+
+// A shallow ramp can fit in a single voxel. Only a flat tile or one
+// whose faces are all on its six outside planes can use a box.
+fn tile_collider(mesh: MeshData,bounds: auto.stage.Bounds) -> str {
+    if bounds.hi.y-bounds.lo.y<0.001 { return "box" }
+    let seen=Set.new<u64>()
+    let sides=[bounds.lo.x,bounds.lo.y,bounds.lo.z,bounds.hi.x,bounds.hi.y,bounds.hi.z]
+    for part in mesh.parts {
+        for i in 0..part.indices.len()/3 {
+            let flat=false
+            for j in 0..6 {
+                let aligned=true
+                for k in 0..3 {
+                    let at=part.indices[3*i+k].to_u64()*12+j%3
+                    if std.f32.abs(mesh.corners[at]-sides[j])>=0.00001 { aligned=false; break }
+                }
+                if aligned { let _=seen.insert(j); flat=true; break }
+            }
+            if !flat { return "trimesh" }
+        }
+    }
+    if seen.len()==6 { "box" } else { "trimesh" }
+}

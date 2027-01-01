@@ -47,7 +47,7 @@ Flesh's guide has the rest of the grid's words, under "Voxels".
 - A family's drawing functions go in a module.
 - Every build saves a MagicaVoxel `.vox` beside its GLB, and releases ship it.
 - An imported `.vox` is a finished file: change it as `guide { topic: "flesh" }` says. To redraw it, print its places
-  and colours with `query_model` and draw them new.
+  and colours with `model_query` and draw them new.
 
 **Judge it** at the game's size: the outline reads, light comes from above in the whole pack, what should be symmetric is, no
 stray voxel, nothing hangs on by a corner. Many small colour patches are what costs triangles.

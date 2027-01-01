@@ -1,0 +1,204 @@
+[
+  {
+    "name": "a licence that is only a name",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market", "--license", "MIT"],
+        "out": {
+          "error": {
+            "code": "bad_input",
+            "message": "re:CC0-1\\.0[^]*CC-BY-4\\.0[^]*CC-BY-SA-4\\.0"
+          }
+        },
+        "error": "bad_input"
+      },
+      { "run": ["pack", "list"], "out": { "total": 0 } },
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": ["pack", "edit", "--license", "MIT"],
+        "out": {
+          "error": {
+            "code": "bad_input",
+            "message": "re:CC0-1\\.0[^]*CC-BY-4\\.0[^]*CC-BY-SA-4\\.0"
+          }
+        },
+        "error": "bad_input"
+      },
+      {
+        "run": ["pack", "edit", "--license", "Apache License 2.0"],
+        "out": {
+          "error": {
+            "code": "bad_input",
+            "message": "re:CC0-1\\.0[^]*CC-BY-4\\.0[^]*CC-BY-SA-4\\.0"
+          }
+        },
+        "error": "bad_input"
+      },
+      {
+        "run": ["pack", "edit", "--license", "\"MIT\""],
+        "out": {
+          "error": {
+            "code": "bad_input",
+            "message": "re:CC0-1\\.0[^]*CC-BY-4\\.0[^]*CC-BY-SA-4\\.0"
+          }
+        },
+        "error": "bad_input"
+      },
+      {
+        "run": ["pack", "edit", "--license", "{\"license\":\"MIT\"}"],
+        "out": {
+          "error": {
+            "code": "bad_input",
+            "message": "re:CC0-1\\.0[^]*CC-BY-4\\.0[^]*CC-BY-SA-4\\.0"
+          }
+        },
+        "error": "bad_input"
+      },
+      { "run": ["pack", "show"], "out": { "release": { "license": "<none>" } } },
+      {
+        "run": ["pack", "edit", "--license", "\"cc0\""],
+        "out": { "release": { "license": "re:[Cc][Cc]0" } }
+      },
+      {
+        "run": [
+          "pack",
+          "edit",
+          "--license",
+          "You may use these models in this game and nowhere else."
+        ],
+        "out": { "release": { "license": "re:nowhere else" } }
+      }
+    ]
+  },
+  {
+    "name": "an older pack with the name of a licence",
+    "env": { "AUTOMODEL_PACK": "A new pack" },
+    "steps": [
+      { "write": { "${library}": { "copy": "fixtures/format-2" } } },
+      {
+        "write": {
+          "${library}/packs/00000003-0000-4000-8000-000000000001/pack.json": {
+            "set": { "release": { "license": "MIT" } }
+          }
+        }
+      },
+      {
+        "run": ["pack", "check"],
+        "exit": 8,
+        "out": { "license": "MIT", "warnings": { "$has": [{ "problem": "re:MIT" }] } }
+      },
+      { "run": ["pack", "edit", "--style", "Simple."], "out": { "release": { "license": "MIT" } } }
+    ]
+  },
+  {
+    "name": "the models to review are named",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      { "run": ["pack", "create", "Market"] },
+      {
+        "write": {
+          "Stall lamp.glb": { "copy": "fixtures/lantern.glb" },
+          "tree.glb": { "copy": "fixtures/tree.glb" }
+        }
+      },
+      { "run": ["model", "import", "Stall lamp.glb", "tree.glb"] },
+      {
+        "run": ["pack", "check"],
+        "exit": 8,
+        "out": {
+          "blockers": {
+            "$has": [
+              {
+                "names": { "$has": ["Stall lamp", "Tree"] },
+                "fix": "re:review start (?=[^]*[\"']Stall lamp[\"'])(?=[^]*Tree)"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a light that an object shuts in",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      { "run": ["pack", "create", "Market"] },
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(1, 1, 1).stand() };\n"
+        }
+      },
+      { "run": ["model", "plan", "Crate"] },
+      { "run": ["model", "build", "Crate", "--code", "@crate.ts"] },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "--add",
+          "[{\"model\":\"Crate\"}]",
+          "--lights",
+          "[{\"name\": \"Glow\", \"type\": \"point\", \"position\": [0, 0.5, 0], \"color\": \"#ffcc88\", \"intensity\": 20, \"distance\": 5, \"castShadow\": true}]"
+        ],
+        "out": { "notes": ["re:^(?=[^]*Glow)(?=[^]*Crate)(?=[^]*Body)(?![^]*castShadow)"] }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "--lights",
+          "[{\"name\": \"Glow\", \"type\": \"point\", \"position\": [0, 0.5, 0], \"color\": \"#ffcc88\", \"intensity\": 20, \"distance\": 5, \"castShadow\": false}]"
+        ],
+        "out": { "notes": ["re:^(?=[^]*Glow)(?=[^]*Crate)(?=[^]*Body)(?![^]*castShadow)"] }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "--lights",
+          "[{\"name\": \"Glow\", \"type\": \"point\", \"enabled\": false, \"position\": [0, 0.5, 0], \"color\": \"#ffcc88\", \"intensity\": 20, \"distance\": 5}]"
+        ],
+        "out": { "notes": "<none>" }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "--lights",
+          "[{\"name\": \"Glow\", \"type\": \"point\", \"position\": [0, 2, 0], \"color\": \"#ffcc88\", \"intensity\": 20, \"distance\": 5, \"castShadow\": true}]"
+        ],
+        "out": { "notes": "<none>" }
+      }
+    ]
+  },
+  {
+    "name": "the same, in a picture",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "needs": ["renderer"],
+    "steps": [
+      { "run": ["pack", "create", "Market"] },
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(1, 1, 1).stand() };\n"
+        }
+      },
+      { "run": ["model", "plan", "Crate"] },
+      { "run": ["model", "build", "Crate", "--code", "@crate.ts"] },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "--add",
+          "[{\"model\":\"Crate\"}]",
+          "--lights",
+          "[{\"name\": \"Glow\", \"type\": \"point\", \"position\": [0, 0.5, 0], \"color\": \"#ffcc88\", \"intensity\": 20, \"distance\": 5, \"castShadow\": true}]"
+        ]
+      },
+      {
+        "run": ["scene", "capture", "--width", "96", "--height", "64"],
+        "out": { "notes": ["re:^(?=[^]*Glow)(?=[^]*Crate)(?=[^]*Body)(?![^]*castShadow)"] },
+        "pictures": 1
+      }
+    ]
+  }
+]

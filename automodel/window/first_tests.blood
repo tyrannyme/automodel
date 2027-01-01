@@ -1,0 +1,74 @@
+namespace automodel.window
+// The packs of an old library, from the yes to the report. The engine's answers are written here by hand.
+
+fn hears_back(mut t: Auto, mut k: auto.look.Look, name: str, s: str) { let v = automodel.parsed(s.replace("'","\"")) ?? .Null; let tag = t.tag; t.out.clear(); t.answered(mut k,tag,name,v) }
+fn watches(mut t: Auto, mut k: auto.look.Look, s: str) { t.out.clear(); t.take(mut k,.Changed { value: automodel.parsed(s.replace("'","\"")) ?? .Null }) }
+fn asks(t: Auto) -> str { let l: Vec<str> = []; for c in t.out { l.push("${c.name} ${std.json.encode(c.input)}") }; std.text.join(l,"\n") }
+
+test "old packs are listed at once, come one after another, and only what went wrong is told" {
+    let t = shelf_of(); let k = auto.look.Look { w: 960.0, h: 600.0 }; t.old = .Some(Old { from: "/old", to: "/new", packs: 7, bytes: 1, free: 2 })
+    let _ = t.run_first(mut k,BRING); assert t.bringing && asks(t) == "#bring {\"from\":\"/old\",\"to\":\"/new\"}"; let _ = t.run_first(mut k,BRING); assert t.out.len() == 1
+    hears_back(mut t,mut k,"#bring","{'library':'/new'}"); assert asks(t) == "window_convert {\"from\":\"/old\"}" && t.bringing
+    hears_back(mut t,mut k,"window_convert","{'coming':{'left':7,'failed':0},'sort':'s1','older':2}"); assert !t.bringing && t.old is .None && asks(t).contains("window_packs")
+    let .Some(c) = t.coming.clone() else { assert false; return }; assert c.left == 7 && c.most == 7; assert t.rack.back.len() == 1
+    watches(mut t,mut k,"{'packs':[],'coming':{'left':3,'failed':1}}"); let .Some(c) = t.coming.clone() else { assert false; return }; assert c.left == 3 && c.most == 7 && t.out.len() == 0
+    watches(mut t,mut k,"{'coming':{'left':3,'failed':1,'waits':'The disk is full.'}}"); let .Some(c) = t.coming.clone() else { assert false; return }; assert c.waits == "The disk is full."
+    watches(mut t,mut k,"{'coming':{'left':0,'failed':1}}"); assert t.coming is .None && asks(t) == "window_convert {}"
+    hears_back(mut t,mut k,"window_convert","{'report':{'packs':6,'failed':[{'id':'x','name':'Boats','problem':'It is broken.'}],'leftOut':[]}}")
+    assert t.left is .None && asks(t) == ""; let _ = t.run_first(mut k,LEFT_SHOW); assert asks(t) == "window_convert {\"seen\":true}"; let .Some(l) = t.left.clone() else { assert false; return }; assert l.title == "Your packs are here" && l.lines == ["Boats couldn’t come: It is broken."]
+}
+test "the report waits for the pack that a start opens, and for other news" {
+    let t = shelf_of(); let k = auto.look.Look { w: 960.0, h: 600.0 }; t.opening = id_of(1); let report = "{'report':{'packs':6,'failed':[{'id':'x','name':'Boats','problem':'It is broken.'}],'leftOut':[{'name':'Carts','leftOut':['a file']}]}}"
+    t.word("window_convert",[]); hears_back(mut t,mut k,"window_convert",report); assert t.report.len() == 2 && k.told is .None && !t.pays(mut k)
+    t.opening = ""; k.tell("Sent.","",0)
+    assert !t.pays(mut k)
+    k.hush()
+    assert t.pays(mut k)
+    let .Some(x) = k.told.clone() else { assert false; return }
+    assert x.word == "See which"
+    assert x.id == LEFT_SHOW
+    k.hush(); assert !t.pays(mut k)
+}
+test "when all came as they were nothing is said" {
+    let t = shelf_of(); let k = auto.look.Look { w: 960.0, h: 600.0 }; t.word("window_convert",[]); hears_back(mut t,mut k,"window_convert","{'report':{'packs':7,'failed':[],'leftOut':[]}}"); assert t.left is .None; assert t.out.len() == 1
+    hears_back(mut t,mut k,"window_convert","{}"); assert t.left is .None && t.coming is .None && t.trouble == "" && t.out.len() == 0
+}
+test "a pack on its way shows its picture out of the old library" {
+    let p = Listed.of(automodel.parsed("{\"id\":\"${id_of(1)}\",\"name\":\"Boats\",\"coming\":true,\"window\":{\"cover\":\"c\",\"path\":\"/old/packs/a/captures/c.png\"}}")?); assert p.picture_in("/new/packs/a") == "/old/packs/a/captures/c.png"
+    let p = Listed.of(automodel.parsed("{\"id\":\"${id_of(1)}\",\"name\":\"Boats\",\"window\":{\"model\":\"m\",\"version\":\"v\"}}")?); assert p.picture_in("/new/packs/a") == "/new/packs/a/models/m/v.glb"
+}
+test "the options an older app was started with open the window, and a command stays one" {
+    assert without_the_browsers(["--force-device-scale-factor=1.5","--no-sandbox"]).len() == 0; assert without_the_browsers(["--script","a"]) == ["--script","a"]; assert without_the_browsers(["--help"]) == ["--help"]; assert without_the_browsers(["--no-sandbox","pack","list","--json"]) == ["pack","list","--json"]
+}
+fn lists(mut t: Auto, mut k: auto.look.Look, coming: bool) { let all: Vec<Listed> = []; for n in [1u64,2] { all.push(Listed.of(automodel.parsed("{\"id\":\"${id_of(n)}\",\"name\":\"Boats $n\",\"coming\":${coming && n == 2}}") ?? .Null)) }; t.out.clear(); t.take(mut k,.Packs { tag: t.tag, all, library: "/new" }) }
+test "a pack on its way comes first when it is opened, and opens when it is here" {
+    let t = shelf_of(); let k = auto.look.Look { w: 960.0, h: 600.0 }; t.listed_yet = true; let two = id_of(2); let want = "window_pack {\"pack\":\"$two\",\"wait\":false}"
+    lists(mut t,mut k,true); t.out.clear(); t.open_pack(mut k,two); assert asks(t) == want; hears_back(mut t,mut k,"window_pack","{'coming':true}"); assert t.expects == two && t.opening == two && asks(t) == ""
+    // another one that comes changes nothing
+    watches(mut t,mut k,"{'packs':['${id_of(1)}']}"); assert !asks(t).contains("window_pack "); watches(mut t,mut k,"{'packs':['$two']}"); assert asks(t).contains(want)
+    // not quite here, and then the list says that it is
+    hears_back(mut t,mut k,"window_pack","{'coming':true}"); lists(mut t,mut k,false); assert asks(t).contains("window_pack {\"pack\":\"$two\"}") && t.expects == ""
+    lists(mut t,mut k,true); t.open_pack(mut k,two); hears_back(mut t,mut k,"window_pack","{'coming':true}"); t.back_out(mut k); assert t.expects == "" && t.opening == ""
+    t.open_pack(mut k,two); hears_back(mut t,mut k,"window_pack","{'error':{'code':'not_found','message':'It isn’t in the old library any more.'}}"); assert t.expects == "" && t.opening == "" && t.trouble != ""
+}
+test "while the old packs are being counted the window doesn’t call the library empty" {
+    let t = Auto {}; let k = auto.look.Look { w: 960.0, h: 600.0 }; t.take(mut k,.Packs { tag: t.tag, all: [], library: "/new" }); assert t.seeks && asks(t).contains("#old")
+    hears_back(mut t,mut k,"#old","{'from':'/old','library':'/new','packs':7,'bytes':1,'freeBytes':2}"); assert !t.seeks && t.offers() && t.out.len() == 0
+    let _ = t.run_first(mut k,BRING_NOT); assert t.old is .None && asks(t) == "#empty {}"
+}
+test "packs that share the disk come unasked and without a word" {
+    let t = Auto {}; let k = auto.look.Look { w: 960.0, h: 600.0 }; t.take(mut k,.Packs { tag: t.tag, all: [], library: "/new" })
+    hears_back(mut t,mut k,"#old","{'from':'/old','library':'/new','packs':7,'bytes':9,'freeBytes':2,'shares':true}"); assert asks(t) == "#bring {\"from\":\"/old\",\"to\":\"/new\"}" && t.bringing && !t.offers()
+    hears_back(mut t,mut k,"#bring","{'library':'/new'}"); hears_back(mut t,mut k,"window_convert","{'coming':{'left':7,'failed':0,'shares':true},'sort':'s1','older':2}"); assert t.old is .None && k.told is .None && t.rack.back.len() == 1
+    let .Some(c) = t.coming.clone() else { assert false; return }; assert c.shares
+    watches(mut t,mut k,"{'coming':{'left':0,'failed':0}}"); hears_back(mut t,mut k,"window_convert","{'report':{'packs':7,'failed':[],'leftOut':[{'name':'Boats','leftOut':['a file']}]}}"); assert t.report.len() == 0 || !t.pays(mut k); assert k.told is .None && asks(t) == "window_convert {\"seen\":true}"
+}
+test "the question says what the packs take, and how much is missing" {
+    let o = Old { from: "/old", to: "/new", packs: 294, bytes: 33760000000, free: 200000000000 }; assert o.takes() == "Bringing them here takes 33.8 GB." && o.fits()
+    o.free = 20000000000; assert !o.fits(); assert o.takes() == "Bringing them here takes 33.8 GB, and this disk has 20 GB free. Make 13.8 GB more room, then look again."
+    o.packs = 1; o.shares = true; assert o.fits() && o.takes() == "Bringing it here takes almost no room."
+}
+test "a release shows a scene that has something in it" {
+    let t = Auto {}; t.pack = Pack.of(automodel.parsed("{\"id\":\"p\",\"pack\":{\"scenes\":[{\"id\":\"a\",\"name\":\"Playground\",\"objects\":[]},{\"id\":\"b\",\"name\":\"Hidden\",\"objects\":[{\"hidden\":true}]}]}}")?); assert t.release_scene() is .None
+    t.pack = Pack.of(automodel.parsed("{\"id\":\"p\",\"pack\":{\"release\":{\"scene\":\"a\"},\"scenes\":[{\"id\":\"a\",\"name\":\"Playground\",\"objects\":[]},{\"id\":\"b\",\"name\":\"Shop\",\"objects\":[{}]}]}}")?); assert t.release_scene() == .Some(1)
+}

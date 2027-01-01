@@ -1,0 +1,58 @@
+namespace automodel
+
+fn scatter(mut seed: u64,e: std.json.Value) -> auto.stage.V3 {
+    let axis=if has(e,"dir") { xyz(e,"dir").unit() } else { auto.stage.v3(0.0,1.0,0.0) }
+    let u=axis.cross(if std.f32.abs(axis.z)<0.9 { auto.stage.v3(0.0,0.0,1.0) } else { auto.stage.v3(1.0,0.0,0.0) }).unit()
+    let v=axis.cross(u)
+    let spread=decimal(e,"spread").to_f32()*std.f32.PI/180.0
+    let cos=1.0-random_fraction(mut seed)*(1.0-std.f32.cos(spread))
+    let sin=std.f32.sqrt(std.f32.max(0.0,1.0-cos*cos))
+    let (a,b)=std.f32.sin_cos(random_fraction(mut seed)*2.0*std.f32.PI)
+    axis.times(cos).plus(u.times(a*sin)).plus(v.times(b*sin))
+}
+
+fn emit_tick(mut fx: Player,e: std.json.Value,i: u64,m: Mount,tick: u64,amount: u64) fails { Problem } {
+    let period=field(fx.effect,"loop").as_u64() ?? 0
+    let time=if period>0 { tick%period } else { tick }
+    let start=field(e,"at").as_u64() ?? 0
+    let span=field(e,"for").as_u64() ?? 0
+    let every=field(e,"every").as_u64() ?? 1
+    if every==0 || span>3600 || start>3600 { fail bad("Invalid particle schedule") }
+    if amount==0 || (time==0 && (start!=0 || span!=period || period==0)) { fx.clock[i].trail=0 }
+    if amount==0 || time<start || time>=start+std.num.max(span,1u64) || (time-start)%every!=0 { return }
+    let count=field(e,"count").as_u64() ?? 1
+    if count>200 || amount>1000 { fail bad("Invalid particle count") }
+    let joined=fx.clock[i].trail!=0
+    if !joined { fx.serial+=1; fx.clock[i].trail=fx.serial }
+    let credit=fx.clock[i].credit+count*amount
+    fx.clock[i].credit=credit%1000
+    let n=credit/1000
+    let local=string(e,"space")=="local"
+    let inherit=decimal(e,"inherit").to_f32()*0.001
+    let area=xyz(e,"area")
+    for j in 0..n {
+        let seed=(fx.seed+i*2654435761+fx.clock[i].number*16807)%4294967296
+        fx.clock[i].number+=1
+        let dir=scatter(mut seed,e)
+        let speed=dir.times(choose(mut seed,e,"speed").round()*0.001*fx.size)
+        let delta=auto.stage.v3(area.x*(2.0*random_fraction(mut seed)-1.0),area.y*(2.0*random_fraction(mut seed)-1.0),area.z*(2.0*random_fraction(mut seed)-1.0))
+        let at=xyz(e,"offset").plus(delta).times(0.001*fx.size)
+        let inherited=auto.stage.V3 {}
+        if !local {
+            inherited=m.speed.times(inherit)
+            at=bone_column(m.pose,12).plus(turned_vector(m.pose,at))
+            speed=turned_vector(m.pose,speed).plus(inherited)
+            if joined && span>0 { at=at.minus(m.speed.times(every.to_f32()*(n-1-j).to_f32()/n.to_f32()*(1.0-inherit)/60.0)) }
+        }
+        let trail=fx.clock[i].trail
+        birth(mut fx,string(e,"kind"),at,speed,inherited,local,trail,seed,1.0,m)?
+    }
+}
+
+fn play_tick(mut fx: Player,m: Mount,tick: u64,amount: u64,wind: auto.stage.V3) fails { Problem } {
+    let old=move fx.live
+    fx.live=[]
+    while !old.is_empty() { let p=old.pop() ?? break; advance(mut fx,move p,m,wind)? }
+    let emit=rows(fx.effect,"emit")
+    for i in 0..emit.len() { emit_tick(mut fx,emit[i],i,m,tick,amount)? }
+}

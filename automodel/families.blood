@@ -1,0 +1,80 @@
+namespace automodel
+
+fn last_delivery(p: std.json.Value) -> str {
+    let latest=""
+    let version=""
+    for r in rows(p,"releases") {
+        let when=string(r,"createdAt")
+        if when.cmp(latest)!=.Less { latest=when.clone(); version=string(r,"version") }
+    }
+    version
+}
+
+fn ahead(a: std.json.Value,b: std.json.Value) -> bool {
+    let x=string(a,"release").split(".")
+    let y=string(b,"release").split(".")
+    if has(a,"release")!=has(b,"release") { return has(a,"release") }
+    for i in 0..std.num.max(x.len(),y.len()) {
+        let left=if i<x.len() { std.num.parse_u64(x[i]) ?? 0 } else { 0u64 }
+        let right=if i<y.len() { std.num.parse_u64(y[i]) ?? 0 } else { 0u64 }
+        if left!=right { return left>right }
+    }
+    if index_of(a,"_versions")!=index_of(b,"_versions") { return index_of(a,"_versions")>index_of(b,"_versions") }
+    if string(a,"updatedAt")!=string(b,"updatedAt") { return string(a,"updatedAt").cmp(string(b,"updatedAt"))==.Greater }
+    string(a,"id").cmp(string(b,"id"))==.Less
+}
+
+fn behind(id: str) -> std.json.Value {
+    let place=object()
+    put(mut place,"olderOf",text(id))
+    place
+}
+
+fn front_of(items: [std.json.Value],item: std.json.Value) -> std.json.Value {
+    if has(item,"olderOf") {
+        if find_by(items,"id",string(item,"olderOf")) is .Some(front) && !has(front,"olderOf") { return front.to_owned() }
+    }
+    item.clone()
+}
+
+// Match versions under their model, so identical names and duplicated
+// timestamps alone can never hide a pack.
+fn earlier_copy(a: std.json.Value,b: std.json.Value) -> bool {
+    if string(a,"createdAt")!=string(b,"createdAt") { return false }
+    let versions=Set.new<str>()
+    let models=Set.new<str>()
+    for m in rows(b,"models") {
+        let id=string(m,"id")
+        let _=models.insert(id.clone())
+        for v in rows(m,"versions") { let _=versions.insert("$id/${string(v,"id")}") }
+    }
+    let any=false
+    for m in rows(a,"models") {
+        let id=string(m,"id")
+        let _=models.remove(id)
+        for v in rows(m,"versions") {
+            if !versions.contains("$id/${string(v,"id")}") { return false }
+            any=true
+        }
+    }
+    any && (models.len()==0 || !rows(a,"releases").is_empty())
+}
+
+fn promote_after_delete(mut engine: Engine,id: str,p: std.json.Value,mut result: std.json.Value) needs { Host } fails { Problem } {
+    let broken=list()
+    let all=pack_index(mut engine,"",mut broken,true)?
+    let next=object()
+    for row in all {
+        if string(row,"olderOf")==id && (!has(next,"id") || ahead(row,next)) { next=row.clone() }
+    }
+    if !has(next,"id") { publish("${engine.library}/packs/$id","${engine.library}/packs/.gone-$id")?; return }
+    let steps=list()
+    for row in all {
+        if string(row,"olderOf")!=id { continue }
+        let place=if string(row,"id")==string(next,"id") { project(p,"project") } else { behind(string(next,"id")) }
+        sort_step(mut steps,row,place)
+    }
+    write_sort(engine.library,steps,.Null,id)?
+    announce_sort(mut engine,steps)
+    put(mut result,"front",project(next,"id name"))
+}

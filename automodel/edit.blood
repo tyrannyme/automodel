@@ -1,0 +1,130 @@
+namespace automodel
+
+fn object() -> std.json.Value { .Object { keys: std.buf.new<str>(), values: std.buf.new<std.json.Value>() } }
+fn list() -> std.json.Value { .List { items: std.buf.new<std.json.Value>() } }
+fn text(s: str) -> std.json.Value { .Str(s.clone()) }
+
+fn put(mut v: std.json.Value, key: str, move value: std.json.Value) {
+    match move v {
+        .Object { keys, values } => {
+            for i in 0..keys.len() {
+                if keys.get(i) == key { values.set(i, move value); v = .Object { keys, values }; return }
+            }
+            keys.push(key.clone())
+            values.push(move value)
+            v = .Object { keys, values }
+        }
+        other => v = move other
+    }
+}
+
+fn append(mut v: std.json.Value, move item: std.json.Value) {
+    match move v {
+        .List { items } => { items.push(move item); v = .List { items } }
+        other => v = move other
+    }
+}
+
+fn drop_key(mut v: std.json.Value, key: str) {
+    if v.get_view(key).is_none() { return }
+    let result = object()
+    if v is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if keys.get(i) != key { put(mut result, keys.get(i), values.get(i).clone()) }
+        }
+    }
+    v = move result
+}
+
+fn merge(mut v: std.json.Value, other: std.json.Value) {
+    if other is .Object { keys, values } {
+        for i in 0..keys.len() { put(mut v, keys.get(i), values.get(i).clone()) }
+    }
+}
+
+fn parsed(s: str) -> std.json.Value fails { Problem } {
+    try { std.json.Value.parse(s)? } catch { _ => fail Problem { code: "bad_input", message: "Expected JSON" } }
+}
+
+fn num(n: u64) -> std.json.Value { std.json.Value.from_u64(n) }
+fn quoted(s: str) -> str { std.json.encode(s) }
+
+// A space-separated projection, with old=new for fields that change names.
+fn project(v: std.json.Value, fields: str) -> std.json.Value {
+    let result = object()
+    for pair in fields.split(" ") {
+        let keys = pair.split("=")
+        if v.get_view(keys[0]) is .Some(x) && !x.is_null() { put(mut result, keys[keys.len()-1], x.to_owned()) }
+    }
+    result
+}
+
+fn has(v: std.json.Value, key: str) -> bool {
+    if v.get_view(key) is .Some(x) { return !x.is_null() }
+    false
+}
+
+fn yes(v: std.json.Value, key: str, fallback: bool = false) -> bool {
+    if v.get_view(key) is .Some(x) { return x.as_bool() ?? fallback }
+    fallback
+}
+
+fn decimal(v: std.json.Value, key: str, fallback: f64 = 0.0) -> f64 {
+    if v.get_view(key) is .Some(x) { return x.as_f64() ?? fallback }
+    fallback
+}
+
+fn real(n: f64) -> std.json.Value { std.json.Value.from_f64(n) }
+
+fn maybe(mut v: std.json.Value, key: str, move value: std.json.Value) {
+    if value.is_null() || (value.is_str() || value.is_object() || value.is_array()) && value.len() == 0 { return }
+    put(mut v, key, move value)
+}
+
+fn find_by(items: [std.json.Value], key: str, value: str) -> Option<view std.json.Value> from { items } {
+    for item in items { if string(item, key) == value { return .Some(item) } }
+    .None
+}
+
+fn hash(bytes: [u8]) -> str { std.enc.hex_str(std.crypto.sha256(bytes)) }
+
+fn array_of(move items: Vec<std.json.Value>) -> std.json.Value {
+    let a = list()
+    for item in move items { append(mut a,move item) }
+    a
+}
+
+fn items_result(move items: std.json.Value) -> std.json.Value {
+    let result = object()
+    put(mut result,"items",move items)
+    result
+}
+
+fn replace_row(mut p: std.json.Value, key: str, at: u64, move item: std.json.Value) {
+    let updated = list()
+    let rows_before = rows(p,key)
+    for i in 0..rows_before.len() {
+        if i == at { append(mut updated,item.clone()) }
+        else { append(mut updated,rows_before[i].clone()) }
+    }
+    if at >= rows_before.len() { append(mut updated,move item) }
+    put(mut p,key,move updated)
+}
+
+fn required_string(input: std.json.Value,key: str) -> str fails { Problem } {
+    let value = string(input,key)
+    if value.trim() == "" { fail bad("Give a value for ${flag_name(key)}.") }
+    value
+}
+
+fn adjust(mut out: std.json.Value, input: std.json.Value, key: str, dest: str) {
+    if input.get_view(key) is .Some(x) {
+        if x.is_null() || (x.is_str() && x.len() == 0) { drop_key(mut out,dest) }
+        else { put(mut out,dest,x.to_owned()) }
+    }
+}
+
+fn among(items: [std.json.Value],value: std.json.Value) -> bool {
+    for item in items { if item==value { return true } }
+    false
+}

@@ -1,0 +1,358 @@
+// What a scene has besides its objects: sky, ground, weather, water, effects, the finish and its lamps.
+// Every value a person can set stands once in `all_knobs`, with where it is in the scene.
+namespace automodel.window
+
+const KNOBS: u32 = 1000                  // the ids of the knobs, in the order of the list
+/// A value of the scene that is set with a slider, a number or a colour.
+struct Knob { key: str, name: str, at: Vec<str>, axis: u64 = ALONE, least: f64 = 0.0, most: f64 = 1.0, or: f64 = 0.0, by: f64 = 0.05, tint: str = "" }
+const ALONE: u64 = 9
+fn slide(key: str, name: str, at: str, least: f64, most: f64, or: f64, by: f64) -> Knob { Knob { key: key.clone(), name: name.clone(), at: at.split("/"), least, most, or, by } }
+fn tint(key: str, name: str, at: str, or: str) -> Knob { Knob { key: key.clone(), name: name.clone(), at: at.split("/"), tint: or.clone() } }
+fn axes(mut l: Vec<Knob>, key: str, name: str, at: str, n: u64, least: f64, most: f64) { for i in 0..n { l.push(Knob { key: "$key$i", name: name.clone(), at: at.split("/"), axis: i, least, most, by: 0.05 }) } }
+// `*` is the lamp, the drift or the effect that is picked
+fn all_knobs() -> Vec<Knob> {
+    let l: Vec<Knob> = [
+        slide("sun","Sun","look/sun/intensity",0.0,5.0,1.7,0.05), slide("shade","Shade","look/ambient/intensity",0.0,3.0,1.0,0.05), slide("fog","Fog","look/fog/density",0.0,0.08,0.0,0.002)
+        slide("soft","Soft","look/sun/softness",0.0,4.0,1.0,0.1), slide("exposure","Bright","look/exposure",0.25,3.0,1.0,0.05)
+        tint("sun color","Sun","look/sun/color","#ffffff"), tint("shade color","Shade","look/ambient/sky","#ffffff"), tint("under color","From below","look/ambient/ground","#c3c4c7")
+        tint("behind","Backdrop","look/background","#3a3a3d")
+        tint("top","Top","look/gradient/top","#82b9dd"), tint("horizon","Horizon","look/gradient/horizon","#d7e8ee"), slide("clouds","Clouds","look/gradient/clouds",0.0,1.0,0.0,0.05), slide("cloud seed","Pattern","look/gradient/cloudSeed",0.0,9999.0,0.0,1.0), slide("stars","Stars","look/gradient/stars",0.0,1.0,0.0,0.05)
+        slide("photo turn","Turn","look/sky/rotation",-180.0,180.0,0.0,5.0), slide("photo power","Light","look/sky/intensity",0.0,4.0,1.0,0.05), slide("photo blur","Blur","look/sky/blur",0.0,1.0,0.0,0.05)
+        tint("floor","Colour","look/floor/color","#d9d9dc")
+        slide("land width","Width","terrain/width",0.25,50.0,10.0,0.25), slide("land depth","Depth","terrain/depth",0.25,50.0,8.0,0.25), slide("land thick","Thick","terrain/thickness",0.05,5.0,0.35,0.05), tint("land top","Top","terrain/topColor","#94a776"), tint("land side","Sides","terrain/sideColor","#87734f")
+        slide("hills","Hills","terrain/hills/height",0.0,3.0,0.0,0.05), slide("hill size","Size","terrain/hills/scale",0.5,20.0,4.0,0.5), slide("hill seed","Pattern","terrain/hills/seed",0.0,9999.0,1.0,1.0)
+        slide("water width","Width","water/width",0.25,50.0,14.0,0.25), slide("water depth","Depth","water/depth",0.25,50.0,12.0,0.25), slide("level","Height","water/level",-2.0,3.0,-0.12,0.02), slide("clear","Dense","water/opacity",0.2,1.0,0.75,0.05), tint("water","Colour","water/color","#58aab1")
+        slide("shot width","Width","shots/*/width",64.0,4096.0,1280.0,1.0), slide("shot height","Height","shots/*/height",64.0,4096.0,720.0,1.0)
+        tint("fog color","Colour","look/fog/color","#ffffff")
+        slide("count","Amount","particles/*/count",1.0,1000.0,100.0,10.0), slide("grain","Size","particles/*/size",0.01,0.5,0.1,0.01), slide("speed","Speed","particles/*/speed",0.0,3.0,0.8,0.05), tint("grain color","Colour","particles/*/color","#ffffff"), slide("grain seed","Pattern","particles/*/seed",0.0,9999.0,1.0,1.0)
+        slide("effect size","Size","effects/*/size",0.0,5.0,1.0,0.05), slide("effect amount","Amount","effects/*/amount",0.0,1.0,1.0,0.05)
+        slide("corners","Power","look/post/ambientOcclusion",0.0,2.0,0.6,0.05), slide("corner reach","Reach","look/post/aoRadius",0.01,2.0,0.25,0.01), slide("glow","Power","look/post/bloomStrength",0.0,2.0,0.25,0.05), slide("glow from","From","look/post/bloomThreshold",0.0,3.0,1.0,0.05), slide("glow wide","Spread","look/post/bloomRadius",0.0,1.0,0.45,0.05)
+        slide("edges","Edges","look/post/vignette",0.0,1.0,0.18,0.02), slide("full","Colour","look/post/saturation",0.0,2.0,1.0,0.05), slide("contrast","Contrast","look/post/contrast",0.5,1.5,1.0,0.05)
+        slide("focus","Focus","look/post/focusDistance",0.1,200.0,10.0,0.1), slide("lens","Lens","look/post/aperture",0.0,1.0,0.35,0.05), slide("blur","Blur","look/post/maxBlur",0.0,40.0,16.0,1.0)
+        tint("lamp color","Colour","lights/*/color","#ffba70"), slide("power","Power","lights/*/intensity",0.0,100.0,12.0,1.0), slide("reach","Reach","lights/*/distance",0.25,30.0,6.0,0.25), slide("cone","Cone","lights/*/angle",3.0,90.0,36.0,1.0), slide("edge","Edge","lights/*/penumbra",0.0,1.0,0.6,0.05), slide("decay","Falloff","lights/*/decay",1.0,2.0,2.0,0.05)
+        slide("row count","How many","rows/count",2.0,200.0,4.0,1.0), slide("row columns","In a row","rows/columns",0.0,200.0,0.0,1.0), slide("row space","Apart","rows/space",0.01,1000.0,1.0,0.05), slide("row depth","Deep","rows/depth",0.01,1000.0,1.0,0.05), slide("row radius","Radius","rows/radius",0.01,1000.0,1.0,0.05)
+        slide("row offset","Place","rows/offset",0.0,2.0,0.0,0.05), slide("row turn","Turn","rows/turn",0.0,180.0,0.0,5.0), slide("row size","Size","rows/size",0.0,90.0,0.0,5.0)
+    ]
+    axes(mut l,"land at","Place","terrain/center",2,-100.0,100.0); axes(mut l,"water at","Place","water/center",2,-100.0,100.0); axes(mut l,"grain at","Place","particles/*/center",3,-100.0,100.0); axes(mut l,"grain box","Room","particles/*/bounds",3,0.1,50.0); axes(mut l,"lamp at","Place","lights/*/position",3,-100.0,100.0); axes(mut l,"lamp to","Aim","lights/*/target",3,-100.0,100.0); axes(mut l,"effect at","Place","effects/*/position",3,-100.0,100.0)
+    l
+}
+/// What someone does to a knob right now: the hand holds it, or it is being typed.
+struct Turning { id: u32, held: bool, from: f64 = 0.0, x: f32 = 0.0, typed: Option<str> = .None, until: u64 = 0 }
+
+fn is_knob(id: u32) -> bool { id >= KNOBS && id < KNOBS+500 }
+fn Auto.knob(t: Auto, key: str) -> (u32,Knob) { for i in 0..t.knobs.len() { if t.knobs[i].key == key { return (KNOBS+i.to_u32(),t.knobs[i].clone()) } }; (0,Knob { key: "", name: "", at: [] }) }
+fn Auto.path(t: Auto, q: Knob) -> Vec<str> { let l = q.at.clone(); for i in 0..l.len() { if l[i] == "*" { l[i] = match l[0] { "lights" => t.lamp_id(), "particles" => t.world.drift.clone(), "shots" => t.world.shot.clone(), _ => t.world.effect.clone() } } }; l }
+fn Auto.root(t: Auto, name: str) -> std.json.Value { match name { "look" => t.world.look.clone(), "terrain" => t.world.terrain.clone(), "water" => t.world.water.clone(), "lights" => t.world.lights.clone(), "particles" => t.world.drifts.clone(), "effects" => t.world.effects.clone(), "shots" => t.world.shots.clone(), "rows" => t.copies.form.clone(), _ => .Null } }
+fn Auto.value_at(t: Auto, at: Vec<str>) -> std.json.Value {
+    let v = t.root(at[0])
+    for i in 1..at.len() { let next: std.json.Value = .Null; if v is .List { .. } { for x in listed(v) { if automodel.string(x,"id") == at[i] { next = x.clone() } } } else { next = automodel.field(v,at[i]) }; v = next }
+    v
+}
+/// In the window alone, until it is kept.
+fn Auto.try_value(mut t: Auto, at: Vec<str>, now: std.json.Value) {
+    let i = std.u64.MAX; let was: std.json.Value = .Null; let v = t.root(at[0])
+    if at.len() == 1 { v = now.clone() } else { let rest: Vec<str> = []; for j in 1..at.len() { rest.push(at[j].clone()) }; let _ = automodel.reach(mut v,rest,0,now,mut i,mut was) }
+    match at[0] { "look" => t.world.look = v, "terrain" => t.world.terrain = v, "water" => t.world.water = v, "lights" => t.world.lights = v, "particles" => t.world.drifts = v, "shots" => t.world.shots = v, "rows" => t.copies.form = v, _ => t.world.effects = v }
+    t.freshen(at[0])
+}
+fn Auto.freshen(mut t: Auto, root: str) {
+    match root { "rows" => { t.stand(); return }, "terrain" | "water" => { t.world.due = true; t.world.low = -0.02; if automodel.has(t.world.terrain,"thickness") { t.world.low -= automodel.decimal(t.world.terrain,"thickness").to_f32() } }, "lights" => { t.world.lamps = lamps_of(t.world.lights); if t.shows_lamps() { t.stand() } }, _ => () }
+    if t.world.open { t.light_up() }
+}
+fn lamps_of(l: std.json.Value) -> [auto.stage.Lamp; 12] { let o = automodel.object(); automodel.put(mut o,"lights",l.clone()); automodel.scene_lamps(o) }
+fn Auto.knob_now(t: Auto, q: Knob) -> f64 {
+    let v = t.value_at(t.path(q)); if q.axis != ALONE { let l = listed(v); return if q.axis < l.len() { l[q.axis].as_f64() ?? q.or } else { q.or } }
+    v.as_f64() ?? q.or
+}
+fn Knob.tidy(q: Knob, v: f64) -> f64 { let n = std.f64.round(std.f64.round(v/q.by)*q.by*10000.0)/10000.0; std.num.max<f64>(q.least,std.num.min<f64>(q.most,n)) }
+fn Auto.turn_to(mut t: Auto, q: Knob, v: f64) {
+    let at = t.path(q); let v = std.num.max<f64>(q.least,std.num.min<f64>(q.most,v))
+    if q.axis == ALONE { t.try_value(at,if q.by >= 1.0 && v >= 0.0 && v == std.f64.round(v) { automodel.num(v.to_u64()) } else { automodel.real(v) }); if q.key == "photo turn" || q.key == "photo power" { t.sun_along() }; return }
+    let l = listed(t.value_at(at)); let o: Vec<f64> = []; for x in l { o.push(x.as_f64() ?? 0.0) }; if q.axis < o.len() { o[q.axis] = v }; t.try_value(at,numbers_of(o_values(o)))
+}
+fn o_values(l: Vec<f64>) -> Vec<std.json.Value> { let o: Vec<std.json.Value> = []; for v in l { o.push(automodel.real(v)) }; o }
+/// What was tried is kept: one step to undo.
+fn Auto.keep_knob(mut t: Auto) {
+    let .Some(s) = t.turning.clone() else { return }; t.turning = .None; t.world.lit = false; let q = t.knobs[(s.id-KNOBS).to_u64()].clone(); let at = t.path(q); if at[0] == "rows" { return }
+    // what it is in may not be there yet, like the hills of flat land
+    let raw = t.raw_scene(t.world.id); while at.len() > 1 { let up: Vec<str> = []; for i in 0..at.len()-1 { up.push(at[i].clone()) }; if found_at(raw,up) { break }; at = up }
+    let l: Vec<(Vec<str>,std.json.Value)> = [(at.clone(),t.value_at(at))]; if q.key == "photo turn" || q.key == "photo power" { let sun = t.value_at(["look","sun"]); if !sun.is_null() { l.push((["look","sun"],sun)) } }; t.change_world(small(q.name),l)
+}
+fn listed(v: std.json.Value) -> Vec<std.json.Value> { let l: Vec<std.json.Value> = []; if v is .List { items } { for x in items.view_of() { l.push(x.clone()) } }; l }
+fn found_at(v: std.json.Value, at: Vec<str>) -> bool {
+    let v = v.clone()
+    for a in at { let next: std.json.Value = .Null; if v is .List { .. } { for x in listed(v) { if automodel.string(x,"id") == a { next = x.clone() } } } else { next = automodel.field(v,a) }; if next.is_null() { return false }; v = next }
+    true
+}
+fn Auto.on_knob(mut t: Auto, mut k: auto.look.Look, d: auto.look.Do) {
+    let id = match d { .Write { id, text: _ } => id, .Touch { id, touch: _ } => id, .Enter { id } => id, _ => 0 }; let n = (id-KNOBS).to_u64(); if n >= t.knobs.len() || t.world.id == "" { return }
+    if t.turning.clone() is .Some(s) { if s.id != id { t.keep_knob() } }
+    let q = t.knobs[n].clone()
+    match d {
+        .Touch { id: _, touch } => match touch.hand {
+            .Down => { if t.turning is .Some(_) { t.keep_knob() }; t.world.lit = true; t.turning = .Some(Turning { id, held: true, from: t.knob_now(q), x: touch.x }); if q.tint == "" && q.slides() { t.turn_to(q,q.tidy(q.least+touch.share().to_f64()*(q.most-q.least))) } }
+            .Drag => if t.turning.clone() is .Some(s) { if q.tint == "" { t.turn_to(q,q.tidy(if q.slides() { q.least+touch.share().to_f64()*(q.most-q.least) } else { s.from+(touch.x-s.x).to_f64()*0.02*std.num.max<f64>(1.0,q.by*5.0) })) } }
+            .Up => t.keep_knob()
+            _ => ()
+        }
+        .Write { id: _, text } => {
+            if q.tint != "" {
+                // the first half of a typed colour is a colour too, so it is kept after a pause
+                let held = false; if t.turning is .Some(s) { held = s.held }; if !held { t.world.lit = true; t.turning = .Some(Turning { id, held: false, typed: .Some(text.clone()), until: k.now+900000000 }); k.again(910) }
+                t.try_value(t.path(q),automodel.text(text)); return
+            }
+            t.world.lit = true; t.turning = .Some(Turning { id, held: false, typed: .Some(text.clone()), until: k.now+900000000 }); k.again(910)
+            let v = try { std.num.parse_f64(text.trim())? } catch { _ => return }; t.turn_to(q,v)
+        }
+        .Enter { id: _ } => { t.keep_knob(); k.let_go() }
+        _ => ()
+    }
+}
+fn Knob.slides(q: Knob) -> bool { q.at[0] != "shots" && !(q.at[0] == "rows" && !["row offset","row turn","row size"].any({ x => x == q.key })) && q.axis == ALONE && !(q.by == 1.0 && q.most > 9000.0) && !(q.at.len() == 2 && q.most == 50.0) }
+
+// ---- switches
+fn default_of(what: u32) -> std.json.Value {
+    let s = match what {
+        SW_SKY => r##"{"top":"#82b9dd","horizon":"#d7e8ee","clouds":0.35,"stars":0,"cloudSeed":0}"##
+        SW_LAND => r##"{"shape":"disc","width":10,"depth":8,"thickness":0.35,"center":[0,0],"topColor":"#94a776","sideColor":"#87734f"}"##
+        SW_WATER => r##"{"shape":"disc","width":14,"depth":12,"center":[0,0],"level":-0.12,"color":"#58aab1","opacity":0.75}"##
+        _ => r##"{"enabled":true,"bloomStrength":0.2,"bloomThreshold":1,"bloomRadius":0.4,"ambientOcclusion":0.7,"aoRadius":0.25,"vignette":0.1,"saturation":1,"contrast":1,"depthOfField":false,"focusDistance":10,"aperture":0.35,"maxBlur":16}"##
+    }
+    try { automodel.parsed(s)? } catch { _ => automodel.object() }
+}
+fn Auto.switched_on(t: Auto, n: u32) -> bool {
+    let l = t.world.look
+    match n {
+        SW_SKY => !automodel.field(l,"gradient").is_null() || !automodel.field(l,"sky").is_null()
+        SW_FLOOR => automodel.string(automodel.field(l,"floor"),"show","none") != "none"
+        SW_LINES => automodel.string(automodel.field(l,"floor"),"show","none") == "grid"
+        SW_LAND => !t.world.terrain.is_null()
+        SW_WATER => !t.world.water.is_null()
+        SW_FOG => automodel.decimal(automodel.field(l,"fog"),"density") > 0.0
+        SW_FINISH => automodel.yes(automodel.field(l,"post"),"enabled")
+        SW_BLUR => automodel.yes(automodel.field(l,"post"),"depthOfField")
+        SW_SEEN => automodel.yes(automodel.field(l,"sky"),"visible")
+        SW_MODELS => automodel.yes(automodel.field(l,"sky"),"lightsModels")
+        SW_LAMP => automodel.yes(t.lamp_raw(),"enabled",true)
+        SW_CASTS => automodel.yes(t.lamp_raw(),"castShadow")
+        SW_BUILDS => t.shown_in()
+        _ => false
+    }
+}
+/// Off and on again, a part is as it was before.
+fn Auto.throw_switch(mut t: Auto, n: u32) {
+    let on = !t.switched_on(n); let name = if on { "on" } else { "off" }
+    match n {
+        SW_BUILDS => t.show_builds()
+        SW_FLOOR => t.change_world("ground $name",[(["look","floor","show"],automodel.text(if on { "plain" } else { "none" }))])
+        SW_LINES => t.change_world("grid $name",[(["look","floor","show"],automodel.text(if on { "grid" } else { "plain" }))])
+        SW_FOG => { let was = t.put_by.get_cloned("${t.world.id} fog") ?? automodel.real(0.015); if !on { t.put_by.insert("${t.world.id} fog",automodel.field(automodel.field(t.world.look,"fog"),"density")) }; t.change_world("fog $name",[(["look","fog","density"],if on { was } else { automodel.num(0) })]) }
+        SW_BLUR => t.change_world("blur $name",[(["look","post","depthOfField"],.Bool(on))])
+        SW_SEEN => t.change_world("sky behind $name",[(["look","sky","visible"],.Bool(on))])
+        SW_MODELS => t.change_world("light on models $name",[(["look","sky","lightsModels"],.Bool(on))])
+        SW_LAMP => t.change_world("lamp $name",[(["lights",t.lamp_id(),"enabled"],.Bool(on))])
+        SW_CASTS => t.change_world("lamp’s shadows $name",[(["lights",t.lamp_id(),"castShadow"],.Bool(on))])
+        SW_FINISH => if automodel.has(t.world.look,"post") { t.change_world("finish $name",[(["look","post","enabled"],.Bool(on))]) } else { t.change_world("finish on",[(["look","post"],default_of(n))]) }
+        SW_SKY => {
+            let l: Vec<(Vec<str>,std.json.Value)> = []
+            for part in ["gradient","sky"] { let key = "${t.world.id} $part"; if on { if t.put_by.get_cloned(key) is .Some(v) { if !v.is_null() { l.push((["look",part.clone()],v)) } } } else { t.put_by.insert(key,automodel.field(t.world.look,part)); l.push((["look",part.clone()],.Null)) } }
+            if l.len() == 0 { l.push((["look","gradient"],default_of(n))) }; t.change_world("sky $name",l)
+        }
+        SW_LAND | SW_WATER => {
+            let part = if n == SW_LAND { "terrain" } else { "water" }; let key = "${t.world.id} $part"; if !on { t.put_by.insert(key.clone(),t.root(part)) }
+            let new = t.put_by.get_cloned(key) ?? default_of(n); if n == SW_WATER && t.world.terrain.is_null() && t.switched_on(SW_FLOOR) && automodel.decimal(new,"level") < 0.01 { automodel.put(mut new,"level",automodel.real(0.02)) }        // the ground would hide it
+            t.change_world("$part $name",[([part.clone()],if on { new } else { .Null })])
+        }
+        _ => ()
+    }
+}
+
+// ---- lamps, drifts and effects: each has a list, and one of them is picked
+fn Auto.lamp_id(t: Auto) -> str { if t.world.lamp.contains(" ") { t.world.lamp.split(" ")[1].clone() } else { "" } }
+fn Auto.lamp_raw(t: Auto) -> std.json.Value { t.value_at(["lights",t.lamp_id()]) }
+/// The lamps stand in the scene while its light is being set.
+fn Auto.shows_lamps(t: Auto) -> bool { t.on_set && t.place == SCENE && t.side == LIGHT && !t.bare && t.lamp_meshes is .Some(_) }
+fn Auto.pick_lamp(mut t: Auto, id: str) { t.end_show(); t.settle_loose(); t.world.picked = []; t.world.lamp = if id == "" { "" } else { "lamp $id" }; t.show_picked() }
+fn Auto.new_lamp(mut t: Auto, mut k: auto.look.Look, spot: bool) {
+    if listed(t.world.lights).len() >= 12 { k.tell("A scene has room for 12 lamps.","",0); return }
+    let c = t.stage.cam.at; let id = t.next_id(); let o = automodel.object();
+    automodel.put(mut o,"id",automodel.text(id)); automodel.put(mut o,"name",automodel.text(t.free_lamp(if spot { "Spotlight" } else { "Lantern" }))); automodel.put(mut o,"type",automodel.text(if spot { "spot" } else { "point" })); automodel.put(mut o,"enabled",.Bool(true))
+    automodel.put(mut o,"position",three(if spot { auto.stage.v3(c.x,c.y+3.0,c.z+2.0) } else { auto.stage.v3(c.x,c.y+1.2,c.z) })); automodel.put(mut o,"color",automodel.text("#ffba70")); automodel.put(mut o,"intensity",automodel.num(if spot { 35 } else { 12 })); automodel.put(mut o,"distance",automodel.num(if spot { 10 } else { 6 })); automodel.put(mut o,"decay",automodel.num(2)); automodel.put(mut o,"castShadow",.Bool(false))
+    if spot { automodel.put(mut o,"target",three(c)); automodel.put(mut o,"angle",automodel.num(36)); automodel.put(mut o,"penumbra",automodel.real(0.6)) }
+    t.world.picked = []; t.world.lamp = "lamp $id"; if t.stage.tool == .Pick { t.stage.tool = .Move }; t.change_world("adding a lamp",[(["lights",id],o)]); k.hush()
+}
+fn Auto.free_lamp(t: Auto, name: str) -> str { let n: u64 = 1; let out = name.clone(); loop { let taken = false; for x in listed(t.world.lights) { if automodel.string(x,"name") == out { taken = true } }; if !taken { return out }; n += 1; out = "$name $n" }; out }
+fn Auto.copy_lamp(mut t: Auto) {
+    let o = t.lamp_raw(); if o.is_null() { return }; let id = t.next_id(); automodel.put(mut o,"id",automodel.text(id)); automodel.put(mut o,"name",automodel.text(t.free_lamp(automodel.string(o,"name"))))
+    for key in ["position","target"] { if automodel.has(o,key) { let p = at3(o,key); automodel.put(mut o,key,three(auto.stage.v3(p.x+1.0,p.y,p.z))) } }
+    t.world.lamp = "lamp $id"; t.change_world("copy of a lamp",[(["lights",id],o)])
+}
+fn Auto.drop_lamp(mut t: Auto) { let id = t.lamp_id(); if id == "" { return }; t.world.lamp = ""; t.change_world("removal of a lamp",[(["lights",id],.Null)]) }
+/// The lamps' shapes, at the end of the stage's items.
+fn Auto.stand_lamps(mut t: Auto) {
+    t.world.beams = []; if !t.shows_lamps() { return }; let .Some((bulb,spot,mark)) = t.lamp_meshes else { return }
+    for x in listed(t.world.lights) {
+        let id = automodel.string(x,"id"); let at = at3(x,"position"); let to = at3(x,"target"); let is_spot = automodel.string(x,"type") == "spot"; let on = automodel.yes(x,"enabled",true); let ink = auto.stage.tint(if on { auto.look.rgb(automodel.string(x,"color")) ?? 0xffffff } else { 0x77777a }); let n = t.stage.set.items.len()
+        t.stage.set.items.push(auto.stage.Item { mesh: if is_spot { spot } else { bulb }, place: if is_spot { auto.space.aimed(at,to,0.4) } else { auto.stage.placed(at,auto.stage.V3 {},auto.stage.v3(0.3,0.3,0.3)) }, r: ink.x, g: ink.y, b: ink.z }); t.world.on.push("lamp $id")
+        if is_spot { t.stage.set.items.push(auto.stage.Item { mesh: mark, place: auto.stage.placed(to,auto.stage.V3 {},auto.stage.v3(0.18,0.18,0.18)), r: ink.x, g: ink.y, b: ink.z }); t.world.on.push("aim $id") }
+        t.world.beams.push(auto.space.Beam { item: n, mark: if is_spot { .Some(n+1) } else { .None }, reach: automodel.decimal(x,"distance").to_f32(), outside: automodel.decimal(x,"angle",36.0).to_f32(), ink: ink_of(automodel.string(x,"color","#ffba70")) })
+    }
+}
+/// The light goes along with a lamp that is being moved.
+fn Auto.lamps_follow(mut t: Auto) -> Vec<(Vec<str>,std.json.Value)> {
+    let out: Vec<(Vec<str>,std.json.Value)> = []; if t.world.beams.len() == 0 { return out }
+    let b = t.world.beams.clone(); t.stage.aim_lamps(b); let all = t.world.lights.clone()
+    for q in b {
+        let id = t.world.on[q.item].split(" ")[1].clone(); let was = t.value_at(["lights",id.clone()])
+        for (i,key) in [(q.item,"position"),(q.mark ?? q.item,"target")] {
+            if key == "target" && q.mark is .None { continue }; let p = t.stage.set.items[i].place; let v = auto.stage.v3(p[12],p[13],p[14]); if apart(at3(was,key),v) < 0.00001 { continue }
+            let now = three(v); let j = std.u64.MAX; let old: std.json.Value = .Null; let _ = automodel.reach(mut all,[id.clone(),key.clone()],0,now,mut j,mut old); out.push((["lights",id.clone(),key.clone()],now))
+        }
+    }
+    t.stage.light.lamps = lamps_of(all); t.stage.changed(); out
+}
+fn Auto.new_drift(mut t: Auto, mut k: auto.look.Look, n: u64) {
+    if listed(t.world.drifts).len() >= 8 { k.tell("A scene has room for eight of these.","",0); return }
+    let kinds: [(str,str,u64,str,f64,f64); 4] = [("snow","Snow",500,"#f5f9ff",0.11,0.8),("dust","Dust",250,"#fff1d2",0.07,0.45),("fireflies","Fireflies",100,"#ffdc79",0.13,0.8),("embers","Embers",140,"#ff8c45",0.09,1.0)]; let (preset,name,count,color,size,speed) = kinds[n].clone()
+    let c = at3(t.world.camera,"target"); let id = t.next_id(); let o = automodel.object(); automodel.put(mut o,"id",automodel.text(id)); automodel.put(mut o,"name",automodel.text(name)); automodel.put(mut o,"preset",automodel.text(preset)); automodel.put(mut o,"center",three(auto.stage.v3(c.x,c.y+2.0,c.z))); automodel.put(mut o,"bounds",three(auto.stage.v3(8.0,5.0,8.0)))
+    automodel.put(mut o,"count",automodel.num(count)); automodel.put(mut o,"color",automodel.text(color)); automodel.put(mut o,"size",automodel.real(size)); automodel.put(mut o,"speed",automodel.real(speed)); automodel.put(mut o,"seed",automodel.num(1))
+    t.world.drift = id.clone(); t.change_world("adding ${small(name)}",[(["particles",id],o)])
+}
+/// Every effect of the pack's sets, as "set / effect".
+fn Auto.pack_effects(t: Auto) -> Vec<(str,str)> { let l: Vec<(str,str)> = []; for s in automodel.rows(t.pack.raw,"effectSets") { for e in automodel.rows(s,"effects") { l.push((automodel.string(s,"name"),e.as_str() ?? "")) } }; l }
+fn Auto.new_effect(mut t: Auto, n: u64) {
+    let all = t.pack_effects(); if n >= all.len() { return }; let id = t.next_id(); let o = automodel.object(); let c = t.stage.cam.at
+    automodel.put(mut o,"id",automodel.text(id)); automodel.put(mut o,"set",automodel.text(all[n].0)); automodel.put(mut o,"effect",automodel.text(all[n].1)); automodel.put(mut o,"position",three(c)); automodel.put(mut o,"size",automodel.num(1)); automodel.put(mut o,"amount",automodel.num(1)); automodel.put(mut o,"seed",automodel.num(0)); automodel.put(mut o,"tint",automodel.text("#ffffff")); automodel.put(mut o,"wind",three(auto.stage.V3 {}))
+    t.world.effect = id.clone(); t.change_world("adding an effect",[(["effects",id],o)])
+}
+fn Auto.drop_one(mut t: Auto, root: str, id: str) { if id != "" { t.change_world("removal",[([root.clone(),id.clone()],.Null)]) } }
+const FINISHES: [(str,[f64; 8]); 3] = [("Clean",[0.7,0.2,0.0,1.0,0.45,0.0,1.0,1.0]),("Cinema",[0.85,0.25,0.2,1.0,0.4,0.18,1.08,1.07]),("Dreamy",[0.4,0.2,0.5,0.8,0.65,0.1,0.9,0.95])]
+const FINISH_KEYS: [str; 8] = ["ambientOcclusion","aoRadius","bloomStrength","bloomThreshold","bloomRadius","vignette","saturation","contrast"]
+fn Auto.has_finish(t: Auto, n: u64) -> bool { let p = automodel.field(t.world.look,"post"); for i in 0..8u64 { if i >= 2 && i < 5 && FINISHES[n].1[2] == 0.0 && i > 2 { continue }; if automodel.decimal(p,FINISH_KEYS[i],-1.0) != FINISHES[n].1[i] { return false } }; true }
+fn Auto.set_finish(mut t: Auto, n: u64) { let p = part(t.world.look,"post"); for i in 0..8u64 { automodel.put(mut p,FINISH_KEYS[i],automodel.real(FINISHES[n].1[i])) }; t.change_world("finish ${FINISHES[n].0}",[(["look","post"],p)]) }
+
+fn Auto.lamp_name(t: Auto) -> str { let n = automodel.string(t.lamp_raw(),"name"); if t.world.lamp.starts_with("aim") { "Aim of $n" } else { n } }
+/// The shapes come and go with the panel of the light.
+fn Auto.lamps_shown(mut t: Auto) { if t.side != ROWS && !t.copies.form.is_null() { t.copies.form = .Null; if t.world.open { t.stand() } }; if !t.shows_lamps() && t.world.lamp != "" && t.side != LIGHT { t.world.lamp = "" }; if t.world.open && (t.world.beams.len() > 0 || t.shows_lamps()) { t.stand() } }
+
+// ---- the panels
+fn Auto.shown_knob(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, key: str, w: f32) {
+    let (id,q) = t.knob(key); if id == 0 { return }
+    if q.tint != "" { auto.look.color(mut v,k,key,id,q.name,auto.look.rgb(t.value_at(t.path(q)).as_str() ?? q.tint) ?? 0xffffff,w); return }
+    let n = t.knob_now(q); let text = auto.space.written(n.to_f32())
+    if q.slides() { auto.look.slider(mut v,k,key,id,q.name,((n-q.least)/(q.most-q.least)).to_f32(),if q.by >= 1.0 { "${std.f64.round(n).to_i64()}" } else { text },w,60.0); return }
+    auto.look.fact(mut v,key,q.name) { mut v => t.number_of(k,mut v,id,text,"",w-102.0) }
+}
+fn Auto.number_of(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, id: u32, now: str, letter: str, w: f32) {
+    let ink = match letter { "X" | "W" => auto.look.color.axis(0), "Y" | "H" => auto.look.color.axis(1), "Z" | "D" => auto.look.color.axis(2), _ => auto.look.color.soft() }
+    auto.look.value(mut v,k,"n$id",id,letter,ink,now,w)
+}
+/// Two or three numbers that belong together, like a place.
+fn Auto.shown_axes(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, key: str, letters: Vec<str>, w: f32) {
+    let (first,q) = t.knob("${key}0"); if first == 0 { return }; let n = letters.len()
+    v.row(key,ui.Box { h: .Fixed(26.0), align: .Center, gap: 4.0, pad: ui.Insets.xy(10.0,2.0) }) { mut v =>
+        v.row("t",ui.Box { w: .Fixed(38.0), h: .Fixed(16.0) }) { mut v => auto.look.words(mut v,"t",q.name,auto.look.type.BODY,auto.look.color.soft()) }
+        for i in 0..n { let one = t.knobs[(first-KNOBS).to_u64()+i].clone(); t.number_of(k,mut v,first+i.to_u32(),auto.space.written(t.knob_now(one).to_f32()),letters[i],(w-20.0-38.0-12.0)/3.0) }
+    }
+}
+fn thrown(n: u32) -> auto.look.Does { auto.look.Does { what: .Nth { id: SWITCH, n: n.to_u64() } } }
+/// A switch with nothing under it.
+fn Auto.shown_switch(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, n: u32, name: str, w: f32) { auto.look.switched(mut v,k,"s$n",name,t.switched_on(n),thrown(n),true,w) { mut v => let _ = v } }
+/// A small button at the left of a panel, under its rows.
+fn at_foot(mut v: ui.View<auto.look.Do>, k: auto.look.Look, key: str, name: str, d: auto.look.Does) { v.row("$key at",ui.Box { h: .Hug, pad: ui.Insets { left: 10.0, right: 10.0, top: 6.0, bottom: 4.0 } }) { mut v => auto.look.button(mut v,k,key,name,false,d) } }
+fn Auto.lamp_part(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, z: f32) {
+    auto.look.section(mut v,"finer","",false) { mut v =>
+        auto.look.row(mut v,k,"more",if t.finer { auto.look.icon.DOWN } else { auto.look.icon.RIGHT },"Colours and softness","",false,z,auto.look.does(k,FINER))
+        if t.finer { for key in ["soft","exposure","sun color","shade color","under color"] { t.shown_knob(k,mut v,key,z) } }
+    }
+    auto.look.section(mut v,"lamps","Lamps",true) { mut v =>
+        let l = listed(t.world.lights); let on = t.lamp_id()
+        for i in 0..l.len() { auto.look.row(mut v,k,"l$i",auto.look.icon.LIGHT,automodel.string(l[i],"name"),if !automodel.yes(l[i],"enabled",true) { "Off" } else if automodel.string(l[i],"type") == "spot" { "Spot" } else { "" },automodel.string(l[i],"id") == on,z,auto.look.Does { what: .Nth { id: LAMP_ROW, n: i } }) }
+        if on != "" {
+            v.spacer("gap",.Fixed(1.0),.Fixed(6.0)); for key in ["lamp color","power","reach"] { t.shown_knob(k,mut v,key,z) }
+            if automodel.string(t.lamp_raw(),"type") == "spot" { for key in ["cone","edge"] { t.shown_knob(k,mut v,key,z) } }
+            t.shown_knob(k,mut v,"decay",z); t.shown_axes(k,mut v,"lamp at",["X","Y","Z"],z); if automodel.string(t.lamp_raw(),"type") == "spot" { t.shown_axes(k,mut v,"lamp to",["X","Y","Z"],z) }; t.shown_switch(k,mut v,SW_LAMP,"On",z); t.shown_switch(k,mut v,SW_CASTS,"Throws shadows",z)
+        }
+        at_foot(mut v,k,"add","Add a lamp",auto.look.opens(M_LAMPS,.Below,""))
+    }
+}
+fn Auto.world_panel(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, w: f32) {
+    auto.look.head(mut v,k,"World",t.world.name,w,PANEL); let z = k.list_wide(auto.look.list_in("world"),w); let sky = automodel.field(t.world.look,"sky"); let id = automodel.string(sky,"id")
+    auto.look.list(mut v,k,"world") { mut v =>
+        auto.look.switched(mut v,k,"sky","Sky",t.switched_on(SW_SKY),thrown(SW_SKY),false,z) { mut v =>
+            let skies = automodel.rows(t.pack.raw,"skies"); { auto.look.fact(mut v,"which","Kind") { mut v => let name = "Painted"; for s in skies { if automodel.string(s,"id") == id { name = automodel.string(s,"name") } }; auto.look.choice(mut v,k,"c",name,M_SKY,z-102.0) } }
+            if id == "" { for key in ["top","horizon","clouds","stars"] { t.shown_knob(k,mut v,key,z) }; let (_,q) = t.knob("clouds"); if t.knob_now(q) > 0.0 { t.shown_knob(k,mut v,"cloud seed",z) } }
+            else { for key in ["photo turn","photo power","photo blur"] { t.shown_knob(k,mut v,key,z) }; t.shown_switch(k,mut v,SW_SEEN,"Seen behind the scene",z); t.shown_switch(k,mut v,SW_MODELS,"Lights models in Review",z); if !automodel.field(t.sky_now(),"sun").is_null() { at_foot(mut v,k,"match","Match the sun to it",auto.look.does(k,MATCH_SUN)) } }
+        }
+        if !t.switched_on(SW_SKY) || id != "" && !t.switched_on(SW_SEEN) { auto.look.section(mut v,"back","",false) { mut v => t.shown_knob(k,mut v,"behind",z) } }
+        auto.look.switched(mut v,k,"floor","Ground",t.switched_on(SW_FLOOR),thrown(SW_FLOOR),false,z) { mut v => t.shown_knob(k,mut v,"floor",z); t.shown_switch(k,mut v,SW_LINES,"Grid",z) }
+        auto.look.switched(mut v,k,"land","Terrain",t.switched_on(SW_LAND),thrown(SW_LAND),false,z) { mut v =>
+            v.row("shape",ui.Box { h: .Hug, pad: ui.Insets.xy(10.0,4.0) }) { mut v => auto.look.ways(mut v,k,"w",[LAND_ROUND,LAND_SQUARE],z-20.0) }
+            for key in ["land width","land depth","land thick","land top","land side","hills"] { t.shown_knob(k,mut v,key,z) }
+            let (_,q) = t.knob("hills"); if t.knob_now(q) > 0.0 { t.shown_knob(k,mut v,"hill size",z); t.shown_knob(k,mut v,"hill seed",z) }; t.shown_axes(k,mut v,"land at",["X","Z"],z)
+        }
+        auto.look.section(mut v,"weather","Weather",false) { mut v =>
+            auto.look.switched(mut v,k,"fog","Fog",t.switched_on(SW_FOG),thrown(SW_FOG),true,z) { mut v => t.shown_knob(k,mut v,"fog",z); t.shown_knob(k,mut v,"fog color",z) }
+            let l = listed(t.world.drifts)
+            for i in 0..l.len() { auto.look.row(mut v,k,"d$i",auto.look.icon.NONE,automodel.string(l[i],"name"),thousands(automodel.field(l[i],"count").as_u64() ?? 0),automodel.string(l[i],"id") == t.world.drift,z,auto.look.Does { what: .Nth { id: DRIFT_ROW, n: i } }) }
+            if automodel.find_by(l,"id",t.world.drift) is .Some(_) {
+                for key in ["count","grain","speed","grain color","grain seed"] { t.shown_knob(k,mut v,key,z) }; t.shown_axes(k,mut v,"grain at",["X","Y","Z"],z); t.shown_axes(k,mut v,"grain box",["W","H","D"],z); at_foot(mut v,k,"gone","Remove",auto.look.does(k,DROP_DRIFT))
+            }
+            at_foot(mut v,k,"add","Add snow or dust",auto.look.opens(M_DRIFTS,.Below,""))
+        }
+        auto.look.switched(mut v,k,"water","Water",t.switched_on(SW_WATER),thrown(SW_WATER),false,z) { mut v =>
+            v.row("shape",ui.Box { h: .Hug, pad: ui.Insets.xy(10.0,4.0) }) { mut v => auto.look.ways(mut v,k,"w",[WATER_ROUND,WATER_SQUARE],z-20.0) }
+            for key in ["water width","water depth","level","water","clear"] { t.shown_knob(k,mut v,key,z) }; t.shown_axes(k,mut v,"water at",["X","Z"],z)
+        }
+        auto.look.section(mut v,"effects","Effects",false) { mut v =>
+            let l = listed(t.world.effects)
+            for i in 0..l.len() { auto.look.row(mut v,k,"e$i",auto.look.icon.NONE,spot_name(automodel.string(l[i],"effect")),"",automodel.string(l[i],"id") == t.world.effect,z,auto.look.Does { what: .Nth { id: EFFECT_ROW, n: i } }) }
+            if automodel.find_by(l,"id",t.world.effect) is .Some(x) { let fixed = automodel.has(x,"attached"); if fixed { auto.look.told(mut v,"on","Fixed to",spot_name(automodel.string(automodel.field(x,"attached"),"spot"))) } else { t.shown_axes(k,mut v,"effect at",["X","Y","Z"],z) }; t.shown_knob(k,mut v,"effect size",z); t.shown_knob(k,mut v,"effect amount",z); if fixed || t.air.near.len() > 0 { at_foot(mut v,k,"seat","Fix to a spot",auto.look.opens(M_SEATS,.Below,"")) }; at_foot(mut v,k,"again","Play again",auto.look.does(k,REPLAY)); at_foot(mut v,k,"gone","Remove",auto.look.does(k,DROP_EFFECT)) }
+            if t.pack_effects().len() > 0 { at_foot(mut v,k,"add","Add an effect",auto.look.opens(M_EFFECTS,.Below,"")) } else if l.len() == 0 { v.row("none",ui.Box { h: .Hug, pad: ui.Insets.xy(10.0,4.0) }) { mut v => let _ = auto.look.lines(mut v,"t","This pack has none yet. Your agent makes them.",auto.look.type.BODY,auto.look.color.soft(),z-20.0,0) } }
+        }
+        auto.look.switched(mut v,k,"finish","Finish",t.switched_on(SW_FINISH),thrown(SW_FINISH),true,z) { mut v =>
+            v.row("ready",ui.Box { h: .Hug, pad: ui.Insets.xy(10.0,4.0) }) { mut v => auto.look.ways(mut v,k,"w",[FINISH,FINISH+1,FINISH+2],z-20.0) }
+            let groups: Vec<(str,Vec<str>)> = [("Shade where things touch",["corners","corner reach"]),("Glow",["glow","glow wide","glow from"]),("Picture",["edges","full","contrast"])]; for (title,l) in groups { auto.look.section(mut v,title,title,true) { mut v => for key in l { t.shown_knob(k,mut v,key,z) } } }
+            auto.look.switched(mut v,k,"blur","Blur what is near or far",t.switched_on(SW_BLUR),thrown(SW_BLUR),true,z) { mut v => for key in ["focus","lens","blur"] { t.shown_knob(k,mut v,key,z) } }
+        }
+    }
+}
+/// A choice from one of the lists here.
+fn Auto.world_nth(mut t: Auto, mut k: auto.look.Look, id: u32, n: u64) -> bool {
+    match id {
+        SHOT_ROW => t.pick_shot(mut k,n)
+        SWITCH => { t.let_loose(mut k); t.throw_switch(n.to_u32()) }
+        LAMP_ROW => { let l = listed(t.world.lights); if n < l.len() { t.pick_lamp(automodel.string(l[n],"id")) } }
+        DRIFT_ROW => { let l = listed(t.world.drifts); if n < l.len() { let d = automodel.string(l[n],"id"); t.settle_loose(); t.world.drift = if t.world.drift == d { "" } else { d } } }
+        EFFECT_ROW => { let l = listed(t.world.effects); if n < l.len() { let d = automodel.string(l[n],"id"); t.settle_loose(); t.world.effect = if t.world.effect == d { "" } else { d } } }
+        ADD_DRIFT => { t.let_loose(mut k); t.new_drift(mut k,n) }
+        ADD_EFFECT => { t.let_loose(mut k); t.new_effect(n) }
+        SEAT => { t.let_loose(mut k); t.sit_on(n) }
+        SKY_AS => {
+            t.let_loose(mut k); let l = automodel.rows(t.pack.raw,"skies"); let part_ = "${t.world.id} gradient"
+            if n == 0 { let g = automodel.field(t.world.look,"gradient"); t.change_world("painted sky",[(["look","sky"],.Null),(["look","gradient"],if g.is_null() { t.put_by.get_cloned(part_) ?? default_of(SW_SKY) } else { g })]) }
+            else if n <= l.len() { t.use_sky(l[n-1].clone()) }
+        }
+        _ => return false
+    }
+    true
+}
+/// True when the command was one of the world's or the lamps'.
+fn Auto.run_world(mut t: Auto, mut k: auto.look.Look, id: u32) -> bool {
+    if t.run_shots(mut k,id) { return true }; let lit = t.world.lamp != "" && t.world.picked.len() == 0
+    match id {
+        ADD_LANTERN | ADD_SPOT => { if t.side != LIGHT { t.run(mut k,LIGHT) }; t.new_lamp(mut k,id == ADD_SPOT) }
+        LAND_ROUND | LAND_SQUARE => t.change_world("shape of the terrain",[(["terrain","shape"],automodel.text(if id == LAND_ROUND { "disc" } else { "rectangle" }))])
+        WATER_ROUND | WATER_SQUARE => t.change_world("shape of the water",[(["water","shape"],automodel.text(if id == WATER_ROUND { "disc" } else { "rectangle" }))])
+        FINER => { t.finer = !t.finer; t.dirty = true }
+        DROP_DRIFT => { let d = std.mem.replace(mut t.world.drift,""); t.drop_one("particles",d) }
+        REPLAY => t.plays_again(t.world.effect.clone())
+        DROP_EFFECT => { let d = std.mem.replace(mut t.world.effect,""); t.drop_one("effects",d) }
+        RENAME_LAMP => if t.lamp_id() != "" { t.naming = .Some(Naming { at: ["lights",t.lamp_id(),"name"], text: automodel.string(t.lamp_raw(),"name"), title: "Rename lamp" }); k.focus_on(name_id()) }
+        DELETE => { if !lit { return false }; t.drop_lamp(); k.hush() }
+        DUPLICATE => { if !lit { return false }; t.copy_lamp(); k.hush() }
+        HIDE => { if !lit { return false }; t.throw_switch(SW_LAMP) }
+        _ => { if id < FINISH || id > FINISH+2 { return false }; t.set_finish((id-FINISH).to_u64()) }
+    }
+    true
+}

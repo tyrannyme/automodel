@@ -1,0 +1,61 @@
+[
+  {
+    "name": "a scene without its pack's name",
+    "env": { "AUTOMODEL_PACK": "Village Market" },
+    "steps": [
+      { "run": ["pack", "create", "Village Market"] },
+      { "run": ["scene", "create", "Village Market — Overview"], "save": { "overview": "id" } },
+      { "run": ["scene", "create", "village market - Night"] },
+      { "run": ["scene", "create", "Village Market–Dawn"] },
+      { "run": ["scene", "create", "Village Marketplace"] },
+      { "run": ["scene", "show", "Overview"], "out": { "name": "Village Market — Overview" } },
+      { "run": ["scene", "show", "overview"], "out": { "name": "Village Market — Overview" } },
+      { "run": ["scene", "show", "night"], "out": { "name": "village market - Night" } },
+      {
+        "run": ["scene", "show", "Village Market — Overview"],
+        "out": { "name": "Village Market — Overview" }
+      },
+      { "run": ["scene", "show", "${overview}"], "out": { "name": "Village Market — Overview" } },
+      { "run": ["scene", "show", "Dawn"], "error": "not_found" },
+      { "run": ["scene", "show", "place"], "error": "not_found" },
+      { "run": ["scene", "show", "Village Market"], "error": "not_found" },
+      {
+        "run": ["scene", "show", "Overveiw"],
+        "error": "not_found",
+        "details": { "candidates": { "$has": [{ "name": "Village Market — Overview" }] } }
+      },
+      { "run": ["scene", "edit", "Night", "--name", "Village Market – Overview"] },
+      {
+        "run": ["scene", "show", "Overview"],
+        "error": "ambiguous",
+        "details": {
+          "candidates": {
+            "$has": [
+              { "name": "Village Market — Overview" },
+              { "name": "Village Market – Overview" }
+            ]
+          }
+        }
+      },
+      { "run": ["scene", "create", "Overview"], "out": { "name": "Overview" } },
+      { "run": ["scene", "show", "Overview"], "out": { "name": "Overview" } }
+    ]
+  },
+  {
+    "name": "the short name wherever a scene is asked for",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["model", "import", "--sample", "lantern"] },
+      { "run": ["scene", "create", "Market — Yard"] },
+      {
+        "run": ["scene", "arrange", "Yard", "--add", "[{\"model\": \"Street lantern\"}]"],
+        "out": { "name": "Market — Yard", "objects": 1 }
+      },
+      { "run": ["scene", "create", "Copy", "--from", "yard"], "out": { "objects": 1 } },
+      { "run": ["scene", "show", "--scene", "Yard"], "out": { "objects": { "total": 1 } } },
+      { "run": ["pack", "remove", "--scene", "Yard"] },
+      { "run": ["scene", "list"], "out": { "items": [{ "name": "Copy" }] } }
+    ]
+  }
+]

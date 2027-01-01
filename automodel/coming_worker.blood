@@ -1,0 +1,107 @@
+namespace automodel
+
+fn waiting_for(engine: Engine,id: str) -> bool {
+    !engine.coming.plan.is_null() && find_by(rows(engine.coming.plan,"packs"),"id",id).is_some()
+}
+
+fn requested_pack(mut engine: Engine,req: std.json.Value) -> str needs { Host } fails { Problem } {
+    if engine.coming.plan.is_null() { return "" }
+    let call=if string(req,"name")=="window_call" { field(req,"input") } else { req.clone() }
+    let input=field(call,"input")
+    let name=string(call,"name")
+    if name=="window_pack" && !yes(input,"wait",true) { return "" }
+    if name=="window_convert" || name=="window_packs" || name=="window_watch" || name=="pack_list" || name=="pack_sort" || name=="pack_unsort" { return "" }
+    if name.starts_with("remark_") && !has(input,"pack") {
+        let broken=list()
+        for row in pack_index(mut engine,"",mut broken)? {
+            if yes(row,"coming") && yes(row,"_waiting") { return string(row,"id") }
+        }
+    }
+    for key in ["pack","from"] {
+        if key=="from" && name!="pack_copy" { continue }
+        let query=string(input,key)
+        if query=="" { continue }
+        let id=pack_id(mut engine,query) ?? continue
+        if waiting_for(engine,id) { return id }
+    }
+    ""
+}
+
+fn pause_import(mut engine: Engine,message: str) needs { std.sys.Clock } {
+    engine.coming.waits=message.clone()
+    engine.coming.retry=std.sys.Clock.now()+2000000000
+    engine.index=.None
+}
+
+fn next_import(mut engine: Engine,busy: str) -> str needs { Host } fails { Problem } {
+    let chosen=engine.coming.chosen.clone()
+    if chosen!="" {
+        engine.coming.chosen=""
+        if chosen!=busy && waiting_for(engine,chosen) { return chosen }
+    }
+    for id in engine.coming.priority {
+        if id!=busy && waiting_for(engine,id) { return id.clone() }
+    }
+    if busy!="" || !engine.queue.is_empty() { return "" }
+    let broken=list()
+    let first=""
+    for row in pack_index(mut engine,"",mut broken)? {
+        if !yes(row,"coming") { continue }
+        if yes(row,"_waiting") { return string(row,"id") }
+        if first=="" { first=string(row,"id") }
+    }
+    let packs=rows(engine.coming.plan,"packs")
+    if first=="" && !packs.is_empty() { return string(packs[0],"id") }
+    first
+}
+
+fn poll_import(mut engine: Engine,mut tasks: Vec<PackTask>) -> str needs { Host } fails { Problem } {
+    let remaining=Vec.new_linear<PackTask>()
+    let busy=""
+    let issue=""
+    Vec.drain_with(move tasks) { move task =>
+        let done=try read_pack_task(mut task)
+        if done is .Ok(false) {
+            busy=string(task.snapshot,"pack")
+            remaining.push_linear(move task)
+        } else {
+            let reply=std.json.Value.parse_bytes(task.output.view_of()) ?? .Null
+            if reply.is_null() { issue="Could not read the conversion worker's answer." }
+            else {
+                try { arrive(mut engine,task.snapshot,reply)? }
+                catch { Problem { message,.. } => issue=message.clone() }
+            }
+            stop_pack_task(move task)
+        }
+    }
+    tasks=move remaining
+    if issue!="" { fail failed(issue) }
+    busy
+}
+
+fn advance_import(mut engine: Engine,mut tasks: Vec<PackTask>) needs { Host } fails { Problem } {
+    let busy=poll_import(mut engine,mut tasks)?
+    if engine.coming.plan.is_null() || tasks.len_linear()>=2 { return }
+    // A one-shot shell command brings only what its caller needs.
+    // Polling can just have satisfied the last request of this turn.
+    if !engine.coming.background {
+        let needed=false
+        for id in engine.coming.priority {
+            if id!=busy && waiting_for(engine,id) { needed=true; break }
+        }
+        if !needed { return }
+    }
+    if std.sys.Clock.now()<engine.coming.retry { return }
+    if engine.coming.waits!="" {
+        restore_import(mut engine)?
+        if engine.coming.plan.is_null() { return }
+        if engine.coming.waits!="" { fail failed(engine.coming.waits) }
+    }
+    if tasks.len_linear()>0 && (busy=="" || (engine.coming.chosen=="" && engine.coming.priority.is_empty())) { return }
+    if source_missing(engine.coming.plan) { fail failed("The old library isn't available. Reconnect it to continue.") }
+    let id=next_import(mut engine,busy)?
+    if id=="" && (busy!="" || !rows(engine.coming.plan,"packs").is_empty()) { return }
+    let request=import_request(engine.library,engine.coming.plan,id)?
+    let task=spawn_pack_task(request,request)?
+    tasks.push_linear(move task)
+}

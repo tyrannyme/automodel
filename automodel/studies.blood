@@ -1,0 +1,56 @@
+namespace automodel
+
+fn study(home: str,name: str,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    if name=="study_show" {
+        let topic = required_string(input,"topic")?
+        if !safe_path(topic) || topic.contains("/") { fail bad("Invalid topic") }
+        let result = object()
+        put(mut result,"topic",text(topic))
+        put(mut result,"text",text(source_text("$home/fixtures/studies/$topic.md")?))
+        return result
+    }
+    let data = env("XDG_DATA_HOME")
+    if data=="" && std.os.windows() { data=env("LOCALAPPDATA") }
+    let base = if data=="" { absolute("~/.local/share") } else { data.clone() }
+    let root = "$base/automodel/reference-library"
+    if !present(root)? { root = "$base/catkit/reference-library" }
+    let query = std.text.lower(string(input,"query"))
+    let items = Vec.new<std.json.Value>()
+    let seen = false
+    for e in entries(root)? {
+        let dir = "$root/${e.name}"
+        if e.kind!=.Dir || !present("$dir/catalog.json")? { continue }
+        let index = read_json("$dir/catalog.json")?
+        seen = true
+        for pack in rows(index,"packs") {
+            let collection = project(pack,"id title=name")
+            let info = project(pack,"creator source_url=sourceUrl")
+            put(mut info,"license",text(string(pack,"license","CC0-1.0")))
+            if query=="" && !has(input,"collection") {
+                merge(mut info,collection)
+                put(mut info,"description",text(string(pack,"description")))
+                items.push(move info)
+                continue
+            }
+            if has(input,"collection") && rank(collection,string(input,"collection"),std.text.lower(string(input,"collection")))>1 { continue }
+            let path = string(pack,"catalog")
+            if !safe_path(path) { continue }
+            let catalog = read_json("$dir/$path")?
+            for asset in rows(catalog,"assets") {
+                if query!="" && !std.text.lower(asset.encode()).contains(query) { continue }
+                let entry = project(asset,"id title=name description tags metadata")
+                merge(mut entry,info)
+                put(mut entry,"collection",collection.clone())
+                let files = list()
+                for model in rows(asset,"models") {
+                    let file = model.as_str() ?? ""
+                    if safe_path(file) { append(mut files,text("$dir/${std.path.parent(path) ?? "."}/$file")) }
+                }
+                put(mut entry,"files",move files)
+                items.push(move entry)
+            }
+        }
+    }
+    if !seen { fail Problem { code:"missing",message:"The reference library is not installed",next:"Install the reference library and try again." } }
+    page(items,offset(input),"study search",30)
+}

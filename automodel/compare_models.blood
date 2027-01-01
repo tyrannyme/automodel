@@ -1,0 +1,71 @@
+namespace automodel.compare_models
+
+// One GPU session per archive, with the same framing on both sides of
+// each pair. Only the comparison tool uses these numbered files.
+fn frames(folder: str,left_glb: [u8],right_glb: [u8],label: str) needs { automodel.Host } fails { automodel.Problem } {
+    let textures=Vec.new<u32>()
+    defer automodel.release_textures(textures)
+    let a=automodel.stage_mesh(left_glb,mut textures)?
+    defer auto.stage.Card.drop_mesh(a.id)
+    let b=automodel.stage_mesh(right_glb,mut textures)?
+    defer auto.stage.Card.drop_mesh(b.id)
+    let bounds=a.bounds.join(b.bounds)
+    let w=256u64
+    let total=0u64
+    let peak=0u64
+    for i in 0..2 {
+        let dir=if i==0 { auto.stage.v3(0.7,0.5,1.0) } else { auto.stage.v3(-0.7,-0.25,-1.0) }
+        let distance=3.4*bounds.radius()
+        let left=automodel.draw_panel(a,bounds.middle(),dir,distance,w)?
+        let right=automodel.draw_panel(b,bounds.middle(),dir,distance,w)?
+        for j in 0..left.len() {
+            if j%4==3 { continue }
+            let delta=if left[j]>right[j] { left[j]-right[j] } else { right[j]-left[j] }
+            peak=std.num.max(peak,delta.to_u64())
+            total+=delta.to_u64()
+        }
+        if total>0 {
+            let l=image.png_encode(image.Image { w:w.to_u32(),h:w.to_u32(),pixels:move left }) ?? fail automodel.no_renderer()
+            let r=image.png_encode(image.Image { w:w.to_u32(),h:w.to_u32(),pixels:move right }) ?? fail automodel.no_renderer()
+            automodel.save("$folder/${label}-a$i.png",l)?
+            automodel.save("$folder/${label}-b$i.png",r)?
+        }
+    }
+    automodel.save("$folder/$label","$total $peak")?
+}
+
+fn compare(folder: str) needs { automodel.Host } fails { automodel.Problem } {
+    let a=automodel.read_bytes("$folder/a.glb")?
+    let b=automodel.read_bytes("$folder/b.glb")?
+    let left=automodel.glb_data(a)?
+    let right=automodel.glb_data(b)?
+    // A showcase made entirely of picture-only models has no geometry.
+    if automodel.rows(left,"meshes").is_empty() && automodel.rows(right,"meshes").is_empty() {
+        automodel.save("$folder/result","0 0")?
+        automodel.save("$folder/empty","true")?
+        return
+    }
+    frames(folder,a,b,"result")?
+    let bin=a[28+std.bytes.load_u32_le(a,12).to_u64()..]
+    let clips=automodel.rows(left,"animations")
+    for i in 0..clips.len() {
+        let name=automodel.string(clips[i],"name")
+        if name=="" || automodel.find_by(automodel.rows(right,"animations"),"name",name) is .None { continue }
+        let t=automodel.clip_length(left,clips[i],bin)?*0.5
+        let m=automodel.Movement {}
+        let n=automodel.Movement {}
+        frames(folder,automodel.sample_pose(a,name,t,mut m)?,automodel.sample_pose(b,name,t,mut n)?,"pose-$i")?
+    }
+}
+
+pub fn main() fails { std.sys.IoError,automodel.Problem } {
+    provide { std.sys.Host,std.tasks.PoolTasks,auto.stage.Card,auto.webp.Encoder,automodel.Disk } {
+        if auto.stage.Card.open(0)<1 { fail automodel.no_renderer() }
+        let args=std.os.args()
+        for folder in args {
+            try { compare(folder)? } catch {
+                automodel.Problem { message,.. }=>automodel.save("$folder/error",message)?
+            }
+        }
+    }
+}

@@ -379,6 +379,28 @@
       "$ref": "pack.schema.json#/definitions/id",
       "description": "The removed capture that was the cover."
     },
+    "leadReference": {
+      "$ref": "pack.schema.json#/definitions/id",
+      "description": "The removed reference that led."
+    },
+    "leadModels": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The removed models that led, by their place there.",
+      "items": {
+        "type": "object",
+        "required": ["index", "model"],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "model": {
+            "$ref": "pack.schema.json#/definitions/id"
+          }
+        }
+      }
+    },
     "world": {
       "$ref": "pack.schema.json#/definitions/world"
     },

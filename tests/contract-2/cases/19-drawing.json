@@ -2,7 +2,7 @@
   {
     "name": "no renderer",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "needs": ["no renderer"],
     "steps": [
@@ -29,7 +29,7 @@
   {
     "name": "a scene from its camera",
     "env": {
-      "CATKIT_PACK": "A new pack"
+      "AUTOMODEL_PACK": "A new pack"
     },
     "needs": ["renderer"],
     "steps": [
@@ -139,7 +139,7 @@
   {
     "name": "shots and captures",
     "env": {
-      "CATKIT_PACK": "A new pack"
+      "AUTOMODEL_PACK": "A new pack"
     },
     "needs": ["renderer"],
     "steps": [
@@ -284,7 +284,7 @@
   {
     "name": "clips and a film",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "needs": ["renderer"],
     "steps": [
@@ -386,7 +386,7 @@
   {
     "name": "effects, previewed and reviewed",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "needs": ["renderer"],
     "steps": [

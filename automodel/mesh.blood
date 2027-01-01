@@ -1,0 +1,321 @@
+namespace automodel
+
+@derive(Copy)
+struct Stream { start: u64=0, step: u64=0, count: u64=0, component: u64=0, lanes: u64=0, sparse: u64=0, indices: u64=0, values: u64=0, width: u64=0, packed: u64=0 }
+
+fn stream(doc: std.json.Value,bin: [u8],index: u64) -> Stream fails { Problem } {
+    if index==std.u64.MAX { return Stream {} }
+    let accessors = rows(doc,"accessors")
+    if index>=accessors.len() { fail damaged("accessor") }
+    let a = accessors[index]
+    let views = rows(doc,"bufferViews")
+    let at = index_of(a,"bufferView")
+    if at>=views.len() && !has(a,"sparse") { fail damaged("buffer") }
+    let view = if at<views.len() { views[at].clone() } else { object() }
+    let lanes = match string(a,"type") { "VEC2"=>2u64,"VEC3"=>3u64,"VEC4"=>4u64,"MAT4"=>16u64,"SCALAR"=>1u64,_=>fail damaged("attribute") }
+    let component = index_of(a,"componentType")
+    let size = match component { 5121=>1u64,5123=>2u64,5125|5126=>4u64,_=>fail damaged("component") }
+    let start = field(view,"byteOffset").as_u64() ?? 0
+    let extra = field(a,"byteOffset").as_u64() ?? 0
+    let count = index_of(a,"count")
+    let step = field(view,"byteStride").as_u64() ?? (lanes*size)
+    if start>bin.len() || extra>bin.len() || step>252 || step<size*lanes || count==0 || count>8000000 ||
+        (at<views.len() && start+extra+(count-1)*step+size*lanes>bin.len()) { fail damaged("accessor bounds") }
+    let s=Stream { start:if at<views.len() { start+extra } else { std.u64.MAX },step,count,component,lanes,packed:size*lanes }
+    if has(a,"sparse") {
+        let sparse=field(a,"sparse")
+        s.sparse=index_of(sparse,"count")
+        if s.sparse>count { fail damaged("Sparse vertex count") }
+        let indices=field(sparse,"indices")
+        s.width=match index_of(indices,"componentType") { 5121=>1,5123=>2,5125=>4,_=>fail damaged("Sparse indices") }
+        s.indices=data_start(doc,bin,indices,s.sparse*s.width)?
+        s.values=data_start(doc,bin,field(sparse,"values"),s.sparse*s.packed)?
+    }
+    s
+}
+
+fn component(bin: [u8],s: Stream,i: u64,j: u64,fallback: f64=0.0) -> f64 {
+    if i>=s.count || j>=s.lanes { return fallback }
+    let pos=stream_position(bin,s,i)
+    if pos==std.u64.MAX { return 0.0 }
+    if s.component==5121 { return bin[pos+j].to_f64()/255.0 }
+    if s.component==5123 { return std.bytes.load_u16_le(bin,pos+2*j).to_f64()/65535.0 }
+    std.f32.from_bits(std.bytes.load_u32_le(bin,pos+4*j)).to_f64()
+}
+
+struct MaterialPart { material: u64,skin: auto.stage.Skin,indices: Vec<u32> = [] }
+struct MeshData {
+    corners: Vec<f32> = [], parts: Vec<MaterialPart> = []
+    // Collision fitting and piece numbering need points before rounding to card precision.
+    precise: bool=false, positions: Vec<[f64;3]> = []
+}
+
+fn add_primitive(mut data: MeshData,doc: std.json.Value,bin: [u8],parent: Matrix,prim: std.json.Value,material: u64,skin: auto.stage.Skin,joints: [Matrix],changes: [Morph]) fails { Problem } {
+    let attr = field(prim,"attributes")
+    let position = stream(doc,bin,index_of(attr,"POSITION"))?
+    let normal = stream(doc,bin,index_of(attr,"NORMAL"))?
+    let materials=rows(doc,"materials")
+    let uv_set=0u64
+    let transform: std.json.Value=.Null
+    let source=index_of(prim,"material")
+    if source<materials.len() {
+        let map=field(field(materials[source],"pbrMetallicRoughness"),"baseColorTexture")
+        transform=field(field(map,"extensions"),"KHR_texture_transform")
+        uv_set=field(transform,"texCoord").as_u64() ?? field(map,"texCoord").as_u64() ?? 0
+    }
+    let uv = stream(doc,bin,index_of(attr,"TEXCOORD_$uv_set"))?
+    let (sine,cosine)=std.f64.sin_cos(decimal(transform,"rotation"))
+    let su=number_at(transform,"scale",0,1.0)
+    let sv=number_at(transform,"scale",1,1.0)
+    let du=number_at(transform,"offset",0)
+    let dv=number_at(transform,"offset",1)
+    let color = stream(doc,bin,index_of(attr,"COLOR_0"))?
+    let ix = stream(doc,bin,index_of(prim,"indices"))?
+    let joint_ids=stream(doc,bin,index_of(attr,"JOINTS_0"))?
+    let weights=stream(doc,bin,index_of(attr,"WEIGHTS_0"))?
+    let base = data.corners.len()/12
+    for i in 0..position.count {
+        let world=blend_joints(bin,joints,joint_ids,weights,i,parent)?
+        for is_normal in [false,true] {
+            let s=if is_normal { normal } else { position }
+            let x=component(bin,s,i,0)
+            let y=component(bin,s,i,1,if is_normal { 1.0 } else { 0.0 })
+            let z=component(bin,s,i,2)
+            for change in changes {
+                let delta=if is_normal { change.normal } else { change.position }
+                x+=change.weight*component(bin,delta,i,0)
+                y+=change.weight*component(bin,delta,i,1)
+                z+=change.weight*component(bin,delta,i,2)
+            }
+            if is_normal {
+                let n=normal_at(world,x,y,z)
+                data.corners.push(n.x)
+                data.corners.push(n.y)
+                data.corners.push(n.z)
+            } else {
+                let point=[0.0f64,0.0f64,0.0f64]
+                for j in 0..3 {
+                    point[j]=x*world.m[j]+y*world.m[j+4]+z*world.m[j+8]+world.m[j+12]
+                    data.corners.push(point[j].to_f32())
+                }
+                if data.precise { data.positions.push(point) }
+            }
+        }
+        let u=component(bin,uv,i,0)*su
+        let v=component(bin,uv,i,1)*sv
+        data.corners.push((du+cosine*u-sine*v).to_f32())
+        data.corners.push((dv+sine*u+cosine*v).to_f32())
+        for j in 0..4 { data.corners.push(component(bin,color,i,j,1.0).to_f32()) }
+    }
+    // A kit may repeat a mesh on hundreds of nodes. Bind the material
+    // once, regardless of how many transformed copies use it.
+    let part=data.parts.find_index { b => b.material==material } ?? data.parts.len()
+    if part==data.parts.len() { data.parts.push(MaterialPart { material,skin }) }
+    if !has(prim,"indices") {
+        for i in 0..position.count { data.parts[part].indices.push((base+i).to_u32()) }
+    }
+    for i in 0..ix.count {
+        let index=unsigned_component(bin,ix,i,0)
+        if index>=position.count { fail damaged("triangle index") }
+        data.parts[part].indices.push((base+index).to_u32())
+    }
+}
+
+// A picture of a model, ready for the card. While `MeshFile` holds them, a `Skin` names them
+// by their place in the list, after the two that the stage has by itself.
+struct Painted { source: u64,color: u32,pixels: Vec<u8>,w: u32,h: u32 }
+const OWN: u32 = 2
+
+fn paint_sampler(doc: std.json.Value,texture: std.json.Value) -> std.json.Value {
+    let refs=rows(doc,"textures")
+    let at=index_of(texture,"index")
+    if at>=refs.len() { return .Null }
+    let samplers=rows(doc,"samplers")
+    let i=index_of(refs[at],"sampler")
+    if i>=samplers.len() { return .Null }
+    samplers[i].clone()
+}
+
+fn paint_map(doc: std.json.Value,bin: [u8],texture: std.json.Value,mut maps: Vec<Painted>,color: u32=1) -> u32 fails { Problem } {
+    let at = index_of(texture,"index")
+    let refs = rows(doc,"textures")
+    if at>=refs.len() { return auto.stage.WHITE }
+    let source = texture_source(refs[at])
+    for i in 0..maps.len() { if maps[i].source==source && maps[i].color==color { return OWN+i.to_u32() } }
+    add_map(map_pixels(doc,bin,texture)?,mut maps,source,color)
+}
+
+fn map_pixels(doc: std.json.Value,bin: [u8],texture: std.json.Value) -> image.Image fails { Problem } {
+    let refs=rows(doc,"textures")
+    let at=index_of(texture,"index")
+    if at>=refs.len() { fail damaged("texture index") }
+    let source = texture_source(refs[at])
+    let images = rows(doc,"images")
+    if source>=images.len() { fail damaged("texture") }
+    if has(images[source],"uri") {
+        let (_,data)=inline_image(string(images[source],"uri"))?
+        return image.decode(texture_data(data),image.Caps {}) ?? fail damaged("texture pixels")
+    }
+    let ix = index_of(images[source],"bufferView")
+    let views = rows(doc,"bufferViews")
+    if ix>=views.len() { fail damaged("texture buffer") }
+    let offset = field(views[ix],"byteOffset").as_u64() ?? 0
+    let count = index_of(views[ix],"byteLength")
+    if offset>bin.len() || count>bin.len()-offset { fail damaged("texture length") }
+    try { image.decode(texture_data(bin[offset..offset+count]),image.Caps {})? } catch { _ => fail damaged("texture pixels") }
+}
+
+fn add_map(move img: image.Image,mut maps: Vec<Painted>,source: u64,color: u32) -> u32 {
+    maps.push(Painted { source,color,pixels:img.pixels,w:img.w,h:img.h })
+    OWN+(maps.len()-1).to_u32()
+}
+
+// What a GLB holds, read without the card: the window does this beside its drawing.
+struct MeshFile { data: MeshData = MeshData {},maps: Vec<Painted> = [] }
+
+fn stage_mesh(bytes: [u8],mut textures: Vec<u32>,expression: u64=std.u64.MAX,only: str="",highlight: std.json.Value=.Null,colors: std.json.Value=.Null,palettes: [std.json.Value]=[],first: str="") -> auto.stage.Mesh needs { auto.stage.Card } fails { Problem } {
+    upload_mesh(read_mesh(bytes,expression,only,highlight,colors,palettes,first)?,mut textures)?
+}
+
+fn stage_metal(m: std.json.Value,pbr: std.json.Value) -> f32 {
+    let metal=decimal(pbr,"metallicFactor",1.0).to_f32()
+    let specular=field(field(m,"extensions"),"KHR_materials_specular")
+    if metal==0.0 && decimal(specular,"specularFactor",1.0)==0.0 { -1.0 } else { metal }
+}
+
+// Pixel art keeps its dots. A small picture whose file doesn't say how to enlarge it is taken for pixel art.
+fn sharp(sampler: std.json.Value,maps: [Painted],map: u32) -> bool {
+    if has(sampler,"magFilter") || has(sampler,"minFilter") { return index_of(sampler,"magFilter")==9728 || index_of(sampler,"minFilter")==9984 }
+    let i=map.to_u64()
+    i>=2 && i-2<maps.len() && maps[i-2].w<=256 && maps[i-2].h<=256
+}
+
+fn emission(material: std.json.Value) -> auto.stage.V3 {
+    let strength=field(field(material,"extensions"),"KHR_materials_emissive_strength")
+    return xyz(material,"emissiveFactor").times(decimal(strength,"emissiveStrength",1.0).to_f32())
+}
+
+fn read_mesh(bytes: [u8],expression: u64=std.u64.MAX,only: str="",highlight: std.json.Value=.Null,colors: std.json.Value=.Null,palettes: [std.json.Value]=[],first: str="") -> MeshFile fails { Problem } {
+    let _ = geometry(bytes)?
+    let doc = glb_data(bytes)?
+    let bin = bytes[28+std.bytes.load_u32_le(bytes,12).to_u64()..]
+    let skins = Vec.new<auto.stage.Skin>()
+    let maps = Vec.new<Painted>()
+    for m in rows(doc,"materials") {
+        let pbr = field(m,"pbrMetallicRoughness")
+        let map = if instance_paint(mut pbr,m,doc,bin,colors,palettes,first)? is .Some(img) {
+            add_map(img,mut maps,std.u64.MAX,1)
+        } else { paint_map(doc,bin,field(pbr,"baseColorTexture"),mut maps)? }
+        let extensions=field(m,"extensions")
+        let glass=field(extensions,"KHR_materials_transmission")
+        let volume=field(extensions,"KHR_materials_volume")
+        let distance=decimal(volume,"attenuationDistance").to_f32()
+        let factor=decimal(glass,"transmissionFactor").to_f32()
+        let mask=paint_map(doc,bin,field(glass,"transmissionTexture"),mut maps,0)?
+        let alpha=number_at(pbr,"baseColorFactor",3,1.0)
+        let sampler=paint_sampler(doc,field(pbr,"baseColorTexture"))
+        let material=paint_map(doc,bin,field(pbr,"metallicRoughnessTexture"),mut maps,0)?
+        let ao=field(m,"occlusionTexture")
+        let normal=field(m,"normalTexture")
+        let bumps=if has(normal,"index") { paint_map(doc,bin,normal,mut maps,0)? } else { auto.stage.FLAT }
+        let glow=paint_map(doc,bin,field(m,"emissiveTexture"),mut maps)?
+        skins.push(auto.stage.Skin {
+            occlusion:if has(ao,"index") && index_of(ao,"index")==index_of(field(pbr,"metallicRoughnessTexture"),"index") { decimal(ao,"strength",1.0).to_f32() } else { 0.0 },
+            clear:factor,clearing:mask,bend:decimal(field(extensions,"KHR_materials_ior"),"ior",1.5).to_f32(),
+            thick:decimal(volume,"thicknessFactor")>0.0 || distance>0.0,murk_far:distance,
+            murk:auto.stage.v3(number_at(volume,"attenuationColor",0,1.0).to_f32(),number_at(volume,"attenuationColor",1,1.0).to_f32(),number_at(volume,"attenuationColor",2,1.0).to_f32()),
+            pixels:sharp(sampler,maps,map),
+            stop_u:index_of(sampler,"wrapS")==33071,stop_v:index_of(sampler,"wrapT")==33071,
+            roughness:material,bumps,bump:decimal(normal,"scale",1.0).to_f32(),glowing:glow,
+            glow:emission(m),
+            r:number_at(pbr,"baseColorFactor",0,1.0).to_f32(),g:number_at(pbr,"baseColorFactor",1,1.0).to_f32(),
+            b:number_at(pbr,"baseColorFactor",2,1.0).to_f32(),a:alpha.to_f32(),
+            rough:decimal(pbr,"roughnessFactor",1.0).to_f32(),metal:stage_metal(m,pbr),
+            paint:map,both:yes(m,"doubleSided"),casts:factor==0.0 && (string(m,"alphaMode")!="BLEND" || alpha>0.0),
+            cut:if string(m,"alphaMode")=="BLEND" { -1.0 } else if string(m,"alphaMode")=="MASK" { decimal(m,"alphaCutoff",0.5).to_f32() } else { 0.0 }
+        })
+    }
+    let data=mesh_data(doc,bin,skins,expression,only,highlight)?
+    if data.corners.is_empty() && only!="" { fail missing("No part named $only") }
+    MeshFile { data,maps }
+}
+
+fn upload_mesh(move file: MeshFile,mut textures: Vec<u32>) -> auto.stage.Mesh needs { auto.stage.Card } fails { Problem } {
+    let MeshFile { data,maps } = move file
+    let MeshData { corners,parts } = move data
+    let order=Vec.new<u32>()
+    for part in parts { for i in part.indices { order.push(i) } }
+    let ids: Vec<u32> = [auto.stage.WHITE,auto.stage.FLAT]
+    for map in maps {
+        let id = auto.stage.Card.texture(map.pixels,map.w,map.h,map.color)
+        if id<0 { fail no_renderer() }
+        textures.push(id.to_u32())
+        ids.push(id.to_u32())
+    }
+    let loaded = auto.stage.load(move corners,move order) ?? fail no_renderer()
+    let at=0u32
+    for part in parts {
+        let skin = part.skin
+        skin.paint = ids[skin.paint.to_u64()]
+        skin.roughness = ids[skin.roughness.to_u64()]
+        skin.bumps = ids[skin.bumps.to_u64()]
+        skin.glowing = ids[skin.glowing.to_u64()]
+        skin.clearing = ids[skin.clearing.to_u64()]
+        let n=part.indices.len().to_u32()
+        if !loaded.part(at,n,skin) { auto.stage.Card.drop_mesh(loaded.id); fail no_renderer() }
+        at+=n
+    }
+    loaded
+}
+
+fn mesh_data(doc: std.json.Value,bin: [u8],skins: [auto.stage.Skin],expression: u64,only: str,highlight: std.json.Value,by_node: bool=false,precise: bool=false) -> MeshData fails { Problem } {
+    let nodes = rows(doc,"nodes")
+    let meshes = rows(doc,"meshes")
+    let scenes = rows(doc,"scenes")
+    let pending = Vec.new<NodeVisit>()
+    let data = MeshData { precise }
+    let worlds=node_matrices(doc)?
+    for id in rows(scenes[field(doc,"scene").as_u64() ?? 0],"nodes") { pending.push(NodeVisit { index:id.as_u64() ?? 0 }) }
+    while !pending.is_empty() {
+        let visit = pending.pop() ?? break
+        let node = nodes[visit.index]
+        let world = compose(visit.parent,local_matrix(node))
+        for child in rows(node,"children") { pending.push(NodeVisit { index:child.as_u64() ?? 0,parent:world }) }
+        let mesh = index_of(node,"mesh")
+        if mesh>=meshes.len() { continue }
+        let name=string(node,"name",string(meshes[mesh],"name"))
+        if only!="" && !part_matches(name,only) { continue }
+        let joints=joint_matrices(doc,bin,worlds,node)?
+        let source=if has(node,"weights") { node.clone() } else { meshes[mesh].clone() }
+        for prim in rows(meshes[mesh],"primitives") {
+            let material = index_of(prim,"material")
+            let skin = if material<skins.len() { skins[material] } else { auto.stage.Skin {} }
+            let changes=morphs(doc,bin,prim,rows(source,"weights"),expression)?
+            if !highlight.is_null() {
+                let parts=rows(highlight,"parts")
+                material=if parts.len()>0 && part_matches(name,parts[0].as_str() ?? "") { 0 } else if part_in(parts,name) { 1 } else { 2 }
+                skin=if material==0 { auto.stage.Skin { r:0.93,g:0.26,b:0.04 } }
+                    else if material==1 { auto.stage.Skin { r:0.05,g:0.52,b:0.91 } }
+                    else { auto.stage.Skin { r:0.28,g:0.28,b:0.28 } }
+            }
+            add_primitive(mut data,doc,bin,world,prim,if by_node { visit.index } else { material },skin,joints,changes)?
+        }
+    }
+    data
+}
+
+// A placed part has its own origin. Keep its orientation and descendants,
+// and leave its old translation and siblings in the source model.
+fn placed_part(bytes: [u8],part: str) -> Vec<u8> fails { Problem } {
+    let doc=glb_data(bytes)?
+    let at=resolve(rows(doc,"nodes"),part,"node")?
+    let node=rows(doc,"nodes")[at].clone()
+    drop_key(mut node,"translation")
+    replace_row(mut doc,"nodes",at,move node)
+    let scene=object()
+    let roots=list()
+    append(mut roots,num(at))
+    put(mut scene,"nodes",move roots)
+    replace_row(mut doc,"scenes",field(doc,"scene").as_u64() ?? 0,move scene)
+    glb_bytes(doc,bytes[28+std.bytes.load_u32_le(bytes,12).to_u64()..])
+}

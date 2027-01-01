@@ -1,0 +1,41 @@
+namespace automodel
+
+fn data_start(doc: std.json.Value,bin: [u8],ref: std.json.Value,length: u64) -> u64 fails { Problem } {
+    let views=rows(doc,"bufferViews")
+    let j=index_of(ref,"bufferView")
+    if j>=views.len() { fail damaged("Missing sparse data") }
+    let base=field(views[j],"byteOffset").as_u64() ?? 0
+    let extra=field(ref,"byteOffset").as_u64() ?? 0
+    if base>bin.len() || extra>bin.len() || base+extra+length>bin.len() || extra+length>index_of(views[j],"byteLength") { fail damaged("Sparse data bounds") }
+    base+extra
+}
+
+fn sparse_index(bin: [u8],s: Stream,i: u64) -> u64 {
+    let at=s.indices+i*s.width
+    if s.width==1 { return bin[at].to_u64() }
+    if s.width==2 { return std.bytes.load_u16_le(bin,at).to_u64() }
+    std.bytes.load_u32_le(bin,at).to_u64()
+}
+
+fn stream_position(bin: [u8],s: Stream,i: u64) -> u64 {
+    if s.sparse>0 {
+        let lo=0u64
+        let hi=s.sparse
+        while lo<hi {
+            let mid=(lo+hi)/2
+            let index=sparse_index(bin,s,mid)
+            if index==i { return s.values+mid*s.packed }
+            if index<i { lo=mid+1 } else { hi=mid }
+        }
+    }
+    if s.start==std.u64.MAX { std.u64.MAX } else { s.start+i*s.step }
+}
+
+fn unsigned_component(bin: [u8],s: Stream,i: u64,j: u64) -> u64 {
+    if i>=s.count || j>=s.lanes { return 0 }
+    let pos=stream_position(bin,s,i)
+    if pos==std.u64.MAX { return 0 }
+    if s.component==5121 { return bin[pos+j].to_u64() }
+    if s.component==5123 { return std.bytes.load_u16_le(bin,pos+2*j).to_u64() }
+    std.bytes.load_u32_le(bin,pos+4*j).to_u64()
+}

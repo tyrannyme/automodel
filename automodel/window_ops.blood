@@ -1,0 +1,402 @@
+namespace automodel
+
+// What the person's window asks of the engine: docs/contract-2/window.md. The command and MCP
+// offer none of it.
+const PERSON: str = "The person"
+
+fn note(mut engine: Engine,what: str) {
+    engine.changes += 1
+    engine.changed.insert(what.clone(),engine.changes)
+}
+
+fn window_op(mut engine: Engine,request: std.json.Value,token: str) -> std.json.Value needs { Host } {
+    let name = string(request,"name")
+    let input = field(request,"input")
+    engine.doing = Doing { by:PERSON }
+    try {
+        finish_approval(engine.library)?
+        if name=="window_watch" {
+            let stamp=auto.projects.stamp(auto.projects.path()) ?? 0
+            if stamp!=engine.project_stamp { engine.project_stamp=stamp; note(mut engine,"projects") }
+            return window_watch(engine,input,token)?
+        }
+        if name=="window_convert" { return window_convert(mut engine,input)? }
+        if name=="window_packs" { return pack_listing(mut engine,object(),true)? }
+        if name=="window_call" {
+            let call = project(input,"name input job")
+            put(mut call,"owner",text(PERSON))
+            if !has(call,"input") { put(mut call,"input",object()) }
+            return request_result(mut engine,call)?
+        }
+        let query=string(input,"pack")
+        if name=="window_pack" && id36(query) && !present("${engine.library}/packs/$query")? {
+            let failures=if engine.coming.plan.is_null() { engine.coming.failures.clone() } else { field(engine.coming.plan,"failed") }
+            if find_by(in_list(failures),"id",query) is .Some(issue) { fail failed(string(issue,"problem")) }
+        }
+        let id=if id36(query) && waiting_for(engine,query) { query.clone() } else { pack_id(mut engine,query)? }
+        if name=="window_pack" && !yes(input,"wait",true) && waiting_for(engine,id) {
+            engine.coming.chosen=id.clone()
+            return parsed(r#"{"coming":true}"#)?
+        }
+        if name=="window_remark" { return window_remark(mut engine,id,input)? }
+        let p = load_pack(mut engine,id)?
+        match name {
+            "window_pack" => window_pack(mut engine,id,move p)?
+            "window_capture" => window_capture(mut engine,id,mut p,input)?
+            "window_change" => window_change(mut engine,id,mut p,input)?
+            "window_undo" => window_undo(mut engine,id,p,input)?
+            "window_judge" => window_judge(mut engine,id,mut p,input)?
+            _ => fail bad("Unknown operation $name")
+        }
+    } catch { Problem { code,message,next,details } => error_result(Problem { code,message,next,details }) }
+}
+
+// ---- what there is, and what changed
+fn window_watch(engine: Engine,input: std.json.Value,token: str) -> std.json.Value needs { Host } fails { Problem } {
+    let out = object()
+    let run = token[0..12].clone()
+    put(mut out,"at",text("$run:${engine.changes}"))
+    let jobs = list()
+    for j in engine.queue {
+        let job = job_summary(j)
+        put(mut job,"pack",field(j,"pack"))
+        append(mut jobs,move job)
+    }
+    maybe(mut out,"jobs",move jobs)
+    let since = string(input,"since")
+    let known = since.len()>13 && since[0..12]==run
+    let from = if known { std.num.parse_u64(since[13..]) ?? 0 } else { 0u64 }
+    if !engine.coming.plan.is_null() || engine.coming.finished>from { put(mut out,"coming",progress_of(engine.coming)) }
+    if !known { put(mut out,"all",.Bool(true)) }
+    if known && from==engine.changes { return out }
+    let packs = list()
+    let remarks = list()
+    engine.changed.for_each { what, at =>
+        if at>from {
+            if what.starts_with("pack ") { append(mut packs,text(what[5..].clone())) }
+            else if what.starts_with("remarks ") { append(mut remarks,text(what[8..].clone())) }
+            else { put(mut out,what,.Bool(true)) }
+        }
+    }
+    maybe(mut out,"packs",move packs)
+    maybe(mut out,"remarks",move remarks)
+    out
+}
+
+fn window_pack(mut engine: Engine,id: str,move p: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let out = object()
+    put(mut out,"id",text(id))
+    put(mut out,"folder",text("${engine.library}/packs/$id"))
+    maybe(mut out,"remarks",window_remarks(mut engine,id)?)
+    maybe(mut out,"reviews",field(waiting_reviews(engine.library,id)?,"items"))
+    maybe(mut out,"claims",field(claims(engine.library,id,p,"claim_list",object(),PERSON)?,"items"))
+    maybe(mut out,"states",array_of(state_index("${engine.library}/packs/$id/states")?))
+    maybe(mut out,"changes",array_of(changes_of(mut engine,id)?))
+    put(mut out,"pack",move p)
+    out
+}
+
+fn window_remarks(mut engine: Engine,id: str) -> std.json.Value needs { Host } fails { Problem } {
+    let all = Vec.new<std.json.Value>()
+    for r in find_remarks(mut engine,id)? { let one = r.clone(); drop_key(mut one,"pack"); all.push(move one) }
+    array_of(move all)
+}
+
+// ---- changing a pack
+// One step of a change: what is at `at` becomes `now`, or goes when `now` is null. `was` gets
+// what stood there and `index` its place in its list. Fields keep their order.
+fn reach(mut v: std.json.Value,at: [str],i: u64,now: std.json.Value,mut index: u64,mut was: std.json.Value) -> bool {
+    let last = i+1==at.len()
+    match move v {
+        .Object { keys,values } => {
+            let k = 0u64
+            while k<keys.len() && keys.get(k)!=at[i] { k += 1 }
+            let ok = true
+            if k==keys.len() {
+                if !last { ok = false }
+                else if !now.is_null() { keys.push(at[i].clone()); values.push(now.clone()) }
+            } else if !last { let all = values.view_of_mut(); ok = reach(mut all[k],at,i+1,now,mut index,mut was) }
+            else {
+                was = { let all = values.view_of_mut(); std.mem.replace(mut all[k],now.clone()) }
+                if now.is_null() {
+                    for j in k..keys.len()-1 { keys.swap(j,j+1); values.swap(j,j+1) }
+                    let _ = keys.pop()
+                    let _ = values.pop()
+                }
+            }
+            v = .Object { keys,values }
+            ok
+        }
+        .List { items } => {
+            let k = 0u64
+            while k<items.len() && item_key(items.get(k))!=at[i] { k += 1 }
+            let ok = true
+            if k==items.len() {
+                if !last { ok = false }
+                else if !now.is_null() {
+                    items.push(now.clone())
+                    if index<k { let j = k; while j>index { items.swap(j,j-1); j -= 1 } } else { index = k }
+                }
+            } else {
+                if !last { let all = items.view_of_mut(); ok = reach(mut all[k],at,i+1,now,mut index,mut was) }
+                else {
+                    index = k
+                    was = { let all = items.view_of_mut(); std.mem.replace(mut all[k],now.clone()) }
+                    if now.is_null() {
+                        for j in k..items.len()-1 { items.swap(j,j+1) }
+                        let _ = items.pop()
+                    }
+                }
+            }
+            v = .List { items }
+            ok
+        }
+        other => { v = move other; false }
+    }
+}
+
+fn may_change(at: [str],now: std.json.Value) -> bool {
+    let n = at.len()
+    if n==0 || n>12 { return false }
+    match at[0] {
+        "name" | "favorite" | "cover" | "leadModels" | "leadReference" | "style" | "triangleBudget" | "noTextures" | "world" | "checkpoint" | "release" => true
+        "models" => n==3 && at[2]!="id" && at[2]!="versions" || n==5 && at[2]=="versions" && at[4]=="ready"
+        "scenes" => n>=3 && at[2]!="id" && !(n==4 && at[2]=="shots" && now.is_null()) && (n>3 || at[2]!="shots")
+        "notes" | "palettes" | "references" | "documents" | "skies" | "captures" | "films" => n==3 && (at[2]=="name" || at[2]=="note" || at[2]=="title" || at[2]=="text" || at[2]=="colors")
+        _ => false
+    }
+}
+
+// The step that undoes another.
+fn undoing(at: [str],was: std.json.Value,now: std.json.Value,index: u64,mut steps: Vec<std.json.Value>) {
+    let step = object()
+    let path = list()
+    for a in at { append(mut path,text(a)) }
+    put(mut step,"at",move path)
+    if !now.is_null() { put(mut step,"was",now.clone()) }
+    if !was.is_null() { put(mut step,"now",was.clone()) }
+    if index!=std.u64.MAX { put(mut step,"index",num(index)) }
+    steps.push(move step)
+}
+
+fn step_change(mut p: std.json.Value,at: [str],was: std.json.Value,now: std.json.Value,index: u64,mut steps: Vec<std.json.Value>) fails { Problem } {
+    let place = index
+    let before: std.json.Value = .Null
+    if !reach(mut p,at,0,now,mut place,mut before) { fail Problem { code:"conflict",message:"${std.text.join(at.to_vec(),"/")} is gone" } }
+    if canonical(before)!=canonical(was) { fail Problem { code:"conflict",message:"${std.text.join(at.to_vec(),"/")} has changed" } }
+    undoing(at,before,now,place,mut steps)
+}
+
+// What goes along with objects that left a scene.
+fn settle_scene(mut p: std.json.Value,scene: str,gone: Set<str>,mut steps: Vec<std.json.Value>) fails { Problem } {
+    let .Some(s) = find_by(rows(p,"scenes"),"id",scene) else { return }
+    let s = s.to_owned()
+    let used = Set.new<str>()
+    let groups = Set.new<str>()
+    for step in steps {
+        let at = rows(step,"at")
+        if at.len()==4 && at[2]==text("objects") && has(step,"now") { let _ = groups.insert(string(field(step,"now"),"group")) }
+    }
+    for e in rows(s,"effects") {
+        if gone.contains(string(field(e,"attached"),"to")) { step_change(mut p,["scenes",scene.clone(),"effects",string(e,"id")],e,.Null,std.u64.MAX,mut steps)? }
+    }
+    for o in rows(s,"objects") {
+        let _ = used.insert(string(o,"group"))
+        let link = field(o,"attached")
+        if gone.contains(string(link,"to")) { step_change(mut p,["scenes",scene.clone(),"objects",string(o,"id"),"attached"],link,.Null,std.u64.MAX,mut steps)? }
+    }
+    for g in rows(s,"groups") {
+        let id = string(g,"id")
+        if groups.contains(id) && !used.contains(id) { step_change(mut p,["scenes",scene.clone(),"groups",id],g,.Null,std.u64.MAX,mut steps)? }
+    }
+}
+
+fn save_changed(mut engine: Engine,id: str,mut p: std.json.Value,move steps: Vec<std.json.Value>,dated: bool) -> std.json.Value needs { Host } fails { Problem } {
+    if dated { put(mut p,"updatedAt",text(now())) }
+    store_approval(mut engine,id,p,steps)?
+    let undo = list()
+    while !steps.is_empty() { append(mut undo,steps.pop() ?? .Null) }
+    let out = object()
+    put(mut out,"undo",move undo)
+    out
+}
+
+fn window_change(mut engine: Engine,id: str,mut p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let steps = Vec.new<std.json.Value>()
+    let gone = Map.new<str,Set<str>>()
+    let dated = false
+    for c in rows(input,"changes") {
+        let at = Vec.new<str>()
+        for a in rows(c,"at") { at.push(a.as_str() ?? "") }
+        let now = field(c,"now")
+        if at.len()==2 && at[0]=="remarks" {
+            undoing(at,field(c,"was"),now,std.u64.MAX,mut steps)
+            continue
+        }
+        if !may_change(at,now) { fail bad("${std.text.join(at.clone(),"/")} can't be changed this way") }
+        if at[0]=="name" { available_name(mut engine,now.as_str() ?? "",id)? }
+        if at[0]!="favorite" && at[0]!="cover" { dated = true }
+        step_change(mut p,at,field(c,"was"),now,index_of(c,"index"),mut steps)?
+        if at.len()==4 && at[2]=="objects" && now.is_null() {
+            let all = gone.remove(at[1]) ?? Set.new<str>()
+            let _ = all.insert(at[3].clone())
+            gone.insert(at[1].clone(),move all)
+        }
+    }
+    if steps.is_empty() { fail bad("Nothing to change") }
+    for scene in gone.keys() { if gone.get_view(scene) is .Some(l) { settle_scene(mut p,scene,l,mut steps)? } }
+    save_changed(mut engine,id,mut p,move steps,dated)?
+}
+
+// ---- judging
+// The person's verdict on a version, or on one of each of several `models`. An open review of
+// the person's gets it too, so its agent hears of it. `verdict` `none` takes an approval back.
+fn window_judge(mut engine: Engine,id: str,mut p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let verdict = required_string(input,"verdict")?
+    if verdict!="ready" && verdict!="revise" && verdict!="none" { fail bad("Choose ready, revise or none") }
+    let why = if verdict=="revise" { required_string(input,"why")? } else { "" }
+    let steps = Vec.new<std.json.Value>()
+    let judged = Vec.new<(str,str)>()
+    if has(input,"models") { for one in rows(input,"models") { judged.push(judge_one(mut p,one,verdict,why,mut steps)?) } }
+    else { judged.push(judge_one(mut p,input,verdict,why,mut steps)?) }
+    if judged.is_empty() { fail bad("Nothing to judge") }
+    if verdict=="ready" {
+        let approved=Set.new<str>()
+        for (model,version) in judged { let _=approved.insert(model.clone()) }
+        approval_steps(mut engine,id,approved,mut steps)?
+    }
+    let result=save_changed(mut engine,id,mut p,move steps,true)?
+    if verdict!="none" { for (model,version) in judged { answer_reviews(mut engine,id,model,version)? } }
+    result
+}
+
+fn judge_one(mut p: std.json.Value,input: std.json.Value,verdict: str,why: str,mut steps: Vec<std.json.Value>) -> (str,str) needs { Host } fails { Problem } {
+    let at = resolve(rows(p,"models"),string(input,"model"),"model")?
+    let before = rows(p,"models")[at].clone()
+    let model = string(before,"id")
+    let vi = find_version(before,required_string(input,"version")?)?
+    let version = string(rows(before,"versions")[vi],"id")
+    if verdict=="ready" && string(before,"current")!=version { let m = before.clone(); put(mut m,"current",text(version)); replace_row(mut p,"models",at,move m) }
+    if verdict=="none" {
+        let m = rows(p,"models")[at].clone()
+        let v = rows(m,"versions")[vi].clone()
+        drop_key(mut v,"ready")
+        replace_row(mut m,"versions",vi,move v)
+        let kept = list()
+        for r in rows(m,"reviews") {
+            if string(r,"version")==version && string(r,"mode")=="ready" && string(r,"verdict")=="ready" { continue }
+            append(mut kept,r.clone())
+        }
+        put(mut m,"reviews",move kept)
+        replace_row(mut p,"models",at,move m)
+    } else {
+        let vote = object()
+        put(mut vote,"verdict",text(verdict))
+        let defects = list()
+        if why!="" { append(mut defects,text(why)) }
+        put(mut vote,"defects",move defects)
+        let item = project(before,"id name")
+        put(mut item,"version",version_ref(before,version))
+        let _ = model_verdict(mut p,item,vote,"ready",MANUAL_REVIEWER,true)?
+    }
+    let after = rows(p,"models")[at].clone()
+    for key in ["current","reviews"] {
+        if field(before,key)!=field(after,key) { undoing(["models",model.clone(),key.clone()],field(before,key),field(after,key),std.u64.MAX,mut steps) }
+    }
+    let old = field(rows(before,"versions")[vi],"ready")
+    let new = field(rows(after,"versions")[vi],"ready")
+    if old!=new { undoing(["models",model.clone(),"versions",version.clone(),"ready"],old,new,std.u64.MAX,mut steps) }
+    (model,version)
+}
+
+// The waiting review of the person's that holds this version is answered: the model leaves it.
+fn answer_reviews(mut engine: Engine,pack: str,model: str,version: str) needs { Host } fails { Problem } {
+    let waiting = review_files(engine.library)?
+    let kept = list()
+    let found = false
+    for r in rows(waiting,"reviews") {
+        if string(r,"by")!="person" || string(field(r,"pack"),"id")!=pack { append(mut kept,r.clone()); continue }
+        let left = list()
+        for item in rows(r,"items") {
+            if string(item,"id")==model && string(field(item,"version"),"id")==version { found = true } else { append(mut left,item.clone()) }
+        }
+        if left.len()>0 { let one = r.clone(); put(mut one,"items",move left); append(mut kept,move one) }
+    }
+    if !found { return }
+    put(mut waiting,"reviews",move kept)
+    save_json("${engine.library}/work/reviews.json",waiting)?
+    note(mut engine,"reviews")
+}
+
+// ---- remarks
+fn window_remark(mut engine: Engine,id: str,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let folder = "${engine.library}/packs/$id/remarks"
+    let act = required_string(input,"act")?
+    let schema = read_json("${engine.home}/docs/format-2/remark.schema.json")?
+    let r = field(input,"remark")
+    let made = act=="make" || act=="put back"
+    if made {
+        if act=="make" {
+            r = project(r,"text view marks picks")
+            for key in ["marks","picks"] { if !has(r,key) { put(mut r,key,list()) } }
+            put(mut r,"id",text(new_id()?))
+            put(mut r,"createdAt",text(now()))
+            put(mut r,"updatedAt",text(now()))
+            put(mut r,"state",text("waiting"))
+            put(mut r,"answers",list())
+        }
+        let key = string(r,"id")
+        if !id36(key) || present("$folder/$key.json")? { fail Problem { code:"conflict",message:"This remark is there" } }
+        drop_key(mut r,"picture")
+        if string(input,"picture")!="" { put(mut r,"picture",.Bool(true)) }
+    } else {
+        let key = required_string(input,"remark")?
+        if !id36(key) || !present("$folder/$key.json")? { fail missing("This remark is gone") }
+        r = read_json("$folder/$key.json")?
+        // undoing: as it was, unless something happened to it since
+        if act=="restore" {
+            let old = field(input,"to")
+            if string(old,"id")!=key || string(input,"was")!=string(r,"updatedAt") { fail Problem { code:"conflict",message:"This remark has changed" } }
+            r = old
+        } else if act=="delete" {
+            std.sys.Fs.remove("$folder/$key.json") ?? fail damaged(key)
+            std.sys.Fs.remove("$folder/$key.png") ?? ()
+            note(mut engine,"remarks $id")
+            return project(r,"id")
+        } else { match act {
+            "done" | "reopen" => {
+                put(mut r,"state",text(if act=="done" { "done" } else { "waiting" }))
+                drop_key(mut r,"takenBy")
+                drop_key(mut r,"takenAt")
+            }
+            "write back" => {
+                if rows(r,"answers").len()>=100 { fail bad("The remark already has 100 answers") }
+                let answer = object()
+                put(mut answer,"by",text("person"))
+                put(mut answer,"text",text(required_string(input,"text")?))
+                put(mut answer,"at",text(now()))
+                let n = rows(r,"answers").len()
+                replace_row(mut r,"answers",n,move answer)
+                put(mut r,"state",text("waiting"))
+            }
+            _ => fail bad("Unknown act $act")
+        }
+        put(mut r,"updatedAt",text(now())) }
+    }
+    let key = string(r,"id")
+    try { validate(mut engine.checks,schema,schema,r,"remark")? } catch {
+        Problem { code:"damaged",message,.. } => fail bad(message)
+        _ => ?
+    }
+    directory(folder)?
+    if made && yes(r,"picture") {
+        let png = read_bytes(string(input,"picture"))?
+        if png.len()>31457280 || png.len()<8 || png[0]!=137 || !std.bytes.starts_with(png[1..],"PNG") { fail bad("The picture must be a PNG up to 30 MB") }
+        save("$folder/$key.png",png)?
+    }
+    save_json("$folder/$key.json",r)?
+    note(mut engine,"remarks $id")
+    let out = object()
+    put(mut out,"remark",move r)
+    out
+}

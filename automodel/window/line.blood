@@ -1,0 +1,384 @@
+// What runs beside the drawing: one line to the engine, and hands that read and write files.
+namespace automodel.window
+
+/// Something the window asks of the engine. `tag` says what the answer is for.
+struct Call { tag: u64, name: str, input: std.json.Value }
+enum Came {
+    Answer { tag: u64, name: str, value: std.json.Value }
+    Opened { tag: u64, pack: Pack }
+    Packs { tag: u64, all: Vec<Listed>, library: str }
+    Changed { value: std.json.Value }
+    /// The engine can't be reached, or can't use this library.
+    Lost { code: str, message: str }
+    Back
+    /// The library here has the old format.
+    Old
+    /// Someone started the window again, on this pack or on none.
+    Open { pack: str }
+    /// How far a job is that was asked for. Its answer comes when it is done.
+    Goes { tag: u64, job: str, done: u64, total: u64, name: str }
+}
+/// Work for the hands. `key` is the version's ID, or the picture's.
+enum Job {
+    Model { key: str, path: str }
+    /// What an object of a scene is drawn with.
+    Prop { key: str, want: Wanted }
+    /// What moves in the model of a film.
+    Actor { key: str, want: Wanted }
+    /// A small picture: `made` when it is there, else drawn from the model.
+    Thumb { key: str, path: str, made: str, side: u64 = THUMB }
+    /// A picture of any size. `whole` keeps all of it, in its own shape. Otherwise it becomes a square: its edges are cut,
+    /// or with `fit` it lies in there with nothing cut.
+    Cover { key: str, path: str, made: str, side: u64 = THUMB, whole: bool = false, fit: bool = false }
+    /// A picture as it hangs on the pack's page, in exactly so many dots. `cover` cuts its edges to fill them.
+    Tile { key: str, path: str, w: u64, h: u64, cover: bool, round: f32 }
+    /// A model in the middle of the pack's page.
+    Stand { q: Stand }
+    /// What the files of these versions are painted with.
+    Dyes { all: Vec<(str,str)> }
+    /// Which animations these versions have.
+    Clips { all: Vec<(str,str)> }
+    /// How big a PNG is.
+    Size { key: str, path: str }
+    /// With `marked`, those marks are drawn on it first.
+    Picture { key: str, path: str, w: u64, h: u64, pixels: Vec<u8>, marked: Option<(auto.stage.Lens,Vec<auto.space.Mark>)> = .None }
+    /// The colours of a file that one copy can have otherwise.
+    Slots { path: str, of: str, palettes: Vec<std.json.Value>, first: str }
+    Copy { key: str, path: str, to: str }
+    /// A picture to look at, made smaller by whole steps until it just fills `w` by `h`.
+    Whole { key: str, path: str, w: u64, h: u64 }
+    /// Opens a file with the system’s own program, or the folder it lies in.
+    Start { path: str, folder: bool }
+    Gone { path: str }
+    /// The words of a document, page by page.
+    Read { key: str, path: str }
+    Text { path: str, text: str }
+    /// A video: what comes until `Cut` are its pictures.
+    Film { key: str, path: str, w: u64, h: u64, fps: u64 }
+    Frame { key: str, w: u64, h: u64, pixels: Vec<u8> }
+    Cut { key: str, keep: bool }
+}
+@derive(Copy, Eq) enum Kind { Model, Prop, Actor, Thumb, Cover, Size, Saved, Stand }
+enum Got {
+    Mesh { kind: Kind, key: str, file: automodel.MeshFile, facts: Facts, reel: Option<Reel> = .None }
+    Picture { key: str, w: u64, h: u64, pixels: Vec<u8> }
+    Size { key: str, w: u64, h: u64 }
+    Whole { key: str, w: u64, h: u64, pixels: Vec<u8>, full: (u64,u64) }
+    Leaves { key: str, all: Vec<str> }
+    Saved { key: str, path: str }
+    Actor { key: str, reel: Option<Reel> }
+    Slots { of: str, all: Vec<(str,str)> }
+    Stood { q: Stand, file: automodel.MeshFile, ends: Vec<(u32,u64)>, stains: Vec<Vec<str>>, drawn_on: Map<u64,Inked> }
+    Soil { q: Stand, soil: Soil }
+    Dyes { all: Vec<(str,Dyes)> }
+    Clips { all: Vec<(str,Vec<str>)> }
+    Filmed
+    Broken { kind: Kind, key: str, why: str }
+    Card { found: bool }                 // the graphics card is open, or there is none
+}
+/// What the file of a version says about it.
+struct Facts { triangles: u64 = 0, materials: u64 = 0, textures: u64 = 0, bytes: u64 = 0, clips: Vec<str> = [], spots: Vec<Spot> = [], parts: Vec<(u32,str)> = [] }
+const SMALL_ROOM: f32 = 1.12          // the margin round a model in its small picture
+const THUMB: u64 = 256; const LARGE_THUMB: u64 = 512
+
+fn person(name: str, input: std.json.Value) -> std.json.Value {
+    let r = automodel.object()
+    automodel.put(mut r,"name",automodel.text(name)); automodel.put(mut r,"input",input.clone()); automodel.put(mut r,"owner",automodel.text(automodel.PERSON))
+    r
+}
+fn shaped(c: Call, move v: std.json.Value) -> Came {
+    if automodel.has(v,"error") { return .Answer { tag: c.tag, name: c.name.clone(), value: move v } }
+    if c.name == "window_pack" && !automodel.yes(v,"coming") { return .Opened { tag: c.tag, pack: Pack.of(v) } }
+    if c.name == "window_packs" {
+        let all: Vec<Listed> = []; for r in automodel.rows(v,"items") { all.push(Listed.of(r)) }
+        for r in automodel.rows(v,"damaged") { let id = automodel.string(r,"id"); let no = number_of_id(id); all.push(Listed { no, front: no, name: id.clone(), id, broken: automodel.string(r,"problem").replace("${automodel.string(v,"library")}/packs/${automodel.string(r,"id")}/","") }) }
+        return .Packs { tag: c.tag, all, library: automodel.string(v,"library") }
+    }
+    if c.name == "window_watch" { return .Changed { value: move v } }
+    .Answer { tag: c.tag, name: c.name.clone(), value: move v }
+}
+
+/// What the line does itself, with the command.
+fn own(root: str, usual: str, program: str, c: Call) -> std.json.Value needs { automodel.Line, auto.desktop.Wake } {
+    let from = automodel.string(c.input,"from")
+    match c.name {
+        "#setup" => { let who = automodel.string(c.input,"client"); let v = told_by([program.clone(),"setup",who.clone()],|_s| true); automodel.put(mut v,"client",automodel.text(who)); v }
+        "#old" => {
+            let chosen = automodel.yes(c.input,"chosen"); let asked = automodel.yes(c.input,"asked"); if from == "" { from = usual.clone() } else if chosen { from = library_in(from) }
+            // once they were brought or left, or while they come, a start doesn't look again
+            if !chosen && !asked && from != root { for f in ["converted","coming"] { if automodel.present("$root/$f.json") ?? true { return automodel.object() } } }
+            let none = automodel.object(); if asked { automodel.put(mut none,"none",.Bool(true)) }
+            if !chosen && (from == "" || !(automodel.present("$from/packs") ?? false)) { return none }
+            let to = beside_old(root,from)
+            let v = told_by([program.clone(),"library","convert",from.clone(),"--to",to.clone(),"--plan","--json"],|_s| true); if !automodel.has(v,"error") { automodel.put(mut v,"library",automodel.text(to)) }
+            if chosen { automodel.put(mut v,"chosen",.Bool(true)) } else if (automodel.field(v,"packs").as_u64() ?? 0) == 0 { return none }; if asked { automodel.put(mut v,"asked",.Bool(true)) }
+            automodel.put(mut v,"from",automodel.text(from)); v
+        }
+        "#empty" => {
+            let o = automodel.object(); automodel.put(mut o,"from",automodel.num(1)); automodel.put(mut o,"at",automodel.text(automodel.now())); automodel.put(mut o,"packs",automodel.list()); automodel.put(mut o,"failed",automodel.list())
+            try { if !automodel.present("$root/converted.json")? { automodel.save("$root/converted.json","$o")? }; automodel.object() } catch { e => automodel.error_result(e) }
+        }
+        "#bring" => { let to = automodel.string(c.input,"to"); if to != root { let _ = told_by([program.clone(),"stop","--library",root.clone()],|_s| true) }; let v = automodel.object(); automodel.put(mut v,"library",automodel.text(to)); v }
+        _ => automodel.object()
+    }
+}
+/// A job that was asked for: its answer comes when it is done.
+/// With `stop` it is asked to end.
+struct Under { tag: u64, name: str, job: str, root: str = "", said: str = "", stop: bool = false }
+fn goes(tag: u64, v: std.json.Value) -> Came { .Goes { tag, job: automodel.string(v,"job"), done: count(v,"done"), total: count(v,"total"), name: automodel.string(v,"progress") } }
+fn goes_on(v: std.json.Value) -> bool { let s = automodel.string(v,"state"); automodel.has(v,"job") && (s == "queued" || s == "running") }
+
+// Answers the window's calls in their order, and asks between them what changed. The engine
+// starts by itself, and again when it is gone.
+fn line(first: str, usual: str, program: str, host: u64, calls: std.sync.Channel<Call>, came: std.sync.Channel<Came>, long: std.sync.Channel<Under>) needs { automodel.Line, auto.desktop.Wake } {
+    let root = first.clone(); let at = ""; let lost = false; let late: Vec<Call> = []
+    loop {
+        // from here on it is another library
+        if late.len() > 0 && late[0].name == "#bring" {
+            let c = (late.remove(0) ?? break); let v = own(root,usual,program,c); at = ""
+            if automodel.has(v,"library") { root = automodel.string(v,"library") }
+            let _ = came.send(.Answer { tag: c.tag, name: c.name.clone(), value: move v }); auto.desktop.wake(host)
+            if calls.is_closed() { return }
+        }
+        let client = try { automodel.connect_engine(root,program)? } catch {
+            automodel.Problem { code, message, next, .. } => {
+                if !lost { let _ = came.send(if next.contains("library convert") { .Old } else { .Lost { code: code.clone(), message: message.clone() } }); auto.desktop.wake(host) }
+                lost = true
+                if late.len() == 0 { if calls.recv_timeout(1000000000) is .Ok(c) { late.push(move c) } else if calls.is_closed() { return } }
+                if late.len() > 0 && late[0].name != "#bring" {
+                    let c = (late.remove(0) ?? break); let v = if c.name.starts_with("#") { own(root,usual,program,c) } else { automodel.error_result(automodel.Problem { code, message }) }
+                    let _ = came.send(.Answer { tag: c.tag, name: c.name.clone(), value: move v }); auto.desktop.wake(host)
+                }
+                continue
+            }
+        }
+        if lost { lost = false; at = ""; let _ = came.send(.Back); auto.desktop.wake(host) }
+        let ok = true; let quiet: u64 = 200000000
+        while ok {
+            if late.len() == 0 && calls.recv_timeout(quiet) is .Ok(c) { late.push(move c) }
+            if late.len() == 0 {
+                if calls.is_closed() { ok = false; break }
+                let q = automodel.object(); if at != "" { automodel.put(mut q,"since",automodel.text(at)) }
+                late.push(Call { tag: 0, name: "window_watch", input: q })
+            }
+            if late[0].name == "#bring" { break }
+            let c = (late.remove(0) ?? break)
+            if c.name.starts_with("#") { let v = own(root,usual,program,c); let _ = came.send(.Answer { tag: c.tag, name: c.name.clone(), value: move v }); auto.desktop.wake(host); continue }
+            let v = try { automodel.exchange(client,person(c.name,c.input))? } catch {
+                automodel.Problem { code, message, next, details } => { ok = false; automodel.error_result(automodel.Problem { code, message, next, details }) }
+            }
+            // after a change the news comes at once
+            quiet = if c.name == "window_watch" || c.name == "window_pack" { 200000000 } else { 0 }
+            if c.name == "window_watch" {
+                if !ok { break }
+                let now = automodel.string(v,"at"); let same = now == at && !automodel.has(v,"jobs"); at = now
+                if same { continue }
+            }
+            if c.name == "window_call" && goes_on(v) { let _ = came.send(goes(c.tag,v)); let _ = long.send(Under { tag: c.tag, name: c.name.clone(), job: automodel.string(v,"job"), root: root.clone() }); auto.desktop.wake(host); continue }
+            let _ = came.send(shaped(c,move v)); auto.desktop.wake(host)
+        }
+        automodel.disconnect(move client)
+        if calls.is_closed() { return }
+    }
+}
+
+/// Only calls of the window’s own may come from the person, and these are everyone’s.
+fn asked_of(client: automodel.Client, name: str, job: str) -> std.json.Value needs { automodel.Line } fails { automodel.Problem } {
+    let i = automodel.object(); automodel.put(mut i,"job",automodel.text(job)); let r = automodel.object()
+    automodel.put(mut r,"name",automodel.text(name)); automodel.put(mut r,"input",move i); automodel.put(mut r,"owner",automodel.text("Window")); automodel.exchange(client,r)?
+}
+/// Follows the long jobs, over a connection of its own: during some of them the engine answers nothing else.
+/// It never starts an engine, as the library may be on the move. A job whose engine is gone has ended.
+fn follow(host: u64, long: std.sync.Channel<Under>, came: std.sync.Channel<Came>) needs { automodel.Line, auto.desktop.Wake } {
+    let all: Vec<Under> = []; let missed: u64 = 0
+    loop {
+        if all.len() == 0 { all.push(try { long.recv()? } catch { _ => return }) } else if long.recv_timeout(250000000) is .Ok(u) { all.push(move u) }
+        while std.sync.Channel.try_recv(long) is .Ok(u) { all.push(move u) }
+        if long.is_closed() { return }
+        let root = ""; for u in all { if u.root != "" { root = u.root.clone() } }
+        // asked to stop what has ended already
+        if root == "" { for u in all { let _ = came.send(.Answer { tag: u.tag, name: u.name.clone(), value: automodel.object() }); auto.desktop.wake(host) }; all = []; continue }
+        let left: Vec<Under> = []
+        match automodel.dial(root) {
+            .None => { missed += 1; if missed < 40 { continue }; for u in all { let _ = came.send(.Answer { tag: u.tag, name: u.name.clone(), value: automodel.error_result(automodel.Problem { code: "engine_unreachable", message: "It ended before it was done." }) }); auto.desktop.wake(host) } }
+            .Some(client) => {
+                missed = 0
+                for u in all {
+                    let r = try { asked_of(client,if u.stop { "job_cancel" } else { "job_show" },u.job)? } catch { _ => { left.push(u.clone()); continue } }
+                    if u.stop || !goes_on(r) { let _ = came.send(.Answer { tag: u.tag, name: u.name.clone(), value: move r }); auto.desktop.wake(host); continue }
+                    let far = "${count(r,"done")} ${automodel.string(r,"progress")}"; if far != u.said { let _ = came.send(goes(u.tag,r)); auto.desktop.wake(host) }; left.push(Under { said: far, ..u.clone() })
+                }
+                automodel.disconnect(move client)
+            }
+        }
+        all = move left
+    }
+}
+
+/// Opens the graphics card, which can take longer than all the rest of the start.
+fn open_card(host: u64, got: std.sync.Channel<Got>) needs { auto.stage.Startup, auto.desktop.Wake } { let found = auto.stage.Startup.open(0) > 0 || auto.stage.Startup.open(1) > 0; let _ = got.send(.Card { found }); auto.desktop.wake(host) }
+fn hand(host: u64, jobs: std.sync.Channel<Job>, got: std.sync.Channel<Got>) needs { std.sys.Fs, std.sys.Process, auto.desktop.Wake, auto.look.TypeBytes } {
+    let film: Option<Take> = .None
+    loop {
+        let j = try { jobs.recv()? } catch { _ => { let .Some(old) = move film else { return }; let Take { child, part, .. } = move old; std.sys.IoChild.abort(move child); try { std.sys.Fs.remove(part)? } catch { _ => () }; return } }
+        if j is .Film { .. } || j is .Frame { .. } || j is .Cut { .. } {
+            let key = match j { .Film { key, .. } => key.clone(), .Frame { key, .. } => key.clone(), .Cut { key, .. } => key.clone(), _ => "" }
+            let g = try { filmed(mut film,move j)? } catch { automodel.Problem { message, .. } => Got.Broken { kind: .Saved, key, why: message } }
+            let _ = got.send(move g); auto.desktop.wake(host); continue
+        }
+        let (kind,key) = match j { .Model { key, .. } => (Kind.Model,key.clone()), .Prop { key, .. } => (Kind.Prop,key.clone()), .Actor { key, .. } => (Kind.Actor,key.clone()), .Thumb { key, .. } => (Kind.Thumb,key.clone()), .Cover { key, .. } => (Kind.Cover,key.clone()), .Size { key, .. } => (Kind.Size,key.clone()), .Picture { key, .. } => (Kind.Saved,key.clone()), .Copy { key, .. } => (Kind.Saved,key.clone()), .Tile { key, .. } => (Kind.Cover,key.clone()), .Stand { q } => (Kind.Stand,"${q.id}|${if q.ground { "ground" } else { "stood" }} ${q.version}"), .Whole { key, .. } => (Kind.Cover,key.clone()), .Read { key, .. } => (Kind.Cover,key.clone()), .Text { path, .. } => (Kind.Saved,path.clone()), _ => (Kind.Saved,"") }
+        if j is .Start { path, folder } { started(path,folder); continue }
+        let g = try { work(move j)? } catch { automodel.Problem { message, .. } => .Some(Got.Broken { kind, key, why: message }) }
+        if g is .Some(x) { let _ = got.send(move x); auto.desktop.wake(host) }
+    }
+}
+fn decoded(path: str) -> image.Image needs { std.sys.Fs } fails { automodel.Problem } {
+    let bytes = automodel.read_bytes(path)?
+    try { image.decode(bytes,image.Caps {})? } catch { _ => fail automodel.damaged(path) }
+}
+fn work(move j: Job) -> Option<Got> needs { std.sys.Fs, auto.look.TypeBytes } fails { automodel.Problem } {
+    match move j {
+        .Model { key, path } => { let bytes = automodel.read_bytes(path)?; let file = automodel.read_mesh(bytes)?; let reel = reel_of(key,bytes,file)?; .Some(.Mesh { kind: .Model, key, facts: facts(bytes)?, file, reel }) }
+        .Prop { key, want } => {
+            let bytes = automodel.read_bytes(want.path)?
+            if want.clip != "" { let motion = automodel.Movement {}; bytes = automodel.sample_pose(bytes,want.clip,want.seconds,mut motion)? }
+            if want.part != "" { bytes = automodel.placed_part(bytes,want.part)? }
+            let spots = spots_in(bytes)?; .Some(.Mesh { kind: .Prop, key, facts: Facts { spots, parts: parts_in(bytes)? }, file: automodel.read_mesh(bytes,std.u64.MAX,"",.Null,want.colors,want.palettes,want.first)? })
+        }
+        .Actor { key, want } => { let bytes = automodel.read_bytes(want.path)?; let file = automodel.read_mesh(bytes,std.u64.MAX,"",.Null,want.colors,want.palettes,want.first)?; .Some(.Actor { reel: reel_of(key,bytes,file)?, key }) }
+        .Thumb { key, path, made, side } => {
+            if automodel.present(made)? { if (try { decoded(made)? }) is .Ok(i) { if i.w.to_u64() == side && i.h.to_u64() == side { return .Some(.Picture { key, w: side, h: side, pixels: i.pixels }) } } }
+            .Some(.Mesh { kind: .Thumb, key, facts: Facts {}, file: automodel.read_mesh(automodel.read_bytes(path)?)? })
+        }
+        .Cover { key, path, made, side: _, whole: true, fit: _ } => {
+            if automodel.present(made)? { if (try { decoded(made)? }) is .Ok(i) { return .Some(.Picture { key, w: i.w.to_u64(), h: i.h.to_u64(), pixels: i.pixels }) } }
+            let i = decoded(path)?; let (px,w,h) = lessened(i.pixels,i.w.to_u64(),i.h.to_u64(),480,320); write_png(made,w,h,px.clone())?; .Some(.Picture { key, w, h, pixels: move px })
+        }
+        .Cover { key, path, made, side, whole: false, fit } => {
+            if automodel.present(made)? { if (try { decoded(made)? }) is .Ok(i) { if i.w.to_u64() == side && i.h.to_u64() == side { return .Some(.Picture { key, w: side, h: side, pixels: i.pixels }) } } }
+            let i = decoded(path)?; let px = squared(i.pixels,i.w.to_u64(),i.h.to_u64(),side,fit)
+            write_png(made,side,side,px.clone())?
+            .Some(.Picture { key, w: side, h: side, pixels: move px })
+        }
+        .Tile { key, path, w, h, cover, round } => { let i = decoded(path)?; .Some(.Picture { key, w, h, pixels: { let p = tiled(i.pixels,i.w.to_u64(),i.h.to_u64(),w,h,cover); if round > 0.0 { cut_corners(mut p,w,h,round) }; p } }) }
+        .Stand { q } => .Some(stood_of(q)?)
+        .Dyes { all } => { let l: Vec<(str,Dyes)> = []; for (id,path) in all { l.push((id.clone(),try { dyes_in(automodel.read_bytes(path)?)? } catch { _ => Dyes {} })) }; .Some(.Dyes { all: l }) }
+        .Clips { all } => { let l: Vec<(str,Vec<str>)> = []; for (id,path) in all { l.push((id.clone(),try { clips_in(path)? } catch { _ => [] })) }; .Some(.Clips { all: l }) }
+        .Slots { path, of, palettes, first } => .Some(.Slots { of, all: try { slots_in(automodel.read_bytes(path)?,palettes,first)? } catch { _ => [] } })
+        .Size { key, path } => {
+            let head = try { let fd = std.sys.Fs.open(path,.Read)?; defer std.sys.Fs.close_quiet(move fd); std.sys.Fs.read_exact_at(fd,0,24)? } catch { _ => fail automodel.damaged(path) }
+            .Some(.Size { key, w: std.bytes.load_u32_be(head,16).to_u64(), h: std.bytes.load_u32_be(head,20).to_u64() })
+        }
+        .Picture { key, path, w, h, pixels, marked } => {
+            if marked is .Some((lens,marks)) && !auto.space.picture_marks(mut pixels,lens,marks) { fail automodel.Problem { code: "io_error", message: "The marks couldn’t be drawn on the picture" } }
+            write_png(path,w,h,move pixels)?
+            .Some(.Saved { key, path })
+        }
+        .Copy { key, path, to } => { folder_of(to)?; try { let _ = std.sys.Fs.copy_file(path,to)? } catch { _ => fail automodel.damaged(path) }; .Some(.Saved { key, path: to }) }
+        .Whole { key, path, w, h } => { let i = decoded(path)?; let full = (i.w.to_u64(),i.h.to_u64()); let (px,pw,ph) = lessened(move i.pixels,full.0,full.1,w,h); .Some(.Whole { key, w: pw, h: ph, pixels: move px, full }) }
+        .Read { key, path } => { let l: Vec<str> = []; let v = automodel.read_json(path)?; let o = automodel.object(); automodel.put(mut o,"l",v); for p in automodel.rows(o,"l") { l.push(p.as_str() ?? "") }; .Some(.Leaves { key, all: leaves_in(l) }) }
+        .Gone { path } => { try { std.sys.Fs.remove(path)? } catch { _ => () }; .None }
+        .Text { path, text } => { folder_of(path)?; try { std.sys.Fs.write_atomic(path,text)? } catch { _ => fail automodel.damaged(path) }; .None }
+        _ => .None
+    }
+}
+fn started(path: str, folder: bool) needs { std.sys.Process } {
+    // what opens may stay open: nobody waits for it
+    let args: Vec<str> = if std.os.windows() { ["explorer.exe",if folder { "/select,$path" } else { path.clone() }] } else { ["setsid","-f","xdg-open",if folder { std.path.parent_in(std.path.host_flavor(),path) ?? path } else { path.clone() }] }
+    try { let _ = std.sys.Process.run_status(std.sys.argv_command(args))? } catch { _ => () }
+}
+/// Whether nearly all of a picture's edge has the colour of one of its corners: then it shows a thing on a plain ground, not a scene.
+fn on_plain(px: [u8], w: u64, h: u64) -> bool {
+    if w < 8 || h < 8 || px.len() < w*h*4 { return false }; let edge: Vec<u64> = []
+    for x in 0..w { edge.push(x*4); edge.push(((h-1)*w+x)*4) }; for y in 1..h-1 { edge.push(y*w*4); edge.push((y*w+w-1)*4) }
+    for c in [0u64,(w-1)*4,(h-1)*w*4,(h*w-1)*4] {
+        let same: u64 = 0
+        for i in edge {
+            if px[i+3] < 16 && px[c+3] < 16 { same += 1; continue }; let near = true
+            for n in 0..4 { let a = px[i+n]; let b = px[c+n]; if (if a > b { a-b } else { b-a }) > 20 { near = false } }
+            if near { same += 1 }
+        }
+        if same*10 >= edge.len()*9 { return true }
+    }
+    false
+}
+fn lessened(move px: Vec<u8>, w: u64, h: u64, tw: u64, th: u64) -> (Vec<u8>,u64,u64) {
+    let f = if w*th > h*tw { w/std.num.max<u64>(1,tw) } else { h/std.num.max<u64>(1,th) }; if f < 2 { return (move px,w,h) }
+    let ow = w/f; let oh = h/f; let out = Vec.filled(ow*oh*4,255u8); let n = (f*f).to_u32()
+    for y in 0..oh { for x in 0..ow {
+        let r: u32 = 0; let g: u32 = 0; let b: u32 = 0; for j in y*f..(y+1)*f { let p = (j*w+x*f)*4; for _i in 0..f { r += px[p].to_u32(); g += px[p+1].to_u32(); b += px[p+2].to_u32(); p += 4 } }
+        let q = (y*ow+x)*4; out[q] = (r/n).to_u8(); out[q+1] = (g/n).to_u8(); out[q+2] = (b/n).to_u8()
+    } }
+    (out,ow,oh)
+}
+/// The video that is being written. It has its name once it is whole.
+struct Take { child: std.sys.IoChild, path: str, part: str }
+/// One video at a time: another one that was still going stops here.
+fn goes_on_with(mut film: Option<Take>, move t: Take) needs { std.sys.Process } { let .Some(old) = std.mem.replace(mut film,.Some(t)) else { return }; let Take { child, .. } = move old; std.sys.IoChild.abort(move child) }
+fn filmed(mut film: Option<Take>, move j: Job) -> Got needs { std.sys.Fs, std.sys.Process } fails { automodel.Problem } {
+    match move j {
+        .Film { key: _, path, w, h, fps } => {
+            folder_of(path)?; let part = path.replace(".webm",".part.webm"); try { std.sys.Fs.remove(part)? } catch { _ => () }
+            // the format has two dots to a colour, so an odd edge goes
+            let t = Take { child: automodel.encoder(part,w/2*2,h/2*2,fps)?, path, part }; goes_on_with(mut film,move t); .Filmed
+        }
+        .Frame { key: _, w, h, pixels } => {
+            let .Some(t) = std.mem.replace(mut film,.None) else { return .Filmed }; let row = w/2*2*4; let bytes = Vec.filled(row*(h/2*2),0u8)
+            for y in 0..h/2*2 { bytes.copy_from_slice(y*row,pixels,y*w*4,row) }
+            let fine = try { t.child.write_all(bytes)?; true } catch { _ => false }
+            if fine { goes_on_with(mut film,move t); return .Filmed }
+            std.sys.IoChild.abort(move t.child); fail automodel.failed("The video can’t be written")
+        }
+        .Cut { key, keep } => {
+            let .Some(t) = std.mem.replace(mut film,.None) else { return .Filmed }; let Take { child, path, part } = move t
+            if !keep { std.sys.IoChild.abort(move child); try { std.sys.Fs.remove(part)? } catch { _ => () }; return .Filmed }
+            automodel.finish_video(move child)?; automodel.publish(part,path)?; .Saved { key, path }
+        }
+        _ => .Filmed
+    }
+}
+fn folder_of(path: str) needs { std.sys.Fs } fails { automodel.Problem } { automodel.directory(std.path.parent_in(std.path.host_flavor(),path) ?? ".")? }
+fn write_png(path: str, w: u64, h: u64, move pixels: Vec<u8>) needs { std.sys.Fs } fails { automodel.Problem } {
+    folder_of(path)?
+    let png = try { image.png_encode(image.Image { w: w.to_u32(), h: h.to_u32(), pixels })? } catch { _ => fail automodel.damaged(path) }
+    try { std.sys.Fs.write_atomic(path,png)? } catch { std.sys.IoError { kind, .. } => fail automodel.io_failure(path,kind) }
+}
+fn facts(bytes: [u8]) -> Facts fails { automodel.Problem } {
+    let g = automodel.geometry(bytes)?; let clips = clip_names(automodel.glb_data(bytes)?)
+    Facts { triangles: g.triangles, materials: g.materialCount, textures: g.imageCount, bytes: bytes.len(), clips, parts: parts_in(bytes)? }
+}
+// The middle of a picture, made small by taking the mean of what falls on each dot. It leaves the top
+// of the square free: words stand there.
+const FREE: u64 = 44
+fn squared(px: [u8], w: u64, h: u64, side: u64, fit: bool=false) -> Vec<u8> {
+    let out = Vec.filled(side*side*4,0u8); let free = FREE*side/THUMB; let tall = side-free; if w == 0 || h == 0 { return out }
+    let cw = std.num.min<u64>(w,h*side/tall); let ch = std.num.min<u64>(h,w*tall/side); let x0 = (w-cw)/2; let y0 = (h-ch)/2; let tw = side; let th = tall
+    if fit { cw = w; ch = h; x0 = 0; y0 = 0; if w*tall > h*side { th = std.num.max<u64>(1,h*side/w) } else { tw = std.num.max<u64>(1,w*tall/h) } }; let left = (side-tw)/2; let top_ = free+(tall-th)/2
+    for y in 0..th { for x in 0..tw {
+        let ya = y0+y*ch/th; let yb = std.num.min<u64>(h,std.num.max<u64>(ya+1,y0+(y+1)*ch/th)); let xa = x0+x*cw/tw; let xb = std.num.min<u64>(w,std.num.max<u64>(xa+1,x0+(x+1)*cw/tw))
+        let sum: [u64; 4] = [0,0,0,0]; let n: u64 = 0
+        for j in ya..yb { for i in xa..xb { let p = (j*w+i)*4; for c in 0..4u64 { sum[c] += px[p+c].to_u64() }; n += 1 } }
+        if n > 0 { for c in 0..4u64 { out[((y+top_)*side+x+left)*4+c] = (sum[c]/n).to_u8() } }
+    } }
+    out
+}
+/// Makes the corners of a picture round.
+fn cut_corners(mut px: Vec<u8>, w: u64, h: u64, r: f32) {
+    let n = std.num.min<u64>(std.f32.ceil(r).to_u64(),std.num.min<u64>(w,h)/2)
+    for y in 0..n { for x in 0..n { let a = std.f32.clamp(r+0.5-std.f32.hypot(r-x.to_f32()-0.5,r-y.to_f32()-0.5),0.0,1.0); if a >= 1.0 { continue }; for (i,j) in [(x,y),(w-1-x,y),(x,h-1-y),(w-1-x,h-1-y)] { px[(j*w+i)*4+3] = std.f32.round(a*255.0).to_u8() } } }
+}
+/// For each of `n` dots: from which dot of the picture on it takes, and how much of each.
+fn spans(n: u64, from: f32, s: f32, most: u64) -> Vec<(u64,Vec<f32>)> {
+    let l: Vec<(u64,Vec<f32>)> = []; for i in 0..n { let a = from+s*i.to_f32(); let b = a+s; if s < 1.0 { a = (a+b)*0.5-0.5; b = a+1.0 }; a = std.f32.clamp(a,0.0,most.to_f32()-0.001); b = std.f32.clamp(b,a+0.001,most.to_f32()); let p = std.f32.floor(a).to_u64(); let e = std.num.min<u64>(most,std.f32.ceil(b).to_u64()); let q: Vec<f32> = []; for j in p..e { q.push((std.num.min<f32>(b,(j+1).to_f32())-std.num.max<f32>(a,j.to_f32()))/(b-a)) }; l.push((p,q)) }; l
+}
+/// A picture in exactly so many dots, each the mean of all that falls on it. What is clear shows the page's dark ground.
+fn tiled(px: [u8], w: u64, h: u64, tw: u64, th: u64, cover: bool) -> Vec<u8> {
+    let out = Vec.filled(tw*th*4,255u8); if w == 0 || h == 0 || tw == 0 || th == 0 { return out }; let sx = w.to_f32()/tw.to_f32(); let sy = h.to_f32()/th.to_f32(); if cover { let s = std.num.min<f32>(sx,sy); sx = s; sy = s }; let x0 = (w.to_f32()-sx*tw.to_f32())*0.5; let y0 = (h.to_f32()-sy*th.to_f32())*0.5
+    let across = spans(tw,x0,sx,w); let down = spans(th,y0,sy,h); let ground: [f32; 3] = [27.0,27.0,29.0]; let line: Vec<f32> = Vec.filled(w*3,0.0f32)
+    for y in 0..th {
+        let (from,part) = down[y]; for i in 0..w*3 { line[i] = 0.0 }
+        for j in 0..part.len() { let k = part[j]; let r = (from+j)*w*4; for x in 0..w { let p = r+x*4; let a = px[p+3].to_f32()/255.0; for c in 0..3u64 { line[x*3+c] = line[x*3+c]+k*(px[p+c].to_f32()*a+ground[c]*(1.0-a)) } } }
+        for x in 0..tw { let (f,q) = across[x]; for c in 0..3u64 { let s: f32 = 0.0; for j in 0..q.len() { s += q[j]*line[(f+j)*3+c] }; out[(y*tw+x)*4+c] = std.f32.round(std.f32.clamp(s,0.0,255.0)).to_u8() } }
+    }
+    out
+}

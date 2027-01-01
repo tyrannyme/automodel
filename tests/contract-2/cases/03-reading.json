@@ -184,7 +184,7 @@
           "captures": {
             "total": 2
           },
-          "notes": 1
+          "notes": [{ "title": "Planks" }]
         }
       },
       {
@@ -299,7 +299,7 @@
         "error": "ambiguous",
         "details": {
           "candidates": {
-            "$count": 3
+            "$count": 4
           }
         }
       },
@@ -359,7 +359,7 @@
   {
     "name": "the models",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "steps": [
       {
@@ -550,7 +550,7 @@
       {
         "run": ["model", "show", "Lid"],
         "env": {
-          "CATKIT_PACK": "A new pack"
+          "AUTOMODEL_PACK": "A new pack"
         },
         "out": {
           "items": [
@@ -588,7 +588,7 @@
   {
     "name": "what is in a model",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "steps": [
       {
@@ -669,7 +669,7 @@
   {
     "name": "the scenes",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "steps": [
       {
@@ -899,7 +899,7 @@
   {
     "name": "modules, palettes, effects and skies",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "steps": [
       {
@@ -1003,7 +1003,7 @@
   {
     "name": "references, documents and captures",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "steps": [
       {
@@ -1104,7 +1104,7 @@
   {
     "name": "everything of a kind",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "steps": [
       {

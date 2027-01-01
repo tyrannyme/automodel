@@ -1,0 +1,168 @@
+namespace automodel
+
+fn occupied(target: str) -> Problem {
+    Problem { code:"conflict",message:"Destination $target is neither empty nor a format 2 library" }
+}
+
+// A plan must not create a lock or initialise a library. Check again before publishing.
+fn existing_library(target: str) -> bool needs { std.sys.Fs } fails { Problem } {
+    if !present(target)? { return false }
+    if (std.sys.Fs.lstat(target) ?? fail occupied(target)).kind!=.Dir { fail occupied(target) }
+    if entries(target)?.is_empty() { return false }
+    let marker="$target/library.json"
+    if (std.sys.Fs.lstat(marker) ?? fail occupied(target)).kind!=.File ||
+        decimal(read_json(marker) ?? .Null,"format")!=2.0 { fail occupied(target) }
+    for key in ["packs","deleted"] {
+        let path="$target/$key"
+        if present(path)? && (std.sys.Fs.lstat(path) ?? fail occupied(target)).kind!=.Dir { fail occupied(target) }
+    }
+    true
+}
+
+fn conversion_lock(target: str) -> std.os.Fd needs { Host } fails { Problem } {
+    if dial(target) is .Some(client) {
+        defer disconnect(move client)
+        if online(client) { stop_when_idle(client,false)? }
+    }
+    acquire(target)?
+}
+
+struct StagedPack {
+    id: str
+    name: str
+    bytes: u64
+    notes: Vec<str>
+}
+
+struct ImportSet {
+    ready: Vec<StagedPack> = []
+    skipped: Set<str> = Set.new<str>()
+    failed: std.json.Value = list()
+    total: u64 = 0
+}
+
+fn incoming(old: LegacyLibrary,target: str) -> ImportSet needs { std.sys.Fs } fails { Problem } {
+    let batch=ImportSet {}
+    for issue in old.issues {
+        let problem=(issue.details ?? object()).clone()
+        let id=string(problem,"id")
+        if present("$target/packs/$id")? { let _=batch.skipped.insert(id); continue }
+        put(mut problem,"problem",text(issue.message))
+        append(mut batch.failed,move problem)
+        batch.total+=1
+    }
+    for p in old.packs {
+        let id=string(p.data,"id")
+        // The reader also retains a manifest with a mismatched ID for inspection.
+        if id!=(std.path.file_name_in(std.path.host_flavor(),p.folder) ?? "") { continue }
+        if present("$target/packs/$id")? { let _=batch.skipped.insert(id) }
+        else { batch.total+=1 }
+    }
+    batch
+}
+
+fn already_present(target: str,id: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let path="$target/packs/$id"
+    if !present(path)? { fail Problem { code:"conflict",message:"Pack $id was removed during conversion. Run the conversion again." } }
+    let item=object()
+    put(mut item,"id",text(id))
+    put(mut item,"name",text(string(read_summary(path),"name",id)))
+    item
+}
+
+fn pack_names(root: str) -> Set<str> needs { Host } fails { Problem } {
+    let names=Set.new<str>()
+    for item in read_index(root)? { let _=names.insert(std.text.lower(string(item,"name"))) }
+    names
+}
+
+// An original name may predate the 120-character limit for new names.
+fn imported_name(mut names: Set<str>,name: str) -> str {
+    let candidate=name.clone()
+    let n=2u64
+    while !names.insert(std.text.lower(candidate)) {
+        let suffix=" ($n)"
+        candidate="${first_chars(name,120-suffix.len())}$suffix"
+        n+=1
+    }
+    candidate
+}
+
+fn install_packs(staged: str,target: str,existing: bool,batch: ImportSet) -> std.json.Value needs { Host } fails { Problem } {
+    if existing { directory("$target/packs")? }
+    let arrived=Set.new<str>()
+    let already=list()
+    for id in batch.skipped.items_view() { append(mut already,already_present(target,id)?) }
+    let previous=if existing && !batch.ready.is_empty() { pack_names(target)? } else { Set.new<str>() }
+    // Reserve all incoming names before numbering collisions with the destination.
+    let names=previous.clone()
+    for item in batch.ready { let _=names.insert(std.text.lower(item.name)) }
+    let left=list()
+    let count=0u64
+    let bytes=0u64
+    for item in batch.ready {
+        let id=item.id
+        let folder="$staged/packs/$id"
+        if present("$target/packs/$id")? {
+            append(mut already,already_present(target,id)?)
+            continue
+        }
+        let name=item.name
+        let chosen=if previous.contains(std.text.lower(name)) { imported_name(mut names,name) } else { name.clone() }
+        let notes=item.notes.clone()
+        if chosen!=name {
+            let pack=read_json("$folder/pack.json")?
+            put(mut pack,"name",text(chosen))
+            save_json("$folder/pack.json",pack)?
+            notes.push("Another pack has this name. Brought $name in as $chosen.")
+        }
+        if !notes.is_empty() {
+            let entry=object()
+            put(mut entry,"id",text(id))
+            put(mut entry,"name",text(name))
+            put(mut entry,"leftOut",parsed(std.json.encode(notes))?)
+            append(mut left,move entry)
+        }
+        bytes+=item.bytes-name.len()+chosen.len()
+        if existing { publish(folder,"$target/packs/$id")? }
+        let _=arrived.insert(id.clone())
+        count+=1
+    }
+    for e in entries("$staged/deleted")? {
+        let path="$staged/deleted/${e.name}"
+        let dest="$target/deleted/${e.name}"
+        if present(dest)? { continue }
+        bytes+=(std.sys.Fs.lstat(path) ?? fail damaged(path)).len
+        if existing { directory("$target/deleted")?; publish(path,dest)? }
+    }
+    let root=if existing { target.clone() } else { staged.clone() }
+    if !present("$target/settings.json")? {
+        let settings="$staged/settings.json"
+        bytes+=(std.sys.Fs.lstat(settings) ?? fail damaged(settings)).len
+        if existing { publish(settings,"$target/settings.json")? }
+    }
+    let report=object()
+    put(mut report,"from",num(1))
+    put(mut report,"at",text(now()))
+    put(mut report,"packs",left.clone())
+    put(mut report,"failed",batch.failed.clone())
+    let encoded=report.encode()
+    if count>0 || batch.failed.len()>0 || !present("$root/converted.json")? {
+        save("$root/converted.json",encoded)?
+        bytes+=encoded.len()
+    }
+    if !existing {
+        let marker=r#"{"format":2,"exampleMade":true}"#
+        save("$staged/library.json",marker)?
+        bytes+=marker.len()
+    }
+    let result=object()
+    put(mut result,"library",text(target))
+    put(mut result,"packs",num(count))
+    put(mut result,"leftOut",move left)
+    put(mut result,"failed",batch.failed.clone())
+    maybe(mut result,"already",move already)
+    initial_sort(root,arrived,mut result)?
+    put(mut result,"bytes",num(bytes))
+    result
+}

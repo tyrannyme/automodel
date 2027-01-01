@@ -1,0 +1,55 @@
+namespace automodel
+
+// The kit writes each undo before changing the shared file. A crash before
+// removal or after restoration can leave a record for a still-live ID.
+fn project_history(root: str,book: auto.projects.Book,items: [std.json.Value],key: str,remove: bool) -> std.json.Value needs { Host } fails { Problem } {
+    let file=auto.projects.path()
+    let dir="$root/work/removed-projects"
+    let numbers=Vec.new<u64>()
+    for entry in entries(dir)? {
+        if entry.kind!=.File || !entry.name.ends_with(".json") { continue }
+        let n=std.num.parse_u64(entry.name.split(".")[0]) ?? continue
+        if entry.name=="$n.json" { numbers.push(n) }
+    }
+    numbers.sort_by { a,b => b.cmp(a) }
+    let kept=Vec.new<str>()
+    for n in numbers {
+        let path="$dir/$n.json"
+        let data=std.sys.Fs.read_text(path) ?? fail damaged(path)
+        let record=std.json.decode<auto.projects.Removal>(data) ?? fail damaged(path)
+        let p=record.project
+        if book.resolve(p.id) is .Some(current) && current.id==p.id {
+            std.sys.Fs.remove(path) ?? fail damaged(path)
+            continue
+        }
+        if kept.len()>=MOST_UNDO {
+            std.sys.Fs.remove(path) ?? fail damaged(path)
+            continue
+        }
+        kept.push(path.clone())
+        if remove || (key!="" && key!=p.id && std.text.lower(key)!=std.text.lower(p.name)) { continue }
+        let _=try { auto.projects.undo(file,record.undo)? } catch {
+            auto.projects.Error.Changed | auto.projects.Error.Taken => fail Problem { code:"conflict",message:"The name or a folder of ${p.name} is taken" }
+            _ => fail failed("Could not put back ${p.name}")
+        }
+        std.sys.Fs.remove(path) ?? ()
+        return project_entry(p,project_counts(items,project_book()?))
+    }
+    if !remove { fail missing("No removed project to put back") }
+    let old=book.resolve(key) ?? fail missing("No project $key")
+    directory(dir)?
+    let number=if numbers.is_empty() { 1u64 } else { numbers[0]+1 }
+    let removed=try { auto.projects.remove_saved(file,old.id,"$dir/$number.json")? } catch {
+        auto.projects.Error.Missing => fail missing("No project $key")
+        _ => fail failed("Could not remove $key")
+    }
+    if kept.len()==MOST_UNDO { std.sys.Fs.remove(kept[MOST_UNDO-1]) ?? () }
+    let out=object()
+    let notes=list()
+    append(mut notes,text("Other Auto tools may use this project. Its name and folders were removed for them too."))
+    put(mut out,"notes",move notes)
+    put(mut out,"project",named_project(removed.project))
+    put(mut out,"packs",num(project_counts(items,book).lookup(old.id) ?? 0))
+    put(mut out,"next",text("$COMMAND project put-back ${removed.project.id}"))
+    out
+}

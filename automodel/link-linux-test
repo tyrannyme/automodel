@@ -1,0 +1,6 @@
+#!/bin/bash
+# Blood runs native tests from a temporary directory.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+source "$here/vendor/linux/environment"
+exec "$AUTO_CC" "-Wl,-rpath,$here/../out" "$@"

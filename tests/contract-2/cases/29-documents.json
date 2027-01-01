@@ -1,0 +1,66 @@
+[
+  {
+    "name": "a PDF, kept as a file",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      {
+        "write": {
+          "sizes.pdf": {
+            "copy": "fixtures/format-2/packs/00000001-0000-4000-8000-000000000001/documents/00000001-0007-4000-8000-000000000002/source.pdf"
+          },
+          "broken.pdf": "Not one."
+        }
+      },
+      { "run": ["pack", "create", "Market"], "save": { "pack": "id" } },
+      {
+        "run": ["reference", "add", "sizes.pdf", "--note", "The sizes."],
+        "out": { "items": [{ "id": "<id>", "name": "sizes.pdf", "type": "pdf" }] },
+        "save": { "sizes": "items.0.id" }
+      },
+      {
+        "run": ["reference", "list"],
+        "out": { "items": [{ "name": "sizes.pdf", "type": "pdf", "pages": "<none>" }] },
+        "files": {
+          "${library}/packs/${pack}/documents/${sizes}": { "names": ["source.pdf"] },
+          "${library}/packs/${pack}/pack.json": {
+            "json": { "documents": [{ "id": "${sizes}", "type": "pdf", "pages": "<none>" }] }
+          }
+        }
+      },
+      {
+        "run": ["pack", "show"],
+        "out": {
+          "documents": { "total": 1, "items": [{ "name": "sizes.pdf", "pages": "<none>" }] }
+        }
+      },
+      {
+        "run": ["reference", "read", "sizes.pdf"],
+        "out": {
+          "id": "${sizes}",
+          "note": "The sizes.",
+          "type": "pdf",
+          "pages": "<none>",
+          "file": "re:source\\.pdf$",
+          "items": [],
+          "next": "<text>"
+        }
+      },
+      { "run": ["reference", "read", "sizes.pdf", "--query", "wide"], "error": "bad_input" },
+      { "run": ["reference", "read", "sizes.pdf", "--view"], "error": "bad_input" },
+      { "run": ["reference", "add", "broken.pdf"], "error": "failed" },
+      { "run": ["pack", "remove", "--documents", "sizes.pdf"], "save": { "removal": "id" } },
+      { "run": ["pack", "put-back", "${removal}"] },
+      { "run": ["reference", "read", "sizes.pdf"], "out": { "file": "re:source\\.pdf$" } }
+    ]
+  },
+  {
+    "name": "a PDF of an older pack",
+    "steps": [
+      { "write": { "${library}": { "copy": "fixtures/format-2" } } },
+      {
+        "run": ["reference", "read", "manual.pdf", "--pack", "Every field"],
+        "out": { "pages": 1, "file": "re:source\\.pdf$", "items": [{ "page": 1 }] }
+      }
+    ]
+  }
+]

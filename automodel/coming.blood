@@ -1,0 +1,201 @@
+namespace automodel
+
+struct Coming {
+    plan: std.json.Value = .Null
+    waits: str = ""
+    retry: u64 = 0
+    background: bool = false
+    priority: Vec<str> = []
+    chosen: str = ""
+    finished: u64 = 0
+    failures: std.json.Value = .Null
+}
+
+fn import_plan(root: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let file="$root/coming.json"
+    if !present(file)? { return .Null }
+    let plan=read_json(file)?
+    if string(plan,"from")=="" || !field(plan,"packs").is_array() { fail damaged(file) }
+    let ids=Set.new<str>()
+    for row in rows(plan,"packs") {
+        let id=string(row,"id")
+        if !id36(id) || !ids.insert(id) { fail damaged(file) }
+    }
+    plan
+}
+
+fn progress_of(state: Coming) -> std.json.Value {
+    let out=object()
+    // A zero tells the window it can fetch the durable report. Keep the
+    // last step visible until the deleted backups have also arrived.
+    let left=rows(state.plan,"packs").len()
+    put(mut out,"left",num(if !state.plan.is_null() && left==0 { 1u64 } else { left }))
+    if yes(state.plan,"shares") { put(mut out,"shares",.Bool(true)) }
+    put(mut out,"failed",num(if state.plan.is_null() { state.failures.len() } else { rows(state.plan,"failed").len() }))
+    if state.waits!="" { put(mut out,"waits",text(state.waits)) }
+    else if !state.plan.is_null() && left==0 { put(mut out,"waits",text("Finishing the import and saving the report.")) }
+    out
+}
+
+// The saved absolute path can mix slash styles, especially after a
+// relative command was resolved against a Windows working directory.
+fn same_import(plan: std.json.Value,source: str) -> bool {
+    let saved=string(plan,"from")
+    if saved==source { return true }
+    if !std.os.windows() { return false }
+    let flavor=std.path.host_flavor()
+    let a=std.path.normalize_in(flavor,saved.replace("\\","/"))
+    let b=std.path.normalize_in(flavor,source.replace("\\","/"))
+    std.text.lower(a)==std.text.lower(b)
+}
+
+fn other_import() -> Problem {
+    Problem { code:"conflict",message:"Finish bringing the packs from the other library first." }
+}
+
+fn source_missing(plan: std.json.Value) -> bool needs { std.sys.Fs } {
+    let source=string(plan,"from")
+    let stat=std.sys.Fs.lstat("$source/packs") ?? return true
+    stat.kind!=.Dir
+}
+
+fn restore_import(mut engine: Engine) needs { Host } fails { Problem } {
+    let root=engine.library
+    let plan=import_plan(root)?
+    if plan.is_null() || (rows(plan,"packs").is_empty() && present("$root/converted.json")?) {
+        let old=read_json("$root/converted.json") ?? .Null
+        if !plan.is_null() {
+            if old.is_null() { fail damaged("$root/converted.json") }
+            std.sys.Fs.remove("$root/coming.json") ?? fail failed("Cannot finish the import")
+            note(mut engine,"converted")
+        }
+        engine.coming=Coming { finished:if plan.is_null() { 0 } else { engine.changes },failures:field(old,"failed") }
+        return
+    }
+    let pending=list()
+    for row in rows(plan,"packs") {
+        if !present("$root/packs/${string(row,"id")}/pack.json")? { append(mut pending,row.clone()) }
+    }
+    let n=rows(plan,"packs").len()-pending.len()
+    if n>0 {
+        put(mut plan,"packs",move pending)
+        count_arrivals(mut plan,n)
+        save_json("$root/coming.json",plan)?
+    }
+    let state=Coming { plan:move plan,chosen:engine.coming.chosen.clone() }
+    if source_missing(state.plan) { state.waits="The old library isn't available. Reconnect it to continue." }
+    engine.coming=move state
+    engine.index=.None
+}
+
+fn count_arrivals(mut plan: std.json.Value,n: u64) {
+    let report=if has(plan,"report") { field(plan,"report") } else { object() }
+    let count=(field(report,"packs").as_u64() ?? 0)+n
+    put(mut report,"packs",num(count))
+    put(mut plan,"report",move report)
+}
+
+fn start_import(mut engine: Engine,source: str) needs { Host } fails { Problem } {
+    let root=engine.library
+    let src=std.path.resolve(source) ?? fail missing("The old library isn't available.")
+    if !present("$src/packs")? { fail bad("Expected a format 1 library at $source") }
+    if within(std.path.resolve(root) ?? root.clone(),src) { fail bad("Choose a separate destination") }
+    let old=legacy_library(src)?
+    let batch=incoming(old,root)?
+    let report=object()
+    put(mut report,"packs",num(0))
+    let already=list()
+    for id in batch.skipped.items_view() { append(mut already,already_present(root,id)?) }
+    maybe(mut report,"already",move already)
+    let plan=object()
+    put(mut plan,"from",text(source))
+    put(mut plan,"at",text(now()))
+    if shares_files(old,root) { put(mut plan,"shares",.Bool(true)) }
+    put(mut plan,"failed",batch.failed.clone())
+    put(mut plan,"leftOut",list())
+    put(mut plan,"report",report.clone())
+    let all=read_index(root)?
+    let previous=Set.new<str>()
+    for row in all { let _=previous.insert(std.text.lower(string(row,"name"))) }
+    let names=previous.clone()
+    for p in old.packs { let _=names.insert(std.text.lower(string(p.data,"name"))) }
+    let added=Set.new<str>()
+    let pending=list()
+    let summaries=std.tasks.par_map_dynamic(old.packs,4) { p => old_summary(p.folder,p.data) }
+    for i in 0..old.packs.len() {
+        let p=old.packs[i]
+        let id=string(p.data,"id")
+        if batch.skipped.contains(id) || id!=(std.path.file_name_in(std.path.host_flavor(),p.folder) ?? "") { continue }
+        let entry=project(p.data,"id")
+        let row=summaries[i].clone()
+        let name=string(row,"name")
+        if previous.contains(std.text.lower(name)) {
+            let chosen=imported_name(mut names,name)
+            put(mut row,"name",text(chosen))
+            put(mut entry,"name",text(chosen))
+        }
+        let _=added.insert(id)
+        all.push(move row)
+        append(mut pending,move entry)
+    }
+    put(mut plan,"packs",move pending)
+    if !present("$root/settings.json")? {
+        save_json("$root/settings.json",converted_settings(std.path.parent_in(std.path.host_flavor(),source) ?? ".")?)?
+    }
+    let marker=read_json("$root/library.json")?
+    put(mut marker,"exampleMade",.Bool(true))
+    save_json("$root/library.json",marker)?
+    if added.len()==0 && batch.failed.len()==0 && present("$root/converted.json")? {
+        let backups=false
+        for file in entries("$src/deleted-packs")? {
+            if file.kind==.File && file.name.ends_with(".zip") && safe_path(file.name) && !present("$root/deleted/${file.name}")? {
+                backups=true
+                break
+            }
+        }
+        if !backups { return }
+    }
+    sort_arrivals(root,added,all,mut report,"",plan)?
+    restore_import(mut engine)?
+    let places=Map.new<str,std.json.Value>()
+    for row in rows(engine.coming.plan,"packs") { places.insert(string(row,"id"),project(row,"project olderOf")) }
+    let index=Vec.new<std.json.Value>()
+    for row in move all {
+        let id=string(row,"id")
+        if places.lookup(id) is .Some(place) {
+            let item=row.clone()
+            merge(mut item,place)
+            index.push(move item)
+        } else { index.push(read_summary("$root/packs/$id")) }
+    }
+    engine.index=.Some(move index)
+    note(mut engine,"sorts")
+    note(mut engine,"settings")
+}
+
+fn window_convert(mut engine: Engine,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let result=object()
+    let path="${engine.library}/converted.json"
+    if has(input,"from") {
+        let source=absolute(required_string(input,"from")?)
+        if engine.coming.plan.is_null() { start_import(mut engine,source)? }
+        else if !same_import(engine.coming.plan,source) { fail other_import() }
+        merge(mut result,project(field(engine.coming.plan,"report"),"sort older projects"))
+    }
+    if !engine.coming.plan.is_null() {
+        if !yes(input,"seen") { put(mut result,"coming",progress_of(engine.coming)) }
+    } else if present(path)? {
+        let saved=read_json(path)?
+        if has(saved,"report") {
+            if yes(input,"seen") {
+                drop_key(mut saved,"report")
+                save_json(path,saved)?
+            } else {
+                let report=field(saved,"report")
+                merge(mut report,project(saved,"packs=leftOut failed"))
+                put(mut result,"report",move report)
+            }
+        }
+    }
+    result
+}

@@ -1,0 +1,59 @@
+namespace automodel
+
+// Diagnostic strips also work on a machine without a GPU. The world-space
+// ribbons and particles come from the same player as scene captures.
+fn preview_point(p: auto.stage.V3,distance: f32) -> auto.stage.V3 {
+    let scale=390.0/(distance-p.z)
+    auto.stage.v3(320.0+p.x*scale,180.0-p.y*scale,0.0)
+}
+
+fn paint_band(mut pixels: Vec<u8>,b: Band,distance: f32,plain: bool,sky: bool,background: u8) {
+    let a=preview_point(b.first.center,distance)
+    let d=preview_point(b.last.center,distance)
+    let v=d.minus(a)
+    let length=v.len()
+    if length<0.00001 { return }
+    let normal=auto.stage.v3(-v.y/length,v.x/length,0.0)
+    let start=std.f32.max(0.5,b.first.half.len()*390.0/(distance-b.first.center.z))
+    let end=std.f32.max(0.5,b.last.half.len()*390.0/(distance-b.last.center.z))
+    let width=std.f32.max(start,end)+1.0
+    let x0=std.f32.clamp(std.f32.min(a.x,d.x)-width,0.0,640.0).to_u64()
+    let x1=std.f32.clamp(std.f32.max(a.x,d.x)+width,0.0,640.0).to_u64()
+    let y0=std.f32.clamp(std.f32.min(a.y,d.y)-width,0.0,360.0).to_u64()
+    let y1=std.f32.clamp(std.f32.max(a.y,d.y)+width,0.0,360.0).to_u64()
+    let one=b.first.color
+    let two=b.last.color
+    let left=auto.stage.v3(paint_byte(one.x).to_f32(),paint_byte(one.y).to_f32(),paint_byte(one.z).to_f32())
+    let right=auto.stage.v3(paint_byte(two.x).to_f32(),paint_byte(two.y).to_f32(),paint_byte(two.z).to_f32())
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let offset=auto.stage.v3(x.to_f32()+0.5,y.to_f32()+0.5,0.0).minus(a)
+            let t=v.dot(offset)/(length*length)
+            if t<0.0 || t>1.0 { continue }
+            let radius=start+(end-start)*t
+            let dx=normal.dot(offset)/radius
+            let dy=1.0-2.0*t
+            if std.f32.abs(dx)>1.0 { continue }
+            let d2=dx*dx+dy*dy
+            let shade=1.0f32
+            let opacity=b.first.alpha+(b.last.alpha-b.first.alpha)*t
+            if b.style==SHARD_BAND {
+                if std.f32.abs(dx)>1.0-t { continue }
+                shade=0.65+0.35*t
+            } else if b.style==BALL_BAND || b.style==ROUND_BAND {
+                if d2>=1.0 { continue }
+                if b.style==BALL_BAND {
+                    shade=0.65+0.35*std.f32.sqrt(1.0-d2)-0.18*(dx+dy)
+                    if !plain { opacity*=std.f32.min(1.0,(1.0-d2)*radius) }
+                }
+            }
+            let color=left.toward(right,t).times(shade)
+            let at=4*(y*640+x)
+            let rgb=[color.x,color.y,color.z]
+            for j in 0..3 {
+                let base=if sky { background.to_f32() } else { pixels[at+j].to_f32() }
+                pixels[at+j]=std.f32.clamp(base+opacity*(rgb[j]-base),0.0,255.0).to_u8()
+            }
+        }
+    }
+}

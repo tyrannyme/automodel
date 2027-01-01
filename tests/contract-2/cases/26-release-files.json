@@ -1,0 +1,499 @@
+[
+  {
+    "name": "what the ZIP holds",
+    "needs": ["renderer"],
+    "env": { "AUTOMODEL_PACK": "Every field" },
+    "steps": [
+      { "write": { "${library}": { "copy": "fixtures/format-2" } } },
+      {
+        "run": ["pack", "release", "--wip", "--fbx", "--to", "draft.zip"],
+        "out": { "version": "1.1", "wip": true, "models": 2, "notes": "<none>" },
+        "files": {
+          "draft.zip": {
+            "type": "zip",
+            "inside": {
+              "GLB/garden/doors/door.glb": { "text": "re:^glTF[^]*OMI_physics_shape" },
+              "GLB/gardener.glb": {},
+              "FBX/garden/doors/door.fbx": {},
+              "FBX/gardener.fbx": {},
+              "Previews/garden/doors/door.png": { "type": "png" },
+              "Previews/gardener.png": { "type": "png" },
+              "Scenes/garden.glb": { "text": "re:^glTF" },
+              "Scenes/garden.png": { "type": "png", "width": 1920, "height": 1080 },
+              "Scenes/garden.hdr": {},
+              "Scenes/garden.json": {
+                "json": {
+                  "format": "automodel-showcase-scene",
+                  "version": 1,
+                  "name": "Garden",
+                  "glb": "Scenes/garden.glb",
+                  "camera": { "projection": "orthographic", "viewHeight": 6 },
+                  "shots": [{ "name": "Opening", "width": 640 }, { "name": "Closer" }],
+                  "sun": {
+                    "direction": [
+                      { "$about": 0.6123724, "$within": 1e-5 },
+                      { "$about": 0.5, "$within": 1e-5 },
+                      { "$about": -0.6123724, "$within": 1e-5 }
+                    ],
+                    "color": "#ffe2b8",
+                    "intensity": 2.5
+                  },
+                  "fog": { "density": 0.02 },
+                  "ground": { "hidden": true },
+                  "exposure": 1.1,
+                  "hdri": {
+                    "file": "Scenes/garden.hdr",
+                    "rotation": -45,
+                    "background": false,
+                    "provenance": { "author": "An Author" }
+                  },
+                  "objects": {
+                    "$has": [
+                      {
+                        "glb": "GLB/garden/doors/door.glb",
+                        "rotation": [
+                          0,
+                          { "$about": 0.247404, "$within": 1e-5 },
+                          0,
+                          { "$about": 0.968912, "$within": 1e-5 }
+                        ],
+                        "scale": 1,
+                        "pose": { "clip": "open", "seconds": 0.5 }
+                      }
+                    ]
+                  },
+                  "effects": [
+                    {
+                      "set": "sparks",
+                      "effect": "burst",
+                      "attach": { "spot": "socket_lamp" },
+                      "size": 500,
+                      "amount": 800
+                    },
+                    { "position": [1, 0.5, 1] }
+                  ]
+                }
+              },
+              "effects/godot_effects.gd": { "text": "re:extends " },
+              "effects/sparks.fx.json": { "text": "re:particle-effects" },
+              "effects/sparks/burst.tscn": {
+                "text": "re:^\\[gd_scene[^]*godot_effects\\.gd[^]*effect = \"burst\""
+              },
+              "LICENSE.txt": {
+                "text": "re:^Every field is licensed under Creative Commons Attribution 4\\.0 International \\(CC-BY-4\\.0\\)[^]*Section 1 -- Definitions[^]*Section 8 -- Interpretation"
+              },
+              "README.txt": {
+                "text": "re:^Every field[^]*WORK IN PROGRESS[^]*Gardener[^]*A small garden\\.[^]*FBX/[^]*effects/[^]*Attribution 4\\.0 International[^]*An Author[^]*collision[^]*Door[^\\n]*open[^\\n]*Box"
+              },
+              "manifest.json": {
+                "json": {
+                  "format": "automodel-store-pack",
+                  "version": 1,
+                  "pack": "Every field",
+                  "release": "1.1-wip",
+                  "wip": true,
+                  "problems": ["re:Gardener"],
+                  "effectPlayer": "effects/godot_effects.gd",
+                  "effectSets": [
+                    {
+                      "set": "sparks",
+                      "file": "effects/sparks.fx.json",
+                      "effects": [{ "name": "burst", "scene": "effects/sparks/burst.tscn" }]
+                    }
+                  ],
+                  "pieces": [
+                    {
+                      "modelId": "<id>",
+                      "name": "Door",
+                      "revisionId": "<id>",
+                      "revisionNote": "Thicker planks.",
+                      "revisionCreatedAt": "<time>",
+                      "source": "flesh",
+                      "provenance": { "author": "An Author", "license": "CC0-1.0" },
+                      "collision": {
+                        "shape": "box",
+                        "node": "Collision",
+                        "size": [1, 2, { "$about": 0.2, "$within": 1e-5 }],
+                        "moving": [{ "part": "Leaf", "node": "Leaf collision", "shape": "box" }]
+                      },
+                      "triangles": 24,
+                      "materials": 1,
+                      "spots": [{ "name": "socket_lamp", "position": [0, 2, 0] }],
+                      "clips": [{ "name": "open", "seconds": 1, "loop": false }],
+                      "rootName": "door",
+                      "parts": ["Leaf", "Frame"],
+                      "hasBlend": false,
+                      "files": [
+                        "GLB/garden/doors/door.glb",
+                        "FBX/garden/doors/door.fbx",
+                        "Previews/garden/doors/door.png"
+                      ]
+                    },
+                    {
+                      "name": "Gardener",
+                      "source": "import",
+                      "collision": { "shape": "box", "node": "Collision" },
+                      "parts": ["Body"]
+                    }
+                  ],
+                  "scene": {
+                    "name": "Garden",
+                    "glb": "Scenes/garden.glb",
+                    "picture": "Scenes/garden.png",
+                    "settings": "Scenes/garden.json"
+                  },
+                  "files": {
+                    "$has": [
+                      {
+                        "path": "GLB/garden/doors/door.glb",
+                        "bytes": "<number>",
+                        "sha256": "<text>",
+                        "kind": "glb",
+                        "modelId": "<id>",
+                        "revisionId": "<id>"
+                      },
+                      { "path": "LICENSE.txt", "kind": "license" },
+                      { "path": "Scenes/garden.hdr", "kind": "hdri" },
+                      { "path": "effects/sparks/burst.tscn", "kind": "effect-scene" }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "release", "--wip", "--models", "Gardener", "--to", "part.zip"],
+        "out": { "models": 1, "leftOut": 1 },
+        "files": {
+          "part.zip": {
+            "inside": {
+              "GLB/gardener.glb": {},
+              "GLB/garden/doors/door.glb": null,
+              "FBX/gardener.fbx": null,
+              "Scenes/garden.glb": null,
+              "effects/sparks.fx.json": null,
+              "LICENSE.txt": {},
+              "README.txt": { "text": "re:ONLY PART OF THE PACK[^]*Door" },
+              "manifest.json": {
+                "json": {
+                  "release": "1.1-wip-partial",
+                  "partial": { "models": 1, "of": 2, "leftOut": ["Door"] },
+                  "files": "<any>"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the licence",
+    "needs": ["renderer"],
+    "env": { "AUTOMODEL_PACK": "A new pack" },
+    "steps": [
+      { "write": { "${library}": { "copy": "fixtures/format-2" } } },
+      {
+        "run": ["pack", "check"],
+        "exit": 8,
+        "out": {
+          "license": "<none>",
+          "blockers": {
+            "$has": [
+              { "problem": "re:[Ll]icen[cs]e", "fix": "re:pack edit [^]*--license" },
+              { "names": ["Lid"], "fix": "re:^automodel model build Lid --code @FILE --pack \\S+$" }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["pack", "release", "--wip", "--no-fbx", "--to", "none.zip"],
+        "out": { "notes": ["re:[Ll]icen[cs]e[^]*pack edit --license"] },
+        "files": {
+          "none.zip": {
+            "inside": { "LICENSE.txt": null, "README.txt": { "text": "re:[Nn]o licen[cs]e" } }
+          }
+        }
+      },
+      { "run": ["pack", "edit", "--license", "cc by-sa 4.0"] },
+      {
+        "run": ["pack", "release", "--wip", "--no-fbx", "--to", "named.zip"],
+        "out": { "notes": "<none>" },
+        "files": {
+          "named.zip": {
+            "inside": {
+              "LICENSE.txt": {
+                "text": "re:^A new pack is licensed under Creative Commons Attribution-ShareAlike 4\\.0 International \\(CC-BY-SA-4\\.0\\)[^]*Section 8 -- Interpretation"
+              }
+            }
+          }
+        }
+      },
+      {
+        "run": [
+          "pack",
+          "edit",
+          "--license",
+          "You may use these models in this game.\nNowhere else."
+        ]
+      },
+      {
+        "run": ["pack", "release", "--wip", "--no-fbx", "--to", "own.zip"],
+        "files": {
+          "own.zip": {
+            "inside": {
+              "LICENSE.txt": {
+                "text": "re:^You may use these models in this game\\.\\nNowhere else\\.\\n?$"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "its textures",
+    "needs": ["renderer"],
+    "env": { "AUTOMODEL_PACK": "Signs" },
+    "steps": [
+      {
+        "write": {
+          "sign.gltf": { "copy": "tests/contract/files/sign.gltf" },
+          "sign.bin": { "copy": "tests/contract/files/sign.bin" },
+          "textures/sign.png": { "copy": "tests/contract/files/sign.png" }
+        }
+      },
+      { "run": ["pack", "create", "Signs", "--license", "CC0-1.0"] },
+      { "run": ["model", "import", "sign.gltf", "--name", "Left"] },
+      { "run": ["model", "import", "sign.gltf", "--name", "Right"] },
+      {
+        "run": ["pack", "release", "--wip", "--no-fbx", "--to", "signs.zip"],
+        "out": { "models": 2 },
+        "files": {
+          "signs.zip": {
+            "inside": {
+              "Textures/sign.png": { "type": "png" },
+              "Textures/sign-2.png": null,
+              "README.txt": {
+                "text": "re:^(?![^]*([Vv]ertex colou?r|[Ss]keleton|[Ee]xpression))[^]*Textures/"
+              },
+              "manifest.json": {
+                "json": {
+                  "files": {
+                    "$has": [
+                      {
+                        "path": "Textures/sign.png",
+                        "kind": "atlas",
+                        "extractedFrom": ["GLB/left.glb", "GLB/right.glb"]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "rigs and ground",
+    "needs": ["renderer"],
+    "env": { "AUTOMODEL_PACK": "Rigs" },
+    "steps": [
+      {
+        "write": {
+          "expressive-head.glb": { "copy": "fixtures/expressive-head.glb" },
+          "humanoid-adult.glb": { "copy": "fixtures/humanoid-adult.glb" },
+          "jointed-critter.glb": { "copy": "fixtures/jointed-critter.glb" },
+          "skinned-worm.glb": { "copy": "fixtures/skinned-worm.glb" },
+          "bank.ts": "import { mesh, type Point } from \"flesh\";\nconst points = [-1, 0, 1].flatMap((z) => [-1, 0, 1].map((x): Point => [x, (1 - z) / 4, z]));\nconst faces = [0, 1, 3, 4].map((k) => [k, k + 3, k + 4, k + 1]);\nexport default { bank: mesh(points, faces).paintFaces(() => \"#7da24e\") };\n",
+          "step.ts": "import { box } from \"flesh\";\nexport default { step: box(2, 0.5, 2).stand().paintFaces(() => \"#7da24e\") };\n"
+        }
+      },
+      { "run": ["pack", "create", "Rigs", "--license", "CC0-1.0"] },
+      {
+        "run": [
+          "model",
+          "import",
+          "expressive-head.glb",
+          "humanoid-adult.glb",
+          "jointed-critter.glb",
+          "skinned-worm.glb"
+        ]
+      },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Bank\",\"acceptance\":{\"grid\":{\"x\":2,\"z\":2},\"edges\":{\"xMin\":\"rise\",\"xMax\":\"rise\",\"zMin\":\"high\",\"zMax\":\"low\"}}},{\"name\":\"Step\",\"acceptance\":{\"grid\":{\"x\":2,\"z\":2},\"edges\":{\"xMin\":\"side\"}}}]"
+        ]
+      },
+      { "run": ["model", "build", "Bank", "--code", "@bank.ts", "--no-preview"] },
+      { "run": ["model", "build", "Step", "--code", "@step.ts", "--no-preview"] },
+      {
+        "run": ["pack", "release", "--wip", "--no-fbx", "--to", "rigs.zip"],
+        "out": { "models": 6 },
+        "files": {
+          "rigs.zip": {
+            "inside": {
+              "GLB/humanoid-adult.glb": { "text": "re:\"type\":\"capsule\"" },
+              "README.txt": {
+                "text": "re:(?=[^]*Expressive.head[^\\n]*blink, smile)(?=[^]*Humanoid.adult[^\\n]*humanoid[^\\n]*root motion 0\\.76 m)(?=[^]*Bank[^\\n]*vertex colou?rs)(?=[^]*Use as Albedo)(?=[^]*LowerLeg)"
+              },
+              "manifest.json": {
+                "json": {
+                  "hasFbx": false,
+                  "partial": "<none>",
+                  "files": "<any>",
+                  "pieces": {
+                    "$has": [
+                      {
+                        "files": ["GLB/expressive-head.glb", "Previews/expressive-head.png"],
+                        "expressions": ["blink", "smile"],
+                        "skeleton": "<none>",
+                        "vertexColors": "<none>",
+                        "spots": "<none>",
+                        "tile": "<none>",
+                        "clips": [
+                          {
+                            "name": "blink",
+                            "seconds": 0.167,
+                            "loop": false,
+                            "rootMotion": "<none>"
+                          },
+                          { "name": "grin" },
+                          { "name": "talk", "seconds": 1, "loop": true },
+                          { "name": "nod" }
+                        ],
+                        "collision": { "moving": [{ "node": "Collision", "shape": "capsule" }] }
+                      },
+                      {
+                        "files": ["GLB/humanoid-adult.glb", "Previews/humanoid-adult.png"],
+                        "collision": {
+                          "shape": "<none>",
+                          "moving": [
+                            {
+                              "node": "Collision",
+                              "shape": "capsule",
+                              "size": [
+                                { "$about": 0.326, "$within": 0.01 },
+                                { "$about": 1.819, "$within": 0.01 },
+                                { "$about": 0.326, "$within": 0.01 }
+                              ]
+                            }
+                          ]
+                        },
+                        "skeleton": "humanoid",
+                        "expressions": "<none>",
+                        "clips": [
+                          { "name": "idle", "seconds": 2, "loop": true, "rootMotion": "<none>" },
+                          {
+                            "name": "walk",
+                            "rootMotion": {
+                              "distance": { "$about": 0.756, "$within": 0.001 },
+                              "travel": [0, 0, { "$about": 0.756, "$within": 0.001 }]
+                            }
+                          },
+                          { "name": "wave", "seconds": 1.5, "loop": false }
+                        ]
+                      },
+                      {
+                        "files": ["GLB/jointed-critter.glb", "Previews/jointed-critter.png"],
+                        "skeleton": "<none>",
+                        "parts": ["head", "leg_l", "leg_r", "body"],
+                        "collision": {
+                          "shape": "<none>",
+                          "moving": [
+                            { "part": "body" },
+                            { "part": "head" },
+                            { "part": "leg_l", "node": "leg_l collision", "shape": "box" },
+                            { "part": "leg_r" }
+                          ]
+                        }
+                      },
+                      {
+                        "files": ["GLB/skinned-worm.glb", "Previews/skinned-worm.png"],
+                        "skeleton": "<none>",
+                        "collision": { "moving": [{ "node": "Collision", "shape": "capsule" }] }
+                      },
+                      {
+                        "name": "Bank",
+                        "parts": ["bank_part"],
+                        "rootName": "<none>",
+                        "source": "flesh",
+                        "vertexColors": true,
+                        "clips": "<none>",
+                        "tileOmission": "<none>",
+                        "tile": {
+                          "size": 2,
+                          "quads": 2,
+                          "heights": [
+                            [0, 0, 0],
+                            [4, 4, 4],
+                            [8, 8, 8]
+                          ],
+                          "kinds": [
+                            ["<text>", "<text>"],
+                            ["<text>", "<text>"]
+                          ],
+                          "edges": { "xMin": "rise", "xMax": "rise", "yMin": "low", "yMax": "high" }
+                        }
+                      },
+                      { "name": "Step", "tile": "<none>", "tileOmission": "<text>" }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the collision that fits",
+    "env": { "AUTOMODEL_PACK": "Shapes" },
+    "steps": [
+      {
+        "write": {
+          "arch.ts": "import { box, join } from \"flesh\";\nexport default { arch: join(box(0.3, 1.6, 0.3).at(-0.85, 0.8, 0), box(0.3, 1.6, 0.3).at(0.85, 0.8, 0), box(2, 0.4, 0.3).at(0, 1.8, 0)) };\n",
+          "bin.ts": "import { box, join } from \"flesh\";\nexport default { bin: join(box(1, 0.06, 1).at(0, 0.03, 0), box(1, 0.8, 0.06).at(0, 0.4, -0.47), box(1, 0.8, 0.06).at(0, 0.4, 0.47), box(0.06, 0.8, 1).at(-0.47, 0.4, 0), box(0.06, 0.8, 1).at(0.47, 0.4, 0)) };\n",
+          "shell.ts": "import { box, join } from \"flesh\";\nexport default { shell: join(box(1, 0.06, 1).at(0, 0.03, 0), box(1, 0.06, 1).at(0, 0.97, 0), box(1, 1, 0.06).at(0, 0.5, -0.47), box(1, 1, 0.06).at(0, 0.5, 0.47), box(0.06, 1, 1).at(-0.47, 0.5, 0), box(0.06, 1, 1).at(0.47, 0.5, 0)) };\n",
+          "rock.ts": "import { ball } from \"flesh\";\nexport default { rock: ball(0.5).stand() };\n"
+        }
+      },
+      { "run": ["pack", "create", "Shapes"] },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"arch\"},{\"name\":\"bin\"},{\"name\":\"shell\"},{\"name\":\"rock\"}]"
+        ]
+      },
+      { "run": ["model", "build", "arch", "--code", "@arch.ts", "--no-preview"] },
+      { "run": ["model", "build", "bin", "--code", "@bin.ts", "--no-preview"] },
+      { "run": ["model", "build", "shell", "--code", "@shell.ts", "--no-preview"] },
+      { "run": ["model", "build", "rock", "--code", "@rock.ts", "--no-preview"] },
+      {
+        "run": ["pack", "check"],
+        "exit": 8,
+        "out": {
+          "collision": {
+            "shapes": {
+              "$has": [
+                { "shape": "trimesh", "models": 2, "names": ["arch", "bin"] },
+                { "shape": "box", "models": 1, "names": ["shell"] },
+                { "shape": "convex", "models": 1, "names": ["rock"] }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,244 @@
+[
+  {
+    "name": "moods, by their new and their old names",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["scene", "create", "Yard"] },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "background": "#3a3a3d",
+            "floor": { "show": "plain", "color": "#555557" },
+            "sun": { "azimuth": -34, "elevation": 51 },
+            "gradient": "<none>"
+          }
+        }
+      },
+      { "run": ["scene", "arrange", "Yard", "--look", "{\"preset\": \"morning\"}"] },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "background": "#c7dfe8",
+            "floor": { "show": "plain", "color": "#d9d9dc" },
+            "sun": { "azimuth": -45, "elevation": 26 },
+            "gradient": { "top": "#82b9dd" }
+          }
+        }
+      },
+      { "run": ["scene", "arrange", "Yard", "--look", "{\"preset\": \"Golden\"}"] },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "background": "#eed5b5",
+            "floor": { "show": "plain", "color": "#d9d9dc" },
+            "sun": { "azimuth": -55, "elevation": 24 },
+            "gradient": { "top": "#91bbd1" }
+          }
+        }
+      },
+      { "run": ["scene", "arrange", "Yard", "--look", "{\"preset\": \"MIST\"}"] },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "background": "#d4e2d9",
+            "floor": { "show": "plain", "color": "#d9d9dc" },
+            "sun": { "azimuth": 35, "elevation": 38 },
+            "gradient": { "top": "#a6c6cb" }
+          }
+        }
+      },
+      { "run": ["scene", "arrange", "Yard", "--look", "{\"preset\": \"night\"}"] },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "background": "#526d88",
+            "exposure": 0.9,
+            "fog": { "color": "#526d88", "density": 0.025 },
+            "sun": {
+              "azimuth": 120,
+              "elevation": 38,
+              "color": "#b9d4ff",
+              "intensity": 1.4,
+              "softness": 3
+            },
+            "ambient": { "sky": "#849cc6", "ground": "#45506b", "intensity": 0.55 },
+            "gradient": { "top": "#172943", "horizon": "#647c98", "clouds": 0.3, "stars": 0.8 }
+          }
+        }
+      },
+      { "run": ["scene", "arrange", "Yard", "--look", "{\"preset\": \"day\"}"] },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "background": "#c7dfe8",
+            "floor": { "show": "plain", "color": "#d9d9dc" },
+            "sun": { "azimuth": -45, "elevation": 26 },
+            "gradient": { "top": "#82b9dd" }
+          }
+        }
+      },
+      { "run": ["scene", "arrange", "Yard", "--look", "{\"preset\": \"warm\"}"] },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "background": "#eed5b5",
+            "floor": { "show": "plain", "color": "#d9d9dc" },
+            "sun": { "azimuth": -55, "elevation": 24 },
+            "gradient": { "top": "#91bbd1" }
+          }
+        }
+      },
+      { "run": ["scene", "arrange", "Yard", "--look", "{\"preset\": \"dusk\"}"] },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "background": "#e0a487",
+            "floor": { "show": "plain", "color": "#d9d9dc" },
+            "sun": { "azimuth": -60, "elevation": 7 },
+            "gradient": { "top": "#2e4a6b" }
+          }
+        }
+      },
+      { "run": ["scene", "arrange", "Yard", "--look", "{\"preset\": \"Studio\"}"] },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "background": "#3a3a3d",
+            "floor": { "show": "plain", "color": "#555557" },
+            "sun": { "azimuth": -34, "elevation": 51 },
+            "gradient": "<none>"
+          }
+        }
+      },
+      {
+        "run": ["scene", "arrange", "Yard", "--look", "{\"preset\": \"noon\"}"],
+        "error": "bad_input"
+      }
+    ]
+  },
+  {
+    "name": "a mood leaves what was chosen",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["scene", "create", "Yard"] },
+      { "run": ["scene", "arrange", "Yard", "--look", "{\"preset\": \"morning\"}"] },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--look",
+          "{\"floor\": {\"show\": \"grid\", \"color\": \"#8fae7a\"}, \"gradient\": {\"cloudSeed\": 5}, \"post\": {\"vignette\": 0.4, \"saturation\": 1.2}}"
+        ]
+      },
+      { "run": ["scene", "arrange", "Yard", "--look", "{\"preset\": \"golden\"}"] },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "background": "#eed5b5",
+            "floor": { "show": "grid", "color": "#8fae7a" },
+            "gradient": { "top": "#91bbd1", "clouds": 0.45, "cloudSeed": 5 },
+            "post": { "vignette": 0.4, "saturation": 1.2 },
+            "sun": { "azimuth": -55 }
+          }
+        }
+      },
+      { "run": ["scene", "arrange", "Yard", "--look", "{\"preset\": \"studio\"}"] },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "background": "#3a3a3d",
+            "floor": { "show": "grid", "color": "#555557" },
+            "gradient": "<none>",
+            "post": { "vignette": 0.4, "saturation": 1.2 }
+          }
+        }
+      },
+      { "run": ["scene", "arrange", "Yard", "--look", "{\"preset\": \"mist\"}"] },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "floor": { "show": "grid", "color": "#d9d9dc" },
+            "post": { "vignette": 0.4, "saturation": 1.2 }
+          }
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--look",
+          "{\"preset\": \"sunset\", \"floor\": {\"show\": \"plain\", \"color\": \"#334455\"}, \"post\": null}"
+        ]
+      },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "floor": { "show": "plain", "color": "#334455" },
+            "post": "<none>",
+            "sun": { "elevation": 7 }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "approving a model closes its remarks",
+    "env": { "AUTOMODEL_PACK": "A new pack" },
+    "needs": ["renderer"],
+    "steps": [
+      { "write": { "${library}": { "copy": "fixtures/format-2" } } },
+      {
+        "run": ["remark", "list"],
+        "out": { "items": [{ "id": "00000003-0015-4000-8000-000000000001", "state": "waiting" }] }
+      },
+      { "run": ["review", "start", "Box", "--by", "agent"], "save": { "agent": "id" } },
+      { "run": ["review", "start", "Box", "--by", "person"], "save": { "person": "id" } },
+      {
+        "run": [
+          "review",
+          "submit",
+          "${agent}",
+          "--verdicts",
+          "[{\"item\":\"Box\",\"verdict\":\"ready\"}]"
+        ],
+        "out": { "items": [{ "verdict": "ready" }] },
+        "files": {
+          "${library}/packs/00000003-0000-4000-8000-000000000001/remarks/00000003-0015-4000-8000-000000000001.json": {
+            "json": { "state": "waiting" }
+          }
+        }
+      },
+      {
+        "run": ["review", "approve", "${person}", "Box"],
+        "out": { "items": [{ "verdict": "ready" }] },
+        "files": {
+          "${library}/packs/00000003-0000-4000-8000-000000000001/remarks/00000003-0015-4000-8000-000000000001.json": {
+            "json": { "state": "done" }
+          }
+        }
+      },
+      {
+        "run": ["remark", "list", "--state", "done"],
+        "out": { "items": [{ "id": "00000003-0015-4000-8000-000000000001", "takenBy": "<none>" }] }
+      },
+      { "run": ["remark", "list"], "out": { "total": 0 } }
+    ]
+  }
+]

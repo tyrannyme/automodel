@@ -1,0 +1,166 @@
+namespace automodel
+
+fn haven_api() -> str needs { std.sys.Env } {
+    let api = env("CATKIT_POLYHAVEN_API")
+    if api=="" { "https://api.polyhaven.com" } else { api }
+}
+
+fn haven_get(url: str) -> Vec<u8> needs { Host } fails { Problem } {
+    let api = haven_api()
+    if !url.starts_with("$api/") && !url.starts_with("https://dl.polyhaven.org/") && !url.starts_with("https://cdn.polyhaven.com/") && !url.starts_with("https://dl.polyhaven.com/") {
+        fail bad("Unexpected Poly Haven file host")
+    }
+    external(["curl","-q","--globoff","--fail","--silent","--show-error","--proto","=https,http","--max-time","60","--user-agent","Automodel/0.1","--",url.clone()])?
+}
+
+fn haven_json(path: str) -> std.json.Value needs { Host } fails { Problem } {
+    let data = haven_get("${haven_api()}$path")?
+    try { std.json.Value.parse_bytes(data)? } catch { _ => fail failed("Unexpected Poly Haven response, ${data.len()} bytes from $path") }
+}
+
+fn haven_meta(id: str,kind: str,data: std.json.Value) -> std.json.Value {
+    let out = project(data,"name polycount category tags max_resolution=maxResolution thumbnail_url=thumbnailUrl")
+    put(mut out,"type",text(kind))
+    put(mut out,"id",text(id))
+    put(mut out,"url",text("https://polyhaven.com/a/$id"))
+    put(mut out,"authors",object_names(field(data,"authors")))
+    put(mut out,"license",text("CC0-1.0"))
+    put(mut out,"source",text("Poly Haven"))
+    if has(data,"dimensions") {
+        let sizes = list()
+        for d in rows(data,"dimensions") { append(mut sizes,real((d.as_f64() ?? 0.0)/1000.0)) }
+        put(mut out,if kind=="textures" { "sizeMeters" } else { "dimensionsMeters" },move sizes)
+    }
+    out
+}
+
+fn haven_search(root: str,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let kind = string(input,"type")
+    let query = std.text.lower(string(input,"query"))
+    let category = std.text.lower(string(input,"category"))
+    let assets = haven_json("/assets?t=$kind")?
+    let limit = field(input,"limit").as_u64() ?? 8
+    let previews = field(input,"previews").as_u64() ?? 6
+    let found = Vec.new<std.json.Value>()
+    if assets is .Object { keys,values } {
+        for i in 0..keys.len() {
+            let data = values.get(i)
+            if !std.text.lower(string(data,"category")).contains(category) { continue }
+            let keywords = std.text.lower("${keys.get(i)} ${string(data,"name")} ${field(data,"tags")} ${field(data,"categories")}")
+            let matched = true
+            for word in query.split(" ") { if !keywords.contains(word) { matched=false } }
+            if matched {
+                let row = haven_meta(keys.get(i),kind,data)
+                put(mut row,"downloads",field(data,"download_count"))
+                found.push(move row)
+            }
+        }
+    }
+    found.sort_by { a,b => index_of(b,"downloads").cmp(index_of(a,"downloads")) }
+    let dir = "$root/cache/polyhaven"
+    directory(dir)?
+    let results = list()
+    let pictures = list()
+    let order = list()
+    for i in 0..std.num.min(found.len(),limit) {
+        let item = found[i].clone()
+        drop_key(mut item,"downloads")
+        if i<previews && has(item,"thumbnailUrl") {
+            let url = string(item,"thumbnailUrl")
+            let ext = if url.ends_with(".png") { "png" } else { "jpg" }
+            let path = "$dir/${hash(url)}.$ext"
+            if !present(path)? { save(path,haven_get(url)?)? }
+            append(mut pictures,text(path))
+            append(mut order,field(item,"id"))
+        }
+        append(mut results,move item)
+    }
+    let out = object()
+    put(mut out,"total",num(found.len()))
+    put(mut out,"results",move results)
+    put(mut out,"previewOrder",move order)
+    put(mut out,"next",text("$COMMAND polyhaven download ID --type $kind"))
+    maybe(mut out,"images",move pictures)
+    out
+}
+
+fn haven_file(folder: str,path: str,info: std.json.Value) -> bool needs { Host } fails { Problem } {
+    if !backup_path(path) { fail bad("Invalid Poly Haven file name") }
+    let target = "$folder/$path"
+    let digest = required_string(info,"md5")?
+    let size = index_of(info,"size")
+    if present(target)? {
+        let existing = read_bytes(target)?
+        if existing.len()==size && std.enc.hex_str(std.crypto.md5(existing))==digest { return true }
+    }
+    let data = haven_get(required_string(info,"url")?)?
+    if data.len()!=size || std.enc.hex_str(std.crypto.md5(data))!=digest { fail failed("Incomplete Poly Haven file $path") }
+    directory(std.path.parent_in(std.path.host_flavor(),target) ?? folder.clone())?
+    save(target,data)?
+    false
+}
+
+fn haven_download(root: str,input: std.json.Value,kind: str) -> std.json.Value needs { Host } fails { Problem } {
+    let id = required_string(input,"id")?
+    if !backup_path(id) || id.contains("/") { fail bad("Invalid Poly Haven id") }
+    let resolution = string(input,"resolution","1k")
+    let base = env("CATKIT_POLYHAVEN_DIR")
+    let folder = if base=="" { "$root/cache/polyhaven/$id/$resolution" } else { "${absolute(base)}/$id/$resolution" }
+    let info = haven_json("/info/$id")?
+    if !has(info,"name") { fail missing("No Poly Haven asset $id") }
+    let out = haven_meta(id,kind,info)
+    let files = haven_json("/files/$id")?
+    let cached = true
+    let maps = object()
+    let names = list()
+    let bytes = 0u64
+    for key in ["Diffuse","nor_gl","nor_dx","arm","Rough","AO","Metal","hdri","gltf"] {
+        if (key=="hdri")!=(kind=="hdris") || (key=="gltf")!=(kind=="models") { continue }
+        let label=if key.starts_with("nor_") { "normal" } else { std.text.lower(key) }
+        if has(maps,label) || (has(maps,"arm") && (label=="rough" || label=="ao" || label=="metal")) { continue }
+        let variants = field(field(files,key),resolution)
+        let ext = ""
+        for choice in ["jpg","png","hdr","exr","gltf"] { if has(variants,choice) { ext=choice.clone(); break } }
+        if ext=="" { continue }
+        let info = field(variants,ext)
+        let path = if kind=="textures" { "$label.$ext" } else { "$id-$key.$ext" }
+        if !haven_file(folder,path,info)? { cached=false }
+        bytes+=index_of(info,"size")
+        append(mut names,text(path))
+        if kind=="textures" {
+            put(mut maps,label,text(path))
+            if label=="normal" { put(mut out,"normalFormat",text(key[4..].clone())) }
+        } else { put(mut out,"path",text("$folder/$path")) }
+        if kind=="hdris" { put(mut out,"format",text(ext)) }
+        if field(info,"include") is .Object { keys,values } {
+            for i in 0..keys.len() {
+                if !haven_file(folder,keys.get(i),values.get(i))? { cached=false }
+                bytes+=index_of(values.get(i),"size")
+                append(mut names,text(keys.get(i)))
+            }
+        }
+    }
+    if names.len()==0 { fail missing("$id is unavailable at $resolution") }
+    put(mut out,"folder",text(folder))
+    maybe(mut out,"maps",move maps)
+    put(mut out,"files",move names)
+    put(mut out,"bytes",num(bytes))
+    put(mut out,"resolution",text(resolution))
+    put(mut out,"downloadedAt",text(now()))
+    put(mut out,"cached",.Bool(cached))
+    out
+}
+
+fn haven_import(mut engine: Engine,id: str,mut p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let meta = haven_download(engine.library,input,"models")?
+    let info = project(input,"model preview")
+    put(mut info,"name",text(string(input,"name",string(meta,"name"))))
+    let uses = list()
+    append(mut uses,project(meta,"id name type url authors license resolution"))
+    put(mut info,"polyhaven",uses.clone())
+    let out = import_file(mut engine,id,mut p,info,string(meta,"path"),true)?
+    drop_key(mut out,"file")
+    put(mut out,"cached",field(meta,"cached"))
+    put(mut out,"polyhaven",move uses)
+    out
+}

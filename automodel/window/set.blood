@@ -1,0 +1,300 @@
+// Scene: what is on the screen, and what the hands and the keys do there.
+namespace automodel.window
+
+const STEPS: [f32; 4] = [0.1,0.25,0.5,1.0]
+const GROUPS: u64 = 1000000           // a row's number from here on is a group's
+
+// ---- coming and going
+fn Auto.leave_set(mut t: Auto, mut k: auto.look.Look) { if !t.on_set { return }; t.end_show(); t.let_loose(mut k); t.stage.hold = .None; t.open = ""; t.last_scene = t.world.id.clone(); t.to_set(false) }
+/// Esc while the hand holds something: back to where it was.
+fn Auto.put_down(mut t: Auto) {
+    let which = t.stage.grip.which.clone(); let was = t.stage.grip.was.clone()
+    for i in 0..was.len() { if i < which.len() && which[i] < t.stage.set.items.len() { t.stage.set.items[which[i]].place = was[i] } }
+    t.stage.let_go(); t.stage.changed(); t.stand()
+}
+fn Auto.next_id(mut t: Auto) -> str {
+    let hex = "0123456789abcdef"; let s = ""; let v: u64 = 0
+    for i in 0..32u64 {
+        if i%16 == 0 { t.seed = t.seed.wrapping_add(0x9e3779b97f4a7c15); let z = t.seed; z = (z^(z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9); z = (z^(z >> 27)).wrapping_mul(0x94d049bb133111eb); v = z^(z >> 31) }
+        if i == 8 || i == 12 || i == 16 || i == 20 { s.push("-") }
+        let d = v & 15; v = v >> 4; if i == 12 { d = 4 }; if i == 16 { d = (d & 3) | 8 }; s.push(hex[d..d+1])
+    }
+    s
+}
+fn Auto.new_scene(mut t: Auto, mut k: auto.look.Look) {
+    if t.pack.id == "" || !t.drop_ask(mut k) { return }
+    let name = t.free_name("Scene")
+    let i = automodel.object(); automodel.put(mut i,"pack",automodel.text(t.pack.id)); automodel.put(mut i,"name",automodel.text(name)); t.fresh_scene = true; let a = t.call("scene_create",i); t.did("new scene",[a])
+}
+/// One of the operations the command has, done by the person.
+fn Auto.call(mut t: Auto, name: str, input: std.json.Value) -> Act { let q = automodel.object(); automodel.put(mut q,"name",automodel.text(name)); automodel.put(mut q,"input",input.clone()); t.act("window_call",q) }
+/// The scene to show when the person asks for no particular one: the one open last, else the one the release shows, else the first with something in it.
+fn Auto.main_scene(t: Auto) -> str {
+    if t.last_scene != "" { return t.last_scene.clone() }
+    let shown = automodel.string(automodel.field(t.pack.raw,"release"),"scene"); if shown != "" && t.pack.has_scene(shown) { return shown }
+    for s in t.pack.scenes { if s.objects > 0 { return s.id.clone() } }
+    if t.pack.scenes.len() > 0 { t.pack.scenes[0].id.clone() } else { "" }
+}
+/// The models go into the scene that was open last.
+fn Auto.to_scene(mut t: Auto, mut k: auto.look.Look, l: Vec<str>) {
+    if l.len() == 0 { return }
+    if t.pack.scenes.len() == 0 { k.tell("This pack has no scene yet.","New scene",NEW_SCENE); return }
+    let id = t.main_scene()
+    if t.open_scene(mut k,id) { t.add(l,.None) }
+}
+fn Auto.beside_scene(mut t: Auto, mut k: auto.look.Look, by: i64) {
+    let n = t.pack.scenes.len(); if n < 2 { k.tell("This is the only scene.","",0); return }
+    let at: u64 = 0; for i in 0..n { if t.pack.scenes[i].id == t.world.id { at = i } }
+    let _ = t.open_scene(mut k,t.pack.scenes[((at+n).to_i64()+by).to_u64()%n].id.clone())
+}
+
+// ---- the list of objects
+struct Row { n: u64, deep: bool, all: Vec<u64> }     // `all`: the objects it stands for
+fn Auto.object_rows(t: Auto) -> Vec<Row> {
+    let q = small(t.object_find.trim()); let at = Map.new<str,u64>(); let l: Vec<Vec<u64>> = []; let hit: Vec<bool> = []; let loose: Vec<u64> = []; let out: Vec<Row> = []
+    for i in 0..t.world.groups.len() { at.insert(t.world.groups[i].0.clone(),i); l.push([]); hit.push(q == "" || small(t.world.groups[i].1).contains(q)) }
+    for i in 0..t.world.things.len() {
+        let x = t.world.things[i]; let g = if x.group == "" { std.u64.MAX } else { at.get_cloned(x.group) ?? std.u64.MAX }
+        if q != "" && !(g < l.len() && hit[g]) && !small(x.name).contains(q) { continue }
+        if g < l.len() { l[g].push(i) } else { loose.push(i) }
+    }
+    for g in 0..l.len() {
+        if l[g].len() == 0 { continue }
+        out.push(Row { n: GROUPS+g, deep: false, all: l[g].clone() })
+        if q != "" || t.open_groups.contains(t.world.groups[g].0) { for i in l[g] { out.push(Row { n: i, deep: true, all: [i] }) } }
+    }
+    for i in loose { out.push(Row { n: i, deep: false, all: [i] }) }
+    out
+}
+fn Auto.row_things(t: Auto, n: u64) -> Vec<Thing> {
+    let l: Vec<Thing> = []; if n < GROUPS { if n < t.world.things.len() { l.push(t.world.things[n].clone()) }; return l }
+    let g = t.world.groups[n-GROUPS].0; for x in t.world.things { if x.group == g { l.push(x.clone()) } }; l
+}
+fn Auto.on_row(mut t: Auto, mut k: auto.look.Look, n: u64, touch: auto.look.Touch) {
+    if n >= GROUPS && n-GROUPS >= t.world.groups.len() || !(touch.hand is .Down || touch.hand is .Up) { return }
+    let l = t.row_things(n); let ids: Vec<str> = []; for x in l { if !t.locked.contains(x.id) { ids.push(x.id.clone()) } }
+    let have = Set.new<str>(); for id in t.world.picked { let _ = have.insert(id.clone()) }; let all = ids.len() > 0; for id in ids { if !have.contains(id) { all = false } }
+    if touch.hand is .Down && touch.right { t.let_loose(mut k); if !all { t.pick(ids) }; let (x,y) = touch.at(); k.open_at(if t.world.picked.len() > 0 { M_THING } else { M_NOTHING },x,y); return }
+    if touch.hand is .Down && touch.clicks == 2 { if n >= GROUPS { t.run_fold(n-GROUPS) } else if t.stage.chosen.len() > 0 { t.stage.look_at(k,t.stage.chosen.clone()) }; return }
+    if !(touch.hand is .Up) || touch.clicks != 1 { return }
+    t.let_loose(mut k); if ids.len() == 0 { if l.len() > 0 { k.tell("This is locked.","",0) }; return }
+    if touch.shift || touch.ctrl {
+        let mine = Set.new<str>(); for id in ids { let _ = mine.insert(id.clone()) }; let out: Vec<str> = []; for id in t.world.picked { if !mine.contains(id) { out.push(id.clone()) } }
+        if !all { for id in ids { out.push(id.clone()) } }; ids = out
+    }
+    t.pick(ids); t.moved_once = true; k.hush()
+}
+fn Auto.run_fold(mut t: Auto, g: u64) { let id = t.world.groups[g].0.clone(); if !t.open_groups.remove(id) { let _ = t.open_groups.insert(id) } }
+/// The one that was picked in the picture is in sight in the list.
+fn Auto.show_row(mut t: Auto, mut k: auto.look.Look) {
+    if t.side != OBJECTS || t.world.picked.len() != 1 { return }
+    for x in t.world.things { if x.id == t.world.picked[0] && x.group != "" { let _ = t.open_groups.insert(x.group.clone()) } }
+    let l = t.object_rows(); for i in 0..l.len() { if l[i].n < GROUPS && t.world.things[l[i].n].id == t.world.picked[0] { k.scroll_in(auto.look.list_in("objects"),i.to_f32()*auto.look.size.ROW,auto.look.size.ROW) } }
+}
+
+/// A panel that begins with a search opens ready to type in.
+fn Auto.to_search(t: Auto, mut k: auto.look.Look) { if t.side == ADD || t.side == OBJECTS { k.focus_on(auto.look.search_words(auto.look.id("beside").child("row").child("panel"),"find")) } }
+
+// ---- the models to add
+fn minis_id() -> ui.Id { auto.look.list_in("minis") }
+/// Which models hang there, by where they are in the pack.
+fn Auto.lay_minis(mut t: Auto) {
+    let l: Vec<str> = []; for w in small(t.add_find.trim()).split(" ") { if w.len() > 0 { l.push(w.clone()) } }; t.minis.clear()
+    let places = Map.new<str,u64>(); let by: Vec<Vec<u64>> = [[]]; for f in t.pack.folders { places.insert(f.clone(),by.len()-1); by.push([]) }    // in the order of the wall
+    for i in 0..t.pack.models.len() { let m = t.pack.models[i]; if m.versions.len() == 0 { continue }; let all = true; for w in l { if !m.words.contains(w) { all = false } }; if all { by[places.get_cloned(m.folder) ?? (by.len()-1)].push(i) } }
+    for g in by { for i in g { t.minis.push(i) } }
+}
+/// A click puts it in the middle. A pull carries its picture, and over the scene the model itself.
+fn Auto.on_mini(mut t: Auto, mut k: auto.look.Look, n: u64, touch: auto.look.Touch) {
+    if t.let_fall { if touch.hand is .Up { t.let_fall = false }; return }
+    if touch.right || touch.hand is .Down || n >= t.minis.len() || !t.world.open { return }
+    let m = t.pack.models[t.minis[n]].clone(); if m.versions.len() == 0 { return }
+    if touch.clicks == 1 { t.let_loose(mut k); t.add([m.id.clone()],.None); return }
+    let (x,y) = touch.at(); let y = y-auto.look.size.BAR; let over = x >= 0.0 && y >= 0.0 && x < t.stage.w && y < t.stage.h; t.unpull()
+    if touch.hand is .Up { let _ = k.drop(); t.pulled = .None; if over { let at = t.spot_at(x,y); t.add([m.id.clone()],.Some(at)) }; t.stage.changed(); return }
+    if t.pulled is .None { t.let_loose(mut k) }; t.want_model(m.id); t.pulled = .Some(Pulled { key: m.versions[m.current].id.clone(), over, at: if over { t.spot_at(x,y) } else { auto.stage.V3 {} } }); t.pull_in()
+    if t.pulled is .Some(p) { if over && t.prop(p.key) is .Some(_) { let _ = k.drop() } else if !k.carries() { k.carry(t.face_of(m),1,[]) } }; t.stage.changed()
+}
+// The pulled model stands at the end of the stage's items, and is no object yet.
+fn Auto.unpull(mut t: Auto) { if t.pulled.clone() is .Some(p) { if p.shown && t.world.on.len() > 0 { let n = t.world.on.len()-1; t.stage.set.items = t.stage.set.items.slice(0,n); t.world.on = t.world.on.slice(0,n); t.pulled = .Some(Pulled { shown: false, ..p }) } } }
+fn Auto.pull_in(mut t: Auto) {
+    let .Some(p) = t.pulled.clone() else { return }; if !p.over || p.shown { return }; let .Some(i) = t.prop(p.key) else { return }
+    let at = rests(t.props[i].bounds,p.at,if t.stage.snap { t.stage.step } else { 0.0 }); let n = t.world.on.len()
+    t.stage.set.items.push(auto.stage.Item { mesh: t.props[i].mesh, place: auto.stage.placed(at,auto.stage.V3 {},auto.stage.v3(1.0,1.0,1.0)) }); t.world.on.push(""); t.stage.fixed.push(n); t.pulled = .Some(Pulled { shown: true, ..p })
+}
+
+// ---- numbers and views
+fn Auto.on_numbers(mut t: Auto, mut k: auto.look.Look, d: auto.look.Do) -> bool {
+    if d is .Enter { id } { if id >= EXACT && id <= EXACT+6 { t.settle_loose(); k.let_go(); return true } }
+    let id = match d { .Write { id, text: _ } => id, .Touch { id, touch: _ } => id, _ => 0 }; if id < EXACT || id > EXACT+6 { return false }
+    if t.stage.has_move() { t.let_loose(mut k) }
+    let what = if id < EXACT+3 { "move" } else if id < EXACT+6 { "turn" } else { "size" }; if t.world.loose != "" && t.world.loose != what { t.settle_loose() }
+    if t.exact.on(mut t.stage,EXACT,d) { t.loosen(mut k,what,700) }
+    true
+}
+/// The same spot, as far away, from another side.
+fn Auto.look_from_side(mut t: Auto, k: auto.look.Look, s: auto.stage.Side) { if s == .Corner && t.stage.auto_flat { t.stage.perspective() }; let c = t.stage.cam; let far = c.eye.minus(c.at).len(); let tall = t.stage.tall; t.stage.go(k,auto.stage.Camera { eye: c.at.plus(s.dir().unit().times(far)), at: c.at }); t.stage.tall_to = tall }
+
+// ---- what a command does here
+/// True when the command was one of Scene's.
+fn Auto.run_scene(mut t: Auto, mut k: auto.look.Look, id: u32) -> bool {
+    if t.place != SCENE { return false }
+    let pushes = id == LEFT || id == RIGHT || id == UP || id == DOWN
+    if id != SNAP && !(pushes && t.world.loose == "move" && !t.stage.has_move()) { t.let_loose(mut k) }    // quick pushes are one move
+    if id >= LINED && id < LINED+9 { let n = (id-LINED).to_u64(); t.line_up(mut k,n/3,n%3); return true }
+    if t.run_world(mut k,id) || t.run_copies(mut k,id) { return true }
+    let l = t.picked()
+    match id {
+        PICK | MOVE | SPIN | SCALE => {
+            t.stage.hold = .None; t.stage.tool = match id { PICK => .Pick, MOVE => .Move, SPIN => .Turn, _ => .Size }; t.stage.marks()
+            if id != PICK && l.len() == 0 { k.tell("Pick something, then drag its handles.","",0) } else { k.hush() }
+        }
+        SNAP => { t.stage.snap = !t.stage.snap; t.dirty = true }
+        AXES => { t.stage.own = !t.stage.own; t.stage.marks(); t.dirty = true }
+        DUPLICATE => t.duplicate(mut k)
+        DELETE => t.delete_things(mut k)
+        HIDE => if t.need_pick(mut k) { t.hide(l) }
+        SHOW_ALL => { let q: Vec<Thing> = []; for x in t.world.things { if x.hidden { q.push(x.clone()) } }; if q.len() == 0 { k.tell("Nothing is hidden.","",0) } else { t.hide(q) } }
+        HIDE_REST => if t.need_pick(mut k) { let q: Vec<Thing> = []; for x in t.world.things { if !x.hidden && !t.world.picked.contains(x.id) { q.push(x.clone()) } }; if q.len() > 0 { t.hide(q) } }
+        TO_ZERO | UNTURN | UNSIZE => t.back_to(mut k,id)
+        LOCK => if t.need_pick(mut k) { t.lock(l) }
+        SETTLE => t.set_down(mut k)
+        GROUP => t.group(mut k)
+        UNGROUP => t.ungroup(mut k)
+        RENAME_GROUP => t.name_group(mut k)
+        RENAME_SCENE => t.name_scene(mut k)
+        COPY_SCENE => t.copy_scene(mut k)
+        DELETE_SCENE => t.delete_scene(mut k)
+        FLAT => t.flatten()
+        PICK_GROUP => if t.need_pick(mut k) { t.pick_group(mut k) }
+        ALL => { let ids: Vec<str> = []; for x in t.world.things { if !x.hidden && !t.locked.contains(x.id) { ids.push(x.id.clone()) } }; t.pick(ids) }
+        NONE => t.pick([])
+        START => { let e = t.eye_of(k,t.world.camera); t.look_with(k,e,true) }
+        FIT => { let q = t.stage.chosen.clone(); if q.len() == 0 { for i in 0..t.world.on.len() { if t.world.on[i] != "" { q.push(i) } } }; t.stage.look_at(k,q) }
+        CORNER => t.look_from_side(k,.Corner)
+        FRONT => t.look_from_side(k,.Front)
+        SIDE => t.look_from_side(k,.Right)
+        TOP => t.look_from_side(k,.Top)
+        LEFT => t.nudge(mut k,0,-1.0)
+        RIGHT => t.nudge(mut k,0,1.0)
+        UP => t.nudge(mut k,2,-1.0)
+        DOWN => t.nudge(mut k,2,1.0)
+        SPREAD_X => t.spread(mut k,0)
+        SPREAD_Z => t.spread(mut k,2)
+        PREV_SCENE => t.beside_scene(mut k,-1)
+        NEXT_SCENE => t.beside_scene(mut k,1)
+        OBJECTS | ADD | LIGHT | WORLD | SHOTS | REMARKS => { t.side = if t.side == id { 0 } else { id }; if t.side != 0 { t.side_last = id }; t.dirty = true; if t.side == ADD { t.lay_minis() }; t.show_row(mut k); t.lamps_shown(); t.to_search(mut k) }
+        PANEL => { t.side = if t.side != 0 { 0 } else { t.side_last }; t.dirty = true; if t.side == ADD { t.lay_minis() }; t.lamps_shown(); t.to_search(mut k) }
+        NUMBERS => { t.side = OBJECTS; t.side_last = OBJECTS; t.dirty = true; t.show_row(mut k); if t.stage.can_move().len() > 0 { k.focus_on(auto.look.id("beside").child("row").child("panel").child("exact").child("r0").child("n0").child("words")) } }
+        TO_MODEL => if l.len() > 0 { let q = t.row_of(l[0].model); t.open_model(mut k,l[0].model.clone(),q) }
+        TOOLS => { t.tools = !t.tools; t.dirty = true }
+        WIRE => { t.stage.look.lines = !t.stage.look.lines; t.stage.changed() }
+        DRAW | ARROW | AS_RING | AS_ARROW => { t.stage.let_go(); t.open = ""; t.stage.hold = .Some(if id == DRAW || id == AS_RING { auto.space.Shape.Line } else { auto.space.Shape.Arrow }); if t.asking is .Some(_) { k.focus_on(words_id()) } }
+        WRITE => { t.stage.hold = .None; t.start_ask(mut k,.None) }
+        TURN => { if t.drop_ask(mut k) { t.stage.hold = .None } }
+        UNDO => { let n = t.last_mark(mut k); return n }
+        SAVE => { t.save = true; t.bare = true; t.lamps_shown() }
+        SEND => t.send(mut k)
+        CANCEL => t.throw_ask(mut k)
+        LEAVE => t.open = ""
+        _ => return false
+    }
+    true
+}
+
+// ---- what is on the screen
+fn all_hidden(l: Vec<Thing>) -> bool { for x in l { if !x.hidden { return false } }; l.len() > 0 }
+fn Auto.all_locked(t: Auto, l: Vec<Thing>) -> bool { for x in l { if !t.locked.contains(x.id) { return false } }; l.len() > 0 }
+fn Auto.scene(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    let s = t.stage; let l = t.picked(); let n = l.len(); let busy = t.missing(); let all = t.world.want.len(); let asks = t.asking is .Some(_)
+    if t.world.id == "" { t.no_scene(k,mut v); return }
+    auto.space.stage(mut v,k,"stage",STAGE,s); if t.world.open { auto.space.frame(mut v,"frame",s); auto.space.pulling(mut v,"pulling",s); auto.space.beams(mut v,"beams",s,t.world.beams); if !t.alone_here() { t.over(k,mut v) } }
+    if t.alone_here() { auto.look.dock(mut v,k,"") { mut v => () }; return }
+    let some = n > 0 && !asks && t.world.open; let lamp = !some && t.world.lamp != "" && !asks && t.world.open; let turns = s.hold is .None
+    // what is only there for the picked things stands first, so the others keep their places
+    let theirs: Vec<auto.look.Handle> = []; if some {
+        let hid = all_hidden(l); let lok = t.all_locked(l); let grouped = false; for x in l { if x.group != "" { grouped = true } }
+        if n > 1 { theirs.push(auto.look.Handle { id: LINE_UP, menu: M_ALIGN }) }; if grouped && n == 1 { theirs.push(auto.look.Handle { id: PICK_GROUP, name: "Its group" }) }
+        theirs.push(auto.look.Handle { id: HIDE, icon: if hid { auto.look.icon.EYE } else { auto.look.icon.EYEOFF } }); theirs.push(auto.look.Handle { id: LOCK, icon: if lok { auto.look.icon.UNLOCK } else { auto.look.icon.LOCK } }); if t.side == 0 { theirs.push(auto.look.Handle { id: NUMBERS, name: "Numbers" }) }
+    }
+    auto.look.tools(mut v,k,"tools",auto.look.Tools {
+        left: [[auto.look.Handle { id: OBJECTS, on: t.side == OBJECTS, sub: thousands(t.world.things.len()) },auto.look.Handle { id: LIGHT, on: t.side == LIGHT },auto.look.Handle { id: SHOTS, on: t.side == SHOTS }]]
+        rest: [
+            theirs
+            [auto.look.Handle { id: ADD, on: t.side == ADD },auto.look.Handle { id: WORLD, on: t.side == WORLD },auto.look.Handle { id: VIEW, sub: if s.cam.side() is .Some(x) { auto.space.name(x) } else { "Free" }, menu: M_SCENE_VIEWS }]
+            [auto.look.Handle { id: SNAP, on: s.snap, sub: if s.snap { "On, ${auto.space.written(s.step)}" } else { "" }, menu: M_SNAP },auto.look.Handle { id: AXES, on: s.own },auto.look.Handle { id: MARK, on: s.hold is .Some(_), menu: M_MARKS }]
+            // with something picked the search is left to the Menu: at most four rows
+            if some { [auto.look.Handle { id: TAKE, name: "Picture", menu: M_SIZES }] } else { [auto.look.Handle { id: TAKE, name: "Picture", menu: M_SIZES },auto.look.Handle { id: auto.look.SEARCH }] }
+        ]
+        more: TOOLS, open: t.tools
+    }) { mut v => auto.space.cube(mut v,k,"cube",CUBE,s) }
+    let hint = if !t.world.open { "Opening ${all-busy} of $all models" } else if asks { "" } else if s.hold == .Some(auto.space.Shape.Line) { "Draw a circle round it. Esc to stop" } else if s.hold == .Some(auto.space.Shape.Arrow) { "Drag an arrow to it. Esc to stop" } else if n == 0 && t.world.lamp == "" && t.world.things.len() > 0 && t.side != ADD && !t.moved_once && t.open == "" { "Click anything to move it" } else { "" }
+    if t.on_show() { auto.look.dock(mut v,k,"") { mut v => t.film_bar(k,mut v) }; return }
+    auto.look.dock(mut v,k,hint) { mut v =>
+        if some { auto.look.tiles(mut v,k,"own",[[auto.look.Handle { id: MOVE, on: turns && s.tool == .Move },auto.look.Handle { id: SPIN, on: turns && s.tool == .Turn },auto.look.Handle { id: SCALE, on: turns && s.tool == .Size }],[auto.look.Handle { id: DUPLICATE },auto.look.Handle { id: DELETE }]]) }
+        else if lamp { let ways: Vec<auto.look.Handle> = [auto.look.Handle { id: MOVE, on: turns && s.tool == .Move }]; if t.world.lamp.starts_with("lamp") && automodel.string(t.lamp_raw(),"type") == "spot" { ways.push(auto.look.Handle { id: SPIN, on: turns && s.tool == .Turn }) }; auto.look.tiles(mut v,k,"own",[ways,[auto.look.Handle { id: DUPLICATE },auto.look.Handle { id: DELETE }]]) }
+        else if t.world.open && !asks && n == 0 && t.world.lamp == "" && t.side != ADD && s.hold is .None { auto.look.answer(mut v,k,"add",auto.look.icon.ADD,"Add a model",.Plain,auto.look.does_as(k,ADD,"Add a model")) }
+    }
+}
+fn Auto.no_scene(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    let _ = t; let st = v.style(ui.Style { bg: .Some(auto.look.color.work()) })
+    v.col("none",ui.Box { h: .Fill, align: .Center, gap: 12.0, style: st, pad: ui.Insets { top: std.f32.round(k.h*0.3) } }) { mut v =>
+        auto.look.words(mut v,"t","This pack has no scene yet",auto.look.type.Type { face: 17, size: 13.0, line: 16.0 },auto.look.color.text())
+        auto.look.button(mut v,k,"b","New scene",true,auto.look.does(k,NEW_SCENE))
+    }
+}
+fn Auto.scene_panel(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, w: f32) {
+    let l = t.picked()
+    match if t.side != 0 { t.side } else { t.side_last } {
+        ADD => {
+            auto.look.head(mut v,k,"Add","Click or drag",w,PANEL); auto.look.search(mut v,k,"find",FIND_ADD,"Find a model",t.add_find,w); let n = t.minis.len()
+            auto.look.list(mut v,k,"minis") { mut v =>
+                if n == 0 { v.row("none",ui.Box { h: .Hug, pad: ui.Insets.xy(10.0,12.0) }) { mut v => let _ = auto.look.lines(mut v,"t",if t.add_find.trim() != "" { "No model called “${t.add_find.trim()}”" } else { "No models yet. Your agent adds them." },auto.look.type.BODY,auto.look.color.soft(),w-20.0,0) } }
+                auto.look.minis(mut v,k,"all",minis_id(),0.0,MINIS,n,w) { i => let m = t.pack.models[t.minis[i]]; auto.look.Mini { name: m.name.clone(), picture: t.face_of(m) } }
+            }
+        }
+        LIGHT => {
+            auto.look.head(mut v,k,"Light",t.world.name,w,PANEL); let z = k.list_wide(auto.look.list_in("light"),w)
+            auto.look.list(mut v,k,"light") { mut v =>
+                let all: Vec<auto.look.Mood> = []; for m in moods() { all.push(auto.look.Mood { name: m.name.clone(), top: ink_of(m.top), low: ink_of(m.low), on: t.has_mood(m) }) }
+                auto.look.section(mut v,"mood","Mood",false) { mut v => auto.look.moods(mut v,k,"moods",MOOD,all,z) }
+                auto.look.section(mut v,"sun","Sun",false) { mut v =>
+                    let sun = automodel.field(t.world.look,"sun"); auto.look.dial(mut v,k,"dial",SUN,automodel.decimal(sun,"azimuth",-34.0).to_f32(),((90.0-automodel.decimal(sun,"elevation",51.0))/85.0).to_f32(),"Drag the sun|The middle is noon")
+                    for key in ["sun","shade","fog"] { t.shown_knob(k,mut v,key,z) }
+                }
+                t.lamp_part(k,mut v,z)
+            }
+        }
+        WORLD => t.world_panel(k,mut v,w)
+        SHOTS => t.shots_panel(k,mut v,w)
+        ROWS => { t.rows_panel(k,mut v,w); return }
+        PAINT => { t.paint_panel(k,mut v,w); return }
+        REMARKS => { let open: u64 = 0; for r in t.pack.remarks { if r.state != .Done { open += 1 } }; auto.look.head(mut v,k,"Remarks","$open open in the pack",w,PANEL); auto.look.list(mut v,k,"all") { mut v => t.remark_rows(k,mut v,k.list_wide(auto.look.list_in("all"),w)) } }
+        _ => {
+            auto.look.head(mut v,k,"Objects",t.world.name,w,PANEL); auto.look.search(mut v,k,"find",FIND_OBJECT,"Find an object",t.object_find,w)
+            let rows = t.object_rows(); let me = auto.look.list_in("objects"); let z = k.list_wide(me,w); let on = Set.new<u64>(); let at = t.index(); for id in t.world.picked { if at.get_cloned(id) is .Some(i) { let _ = on.insert(i) } }
+            if rows.len() == 0 { auto.look.list(mut v,k,"objects") { mut v => v.row("none",ui.Box { h: .Hug, pad: ui.Insets.xy(10.0,12.0) }) { mut v => let _ = auto.look.lines(mut v,"t",if t.object_find.trim() != "" { "No object called “${t.object_find.trim()}”" } else { "Nothing stands here yet." },auto.look.type.BODY,auto.look.color.soft(),w-20.0,0) } } }
+            else { auto.look.list(mut v,k,"objects") { mut v => auto.look.many(mut v,k,me,0.0,rows.len(),auto.look.size.ROW) { mut v, i =>
+                let r = rows[i]; auto.look.thing(mut v,k,"o${r.n}",auto.look.Things { pick: PICK_ONE, open: FOLD, lock: LOCK_ONE, hide: HIDE_ONE },r.n,t.object_row(r,on),z)
+            } } }
+        }
+    }
+    if l.len() > 0 && t.stage.can_move().len() > 0 { auto.space.exact(mut v,k,"exact",EXACT,t.stage,t.exact,if l.len() == 1 { l[0].name.clone() } else { "${thousands(l.len())} picked" },w) }
+    if l.len() == 1 { let at = t.held_at(l[0]); if at != "" { auto.look.told(mut v,"held","Fixed to",at) } }
+}
+fn ink_of(s: str) -> ui.Color { let n: u32 = 0; for b in std.enc.hex_decode_vec(s.replace("#","")) ?? [] { n = n*256+b.to_u32() }; auto.look.color.hex(n) }
+fn Auto.object_row(t: Auto, r: Row, on: Set<u64>) -> auto.look.Thing {
+    let hidden = true; let locked = true; let lit = true; for i in r.all { let x = t.world.things[i]; if !x.hidden { hidden = false }; if !t.locked.contains(x.id) { locked = false }; if !on.contains(i) { lit = false } }
+    if r.n >= GROUPS { let g = t.world.groups[r.n-GROUPS]; return auto.look.Thing { name: g.1.clone(), detail: "${r.all.len()}", open: .Some(t.object_find.trim() != "" || t.open_groups.contains(g.0)), on: lit, locked, hidden } }
+    let x = t.world.things[r.n]; auto.look.Thing { name: x.name.clone(), detail: if x.no > 1 { "${x.no}" } else { "" }, inside: r.deep, on: lit, locked, hidden }
+}
+/// Enter in a search field: the first thing it found.
+fn Auto.first_hit(mut t: Auto, mut k: auto.look.Look, id: u32) {
+    match id {
+        FIND_WORDS => for g in t.wall.groups { if g.tiles.len() > 0 { let n = g.tiles[0].n; let l: Vec<str> = []; for i in t.wall.order() { l.push(t.pack.models[i].id.clone()) }; t.open_model(mut k,t.pack.models[n].id.clone(),l); return } }
+        PACK_WORDS => for g in t.shelf.groups { if g.tiles.len() > 0 { let .Some(i) = t.pack_at(g.tiles[0].n) else { return }; let p = t.listed[i].clone(); if p.broken == "" { t.open_pack(mut k,p.id) } else { k.tell("This pack can’t be opened.","",0) }; return } }
+        FIND_ADD => if t.minis.len() > 0 && t.world.open { t.let_loose(mut k); let id = t.pack.models[t.minis[0]].id.clone(); t.add([id],.None); k.let_go() }
+        FIND_OBJECT => { let l = t.object_rows(); if l.len() > 0 { t.let_loose(mut k); let ids: Vec<str> = []; for x in t.row_things(l[0].n) { if !t.locked.contains(x.id) { ids.push(x.id.clone()) } }; t.pick(ids); k.let_go() } }
+        _ => ()
+    }
+}

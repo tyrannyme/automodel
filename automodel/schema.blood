@@ -1,0 +1,120 @@
+namespace automodel
+
+// The subset used by the published file schemas. Only trusted schemas supply
+// patterns. Keep compiled matchers across all rows of a pack.
+struct Checks { unicode: bool = false, patterns: Map<str, regex.Matcher> = Map.new<str, regex.Matcher>() }
+
+fn matches(mut checks: Checks, pattern: str, s: str) -> bool {
+    if !checks.patterns.contains(pattern) {
+        let matcher = try { regex.Matcher.compile(pattern, regex.CompileOptions {})? } catch { _ => return false }
+        checks.patterns.insert(pattern.clone(), move matcher)
+    }
+    let .Some(m) = checks.patterns.get_view(pattern) else { return false }
+    regex.is_match(m, s)
+}
+
+fn kind_is(v: std.json.Value, kind: str) -> bool {
+    if kind == "object" { return v.is_object() }
+    if kind == "string" { return v.is_str() }
+    if kind == "boolean" { return v.is_bool() }
+    if kind == "number" { return v.is_number() }
+    if kind == "integer" {
+        let .Some(n) = v.as_f64() else { return false }
+        return n.floor() == n
+    }
+    if kind == "array" { return v.is_array() }
+    kind == "null" && v.is_null()
+}
+
+fn between(rule: std.json.Value, low: str, high: str, n: u64) -> bool {
+    n >= (field(rule, low).as_u64() ?? 0) && n <= (field(rule, high).as_u64() ?? std.u64.MAX)
+}
+
+fn valid_string(mut checks: Checks, rule: std.json.Value, s: str) -> bool {
+    let length = units(s)
+    if checks.unicode { length = 0; for _ in s.chars() { length += 1 } }
+    if !between(rule, "minLength", "maxLength", length) { return false }
+    if string(rule, "format") == "uuid" {
+        if !matches(mut checks, r#"^([a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"#, std.text.ascii_lower_str(s)) { return false }
+    }
+    let pattern = string(rule, "pattern")
+    pattern == "" || matches(mut checks, pattern, s)
+}
+
+fn member(v: std.json.Value, key: str, name: str) -> Option<view std.json.Value> from { v } {
+    if v.get_view(key) is .Some(map) { return map.get_view(name) }
+    .None
+}
+
+fn validate(mut checks: Checks, root: std.json.Value, rule: std.json.Value, v: std.json.Value, path: str) fails { Problem } {
+    let reference = string(rule, "$$ref")
+    if reference != "" {
+        let name = reference.replace("pack.schema.json#", "#").replace("#/definitions/", "")
+        let .Some(def) = member(root, "definitions", name) else { fail damaged(reference) }
+        validate(mut checks, root, def, v, path)?
+        return
+    }
+    for key in ["anyOf","oneOf"] {
+        if !has(rule,key) { continue }
+        let count = 0u64
+        for branch in rows(rule,key) {
+            try { validate(mut checks,root,branch,v,path)?; count += 1 } catch { Problem { .. } => continue }
+        }
+        if count == 0 || (key == "oneOf" && count != 1) { fail damaged("$path ($key)") }
+    }
+    if rule.get_view("type") is .Some(t) {
+        let ok = kind_is(v, t.as_str() ?? "")
+        for option in rows(rule, "type") { if kind_is(v, option.as_str() ?? "") { ok = true } }
+        if !ok { fail damaged("$path (expected $t)") }
+    }
+    if rule.get_view("const") is .Some(c) && c != v { fail damaged(path) }
+    if rule.get_view("enum").is_some() {
+        let found = false
+        for choice in rows(rule, "enum") { if choice == v { found = true } }
+        if !found { fail damaged(path) }
+    }
+    if v.as_str_view() is .Some(s) && !valid_string(mut checks, rule, s) { fail damaged(path) }
+    if v.as_f64() is .Some(n) {
+        if field(rule, "minimum").as_f64() is .Some(limit) && n < limit { fail damaged(path) }
+        if field(rule, "maximum").as_f64() is .Some(limit) && n > limit { fail damaged(path) }
+        if field(rule, "exclusiveMinimum").as_f64() is .Some(limit) && n <= limit { fail damaged(path) }
+        if field(rule, "exclusiveMaximum").as_f64() is .Some(limit) && n >= limit { fail damaged(path) }
+    }
+    if v is .List { items } {
+        if !between(rule, "minItems", "maxItems", items.len()) { fail damaged(path) }
+        if rule.get_view("items") is .Some(item) {
+            for i in 0..items.len() { validate(mut checks, root, item, items.get(i), "$path[$i]")? }
+        }
+    }
+    if v is .Object { keys, values } {
+        if !between(rule, "minProperties", "maxProperties", keys.len()) { fail damaged(path) }
+        if rule.get_view("dependencies") is .Some(deps) {
+            if deps is .Object { keys: fields, .. } {
+                for key in fields.view_of() {
+                    if has(v,key) {
+                        for required in rows(deps,key) {
+                            if !has(v,required.as_str() ?? "") { fail damaged("$path ($key needs $required)") }
+                        }
+                    }
+                }
+            }
+        }
+        for k in rows(rule, "required") {
+            let name = k.as_str() ?? ""
+            if v.get_view(name).is_none() { fail damaged("$path.$name") }
+        }
+        for i in 0..keys.len() {
+            let name = keys.get(i)
+            if member(rule, "properties", name) is .Some(child) {
+                validate(mut checks, root, child, values.get(i), "$path.$name")?
+            } else if rule.get_view("additionalProperties") is .Some(extra) {
+                if extra is .Bool(false) { fail damaged("$path.$name") }
+                if extra.is_object() { validate(mut checks, root, extra, values.get(i), "$path.$name")? }
+            }
+        }
+        if rule.get_view("if") is .Some(cond) {
+            let branch = try { validate(mut checks, root, cond, v, path)?; "then" } catch { _ => "else" }
+            if rule.get_view(branch) is .Some(child) { validate(mut checks, root, child, v, path)? }
+        }
+    }
+}

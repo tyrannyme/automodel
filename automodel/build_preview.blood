@@ -1,0 +1,94 @@
+namespace automodel
+
+fn clip_names(bytes: [u8]) -> std.json.Value fails { Problem } {
+    let doc=glb_data(bytes)?
+    let start=28+std.bytes.load_u32_le(bytes,12).to_u64()
+    let clips=list()
+    for clip in rows(doc,"animations") {
+        if start>bytes.len() { fail damaged("Animation data") }
+        let item=project(clip,"name")
+        put(mut item,"seconds",real(clip_length(doc,clip,bytes[start..])?))
+        put(mut item,"loop",.Bool(yes(field(clip,"extras"),"loop")))
+        append(mut clips,move item)
+    }
+    clips
+}
+
+fn build_tile(bytes: [u8],w: u64) -> Vec<u8> needs { Host } fails { Problem } {
+    let data=ViewData {}
+    defer release_view(data)
+    let mesh=stage_mesh(bytes,mut data.textures)?
+    defer auto.stage.Card.drop_mesh(mesh.id)
+    let cam=auto.stage.fit(mesh.points,mesh.bounds,auto.stage.Side.Corner.dir(),w.to_f32(),w.to_f32(),auto.stage.Pads { top:0.0,bottom:0.0 })
+    draw_panel(mesh,cam.at,cam.eye.minus(cam.at),cam.eye.minus(cam.at).len(),w)?
+}
+
+// Only a rendered tile must outlive a batch item. Never stage trial models on disk.
+fn trial_tile(root: str,bytes: [u8],mut out: std.json.Value) needs { Host } fails { Problem } {
+    if auto.stage.Card.open(0)<1 { return }
+    let dir="$root/cache/pictures"
+    directory(dir)?
+    let path="$dir/${new_id()?}.tile"
+    save(path,build_tile(bytes,288)?)?
+    put(mut out,"_tile",text(path))
+}
+
+fn build_sheets(root: str,id: str,mut result: std.json.Value) needs { Host } fails { Problem } {
+    let _=try assemble_sheets(root,id,mut result)
+    let items=rows(result,"items")
+    let cleaned=list()
+    for row in items {
+        let item=row.clone()
+        if has(item,"_tile") {
+            std.sys.Fs.remove(string(item,"_tile")) ?? ()
+            drop_key(mut item,"_tile")
+        }
+        append(mut cleaned,move item)
+    }
+    if !items.is_empty() { put(mut result,"items",move cleaned) }
+}
+
+fn assemble_sheets(root: str,id: str,mut result: std.json.Value) needs { Host } fails { Problem } {
+    let answers=rows(result,"items")
+    if answers.len()<2 || auto.stage.Card.open(0)<1 { return }
+    let paths=list()
+    let labels=list()
+    let w=288u64
+    for page in 0..(answers.len()+11)/12 {
+        let n=std.num.min(12u64,answers.len()-page*12)
+        let cols=std.num.min(n,4u64)
+        let canvas=sheet(w*cols,(w+30)*((n+cols-1)/cols))?
+        let label=""
+        for j in 0..n {
+            let index=page*12+j
+            let answer=answers[index]
+            let name="${index+1}. ${string(answer,"name")}"
+            if j>0 { label.push(", ") }
+            label.push(name)
+            if has(answer,"error") { caption(mut canvas,j%cols*w,j/cols*(w+30)+w,w,"$name FAILED"); continue }
+            let file="$root/packs/$id/models/${string(answer,"id")}/${string(field(answer,"version"),"id")}.glb"
+            let px=if has(answer,"_tile") { read_bytes(string(answer,"_tile"))? }
+                else { build_tile(read_bytes(file)?,w)? }
+            if px.len()!=w*w*4 { fail no_renderer() }
+            draw_tile(mut canvas,px,w,j%cols,j/cols,name)
+        }
+        let out=object()
+        save_sheet(move canvas,root,object(),mut out)?
+        append(mut paths,rows(out,"images")[0].clone())
+        append(mut labels,text(label))
+    }
+    for row in answers { for path in rows(row,"images") { append(mut paths,path.clone()) } }
+    put(mut result,"sheets",move labels)
+    put(mut result,"images",move paths)
+}
+
+fn world_preview(root: str,id: str,p: std.json.Value,model: str,mut output: std.json.Value,glb: [u8]) needs { Host } fails { Problem } {
+    let m=find_by(rows(p,"models"),"id",model) ?? return
+    let bytes=world_picture("$root/packs/$id",p,m,mut output,glb)?
+    let dir="$root/cache/pictures"
+    directory(dir)?
+    let path="$dir/${hash(bytes)}.png"
+    save(path,bytes)?
+    let index=rows(output,"images").len()
+    replace_row(mut output,"images",index,text(path))
+}

@@ -1,0 +1,83 @@
+namespace automodel
+
+fn film_camera(shot: std.json.Value,t: f64) -> std.json.Value {
+    let film=field(shot,"film")
+    let cam=field(shot,"camera")
+    let keys=rows(film,"cameraKeys")
+    if keys.len()>=2 {
+        let at=t*decimal(film,"seconds")
+        let j=1u64
+        while j+1<keys.len() && decimal(keys[j],"at")<at { j+=1 }
+        let a=keys[j-1]
+        let b=keys[j]
+        let f=std.f64.clamp((at-decimal(a,"at"))/(decimal(b,"at")-decimal(a,"at")),0.0,1.0)
+        for key in ["position","target"] { put(mut cam,key,coordinates(xyz(a,key).toward(xyz(b,key),f.to_f32()))) }
+        let fov=decimal(cam,"fov",36.0)
+        put(mut cam,"fov",real(decimal(a,"fov",fov)*(1.0-f)+decimal(b,"fov",fov)*f))
+    } else if has(film,"orbit") {
+        let angle=t*decimal(film,"orbit")*std.f64.PI/180.0
+        let target=xyz(cam,"target")
+        let d=xyz(cam,"position").minus(target)
+        let a=std.f64.sin(angle).to_f32()
+        let b=std.f64.cos(angle).to_f32()
+        put(mut cam,"position",coordinates(target.plus(auto.stage.v3(b*d.x+a*d.z,d.y,b*d.z-a*d.x))))
+    }
+    cam
+}
+
+// A film owns the static meshes, sky and terrain once. A clip adds its
+// posed meshes only for this frame, shared by all copies at the same time.
+fn movie_frame(mut data: ViewData,folder: str,p: std.json.Value,s: std.json.Value,shot: std.json.Value,w: u64,h: u64,t: f64,fine: bool=false) -> Vec<u8> needs { Host } fails { Problem } {
+    checkpoint()?
+    let film=field(shot,"film")
+    let time=t*decimal(film,"seconds")
+    let meshes=data.meshes.len()
+    let textures=data.textures.len()
+    defer {
+        while data.meshes.len()>meshes {
+            let mesh=data.meshes.pop() ?? break
+            auto.stage.Card.drop_mesh(mesh.id)
+            let _=data.ids.pop() ?? break
+        }
+        while data.textures.len()>textures { auto.stage.Card.drop_texture(data.textures.pop() ?? break) }
+    }
+    if !rows(film,"objects").is_empty() {
+        let scene=film_scene(s,film,time)?
+        data.set.items=[]
+        data.hidden=0
+        place_objects(mut data,folder,p,scene)?
+    }
+    data.weather=[]
+    weather_frame(mut data.weather,s,time.to_f32())
+    data.effects=scene_effects(folder,p,s,time)?
+    scene_pixels(data,film_camera(shot,t),field(s,"look"),w,h,fine)?
+}
+
+// Compare the limits of the loop, not the last encoded frame, which is
+// one frame short of a complete revolution even for a seamless turn.
+fn loop_seam(first: [u8],last: [u8]) -> std.json.Value {
+    let changed=0u64
+    for i in 0..first.len()/4 {
+        if std.bytes.load_u32_le(first,4*i)!=std.bytes.load_u32_le(last,4*i) { changed+=1 }
+    }
+    let seam=object()
+    put(mut seam,"changed",real(changed.to_f64()*4.0/first.len().to_f64()))
+    seam
+}
+
+// Use quick frames for both previews and seam checks, even for traced exports.
+fn film_sheet(mut data: ViewData,folder: str,p: std.json.Value,s: std.json.Value,shot: std.json.Value,width: u64,height: u64,mut report: std.json.Value) -> Vec<u8> needs { Host } fails { Problem } {
+    let scale=std.num.max(1.0f64,std.num.max(width.to_f64()/400.0,height.to_f64()/320.0))
+    let w=std.num.max(1u64,(width.to_f64()/scale).round().to_u64())
+    let h=std.num.max(1u64,(height.to_f64()/scale).round().to_u64())
+    let canvas=sheet(w*4,h*2)?
+    let looping=yes(field(shot,"film"),"loop")
+    for i in 0..8 {
+        let px=movie_frame(mut data,folder,p,s,shot,w,h,i.to_f64()/if looping { 8.0 } else { 7.0 })?
+        panel(mut canvas,px,w,h,i%4,i/4)
+        if i==0 && looping {
+            put(mut report,"seam",loop_seam(px,movie_frame(mut data,folder,p,s,shot,w,h,1.0)?))
+        }
+    }
+    image.png_encode(image.Image { w:canvas.width.to_u32(),h:canvas.height.to_u32(),pixels:canvas.pixels.into_vec() }) ?? fail no_renderer()
+}

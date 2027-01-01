@@ -1,0 +1,36 @@
+namespace automodel
+
+// Item numbers survive partial submissions. Each effect has a dark and a light strip.
+fn remember_sheets(mut review: std.json.Value,item: std.json.Value,paths: [std.json.Value]) {
+    let sheets=if has(review,"sheets") { field(review,"sheets") } else { object() }
+    let files=list()
+    for path in paths { append(mut files,path.clone()) }
+    put(mut sheets,"${field(item,"number")}",move files)
+    put(mut review,"sheets",move sheets)
+}
+
+fn sheet_issue(path: str) -> str needs { std.sys.Fs } {
+    let bytes=try { std.sys.Fs.read(path)? } catch {
+        std.sys.IoError { kind,.. } => return if kind==.NotFound { "missing" } else { "unreadable" }
+    }
+    let _=image.decode(bytes,image.Caps {}) ?? return "unreadable"
+    ""
+}
+
+fn review_issue(review: std.json.Value,item: std.json.Value) -> str needs { std.sys.Fs } {
+    let files=rows(field(review,"sheets"),"${field(item,"number")}")
+    if files.is_empty() { return "The review sheet is missing." }
+    for file in files {
+        let path=file.as_str() ?? ""
+        let reason=sheet_issue(path)
+        if reason!="" { return "The review sheet is $reason at $path." }
+    }
+    ""
+}
+
+fn retry_effect(review: std.json.Value,item: std.json.Value,id: str,mcp: bool) -> str {
+    let set=quoted(string(review,"set"))
+    let name=quoted(string(item,"name"))
+    if mcp { return "review_start { pack: ${quoted(id)}, set: $set, effects: [$name] }" }
+    "$COMMAND review start --pack $id --set $set --effects $name"
+}

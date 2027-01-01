@@ -1,0 +1,104 @@
+namespace automodel
+
+fn expression_names(doc: std.json.Value) -> std.json.Value {
+    let names=Vec.new<str>()
+    let seen=Set.new<str>()
+    for mesh in rows(doc,"meshes") {
+        let prims=rows(mesh,"primitives")
+        if prims.is_empty() { continue }
+        let labels=rows(field(mesh,"extras"),"targetNames")
+        for i in 0..rows(prims[0],"targets").len() {
+            let label=if i<labels.len() { labels[i].as_str() ?? "" } else { "" }
+            let name=if label=="" { "Expression ${i+1}" } else { label.clone() }
+            if seen.insert(name.clone()) { names.push(move name) }
+        }
+    }
+    names.sort_by { a,b => a.cmp(b) }
+    let result=list()
+    for name in names { append(mut result,text(name)) }
+    result
+}
+
+fn bone_column(m: Matrix,i: u64) -> auto.stage.V3 {
+    auto.stage.v3(m.m[i].to_f32(),m.m[i+1].to_f32(),m.m[i+2].to_f32())
+}
+
+// A shared skeleton promises that clips transfer between characters. Check
+// each joint's parent, rest axes and direction to the next joint in the chain.
+fn bone_chain(bones: Map<str,u64>,parents: Map<u64,u64>,worlds: [Matrix],parent: str,names: [str],x: auto.stage.V3,y: auto.stage.V3,spread: f32,tip_only: bool=false) -> bool {
+    let prev=if parent=="" { std.u64.MAX } else { bones.get(parent) ?? worlds.len() }
+    let limit=std.f32.cos(2.0*std.f32.PI/180.0)
+    for i in 0..names.len() {
+        let joint=bones.get(names[i]) ?? worlds.len()
+        if joint>=worlds.len() || (parents.get(joint) ?? std.u64.MAX)!=prev { return false }
+        let m=worlds[joint]
+        // The ankle ends the leg but its axes belong to the foot.
+        if !tip_only || i+1<names.len() {
+            if bone_column(m,0).unit().dot(x)<limit || bone_column(m,4).unit().dot(y)<limit { return false }
+        }
+        if i>0 {
+            let delta=bone_column(m,12).minus(bone_column(worlds[prev],12))
+            if delta.unit().dot(y)<std.f32.cos(spread*std.f32.PI/180.0) { return false }
+        }
+        prev=joint
+    }
+    true
+}
+
+fn humanoid(doc: std.json.Value,worlds: [Matrix]) -> bool {
+    let nodes=rows(doc,"nodes")
+    let bones=Map.new<str,u64>()
+    let parents=Map.new<u64,u64>()
+    for skin in rows(doc,"skins") {
+        for joint in rows(skin,"joints") {
+            let i=joint.as_u64() ?? nodes.len()
+            if i>=nodes.len() { return false }
+            let name=string(nodes[i],"name")
+            if (bones.get(name) ?? nodes.len())==nodes.len() { let _=bones.insert(name,i) }
+            for child in rows(nodes[i],"children") { let _=parents.insert(child.as_u64() ?? nodes.len(),i) }
+        }
+    }
+    let x=auto.stage.v3(1.0,0.0,0.0)
+    let y=auto.stage.v3(0.0,1.0,0.0)
+    let z=auto.stage.v3(0.0,0.0,1.0)
+    if !bone_chain(bones,parents,worlds,"",["Root"],x.times(-1.0),z,0.0) { return false }
+    if bone_column(worlds[bones.get("Root") ?? 0],12).len()>0.01 { return false }
+    if !bone_chain(bones,parents,worlds,"Root",["Hips","Spine","Chest","Neck","Head"],x,y,25.0) { return false }
+    for side in ["Left","Right"] {
+        let sign=if side=="Left" { 1.0f32 } else { -1.0f32 }
+        if !bone_chain(bones,parents,worlds,"Chest",["${side}Shoulder","${side}UpperArm","${side}LowerArm","${side}Hand"],z.times(sign),x.times(sign),20.0) { return false }
+        if !bone_chain(bones,parents,worlds,"Hips",["${side}UpperLeg","${side}LowerLeg","${side}Foot"],x,y.times(-1.0),15.0,true) { return false }
+        if !bone_chain(bones,parents,worlds,"${side}LowerLeg",["${side}Foot","${side}Toes"],x.times(-1.0),z,60.0) { return false }
+    }
+    worlds[bones.get("LeftUpperArm") ?? 0].m[12]>0.0 && worlds[bones.get("LeftUpperLeg") ?? 0].m[12]>0.0
+}
+
+fn root_motion(doc: std.json.Value,bin: [u8],worlds: [Matrix],clip: std.json.Value) -> std.json.Value fails { Problem } {
+    let nodes=rows(doc,"nodes")
+    for channel in rows(clip,"channels") {
+        let target=field(channel,"target")
+        let root=index_of(target,"node")
+        if root>=nodes.len() || string(nodes[root],"name")!="Root" || string(target,"path")!="translation" { continue }
+        let i=index_of(channel,"sampler")
+        if i>=rows(clip,"samplers").len() { fail damaged("Root motion sampler") }
+        let sampler=rows(clip,"samplers")[i]
+        let output=stream(doc,bin,index_of(sampler,"output"))?
+        let skip=if string(sampler,"interpolation")=="CUBICSPLINE" { 1u64 } else { 0u64 }
+        if output.count<2+2*skip || output.lanes!=3 { continue }
+        let m=Matrix {}
+        for j in 0..nodes.len() {
+            if among(rows(nodes[j],"children"),num(root)) { m=worlds[j]; break }
+        }
+        let delta=auto.stage.v3(0.0,0.0,0.0)
+        for lane in 0..3 {
+            let change=component(bin,output,output.count-1-skip,lane)-component(bin,output,skip,lane)
+            delta=delta.plus(bone_column(m,lane*4).times(change.to_f32()))
+        }
+        if delta.len()<=0.001 { continue }
+        let motion=object()
+        put(mut motion,"distance",rounded(delta.len().to_f64()))
+        put(mut motion,"travel",coordinates(delta))
+        return motion
+    }
+    .Null
+}

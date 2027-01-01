@@ -1,0 +1,56 @@
+namespace automodel
+
+// FBX's Phong material takes one shininess and one reflection factor.
+// A glTF factor of one multiplies the map. On its own it would make
+// even a surface with an all-black metal channel entirely metallic.
+fn surface_average(pixels: [u8]) -> [f64;2] {
+    let green=0u64
+    let blue=0u64
+    let count=pixels.len()/4
+    for i in 0..count {
+        green+=pixels[4*i+1].to_u64()
+        blue+=pixels[4*i+2].to_u64()
+    }
+    let scale=255.0*count.to_f64()
+    [green.to_f64()/scale,blue.to_f64()/scale]
+}
+
+fn fbx_factors(mut pbr: std.json.Value,average: [f64;2]) {
+    let rough=decimal(pbr,"roughnessFactor",1.0)*average[0]
+    let metal=decimal(pbr,"metallicFactor",1.0)*average[1]
+    put(mut pbr,"roughnessFactor",real(rough))
+    put(mut pbr,"metallicFactor",real(metal))
+    drop_key(mut pbr,"metallicRoughnessTexture")
+}
+
+fn fbx_materials(mut doc: std.json.Value,bin: [u8]) -> bool {
+    let cache=Map.new<u64,[f64;2]>()
+    let changed=false
+    for i in 0..rows(doc,"materials").len() {
+        let m=rows(doc,"materials")[i].clone()
+        let pbr=field(m,"pbrMetallicRoughness")
+        let texture=field(pbr,"metallicRoughnessTexture")
+        if !has(texture,"index") { continue }
+        let id=index_of(texture,"index")
+        if !cache.contains(id) {
+            let image=try { map_pixels(doc,bin,texture)? } catch { _=>continue }
+            if image.pixels.is_empty() { continue }
+            let _=cache.insert(id,surface_average(image.pixels))
+        }
+        let avg=cache.get(id) ?? continue
+        fbx_factors(mut pbr,avg)
+        put(mut m,"pbrMetallicRoughness",move pbr)
+        replace_row(mut doc,"materials",i,move m)
+        changed=true
+    }
+    changed
+}
+
+test "FBX multiplies linear green and blue channel means by the authored factors" {
+    let pbr=parsed(r#"{"metallicRoughnessTexture":{"index":0},"roughnessFactor":0.6}"#)?
+    let avg=surface_average(b"\xff\x00\x00\xff\x00\xff\x00\xff")
+    fbx_factors(mut pbr,avg)
+    assert decimal(pbr,"roughnessFactor")==0.3
+    assert decimal(pbr,"metallicFactor",1.0)==0.0
+    assert !has(pbr,"metallicRoughnessTexture")
+}

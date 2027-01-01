@@ -1,0 +1,131 @@
+namespace automodel
+
+@derive(Copy)
+struct HullFace {
+    a: u64,b: u64,c: u64
+    normal: auto.stage.V3
+    limit: f32
+}
+
+fn add_face(mut faces: Vec<HullFace>,points: [auto.stage.V3],a: u64,b: u64,c: u64,inside: auto.stage.V3) {
+    let n=points[b].minus(points[a]).cross(points[c].minus(points[a]))
+    if n.len()==0.0 { return }
+    let normal=n.unit()
+    if normal.dot(inside.minus(points[a]))>0.0 {
+        normal=normal.times(-1.0)
+        faces.push(HullFace { a,b:c,c:b,normal,limit:normal.dot(points[a]) })
+    } else { faces.push(HullFace { a,b,c,normal,limit:normal.dot(points[a]) }) }
+}
+
+// Pick the six extrema first so a reduced hull retains its bounds.
+fn support(points: [auto.stage.V3],dir: auto.stage.V3,last: bool=false) -> u64 {
+    let best=0u64
+    let far=points[0].dot(dir)
+    for i in 1..points.len() {
+        let t=points[i].dot(dir)
+        if t>far || (last && t==far) { best=i; far=t }
+    }
+    best
+}
+
+fn hull_samples(mesh: MeshData,last: bool=false) -> Vec<auto.stage.V3> {
+    let points=Vec.new<auto.stage.V3>()
+    for i in 0..mesh.corners.len()/12 { points.push(collision_point(mesh.corners,i.to_u32())) }
+    if points.len()<=64 { return points }
+    let kept=Vec.new<auto.stage.V3>()
+    let seen=Set.new<u64>()
+    let golden=std.f32.PI*(3.0-std.f32.sqrt(5.0))
+    for i in 0..64 {
+        let dir=match i {
+            0=>auto.stage.v3(1.0,0.0,0.0),1=>auto.stage.v3(-1.0,0.0,0.0),
+            2=>auto.stage.v3(0.0,1.0,0.0),3=>auto.stage.v3(0.0,-1.0,0.0),
+            4=>auto.stage.v3(0.0,0.0,1.0),5=>auto.stage.v3(0.0,0.0,-1.0),
+            _=>{
+                let j=(i-6).to_f32()
+                let y=1.0-(j+0.5)/29.0
+                let ring=std.f32.sqrt(1.0-y*y)
+                auto.stage.v3(std.f32.cos(golden*j)*ring,y,std.f32.sin(golden*j)*ring)
+            }
+        }
+        let k=support(points,dir,last)
+        if seen.insert(k) { kept.push(points[k]) }
+    }
+    // A small hull can have more corners than there are directions
+    // that hit them. Recover any missed vertices before reducing a hull.
+    if kept.len()==64 || points.len()>20000 { return kept }
+    let sampled=kept.clone()
+    let extent=0.0f32
+    for pt in kept { extent=std.f32.max(extent,pt.minus(kept[0]).len()) }
+    let epsilon=extent*0.000001
+    loop {
+        let faces=hull_faces(kept,epsilon)
+        let n=kept.len()
+        for f in faces {
+            let k=support(points,f.normal,last)
+            if points[k].dot(f.normal)>f.limit+epsilon && seen.insert(k) {
+                if kept.len()==64 { return sampled }
+                kept.push(points[k])
+            }
+        }
+        if kept.len()==n { break }
+    }
+    kept
+}
+
+// Start with a tetrahedron. When a point sees some faces, replace them
+// with the triangles from their outer boundary to that point.
+fn hull_faces(points: [auto.stage.V3],epsilon: f32) -> Vec<HullFace> {
+    let faces=Vec.new<HullFace>()
+    if points.len()<4 { return faces }
+    let b=0u64
+    let c=0u64
+    let d=0u64
+    let far=epsilon
+    for i in 1..points.len() {
+        let length=points[i].minus(points[0]).len()
+        if length>far { far=length; b=i }
+    }
+    if b==0 { return faces }
+    let axis=points[b].minus(points[0]).unit()
+    far=epsilon
+    for i in 1..points.len() {
+        let height=axis.cross(points[i].minus(points[0])).len()
+        if height>far { far=height; c=i }
+    }
+    if c==0 { return faces }
+    let normal=axis.cross(points[c].minus(points[0])).unit()
+    far=epsilon
+    for i in 1..points.len() {
+        let dist=std.f32.abs(normal.dot(points[i].minus(points[0])))
+        if dist>far { far=dist; d=i }
+    }
+    if d==0 { return faces }
+    let inside=points[0].plus(points[b]).plus(points[c]).plus(points[d]).times(0.25)
+    add_face(mut faces,points,0,b,c,inside)
+    add_face(mut faces,points,0,b,d,inside)
+    add_face(mut faces,points,0,c,d,inside)
+    add_face(mut faces,points,b,c,d,inside)
+    for i in 1..points.len() {
+        if i==b || i==c || i==d { continue }
+        let edges=Vec.new<u64>()
+        let visible=Set.new<u64>()
+        let kept=Vec.new<HullFace>()
+        for face in faces {
+            if face.normal.dot(points[i])-face.limit<=epsilon { kept.push(face); continue }
+            let corners=[face.a,face.b,face.c]
+            for j in 0..3 {
+                let edge=corners[j]*64+corners[(j+1)%3]
+                let _=visible.insert(edge)
+                edges.push(edge)
+            }
+        }
+        if edges.is_empty() { continue }
+        for edge in edges {
+            let a=edge/64
+            let other=edge%64
+            if !visible.contains(other*64+a) { add_face(mut kept,points,a,other,i,inside) }
+        }
+        faces=move kept
+    }
+    faces
+}

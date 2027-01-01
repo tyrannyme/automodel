@@ -1,0 +1,265 @@
+// The first start: an empty library, packs in an older library, an agent to connect, and models from files.
+namespace automodel.window
+
+/// A library of the old format that could come along, `from` there to here.
+/// `here` of its packs are in this library already. With `shares` they take almost no room here, so they come unasked.
+struct Old { from: str, to: str, packs: u64, bytes: u64, free: u64, here: u64 = 0, shares: bool = false }
+/// Packs of an old library that aren't here yet. `most` is how many it were at first. `waits` says why they don't come now. Those that share the disk
+/// with the old ones come without a word.
+struct Coming { left: u64, most: u64, failed: u64 = 0, waits: str = "", shares: bool = false }
+/// What a finished move left behind, in lines.
+struct Left { title: str, lines: Vec<str> }
+/// What an agent needs: `copy` is on the clipboard once its button is pressed.
+struct Setup { name: str, copy: str = "", then: str = "" }
+/// What the person is asked to choose from the computer.
+@derive(Copy, Eq) enum Choosing { None, Models, Version, Library, Copy, Sheets, Backup, Sky }
+
+const AGENTS: [str; 3] = ["claude","codex","cursor"]
+const OLD_FORMAT: str = "This library has an older format. Automodel needs a copy of it in its own."
+const KINDS: [str; 4] = [".glb",".gltf",".fbx",".vox"]
+
+// ---- the line's part
+/// Runs the command and hands over each line it writes. False from `heard` ends it.
+fn told_by(args: Vec<str>, heard: |str| -> bool) -> std.json.Value needs { automodel.Line } {
+    let broke = automodel.error_result(automodel.Problem { code: "failed", message: "Automodel’s command can’t be started. Install Automodel again." })
+    let opts = std.sys.SpawnOptions.piped(); opts.stderr = .MergeStdout
+    let child = try { std.sys.spawn_io(std.sys.argv_command(args),opts)? } catch { _ => return broke }
+    child.close_stdin(); let all = std.bytes.Bytes.new(); let from: u64 = 0; let last: std.json.Value = .Null
+    loop {
+        let n: u64 = try { child.read_stdout_within(mut all,50000000)? } catch {
+            std.sys.IoError { kind: .TimedOut, .. } => { if !heard("") { std.sys.IoChild.abort(move child); return .Null }; continue }
+            _ => { std.sys.IoChild.abort(move child); return broke }
+        }
+        let b = all.view_of()
+        for i in from..b.len() { if b[i] == 10 {
+            let s = std.bytes.to_str(b[from..i]) ?? ""; from = i+1; if !s.starts_with("{") { continue }
+            last = std.json.Value.parse(s) ?? .Null; if !heard(s) { std.sys.IoChild.abort(move child); return .Null }
+        } }
+        if n == 0 { if from < b.len() { let s = std.bytes.to_str(b[from..b.len()]) ?? ""; if s.starts_with("{") { last = std.json.Value.parse(s) ?? .Null } }; break }
+    }
+    let _ = std.sys.IoChild.close_exit(move child) ?? .Code { code: 1 }
+    if last.is_null() { broke } else { last }
+}
+/// The folder with `packs` in it, for someone who chose the one above or below.
+fn library_in(folder: str) -> str needs { std.sys.Fs } {
+    for f in [folder.clone(),"$folder/packs-data",std.path.parent_in(std.path.host_flavor(),folder) ?? folder] { if automodel.present("$f/packs") ?? false { return f.clone() } }
+    folder.clone()
+}
+/// Where the new one goes: here, or beside an old one that stands here.
+fn beside_old(root: str, old: str) -> str needs { std.sys.Fs } {
+    if root != old { return root.clone() }
+    let n: u64 = 1; let out = "$root-automodel"; while automodel.present(out) ?? true { n += 1; out = "$root-automodel-$n" }; out
+}
+
+// ---- what the window makes of it
+fn Auto.word(mut t: Auto, name: str, pairs: [(str,str)]) { let q = automodel.object(); for p in pairs { automodel.put(mut q,p.0,automodel.text(p.1)) }; let _ = t.ask(name,q) }
+fn Auto.is_empty(t: Auto) -> bool { t.lost != "" || t.listed_yet && t.listed.len() == 0 }
+/// How many packs are still to come. After the last one the window asks how it went.
+fn Auto.comes(mut t: Auto, v: std.json.Value) {
+    if !automodel.has(v,"coming") { return }; let c = automodel.field(v,"coming"); let left = count(c,"left"); let was = t.coming.clone()
+    if left == 0 { t.coming = .None; if was is .Some(_) { t.word("window_convert",[]) }; return }
+    let most = if was is .Some(w) { std.num.max<u64>(w.most,left) } else { left }; t.coming = .Some(Coming { left, most, failed: count(c,"failed"), waits: automodel.string(c,"waits"), shares: automodel.yes(c,"shares") })
+}
+/// The page with the question stands in front of the packs.
+fn Auto.offers(t: Auto) -> bool { if t.old is .Some(o) { !(t.bringing && o.shares) } else { false } }
+/// All are through. It only speaks up when a pack couldn't come: what the others lack was missing before, and converted.json has it.
+fn Auto.reports(mut t: Auto, mut k: auto.look.Look, v: std.json.Value) {
+    let failed = automodel.rows(v,"failed"); let less = automodel.rows(v,"leftOut"); let lines: Vec<str> = []
+    let moved = t.new_one == t.library && t.old_one != ""; if moved { lines.push("AUTOMODEL_LIBRARY still names the old library. Your agents find this one when it says ${t.library}") }
+    for r in failed { let who = automodel.string(r,"name",automodel.string(r,"id")); lines.push("$who couldn’t come: ${automodel.string(r,"problem")}") }
+    for r in less { let m: u64 = 0; for x in automodel.rows(r,"leftOut") { let s = x.as_str() ?? ""; if s.starts_with("Another pack has this name") { let l = s.split(" in as "); lines.push("${automodel.string(r,"name")} came as ${l[l.len()-1]} Another pack here has its name.") } else { m += 1 } }; if m == 0 { continue }; lines.push("${automodel.string(r,"name")} came without ${if m == 1 { "one thing. Its file is" } else { "${thousands(m)} things. Their files are" }} missing or broken in the old library too.") }
+    let same = automodel.rows(v,"already").len(); if same > 0 { lines.push(if same == 1 { "One more was here already, and stays as it is." } else { "${thousands(same)} more were here already, and stay as they are." }) }
+    if failed.len() == 0 && !moved { t.report_read(); return }
+    // only a line at the foot: work that ends by itself never stands in the way. It is told again at the next start until someone reads it
+    let bad = failed.len(); t.report = lines
+    t.owes = .Some((if bad > 0 { "Your packs are here, but ${if bad == 1 { "one" } else { thousands(bad) }} couldn’t come." } else { "Your packs are here." },if bad > 0 { "See which" } else { "Read more" })); let _ = t.pays(mut k)
+}
+/// The report waits for the pack that a start opens, and for other news: both would wipe it away.
+fn Auto.pays(mut t: Auto, mut k: auto.look.Look) -> bool {
+    if t.opening != "" || t.wish != "" || k.told is .Some(_) { return false }; let .Some((text,word)) = t.owes.clone() else { return false }
+    t.owes = .None; k.tell(text,word,LEFT_SHOW); true
+}
+fn Auto.report_read(mut t: Auto) { let seen = automodel.object(); automodel.put(mut seen,"seen",.Bool(true)); let _ = t.ask("window_convert",seen) }
+/// Answers of the commands that the line runs itself. False for all others.
+fn Auto.first_told(mut t: Auto, mut k: auto.look.Look, name: str, v: std.json.Value) -> bool {
+    let bad = automodel.string(automodel.field(v,"error"),"message")
+    match name {
+        "#old" => {
+            t.seeks = false; let from = automodel.string(v,"from")
+            if bad != "" { if automodel.yes(v,"chosen") { t.trouble = if automodel.string(automodel.field(v,"error"),"code") == "failed" { bad } else { "There are no older packs in that folder. Choose the one with “packs” in it." } } }
+            else if automodel.yes(v,"none") { t.choosing = .Library }
+            else if from != "" && (automodel.field(v,"packs").as_u64() ?? 0) == 0 && automodel.has(v,"already") { k.tell("All packs of that library are here already.","",0) }
+            else if from != "" {
+                if (t.is_empty() || automodel.yes(v,"chosen") || automodel.yes(v,"asked")) && t.place != PACKS { t.run(mut k,PACKS) }
+                t.old = .Some(Old { from, to: automodel.string(v,"library"), packs: automodel.field(v,"packs").as_u64() ?? 0, bytes: automodel.field(v,"bytes").as_u64() ?? 0, free: automodel.field(v,"freeBytes").as_u64() ?? 0, here: automodel.field(v,"already").as_u64() ?? 0, shares: automodel.yes(v,"shares") })
+                if automodel.yes(v,"shares") { let _ = t.run_first(mut k,BRING) }
+            }
+        }
+        // the folder for them is there: the engine brings them, one after another
+        "#bring" => {
+            let old = t.old.clone() ?? return true; let here = automodel.string(v,"library"); t.alone = true
+            if old.from == t.asked_for { t.old_one = old.from.clone(); t.new_one = here.clone(); t.dirty = true }
+            t.word("window_convert",[("from",old.from)])
+        }
+        "window_convert" => {
+            if automodel.has(v,"report") { t.reports(mut k,automodel.field(v,"report")); return true }
+            let asked = t.bringing; t.bringing = false; if bad != "" { if asked { t.trouble = in_words(bad) }; return true }
+            t.comes(v); if !asked { return true }; let quiet = if t.old is .Some(o) { o.shares } else { false }; t.old = .None; t.ask_packs()
+            let sorts = t.sorted_on_the_way(v); if sorts != "" && !quiet { k.tell(sorts,"Undo the sorting",UNSORT) }
+        }
+        "#empty" => if bad != "" { t.trouble = "Your answer couldn’t be kept, so Automodel asks again next time. $bad" }
+        "#setup" => {
+            if bad != "" { t.trouble = bad; return true }
+            let who = automodel.string(v,"client"); let run = automodel.string(v,"run"); let file = automodel.string(v,"file"); let add = automodel.field(v,"add")
+            let s = if run != "" { Setup { name: who, copy: run, then: "Copied. Paste it into a terminal in your project’s folder, and press Enter." } }
+                else if add.as_str() is .Some(x) { Setup { name: who, copy: x.clone(), then: "Copied. Paste it at the end of $file, then start your agent again." } }
+                else { let one = automodel.object(); automodel.put(mut one,"automodel",add); let all = automodel.object(); automodel.put(mut all,"mcpServers",one); Setup { name: who, copy: "$all", then: "Copied. Paste it into $file in your project’s folder, then start your agent again." } }
+            t.clip = s.copy.clone(); t.setup = .Some(s)
+        }
+        _ => return false
+    }
+    true
+}
+/// Files that were chosen or dropped, in one step whatever they are. A model that is open takes a single one as its new version, and pictures as its own.
+fn Auto.bring(mut t: Auto, mut k: auto.look.Look, files: Vec<str>, onto: str) {
+    let models: Vec<str> = []; let sheets: Vec<str> = []; let skies: Vec<str> = []; let packs: Vec<str> = []; let other = false
+    for f in files { if small(f).ends_with(".zip") { packs.push(f.clone()) } else if is_sky(f) { skies.push(f.clone()) } else if is_sheet(f) { sheets.push(f.clone()) } else if is_model(f) { models.push(f.clone()) } else { other = true } }
+    if packs.len() > 0 && packs.len() == files.len() { for f in packs { t.restore(mut k,f) }; return }
+    let why = if packs.len() > 0 { "Drop a backup by itself to bring its pack back." } else if other { "Models come in as GLB, glTF, FBX or VOX, references as PNG, JPEG, WebP, Markdown or PDF, sky photos as HDR or EXR." } else { "" }
+    let n = models.len()+sheets.len()+skies.len(); if n == 0 { if why != "" { k.tell(why,"",0) }; return }
+    if t.pack.id == "" {
+        // files need a pack, and there is none yet
+        if t.listed.len() > 0 { k.tell("Open a pack first.","",0); return }
+        t.waiting = files.clone(); let q = automodel.object(); automodel.put(mut q,"name",automodel.text("My models")); t.new_pack(q); return
+    }
+    let acts: Vec<Act> = []; let what: Vec<str> = []; let version = onto != "" && models.len() == 1
+    for l in in_lots(sheets,50) { let i = of_pack(t.pack.id); automodel.put(mut i,"files",texts(l)); if onto != "" { automodel.put(mut i,"model",automodel.text(onto)) }; acts.push(t.call("reference_add",i)) }
+    for f in skies { let i = of_pack(t.pack.id); automodel.put(mut i,"file",automodel.text(f)); let a = t.call("sky_add",i); if skies.len() == 1 { t.copies.sky = a.tag }; acts.push(a) }
+    if t.copies.came.len() == 0 { t.copies.land = [] }
+    for l in in_lots(models,100) {
+        let i = of_pack(t.pack.id); automodel.put(mut i,"files",texts(l)); if version { automodel.put(mut i,"model",automodel.text(onto)) }
+        let q = automodel.object(); automodel.put(mut q,"name",automodel.text("model_import")); automodel.put(mut q,"input",i); automodel.put(mut q,"job",.Bool(true)); let a = t.act("window_call",q)
+        if t.place == SCENE && t.world.id != "" { t.copies.came.push(a.tag); t.copies.step = a.tag }; if !version { acts.push(a) }
+    }
+    let papers: u64 = 0; for x in sheets { let s = small(x); if s.ends_with(".md") || s.ends_with(".markdown") || s.ends_with(".pdf") { papers += 1 } }
+    for (c,one,more) in [(models.len(),"new model","new models"),(sheets.len()-papers,"new reference","new references"),(papers,"new document","new documents"),(skies.len(),"new sky photo","new sky photos")] { if c > 0 { what.push(if c == 1 { one.clone() } else { "${thousands(c)} $more" }) } }
+    if acts.len() > 0 { t.did(std.text.join(what,", "),move acts) }
+    if why != "" { k.tell(why,"",0) }
+    else if models.len() == n { k.tell(if n == 1 { "Bringing the model in…" } else { "Bringing ${thousands(n)} models in…" },"",0) }
+    else if skies.len() == n { k.tell(if n == 1 { "Bringing the sky photo in…" } else { "Bringing $n sky photos in…" },"",0) }
+    else if sheets.len() < n { k.tell("Bringing ${thousands(n)} files in…","",0) }
+    else if t.on_page() || onto != "" { let to = if onto != "" { " to ${t.now().name}" } else { "" }; k.tell(if n == 1 { "Added$to." } else { "Added ${thousands(n)}$to." },"Undo",UNDO) }
+    else { k.tell(if n == 1 { "It is on the pack’s page now." } else { "They are on the pack’s page now." },"Show",PAGE) }
+}
+fn is_model(f: str) -> bool { let s = small(f); for x in KINDS { if s.ends_with(x) { return true } }; false }
+/// As many at a time as one call takes.
+fn in_lots(l: Vec<str>, most: u64) -> Vec<Vec<str>> { let out: Vec<Vec<str>> = []; let i: u64 = 0; while i < l.len() { out.push(l.slice(i,std.num.min<u64>(l.len(),i+most))); i += most }; out }
+/// Files are held over the window: how many, or 0 while nobody knows. Below 0 there are none.
+fn Auto.held_over(mut t: Auto, mut k: auto.look.Look, n: i64) {
+    if n < 0 { if t.over >= 0 { t.over = -1; k.hush() }; return }
+    let words = if t.pack.id == "" && t.listed.len() > 0 { "Let go to bring a backup back. Other files go into an open pack." } else if n == 0 { "Let go to bring them in." } else if n == 1 { if t.place == REVIEW && t.model != "" { "Let go to add it to ${t.now().name}." } else { "Let go to bring it in." } } else { "Let go to bring ${thousands(n.to_u64())} files in." }
+    if n == t.over { if k.told is .Some(x) { if x.text == words && x.until > k.now+1000000000 { return } } }; t.over = n; k.tell(words,"",0)
+}
+fn Auto.new_pack(mut t: Auto, input: std.json.Value) { let q = automodel.object(); automodel.put(mut q,"name",automodel.text("pack_create")); automodel.put(mut q,"input",input.clone()); let _ = t.ask("window_call",q) }
+/// What came out of an import: the ones that couldn't be read are named.
+fn Auto.brought(mut t: Auto, mut k: auto.look.Look, v: std.json.Value) {
+    let bad = ""; let n: u64 = 0
+    for r in automodel.rows(v,"items") { if automodel.has(r,"error") { n += 1; let f = automodel.string(r,"file"); let name = std.path.file_name_in(std.path.host_flavor(),f) ?? f; let why = automodel.string(automodel.field(r,"error"),"message"); bad = if why.starts_with(NO_MODEL) { in_words(why) } else { not_in(name,in_words(why)) } } }
+    let l = automodel.rows(v,"items"); if l.len() > 0 && automodel.string(l[0],"file") != "" && !automodel.has(l[0],"type") {
+        let here = false; if t.back.len() > 0 { for a in t.back[t.back.len()-1].acts { if automodel.string(a.input,"name") == "model_import" { here = true } } }
+        if l.len()-n > 1 { k.tell("${thousands(l.len()-n)} models came in.",if here { "Undo" } else { "" },if here { UNDO } else { 0 }) } else { k.hush() }
+    }
+    if n == 1 { t.trouble = bad } else if n > 1 { t.trouble = "$bad ${if n == 2 { "One more file" } else { "${thousands(n-1)} more files" }} didn’t come in either." }
+}
+fn Auto.run_first(mut t: Auto, mut k: auto.look.Look, id: u32) -> bool {
+    match id {
+        CONNECT => { t.setup = .Some(Setup { name: "" }); k.hush() }
+        CONNECT_TO | CONNECT_TO_1 | CONNECT_TO_2 => { let who = AGENTS[(id-CONNECT_TO).to_u64()]; t.word("#setup",[("client",who)]) }
+        CONNECT_STOP => t.setup = .None
+        IMPORT => t.choosing = if t.place == REVIEW && t.model != "" { .Version } else { .Models }
+        // the older library where this computer usually has it first. Once that is offered, or has nothing more, any other
+        BRING_OTHER => if t.old is .Some(_) { t.choosing = .Library } else { let q = automodel.object(); automodel.put(mut q,"asked",.Bool(true)); let _ = t.ask("#old",q) }
+        BRING => if t.old.clone() is .Some(o) { if !t.bringing { t.bringing = true; t.word("#bring",[("from",o.from),("to",o.to)]) } }
+        BRING_LOOK => if t.old.clone() is .Some(o) { t.seeks = true; let q = automodel.object(); automodel.put(mut q,"from",automodel.text(o.from)); automodel.put(mut q,"chosen",.Bool(true)); let _ = t.ask("#old",q) }
+        BRING_NOT => { t.old = .None; if t.lost == "" { t.word("#empty",[]) } }
+        LEFT_SHOW => if t.report.len() > 0 { t.owes = .None; t.left = .Some(Left { title: "Your packs are here", lines: t.report.clone() }); k.hush(); t.report_read() }
+        LEFT_OK => t.left = .None
+        NEW_PACK => { t.naming = .Some(Naming { at: ["pack"], title: "New pack", text: "", ok: "Make it" }); k.focus_on(name_id()) }
+        _ => return false
+    }
+    true
+}
+
+// ---- drawing
+fn room_of(bytes: u64) -> str { if bytes >= 1000000000 { let t = (bytes+50000000)/100000000; if t%10 == 0 { "${t/10} GB" } else { "${t/10}.${t%10} GB" } } else { size_of(bytes) } }
+/// What bringing them takes here, and when it doesn't fit, how much is missing.
+fn Old.takes(o: Old) -> str {
+    let them = if o.packs == 1 { "it" } else { "them" }; if o.shares { return "Bringing $them here takes almost no room." }
+    if o.fits() { return "Bringing $them here takes ${room_of(o.bytes)}." }
+    "Bringing $them here takes ${room_of(o.bytes)}, and this disk has ${room_of(o.free)} free. Make ${room_of(o.bytes-o.free+49999999)} more room, then look again."
+}
+fn Old.fits(o: Old) -> bool { o.shares || o.bytes <= o.free }
+fn Auto.first(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    let st = v.style(ui.Style { bg: .Some(auto.look.color.work()) }); let w = std.num.min<f32>(440.0,k.w-60.0)
+    let head = auto.look.type.Type { face: 17, size: 13.0, line: 16.0 }; let soft = auto.look.color.soft(); let body = auto.look.type.BODY; let text = auto.look.color.text()
+    v.col("first",ui.Box { h: .Fill, align: .Center, gap: 10.0, style: st, pad: ui.Insets { top: std.f32.round(k.h*0.3) } }) { mut v =>
+        if t.first_waits() { if t.slow(k) { auto.look.words(mut v,"a",if t.seeks && !(t.old is .None) { "Looking again…" } else { "Opening your library…" },auto.look.type.BODY,soft) } }
+        else if t.old is .Some(o) {
+            auto.look.words(mut v,"a",if o.packs == 1 { "A pack of yours is on this computer" } else { "${thousands(o.packs)} packs of yours are on this computer" },head,text)
+            let _ = auto.look.middle(mut v,"room",o.takes(),body,soft,w,9)
+            if o.here > 0 { let _ = auto.look.middle(mut v,"here",if o.here == 1 { "One more is here already, and stays as it is." } else { "${thousands(o.here)} more are here already, and stay as they are." },body,soft,w,9) }
+        } else if t.lost != "" { let _ = auto.look.middle(mut v,"why",t.lost,body,text,w,9) }
+        else {
+            auto.look.words(mut v,"a","Your library is empty",head,text)
+            let _ = auto.look.middle(mut v,"b","Connect your agent and ask it for a model. It appears here by itself.",body,soft,w,9)
+        }
+    }
+    if t.first_waits() { return }
+    if t.old is .Some(o) {
+        auto.look.dock(mut v,k,"") { mut v =>
+            if o.fits() { auto.look.answer(mut v,k,"yes",auto.look.icon.MODELS,"Bring them here",.Plain,auto.look.does(k,BRING)) } else { auto.look.answer(mut v,k,"again",auto.look.icon.MODELS,"Look again",.Plain,auto.look.does(k,BRING_LOOK)) }
+            if t.lost == "" { auto.look.few(mut v,k,"few",[auto.look.Few { name: "Not now", does: auto.look.does(k,BRING_NOT) }]) }
+        }
+        return
+    }
+    if t.lost != "" { return }
+    auto.look.dock(mut v,k,"") { mut v =>
+        auto.look.answer(mut v,k,"agent",auto.look.icon.WRITE,"Connect an agent",.Plain,auto.look.does(k,CONNECT))
+        auto.look.answer(mut v,k,"file",auto.look.icon.ADD,"Bring in a model",.Plain,auto.look.does(k,IMPORT))
+    }
+}
+/// Nothing to say yet: it looks for packs, or begins to bring them.
+fn Auto.first_waits(t: Auto) -> bool { t.bringing || t.seeks && (t.lost == "" || t.lost == OLD_FORMAT) }
+/// The questions of this file that dim the window.
+fn Auto.ask_first(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    let w = auto.look.size.DIALOG-32.0; let body = auto.look.type.BODY; let soft = auto.look.color.soft()
+    if t.setup is .Some(s) {
+        auto.look.dialog(mut v,k,"Connect an agent",CONNECT_STOP) { mut v =>
+            let _ = auto.look.lines(mut v,"a",if s.then == "" { "Which one do you use?" } else { s.then },body,auto.look.color.text(),w,9)
+            if s.then != "" { let _ = auto.look.lines(mut v,"b","Then ask it: “Make a wooden crate.”",body,soft,w,9) }
+            v.row("who",ui.Box { w: .Fill, h: .Hug, gap: 6.0, pad: ui.Insets { top: 4.0 } }) { mut v => for i in 0..3u32 { auto.look.button(mut v,k,"w$i",["Claude Code","Codex","Cursor"][i.to_u64()],false,auto.look.does(k,CONNECT_TO+i)) } }
+            if s.then != "" { auto.look.dialog_foot(mut v,k,[("Done",auto.look.does(k,CONNECT_STOP))]) }
+        }
+        return
+    }
+    if t.left is .Some(l) {
+        auto.look.dialog(mut v,k,l.title,LEFT_OK) { mut v =>
+            let most: u64 = if k.h <= 760.0 { 5 } else { 9 }
+            for i in 0..std.num.min<u64>(most,l.lines.len()) { let _ = auto.look.lines(mut v,"l$i",l.lines[i],body,auto.look.color.text(),w,3) }
+            if l.lines.len() > most { let _ = auto.look.lines(mut v,"more","And ${thousands(l.lines.len()-most)} more. All of it is in converted.json in your library.",body,soft,w,9) }
+            auto.look.dialog_foot(mut v,k,[("OK",auto.look.does(k,LEFT_OK))])
+        }
+    }
+}
+
+/// Why a file stayed out, with its name in front.
+fn not_in(name: str, why: str) -> str { if why.starts_with("This ") { "$name ${why["This ".len()..]}" } else { "$name can’t come in: $why" } }
+const NO_MODEL: str = "Cannot read the model in "
+/// What the engine says, for a person: the plainest reasons in their words, and files by name instead of their whole path.
+fn in_words(said: str) -> str {
+    if said == "Invalid picture" { return "This isn’t a picture that can be read." }; if said == "Cannot read this environment map" { return "This isn’t a sky photo that can be read." }
+    let model = said.starts_with(NO_MODEL); let from: u64 = if model { NO_MODEL.len() } else { 0 }; let rest = said[from..].clone()
+    if model { let name = std.path.file_name_in(std.path.host_flavor(),rest) ?? rest; return "$name isn’t a model that can be read." }
+    let out: Vec<str> = []; for w in said.split(" ") { out.push(if w.starts_with("/") && w.len() > 24 { std.path.file_name_in(std.path.host_flavor(),w) ?? w.clone() } else { w.clone() }) }
+    let all = ""; for i in 0..out.len() { all = if i == 0 { out[i].clone() } else { "$all ${out[i]}" } }; all
+}

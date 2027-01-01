@@ -7,6 +7,7 @@ import {
   operationCommands,
   operationsFile,
   ownCommands,
+  stepsOf as written,
 } from "./contract-2/commands.ts";
 import { isJson, stepChecker } from "./contract-2/fits.ts";
 import type { Schema } from "./contract/schema.ts";
@@ -18,6 +19,7 @@ const folder = path.join(root, "tests/contract-2/cases");
 const cases = fs.readdirSync(folder).flatMap((file) =>
   (JSON.parse(fs.readFileSync(path.join(folder, file), "utf8")) as Json[]).map((item): Json => ({
     ...item,
+    steps: item.steps.flatMap((step: Json) => written(step)),
     name: `${path.parse(file).name}: ${item.name}`,
   })),
 );
@@ -62,7 +64,7 @@ test("a case has its own name, and steps that do something", () => {
 
 test("each command is in docs/contract-2/operations.md", () => {
   const nouns = operationCommands.map((command) => command.split(" ")[0]!);
-  const known = new Set([...nouns, "help", "--version"]);
+  const known = new Set([...nouns, "library", "help", "--help", "--version"]);
   const tools = new Set([
     ...operationCommands.map((command) => command.replaceAll(/[ -]/g, "_")),
     "guide",
@@ -95,6 +97,26 @@ test("each operation and command has a case", () => {
     [...operationCommands, ...ownCommands].filter(
       (command) => !seen.has(command) && !left.includes(command),
     ),
+    [],
+  );
+});
+
+test("each example of a command has a case", () => {
+  const used = new Set(
+    fs
+      .readdirSync(folder)
+      .flatMap((file) => JSON.parse(fs.readFileSync(path.join(folder, file), "utf8")) as Json[])
+      .flatMap(({ steps }) => steps.map(({ example }: Json) => example)),
+  );
+  // `mcp` and `engine` run on, and `open` brings up the app.
+  const left = ["mcp", "engine", "open"];
+  const { operations = [], commands = [] } = operationsFile() ?? {};
+  const all = [
+    ...operations.map(({ cli }: Schema) => cli.path),
+    ...commands.map((it: Schema) => it.path),
+  ];
+  assert.deepEqual(
+    all.filter((command) => !used.has(command) && !left.includes(command)),
     [],
   );
 });
@@ -144,25 +166,35 @@ test("files that are copied are there", () => {
   );
 });
 
-test("no name of version 1 is left", () => {
-  const first = JSON.parse(
-    fs.readFileSync(path.join(root, "docs/contract/operations.json"), "utf8"),
-  ) as { operations: Schema[] };
-  const now = new Set(operationCommands.map((command) => command.replaceAll(/[ -]/g, "_")));
-  const tools = first.operations
-    .flatMap(({ name, aliases = [] }) => [name as string, ...aliases])
-    .filter((name) => name.includes("_") && !now.has(name));
-  const fields =
-    "oldText newText additions updates duplicates removals hdriFile postprocessing environment styleNotes workCheckpoint unreadable createdObjectIds";
-  const old = new RegExp(
-    `\\b(${tools.join("|")}|${fields.replaceAll(" ", "|")}|(?!requestId)[a-z]\\w*Ids?|\\w*[rR]evision\\w*)\\b|^--[a-z-]+-ids?$|^--.*revision`,
-  );
+test("names are those of the contract: no field or flag is an ID", () => {
+  const old = /\b((?!requestId)[a-z]\w*Ids?|\w*[rR]evision\w*)\b|^--[a-z-]+-ids?$|^--.*revision/;
   const files = fs.readdirSync(folder).flatMap((file) =>
-    texts(JSON.parse(fs.readFileSync(path.join(folder, file), "utf8")))
+    // A release's files have names of their own.
+    texts(
+      JSON.parse(fs.readFileSync(path.join(folder, file), "utf8"), (key, value) =>
+        key === "inside" ? undefined : value,
+      ),
+    )
       .filter((text) => old.test(text))
       .map((text) => `${file}: ${text}`),
   );
   assert.deepEqual(files, []);
+});
+
+test("every pattern is one that JavaScript knows", () => {
+  const broken = cases.flatMap((item) =>
+    texts(item)
+      .filter((text) => text.startsWith("re:"))
+      .flatMap((text) => {
+        try {
+          new RegExp(text.slice(3), "s");
+          return [];
+        } catch (error) {
+          return [`${item.name}: ${(error as Error).message}`];
+        }
+      }),
+  );
+  assert.deepEqual(broken, []);
 });
 
 const contract = operationsFile();

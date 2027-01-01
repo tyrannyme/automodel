@@ -1,6 +1,6 @@
 @tool
 extends Node3D
-## CatKit effects v1. +Y up, +Z forward. Velocity and wind use world mm/s.
+## Automodel effects v1. +Y up, +Z forward. Velocity and wind use world mm/s.
 
 @export_storage var table: JSON
 @export_storage var effect: String
@@ -144,7 +144,7 @@ func _process(delta):
 	if not _running and particles.is_empty():
 		set_process(false)
 
-# The same indexed 32-bit samples as CatKit's player.
+# The same indexed 32-bit samples as Automodel's player.
 func _mix(key: int, index: int) -> int:
 	var x := (key + (index + 1) * 0x9e3779b9) & 0xffffffff
 	x = ((x ^ (x >> 16)) * 0x7feb352d) & 0xffffffff

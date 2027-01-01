@@ -1,0 +1,81 @@
+namespace automodel
+
+fn group_count(mut counts: Map<str,u64>,key: str) {
+    counts.insert(key.clone(),(counts.lookup(key) ?? 0)+1)
+}
+
+fn project_totals(book: auto.projects.Book,counts: Map<str,u64>) -> std.json.Value {
+    let projects=list()
+    for p in book.list() {
+        if projects.len()>=50 { break }
+        let count=counts.lookup(p.id) ?? continue
+        let row=named_project(p)
+        put(mut row,"packs",num(count))
+        append(mut projects,move row)
+    }
+    projects
+}
+
+fn describe_place(mut out: std.json.Value,all: [std.json.Value],item: std.json.Value,book: auto.projects.Book) {
+    let head=front_of(all,item)
+    maybe(mut out,"project",membership(book,head))
+    let id=string(head,"id")
+    if id!=string(item,"id") { put(mut out,"olderOf",project(head,"id name")); return }
+    let count=0u64
+    for row in all { if string(row,"olderOf")==id { count+=1 } }
+    if count>0 { put(mut out,"older",num(count)) }
+}
+
+fn pack_listing(mut engine: Engine,input: std.json.Value,window: bool=false) -> std.json.Value needs { Host } fails { Problem } {
+    let broken=list()
+    let all=pack_index(mut engine,"",mut broken,window)?
+    let book=project_book()?
+    let filtered=input.get_view("project").is_some()
+    let filter=if filtered { string(choose_project(book,input,"agent")?,"id") } else { "" }
+    let query=string(input,"query")
+    let folded=std.text.lower(query)
+    let older=Map.new<str,u64>()
+    let totals=Map.new<str,u64>()
+    for item in all { if has(item,"olderOf") { group_count(mut older,string(item,"olderOf")) } }
+    let unsorted=0u64
+    let items=Vec.new<std.json.Value>()
+    for item in all {
+        let head=front_of(all,item)
+        let copy=string(head,"id")!=string(item,"id")
+        let group=membership(book,head)
+        if !copy {
+            if has(group,"id") { group_count(mut totals,string(group,"id")) }
+            else if string(head,"project")!="none" { unsorted+=1 }
+        }
+        if filtered && filter!=string(group,"id") { continue }
+        if !std.text.lower(string(item,"name")).contains(folded) && string(item,"id")!=query { continue }
+        if copy && !window && !yes(input,"older") && std.text.lower(string(head,"name")).contains(folded) { continue }
+        let row=project(item,"id name models ready planned sceneSupport favorite release updatedAt")
+        if window {
+            merge(mut row,project(item,"window worked coming"))
+            if string(head,"project")=="none" { put(mut row,"project",text("none")) }
+            else { maybe(mut row,"project",group.clone()) }
+        } else { maybe(mut row,"project",field(group,"name")) }
+        if copy { put(mut row,"olderOf",if window { field(head,"id") } else { project(head,"id name") }) }
+        else if older.lookup(string(item,"id")) is .Some(n) { put(mut row,"older",num(n)) }
+        items.push(move row)
+    }
+    let cmd=if query=="" { "pack list" } else { "pack list ${quoted(query)}" }
+    if yes(input,"older") { cmd.push(" --older") }
+    if filtered { cmd.push(" --project ${if filter=="" { "null" } else { filter.clone() }}") }
+    let out=if window { items_result(array_of(items)) } else { page(items,offset(input),cmd) }
+    maybe(mut out,"projects",project_totals(book,totals))
+    if unsorted>0 { put(mut out,"unsorted",num(unsorted)) }
+    put(mut out,"library",text(engine.library))
+    if !window && !engine.coming.plan.is_null() { put(mut out,"coming",progress_of(engine.coming)) }
+    if window {
+        let failed=if engine.coming.plan.is_null() { engine.coming.failures.clone() } else { field(engine.coming.plan,"failed") }
+        for issue in in_list(failed) { append(mut broken,issue.clone()) }
+    }
+    maybe(mut out,"damaged",move broken)
+    if !window {
+        let why=still_in_catkit(engine)
+        if why!="" { put(mut out,"next",text(why)) }
+    }
+    out
+}

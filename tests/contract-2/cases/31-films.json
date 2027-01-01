@@ -1,0 +1,106 @@
+[
+  {
+    "name": "a film, quick and traced",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "needs": ["renderer"],
+    "steps": [
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["model", "import", "--sample", "lantern"] },
+      { "run": ["scene", "arrange", "--add", "[{\"model\":\"Street lantern\"}]"] },
+      {
+        "run": [
+          "scene",
+          "shot",
+          "Turn",
+          "--input",
+          "{\"position\":[2,2,3],\"target\":[0,0.8,0],\"width\":96,\"height\":64,\"film\":{\"seconds\":0.3,\"fps\":10,\"orbit\":90}}"
+        ],
+        "out": { "film": { "frames": 3 } },
+        "pictures": 1
+      },
+      {
+        "run": ["scene", "capture", "--shot", "Turn", "--format", "webm"],
+        "out": {
+          "id": "<id>",
+          "type": "webm",
+          "width": 96,
+          "height": 64,
+          "seconds": 0.3,
+          "frames": 3
+        },
+        "pictures": 1
+      },
+      {
+        "run": [
+          "scene",
+          "capture",
+          "--shot",
+          "Turn",
+          "--format",
+          "webm",
+          "--traced",
+          "--to",
+          "traced.webm"
+        ],
+        "out": {
+          "id": "<id>",
+          "type": "webm",
+          "width": 96,
+          "height": 64,
+          "seconds": 0.3,
+          "frames": 3,
+          "written": "path:traced.webm"
+        },
+        "pictures": 1,
+        "files": { "traced.webm": { "type": "webm" } }
+      },
+      {
+        "run": ["scene", "capture", "--shot", "Turn", "--format", "gif", "--traced"],
+        "out": {
+          "id": "<id>",
+          "type": "gif",
+          "width": 96,
+          "height": 64,
+          "seconds": 0.3,
+          "frames": 3
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["scene", "capture", "--shot", "Turn", "--traced"],
+        "out": { "type": "png" },
+        "pictures": 1
+      },
+      {
+        "run": ["capture", "list"],
+        "out": {
+          "total": 4,
+          "items": [{ "type": "png" }, { "type": "webm" }, { "type": "webm" }, { "type": "gif" }]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a saved film is a file",
+    "env": { "AUTOMODEL_PACK": "Every field" },
+    "steps": [
+      { "write": { "${library}": { "copy": "fixtures/format-2" } } },
+      {
+        "run": ["capture", "show", "Opening"],
+        "out": { "name": "Opening", "file": "re:films/.*\\.gif$", "images": "<none>" }
+      },
+      {
+        "run": ["capture", "show", "Opening", "--to", "opening.gif"],
+        "out": { "file": "path:opening.gif" },
+        "files": { "opening.gif": { "type": "gif" } }
+      },
+      { "run": ["capture", "show", "Opening", "--to", "opening.png"], "error": "bad_input" },
+      {
+        "run": ["capture", "show", "Front of the gate", "--to", "gate.png"],
+        "out": { "file": "path:gate.png" },
+        "files": { "gate.png": { "type": "png" } },
+        "pictures": 1
+      }
+    ]
+  }
+]

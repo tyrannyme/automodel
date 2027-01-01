@@ -1,0 +1,74 @@
+namespace automodel
+
+struct ColliderMesh { points: Vec<auto.stage.V3>=[],indices: Vec<u32>=[] }
+
+fn reduced_hull(mesh: MeshData,span: f32,last: bool) -> ColliderMesh {
+    let points=hull_samples(mesh,last)
+    let faces=hull_faces(points,span/32.0*0.00001)
+    let result=ColliderMesh {}
+    let used=Map.new<u64,u32>()
+    for face in faces {
+        for id in [face.a,face.b,face.c] {
+            let index=used.get(id) ?? result.points.len().to_u32()
+            if index.to_u64()==result.points.len() {
+                let _=used.insert(id,index)
+                result.points.push(points[id])
+            }
+            result.indices.push(index)
+        }
+    }
+    result
+}
+
+// Weld vertices on a successively coarser grid. Identical triangles
+// count once, but keep their original winding for one-sided collision.
+fn weld_surface(mesh: MeshData,origin: auto.stage.V3,cell: f32) -> ColliderMesh {
+    let result=ColliderMesh {}
+    let cells=Map.new<str,u32>()
+    let remap=Vec.new<u32>()
+    for i in 0..mesh.corners.len()/12 {
+        let p=collision_point(mesh.corners,i.to_u32())
+        let q=p.minus(origin).times(1.0/cell)
+        let key="${q.x.round()} ${q.y.round()} ${q.z.round()}"
+        let index=cells.get(key) ?? result.points.len().to_u32()
+        if index.to_u64()==result.points.len() {
+            let _=cells.insert(key,index)
+            result.points.push(p)
+        }
+        remap.push(index)
+    }
+    let seen=Set.new<str>()
+    for part in mesh.parts {
+        for i in 0..part.indices.len()/3 {
+            let a=remap[part.indices[i*3].to_u64()]
+            let b=remap[part.indices[i*3+1].to_u64()]
+            let c=remap[part.indices[i*3+2].to_u64()]
+            if a==b || b==c || a==c { continue }
+            let lo=std.num.min(a,std.num.min(b,c))
+            let hi=std.num.max(a,std.num.max(b,c))
+            if !seen.insert("$lo ${a+b+c-lo-hi} $hi") { continue }
+            result.indices.push(a)
+            result.indices.push(b)
+            result.indices.push(c)
+        }
+    }
+    result
+}
+
+fn reduced_surface(mesh: MeshData,g: Geometry,shape: str,last: bool=false) -> ColliderMesh {
+    let size=g.bounds.size
+    let span=std.num.max(size[0],std.num.max(size[1],size[2])).to_f32()
+    if shape=="convex" {
+        let hull=reduced_hull(mesh,span,last)
+        return hull
+    }
+    let low=g.bounds.min
+    let origin=auto.stage.v3(low[0].to_f32(),low[1].to_f32(),low[2].to_f32())
+    let cell=0.0005f32
+    let result=weld_surface(mesh,origin,cell)
+    while result.indices.len()>12000 && cell<span {
+        cell*=1.5
+        result=weld_surface(mesh,origin,cell)
+    }
+    result
+}

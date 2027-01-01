@@ -1,0 +1,23 @@
+namespace automodel.probe
+
+// Separate test executable. The production command has no fault injection flags.
+pub fn main() fails { std.sys.IoError, automodel.Problem } {
+    provide { std.sys.Host, std.tasks.PoolTasks, auto.stage.Card, auto.webp.Encoder, automodel.Disk } {
+        let args = std.os.args()
+        if args[0] == "write" {
+            let fd = automodel.acquire(args[1])?
+            defer std.sys.Fs.close_quiet(move fd)
+            let bytes = std.sys.Fs.read(args[2])?
+            automodel.save("${args[1]}/data", bytes)?
+        } else {
+            let job = automodel.read_json(args[1])?
+            let result = automodel.run_script(args[0], job)?
+            if result.size > 0 { let _ = automodel.geometry(result.bytes[0..result.size])? }
+            automodel.save("${args[2]}.glb", result.bytes[0..result.size])?
+            if result.size < result.bytes.len() {
+                automodel.save("${args[2]}.vox", result.bytes[result.size..])?
+            }
+            std.sys.Stdio.write_out("${result.header}\n")?
+        }
+    }
+}

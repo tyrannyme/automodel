@@ -8,7 +8,7 @@
         "initialize": {
           "protocolVersion": "2025-06-18",
           "serverInfo": {
-            "name": "catkit",
+            "name": "automodel",
             "version": "<text>"
           },
           "capabilities": {
@@ -84,7 +84,7 @@
       {
         "mcp": "agent",
         "call": "guide",
-        "text": "re:catkit|CatKit"
+        "text": "re:^(?=[^]*guide \\{ topic: \"start\" \\})(?=[^]*guide \\{ topic: \"list\" \\})(?=[^]*model_build)(?=[^]*model_import)(?=[^]*remark_list)(?![^]*automodel (model|pack|scene|guide) )"
       },
       {
         "mcp": "agent",

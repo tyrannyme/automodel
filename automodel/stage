@@ -1,0 +1,62 @@
+#!/bin/bash
+# Puts the program and its data together for the kit's `tools/package/linux-windows.py STAGE OUT`, which makes the AppImage
+# and the Windows setup of them, or for `tools/package/mac.py STAGE OUT` on a Mac. Run it after build-linux and build-window.
+# stage STAGE VERSION WINDOWS [PRODUCT.json]: STAGE is a folder that isn't there yet. WINDOWS holds automodel.exe,
+# automodel-window.exe, wgpu_native.dll, small.exe, notices and win-notices, and is `mac` on a Mac. PRODUCT.json replaces
+# fields of product.json, for a trial under another name.
+set -euo pipefail
+if (($# < 3 || $# > 4)); then sed -n '4,6s/^# //p' "$0" >&2; exit 2; fi
+full() { python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$1"; }
+stage=$(full "$1") version=$2 windows=$3 other=${4:+$(full "$4")}
+if [[ $windows == mac ]]; then systems=(resources); else systems=(linux windows) windows=$(full "$windows"); fi
+cd "$(dirname "$0")/.."
+if [[ -e $stage ]]; then echo "$stage is there already" >&2; exit 2; fi
+mkdir -p "$stage/licenses"
+for on in "${systems[@]}"; do
+    to=$stage/$on
+    mkdir -p "$to"/{out,docs,scripts,automodel,fixtures}
+    cp -r docs/contract-2 docs/format-2 "$to/docs/"
+    cp -r guide "$to/"
+    cp scripts/godot_effects.gd scripts/godot_pack_check.gd "$to/scripts/"
+    cp -r automodel/licenses "$to/automodel/"
+    cp -r fixtures/studies fixtures/{tree,cart,lantern,rock-large}.glb fixtures/LICENSE.txt "$to/fixtures/"
+    cp -r out/flesh "$to/out/"
+done
+if [[ $windows == mac ]]; then
+    mkdir -p "$stage/macos/lib" "$stage/macos/out/lib"
+    cp out/automodel-window "$stage/macos/window"
+    cp out/automodel out/small "$stage/macos/out/"
+    cp -r out/notices "$stage/resources/out/"
+    systems=(macos resources)
+    cp out/lib/libwgpu_native.dylib "$stage/macos/lib/"
+    cp out/lib/libwgpu_native.dylib "$stage/macos/out/lib/"
+else
+    mkdir "$stage/linux/lib"
+    cp out/automodel-window "$stage/linux/window"
+    cp out/automodel out/small "$stage/linux/out/"
+    cp -r out/notices "$stage/linux/out/"
+    cp out/libwgpu_native.so "$stage/linux/lib/"
+    cp "$windows/automodel-window.exe" "$stage/windows/window.exe"
+    cp "$windows"/{automodel.exe,small.exe} "$stage/windows/out/"
+    cp -r "$windows"/{notices,win-notices} "$stage/windows/out/"
+    cp "$windows/wgpu_native.dll" "$stage/windows/"
+    cp "$windows/wgpu_native.dll" "$stage/windows/out/"
+fi
+cp LICENSE "$stage/licenses/Automodel.txt"
+cp THIRD_PARTY_NOTICES.md "$stage/licenses/"
+cp automodel/pkg/look/fonts/OFL.txt "$stage/licenses/Fonts-OFL.txt"
+cp automodel/pkg/stage/THIRD_PARTY.md "$stage/licenses/Graphics.md"
+cp automodel/vendor/webp/COPYING "$stage/licenses/WebP.txt"
+cp automodel/vendor/webp/PATENTS "$stage/licenses/WebP-PATENTS.txt"
+cp -r out/flesh/LICENSE* "$stage/licenses/"
+cp assets/icon.png "$stage/icon.png"
+python3 - "$stage/product.json" "$version" "$other" <<'PY'
+import json,sys
+to,version,other=sys.argv[1:]
+product={'id':'me.tyranny.catkit','name':'Automodel','command':'automodel','alias':'catkit','legacy':'CatKit','files':'Automodel',
+         'repository':'tyrannyme/automodel','version':version,'extensions':[],'legacyCli':True,'notes':f'Automodel {version}.'}
+if other: product.update(json.load(open(other)))
+product['updater']=product['legacy'].lower()+'-updater'  # the old app's download folder, which setup clears after it took over
+json.dump(product,open(to,'w'),indent=2)
+PY
+du -sh "${systems[@]/#/$stage/}"

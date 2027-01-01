@@ -1,0 +1,67 @@
+namespace auto.models
+pub enum Failure { Start, Io, Limit, Exit, Invalid }
+pub struct Reply {
+    header: str
+    payload: Vec<u8>
+}
+/// Decode the one-line JSON envelope. The following bytes are GLB then optional VOX.
+pub fn unpack(bytes: [u8]) -> Reply fails { Failure } {
+    let i: u64 = 0
+    while i<bytes.len() && bytes[i]!=10u8 { i+=1 }
+    if i<2 || i==bytes.len() || bytes[0]!=123u8 || bytes[i-1]!=125u8 { fail .Invalid }
+    let header = try { std.bytes.to_str(bytes[0..i])? } catch { _ => fail .Invalid }
+    let data = [bytes[j] for j in (i+1)..bytes.len()]
+    Reply { header: move header,payload: move data }
+}
+/// Launch with a 180-second deadline. The caller must close or abort the returned child.
+pub fn start(executable: str,job: [u8]) -> std.sys.IoChild needs { std.sys.Process } fails { Failure } {
+    start_with_timeout(executable,job,180)?
+}
+/// Spawn, write the entire request and close stdin. No reply is awaited.
+/// Poll stdout with read_stdout_within. TimedOut means pending, zero means EOF.
+pub fn start_with_timeout(executable: str,job: [u8],seconds: u64) -> std.sys.IoChild needs { std.sys.Process } fails { Failure } {
+    if seconds==0 || seconds>600 || job.len()>134217728 { fail .Limit }
+    // wasm2c reserves 8 GiB of guard space. Limit writable data, not address
+    // space. prlimit execs the helper in place so abort still owns its PID.
+    let c = std.sys.command(if std.os.linux() { "/usr/bin/prlimit" } else { executable })
+    if std.os.linux() {
+        for arg in ["--data=8589934592","--"] { std.sys.arg(mut c,arg) }
+        std.sys.arg(mut c,executable)
+    }
+    std.sys.arg(mut c,"--job")
+    std.sys.arg(mut c,"${seconds}")
+    let opts = std.sys.SpawnOptions.piped()
+    opts.stderr = .Null
+    let child = try { std.sys.spawn_io(c,opts)? } catch { _ => fail .Start }
+    try { child.write_all(job)? } catch {
+        _ => {
+            std.sys.IoChild.abort(move child)
+            fail .Io
+        }
+    }
+    child.close_stdin()
+    move child
+}
+/// Run on a job thread. The helper is started only on demand and owns no UI state.
+pub fn build(executable: str,job: [u8]) -> Reply needs { std.sys.Process } fails { Failure } {
+    build_with_timeout(executable,job,180)?
+}
+/// Pass the host's timeoutSeconds. Each request gets its own child.
+pub fn build_with_timeout(executable: str,job: [u8],seconds: u64) -> Reply needs { std.sys.Process } fails { Failure } {
+    let child = start_with_timeout(executable,job,seconds)?
+    let out = std.bytes.Bytes.new()
+    let ok = try {
+        while out.len()<=134217728 {
+            if child.read_stdout_within(mut out,(seconds+2)*1000000000)?==0 { break }
+        }
+        true
+    } catch { _ => false }
+    if !ok || out.len()>134217728 {
+        std.sys.IoChild.abort(move child)
+        if !ok { fail .Io }
+        fail .Limit
+    }
+    let status = try { std.sys.IoChild.close_exit(move child)? } catch { _ => fail .Exit }
+    if status is .Code { code: 0 } { return unpack(out.view_of())? }
+    fail .Exit
+}

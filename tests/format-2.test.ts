@@ -4,9 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { unzipSync } from "fflate";
-import { checkPack } from "../scripts/format-2/check.ts";
-import type { Item } from "../scripts/format-2/convert.ts";
-import { exampleLibrary } from "../scripts/format-2/example.ts";
+import { checkPack, type Item } from "../scripts/format-2/check.ts";
 import { fieldsOf, schemaFields, validator, type Schema } from "./format-schema.ts";
 
 const root = path.join(import.meta.dirname, "../fixtures/format-2");
@@ -31,12 +29,6 @@ const removalSchema = {
   definitions: packSchema.definitions!,
 };
 
-test("the example of format 2 is what the conversion makes of the one of format 1", () => {
-  const made = exampleLibrary();
-  assert.deepEqual([...made.keys()].sort(), [...library.keys()].sort());
-  for (const [file, contents] of made) assert.ok(contents.equals(library.get(file)!), file);
-});
-
 test("every field of the schemas of format 2 is in its example, and nothing else", () => {
   for (const [schema, found] of [
     [packSchema, packs],
@@ -59,6 +51,25 @@ test("every field of the schemas of format 2 is in its example, and nothing else
   for (const file of packs) assert.deepEqual(checkPack(json(file)), [], file);
 });
 
+test("a kept state of format 2 is a valid pack without what it doesn't bring back", () => {
+  const check = validator({
+    ...(JSON.parse(read("state").replaceAll("pack.schema.json#", "#")) as Schema),
+    definitions: packSchema.definitions!,
+  });
+  const states = files(/\/states\/.*\.json$/);
+  assert.ok(states.length);
+  for (const file of states) {
+    const state = json(file) as { pack: Item };
+    assert.equal(check(state), undefined, file);
+    assert.equal(validator(packSchema)(state.pack), undefined, file);
+    assert.deepEqual(checkPack(state.pack), [], file);
+    for (const field of ["example", "favorite", "project", "olderOf", "cover", "checkpoint"])
+      assert.ok(!(field in state.pack), field);
+    for (const field of ["captures", "films", "releases"])
+      assert.deepEqual(state.pack[field], [], field);
+  }
+});
+
 test("a pack of format 2 has the files that follow from its IDs", () => {
   type Items = (Item & { id: string; name: string; type: string; version: string })[];
   for (const file of packs) {
@@ -79,9 +90,9 @@ test("a pack of format 2 has the files that follow from its IDs", () => {
       ...pack.skies!.map(({ id, type }) => `skies/${id}.${type}`),
       ...pack.captures!.map(({ id }) => `captures/${id}.png`),
       ...pack.films!.map(({ id, type }) => `films/${id}.${type}`),
-      ...pack.documents!.flatMap(({ id, type }) => [
+      ...pack.documents!.flatMap(({ id, type, pages }) => [
         `documents/${id}/source.${type}`,
-        `documents/${id}/text.json`,
+        ...(pages ? [`documents/${id}/text.json`] : []),
       ]),
     ];
     for (const one of expected) assert.ok(library.has(`${folder}/${one}`), one);
@@ -129,6 +140,8 @@ test("a pack of format 2 with a broken link isn't valid", () => {
     ["sky isn't one", (pack) => (pack.skies = [])],
     ["world's scene", (pack) => (pack.world.shot = gone)],
     ["cover", (pack) => (pack.captures = [])],
+    ["leading reference", (pack) => (pack.leadReference = gone)],
+    ["leading model", (pack) => (pack.leadModels = [pack.models[0].id, gone])],
     ["for releases", (pack) => (pack.release.scene = gone)],
     ["orbit and camera keys", (pack) => (pack.scenes[0].shots[1].film.orbit = 90)],
     ["out of order", (pack) => pack.scenes[0].shots[1].film.cameraKeys.reverse()],

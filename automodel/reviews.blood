@@ -1,0 +1,335 @@
+namespace automodel
+
+fn review_files(root: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let path = "$root/work/reviews.json"
+    if present(path)? { read_json(path)? } else { object() }
+}
+
+fn waiting_reviews(root: str,pack: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let waiting = review_files(root)?
+    let out = list()
+    for r in rows(waiting,"reviews") {
+        if pack!="" && string(field(r,"pack"),"id")!=pack { continue }
+        let entry = project(r,"id by owner createdAt pack")
+        let names = list()
+        for item in rows(r,"items") { append(mut names,field(item,"name")) }
+        put(mut entry,"items",move names)
+        append(mut out,move entry)
+    }
+    let result = object()
+    put(mut result,"total",num(out.len()))
+    put(mut result,"items",move out)
+    result
+}
+
+fn model_verdict(mut p: std.json.Value,item: std.json.Value,decision: std.json.Value,mode: str,owner: str,older: bool=false) -> std.json.Value needs { Host } fails { Problem } {
+    let index = resolve(rows(p,"models"),string(item,"id"),"model")?
+    let m = rows(p,"models")[index].clone()
+    let current = string(field(item,"version"),"id")
+    if !older && current!=string(m,"current") { return stale_verdict(item,"changed") }
+    let keys=review_keys(p,m,current,mode)
+    let key=string(keys,"key")
+    if has(item,"key") && string(item,"key")!=key { return stale_verdict(item,"inputs") }
+    if owner!=MANUAL_REVIEWER && earlier_verdict(m,item,mode,key) is .Some(prior) && string(prior,"reviewer")==MANUAL_REVIEWER { return prior }
+    let verdict = required_string(decision,"verdict")?
+    let revise = verdict=="revise"
+    if revise==rows(decision,"defects").is_empty() { fail bad("Only a revision needs defects") }
+    let row = project(decision,"verdict defects face")
+    if !has(row,"defects") { put(mut row,"defects",list()) }
+    merge(mut row,keys)
+    put(mut row,"mode",text(mode))
+    put(mut row,"version",text(current))
+    put(mut row,"reviewer",text(owner))
+    put(mut row,"at",text(now()))
+    let result = project(item,"id name version")
+    merge(mut result,project(row,"verdict defects face reviewer"))
+    let history=list()
+    let previous=rows(m,"reviews")
+    for i in 0..previous.len() {
+        if i+3>=previous.len() { append(mut history,previous[i].clone()) }
+    }
+    append(mut history,move row)
+    put(mut m,"reviews",move history)
+    if mode=="ready" {
+        let vi=find_version(m,current)?
+        let v=rows(m,"versions")[vi].clone()
+        if revise { drop_key(mut v,"ready") } else { put(mut v,"ready",.Bool(true)) }
+        replace_row(mut m,"versions",vi,move v)
+    }
+    put(mut result,"status",text(status_of(m)))
+    replace_row(mut p,"models",index,move m)
+    result
+}
+
+fn judge_next(rid: str,person: bool,mcp: bool) -> str {
+    if person { return if mcp { "Ask the person to judge review $rid." } else { "$COMMAND review approve $rid" } }
+    let submit=if mcp { "review_submit with review ${quoted(rid)} and verdicts" } else { "$COMMAND review submit $rid --verdicts JSON (omit --pack)" }
+    "Inspect the images against the rubric. Use $submit. Give revise with specific defects or ready only if fit to ship."
+}
+
+fn reviewed(items: [std.json.Value],id: str,mcp: bool) -> str {
+    for item in items {
+        if string(item,"verdict")=="unavailable" { return "Resolve the checks or changed inputs before starting a new review." }
+        if string(item,"verdict")=="revise" { return "Fix the listed defects, then review the updated models in pack $id again." }
+    }
+    check_again(id,mcp)
+}
+
+fn review_start(mut engine: Engine,input: std.json.Value,owner: str,mut waiting: std.json.Value,mcp: bool) -> std.json.Value needs { Host } fails { Problem } {
+    let id = pack_id(mut engine,string(input,"pack"))?
+    let p = load_pack(mut engine,id)?
+    let pack = project(p,"name")
+    put(mut pack,"id",text(id))
+    let by = string(input,"by",string(settings(engine.library,object(),false)?,"reviewBy","agent"))
+    let mode = string(input,"mode","ready")
+    let fx = has(input,"set")
+    if fx!=has(input,"effects") || fx==has(input,"models") { fail bad("Give models or a set and effects") }
+    if fx && by!="agent" { fail bad("Effects need an agent review") }
+    let uuid = new_id()?
+    let rid = if fx { "fx-$uuid" } else { "review-${uuid[0..8]}" }
+    let review = project(input,"scope set mount")
+    put(mut review,"id",text(rid))
+    put(mut review,"by",text(by))
+    put(mut review,"mode",text(mode))
+    put(mut review,"createdAt",text(now()))
+    put(mut review,"owner",text(owner))
+    put(mut review,"pack",move pack)
+    let items = list()
+    let settled = list()
+    let changed=false
+    let keys=object()
+    let paths = list()
+    let folder = "${engine.library}/packs/$id"
+    for q in rows(input,if fx { "effects" } else { "models" }) {
+        checkpoint()?
+        let query = q.as_str() ?? ""
+        let item = object()
+        if fx {
+            let sets = rows(p,"effectSets")
+            let set = sets[resolve(sets,string(input,"set"),"effect set")?]
+            if !among(rows(set,"effects"),q) { fail missing("No effect $query") }
+            put(mut item,"name",text(query))
+            put(mut item,"version",field(set,"version"))
+            put(mut item,"views",parsed(r#"["playback"]"#)?)
+        } else {
+            let models = rows(p,"models")
+            let m = models[resolve(models,query,"model")?].clone()
+            let current = built_version(m)?
+            merge(mut item,project(m,"id name brief"))
+            put(mut item,"version",version_ref(m,current))
+            let key=string(review_keys(p,m,current,mode),"key")
+            if earlier_verdict(m,item,mode,key) is .Some(prior) {
+                append(mut settled,move prior)
+                continue
+            }
+            put(mut keys,string(m,"id"),text(key))
+            let bytes = read_bytes("$folder/models/${string(m,"id")}/$current.glb")?
+            let g = geometry(bytes)?
+            let checks = model_checks(p,m,g,bytes,object())?
+            put(mut item,"triangles",num(g.triangles))
+            put(mut item,"materials",num(g.materialCount))
+            put(mut item,"size",measured_size(g.bounds.size))
+            if string(checks,"status")=="pass" { review_motion(mut item,mut checks,g,bytes)? }
+            if string(checks,"status")=="unavailable" {
+                let unavailable=project(item,"id name version")
+                put(mut unavailable,"verdict",text("unavailable"))
+                put(mut unavailable,"defects",list())
+                put(mut unavailable,"checks",move checks)
+                append(mut settled,move unavailable)
+                continue
+            }
+            if by=="off" || string(checks,"status")=="fail" {
+                let decision = project(checks,"errors=defects")
+                put(mut decision,"verdict",text(if rows(checks,"errors").is_empty() { "ready" } else { "revise" }))
+                changed=true
+                append(mut settled,model_verdict(mut p,item,decision,mode,"automatic")?)
+                continue
+            }
+            if paths.len()<6 { append(mut paths,text(model_image(engine.library,m,bytes,"review")?)) }
+        }
+        let number = items.len()+1
+        put(mut item,"number",num(number))
+        append(mut items,move item)
+    }
+    if fx {
+        let preview=effect_preview(engine.library,folder,p,input)?
+        paths=field(preview,"images")
+    }
+    let per=if fx { 2u64 } else { 1u64 }
+    if items is .List { items:pending } && paths is .List { items:files } {
+        for i in 0..pending.len() {
+            if (i+1)*per>files.len() { break }
+            remember_sheets(mut review,pending.get(i),files.view_of()[i*per..(i+1)*per])
+        }
+    }
+    put(mut review,"items",move items)
+    let result = project(review,"by items scope")
+    if changed {
+        put(mut p,"updatedAt",text(now()))
+        store_pack(mut engine,id,p)?
+    }
+    maybe(mut result,"settled",move settled)
+    maybe(mut review,"keys",move keys)
+    if !rows(review,"items").is_empty() {
+        put(mut result,"id",text(rid))
+        put(mut result,"rubric",text("Compare each view with the brief and the pack style. Check proportions, contacts, finish and moving parts. Name the location of every defect."))
+        put(mut result,"next",text(judge_next(rid,by=="person",mcp)))
+        maybe(mut result,"images",move paths)
+        let n = rows(waiting,"reviews").len()
+        replace_row(mut waiting,"reviews",n,move review)
+    } else if !fx { put(mut result,"next",text(reviewed(rows(result,"settled"),id,mcp))) }
+    result
+}
+
+fn review_view(root: str,p: std.json.Value,mut r: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let out = project(r,"id")
+    let side = required_string(input,"view")?
+    put(mut out,"view",text(side))
+    let shown = list()
+    let unseen = list()
+    let pictures = list()
+    let snapshot=project(r,"items")
+    let items = rows(snapshot,"items")
+    for q in rows(input,"items") {
+        let item = items[resolve(items,q.as_str() ?? "","review item")?]
+        if !among(rows(item,"views"),text(side)) { fail missing("No $side view for this item") }
+        if pictures.len()>=6 { append(mut unseen,field(item,"name")); continue }
+        let id = string(field(r,"pack"),"id")
+        if has(r,"set") {
+            let preview=project(r,"set mount")
+            replace_row(mut preview,"effects",0,field(item,"name"))
+            let result=effect_preview(root,"$root/packs/$id",p,preview,string(item,"version"))?
+            remember_sheets(mut r,item,rows(result,"images"))
+            for picture in rows(result,"images") { append(mut pictures,picture.clone()) }
+            append(mut shown,field(item,"name"))
+            continue
+        }
+        let models = rows(p,"models")
+        let m = models[resolve(models,string(item,"id"),"model")?].clone()
+        let current = string(field(item,"version"),"id")
+        put(mut m,"current",text(current))
+        let bytes = read_bytes("$root/packs/$id/models/${string(m,"id")}/$current.glb")?
+        if side=="playback" {
+            let result=playback_sheet(root,m,current,bytes,object())?
+            append(mut pictures,rows(result,"images")[0].clone())
+        } else {
+            let file=text(model_image(root,m,bytes,side)?)
+            if side=="review" { remember_sheets(mut r,item,[file.clone()]) }
+            append(mut pictures,move file)
+        }
+        append(mut shown,field(item,"name"))
+    }
+    put(mut out,"shown",move shown)
+    maybe(mut out,"notShown",move unseen)
+    put(mut out,"images",move pictures)
+    out
+}
+
+fn review_finish(mut engine: Engine,mut queued: std.json.Value,input: std.json.Value,owner: str,approve: bool,mcp: bool) -> std.json.Value needs { Host } fails { Problem } {
+    let id = string(field(queued,"pack"),"id")
+    let p = load_pack(mut engine,id)?
+    let items = rows(queued,"items")
+    if !approve && string(queued,"by")=="person" { fail Problem { code:"needs_person",message:"A person must judge this review",next:"$COMMAND review approve ${string(queued,"id")}" } }
+    let decisions = Vec.new<std.json.Value>()
+    if approve {
+        for item in items {
+            let names = rows(input,"items")
+            if !names.is_empty() && !among(names,field(item,"name")) && !among(names,field(item,"id")) { continue }
+            let vote = project(input,"defects")
+            put(mut vote,"verdict",text(if rows(input,"defects").is_empty() { "ready" } else { "revise" }))
+            put(mut vote,"item",field(item,"name"))
+            decisions.push(move vote)
+        }
+    } else { for vote in rows(input,"verdicts") { decisions.push(vote.clone()) } }
+    if decisions.is_empty() { fail bad("Give at least one verdict") }
+    if has(queued,"set") && decisions.len()!=items.len() { fail bad("Judge each effect once") }
+    let summary = list()
+    let changed=false
+    let results = list()
+    let approved=Set.new<str>()
+    let done = Set.new<u64>()
+    let voted=Set.new<u64>()
+    for vote in decisions {
+        let index = resolve(items,string(vote,"item"),"review item")?
+        if !voted.insert(index) { fail bad("A review item was repeated") }
+        let item=items[index].clone()
+        let issue=if approve { "" } else { review_issue(queued,item) }
+        if issue=="" { let _=done.insert(index) }
+        let result = if issue!="" { stale_verdict(item,issue) }
+            else if has(queued,"set") { effect_verdict(mut p,queued,item,vote,owner)? }
+            else if find_by(rows(p,"models"),"id",string(item,"id")).is_none() { stale_verdict(item,"changed") }
+            else {
+                let key=field(field(queued,"keys"),string(item,"id"))
+                if key.is_null() { stale_verdict(item,"inputs") }
+                else {
+                    put(mut item,"key",move key)
+                    model_verdict(mut p,item,vote,string(queued,"mode"),if approve { MANUAL_REVIEWER } else { owner.clone() })?
+                }
+            }
+        if issue!="" && has(queued,"set") { put(mut result,"next",text(retry_effect(queued,item,id,mcp))) }
+        if !has(queued,"set") && string(result,"verdict")=="unavailable" {
+            let retry=if mcp { "review_start { pack: ${quoted(id)}, models: [${field(item,"id")}] }" }
+                else { "$COMMAND review start ${model_word(item)} --pack $id" }
+            put(mut result,"next",text(retry))
+        }
+        if !has(result,"reason") {
+            changed=true
+            if approve && !has(queued,"set") && string(result,"verdict")=="ready" { let _=approved.insert(string(item,"id")) }
+        }
+        append(mut summary,text("${string(result,"name")} — ${string(result,"verdict")}"))
+        append(mut results,move result)
+    }
+    let remaining = list()
+    for i in 0..items.len() { if !done.contains(i) { append(mut remaining,items[i].clone()) } }
+    let out = items_result(move results)
+    put(mut out,"summary",move summary)
+    if remaining.len()>0 {
+        put(mut out,"waiting",num(remaining.len()))
+        put(mut out,"next",text(judge_next(string(queued,"id"),approve,mcp)))
+    } else if !has(queued,"set") { put(mut out,"next",text(reviewed(rows(out,"items"),id,mcp))) }
+    put(mut queued,"items",move remaining)
+    if changed {
+        put(mut p,"updatedAt",text(now()))
+        let steps=Vec.new<std.json.Value>()
+        approval_steps(mut engine,id,approved,mut steps)?
+        store_approval(mut engine,id,p,steps)?
+    }
+    out
+}
+
+fn reviews(mut engine: Engine,name: str,input: std.json.Value,owner: str,mcp: bool) -> std.json.Value needs { Host } fails { Problem } {
+    let root = engine.library.clone()
+    if name=="review_list" {
+        let pack = if has(input,"pack") { pack_id(mut engine,string(input,"pack"))? } else { "" }
+        return waiting_reviews(root,pack)?
+    }
+    let waiting = review_files(root)?
+    let result = if name=="review_start" { review_start(mut engine,input,owner,mut waiting,mcp)? }
+        else {
+            let queued = rows(waiting,"reviews")
+            let index = resolve(queued,string(input,"review"),"review")?
+            let r = queued[index].clone()
+            if name=="review_view" {
+                let p = load_pack(mut engine,string(field(r,"pack"),"id"))?
+                let view=review_view(root,p,mut r,input)?
+                if field(r,"sheets")!=field(queued[index],"sheets") {
+                    replace_row(mut waiting,"reviews",index,move r)
+                    save_json("$root/work/reviews.json",waiting)?
+                }
+                return view
+            }
+            let answer = review_finish(mut engine,mut r,input,owner,name=="review_approve",mcp)?
+            let kept = list()
+            for i in 0..queued.len() {
+                if i!=index { append(mut kept,queued[i].clone()) }
+                else if !rows(r,"items").is_empty() { append(mut kept,r.clone()) }
+            }
+            put(mut waiting,"reviews",move kept)
+            answer
+        }
+    if name=="review_start" && !has(result,"id") { return result }
+    directory("$root/work")?
+    save_json("$root/work/reviews.json",waiting)?
+    note(mut engine,"reviews")
+    result
+}

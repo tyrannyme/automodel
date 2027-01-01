@@ -1,0 +1,97 @@
+namespace automodel
+
+fn gltf_data(base: str,uri: str) -> Vec<u8> needs { std.sys.Fs } fails { Problem } {
+    if uri.starts_with("data:") {
+        let start = uri.find(";base64,") ?? fail bad("Expected base64 data")
+        return try { std.enc.base64_decode_vec(uri[start+8..],.Standard)? } catch { _ => fail bad("Invalid base64 data") }
+    }
+    if !backup_path(uri) { fail bad("An external glTF file must be beside the model") }
+    let path = base.clone()
+    for part in uri.split("/") {
+        path.push("/$part")
+        let info = try { std.sys.Fs.lstat(path)? } catch { _ => fail missing("No file $path") }
+        if info.kind!=.Dir && info.kind!=.File { fail bad("Expected a regular file") }
+    }
+    read_bytes(path)?
+}
+
+fn glb_bytes(doc: std.json.Value,bin: [u8]) -> Vec<u8> {
+    let json = doc.encode()
+    while json.len()%4!=0 { json.push(" ") }
+    let n = (bin.len()+3)/4*4
+    let head: [u8;20]=[103,108,84,70,2,0,0,0,0,0,0,0,0,0,0,0,74,83,79,78]
+    let header=if bin.is_empty() { 20u64 } else { 28u64 }
+    std.bytes.store_u32_le_slice(mut head,8,(header+json.len()+n).to_u32())
+    std.bytes.store_u32_le_slice(mut head,12,json.len().to_u32())
+    let tail: [u8;8]=[0,0,0,0,66,73,78,0]
+    std.bytes.store_u32_le_slice(mut tail,0,n.to_u32())
+    let out = std.bytes.Bytes.new()
+    out.push_bytes(head)
+    out.push_bytes(json)
+    if bin.is_empty() { return out.into_vec() }
+    out.push_bytes(tail)
+    out.push_bytes(bin)
+    while out.len()%4!=0 { out.push_byte(0) }
+    out.into_vec()
+}
+
+fn pack_gltf(path: str,source: [u8]) -> Built needs { std.sys.Fs } fails { Problem } {
+    let base = std.path.parent_in(std.path.host_flavor(),path) ?? "."
+    let doc = try { std.json.Value.parse_bytes(source)? } catch { _ => fail failed("Invalid glTF JSON") }
+    let offsets = Vec.new<u64>()
+    let bin = std.bytes.Bytes.new()
+    for b in rows(doc,"buffers") {
+        let data = gltf_data(base,required_string(b,"uri")?)?
+        if data.len()!=index_of(b,"byteLength") || bin.len()+data.len()>83886080 { fail bad("Invalid glTF buffer length") }
+        while bin.len()%4!=0 { bin.push_byte(0) }
+        offsets.push(bin.len())
+        bin.push_bytes(data)
+    }
+    let views = list()
+    for v in rows(doc,"bufferViews") {
+        let buffer = index_of(v,"buffer")
+        if buffer>=offsets.len() { fail bad("Invalid glTF buffer index") }
+        let view = v.clone()
+        let offset = field(v,"byteOffset").as_u64() ?? 0
+        if offset>bin.len() { fail bad("Invalid glTF buffer offset") }
+        put(mut view,"byteOffset",num(offsets[buffer]+offset))
+        put(mut view,"buffer",num(0))
+        append(mut views,move view)
+    }
+    let images = list()
+    for img in rows(doc,"images") {
+        let entry = img.clone()
+        if has(entry,"uri") {
+            let uri=string(entry,"uri")
+            let data=gltf_data(base,uri)?
+            if !has(entry,"name") && !uri.starts_with("data:") {
+                let filename=std.path.file_name_in(std.path.host_flavor(),uri) ?? uri.clone()
+                let ext=suffix(filename)
+                let title=if filename.len()>ext.len()+1 { filename[0..filename.len()-ext.len()-1].clone() } else { filename.clone() }
+                put(mut entry,"name",text(title))
+            }
+            if bin.len()+data.len()>83886080 { fail bad("Model images are too large") }
+            while bin.len()%4!=0 { bin.push_byte(0) }
+            let view = object()
+            put(mut view,"buffer",num(0))
+            put(mut view,"byteOffset",num(bin.len()))
+            put(mut view,"byteLength",num(data.len()))
+            drop_key(mut entry,"uri")
+            put(mut entry,"bufferView",num(views.len()))
+            let mime = if data.len()>8 && data[0]==137 { "image/png" } else if data.len()>2 && data[0]==255 { "image/jpeg" } else { fail bad("Expected PNG or JPEG") }
+            put(mut entry,"mimeType",text(mime))
+            append(mut views,move view)
+            bin.push_bytes(data)
+        }
+        append(mut images,move entry)
+    }
+    let buffers = list()
+    let buffer = object()
+    put(mut buffer,"byteLength",num(bin.len()))
+    append(mut buffers,move buffer)
+    put(mut doc,"buffers",move buffers)
+    put(mut doc,"bufferViews",move views)
+    maybe(mut doc,"images",move images)
+    let bytes = glb_bytes(doc,bin.into_vec())
+    Built { size:bytes.len(),bytes:move bytes,header:object() }
+}

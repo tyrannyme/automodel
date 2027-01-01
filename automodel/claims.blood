@@ -1,0 +1,128 @@
+namespace automodel
+
+fn deadline(seconds: i64) -> str needs { std.sys.Clock } {
+    let wall = std.sys.Clock.wall()
+    iso(std.time.add(wall,std.time.seconds(seconds)) ?? wall)
+}
+
+fn targets_of(p: std.json.Value,input: std.json.Value,op: str) -> std.json.Value fails { Problem } {
+    let result = list()
+    for key in ["models","scenes","modules"] {
+        let kind = key[0..key.len()-1].clone()
+        let names = Vec.new<str>()
+        if op != "model_plan" {
+            for x in rows(input,key) { names.push(x.as_str() ?? string(x,kind)) }
+        }
+        if key == "models" {
+            for edit in rows(input,"edits") {
+                for x in rows(edit,"models") { names.push(x.as_str() ?? "") }
+            }
+        }
+        if has(input,kind) && op != "scene_create" { names.push(string(input,kind)) }
+        if key == "modules" && op == "module_save" {
+            if find_by(rows(p,key),"name",string(input,"name")).is_some() { names.push(string(input,"name")) }
+        }
+        let items = rows(p,key)
+        for q in names {
+            let i = resolve(items,q,kind,string(p,"name"))?
+            let target = project(items[i],"id name")
+            put(mut target,"kind",text(kind))
+            append(mut result,move target)
+        }
+    }
+    let out = items_result(move result)
+    out
+}
+
+fn same_target(a: std.json.Value,b: std.json.Value) -> bool {
+    string(a,"kind") == string(b,"kind") && string(a,"id",string(a,"name")) == string(b,"id",string(b,"name"))
+}
+
+fn claim_rows(root: str) -> std.json.Value needs { Host } fails { Problem } {
+    let path = "$root/work/claims.json"
+    if !present(path)? { return object() }
+    read_json(path)?
+}
+
+fn claim_view(c: std.json.Value) -> std.json.Value {
+    let row = project(c,"owner pack note until")
+    let kind = string(c,"kind")
+    if kind == "pack" { put(mut row,"wholePack",.Bool(true)) }
+    else {
+        let names = list()
+        append(mut names,field(c,"name"))
+        put(mut row,"${kind}s",move names)
+    }
+    row
+}
+
+fn claims(root: str,id: str,p: std.json.Value,op: str,input: std.json.Value,owner: str) -> std.json.Value needs { Host } fails { Problem } {
+    let take = op == "claim_take"
+    let release = op == "claim_release"
+    let listing = op == "claim_list"
+    if take && owner == "shell" { fail bad("Use --as to give the holder of the claim a name") }
+    let path = "$root/work/claims.json"
+    let saved = claim_rows(root)?
+    if !take && !release && !listing && (rows(saved,"items").is_empty() || owner==PERSON) { return object() }
+    if id == "" && (has(input,"models") || has(input,"scenes") || has(input,"modules")) { fail bad("Say which pack holds the items") }
+    let targets = if listing { object() } else { targets_of(p,input,op)? }
+    let pack = project(p,"name")
+    put(mut pack,"id",text(id))
+    if take && rows(targets,"items").is_empty() {
+        let target = project(p,"name")
+        put(mut target,"kind",text("pack"))
+        replace_row(mut targets,"items",0,move target)
+    }
+    let updated = list()
+    let answer = Vec.new<std.json.Value>()
+    let removed = 0u64
+    let dirty = false
+    let stamp = now()
+    let until = deadline(1800)
+    for c in rows(saved,"items") {
+        if string(c,"until").cmp(stamp) != .Greater { dirty = true; continue }
+        if id != "" && string(field(c,"pack"),"id") != id { append(mut updated,c.clone()); continue }
+        if listing { answer.push(claim_view(c)); continue }
+        let exact = false
+        let overlaps = string(c,"kind") == "pack"
+        for target in rows(targets,"items") {
+            if same_target(c,target) { exact = true; overlaps = true }
+            if string(target,"kind") == "pack" { overlaps = true }
+        }
+        let mine = string(c,"owner") == owner
+        if !mine && !release && overlaps {
+            let details = project(c,"owner note until=expiresAt kind id")
+            fail Problem { code:"claimed",message:"Claimed by ${string(c,"owner")} ${string(c,"note")}",details:.Some(move details) }
+        }
+        if mine && ((release && (exact || rows(targets,"items").is_empty())) || (take && exact)) {
+            dirty = true
+            removed += 1
+            continue
+        }
+        let record = c.clone()
+        if mine && overlaps && !release { put(mut record,"until",text(until)); dirty = true }
+        append(mut updated,move record)
+    }
+    if listing { return page(answer,0,"claim list") }
+    if take {
+        for t in rows(targets,"items") {
+            let entry = t.clone()
+            put(mut entry,"until",text(until))
+            maybe(mut entry,"note",field(input,"note"))
+            answer.push(entry.clone())
+            put(mut entry,"owner",text(owner))
+            put(mut entry,"pack",pack.clone())
+            append(mut updated,move entry)
+        }
+    }
+    if take || dirty {
+        directory("$root/work")?
+        save_json(path,items_result(move updated))?
+    }
+    if release {
+        let out = object()
+        put(mut out,"released",num(removed))
+        return out
+    }
+    page(answer,0,"claim list")
+}

@@ -1,0 +1,101 @@
+namespace automodel
+
+fn clip_length(doc: std.json.Value,clip: std.json.Value,bin: [u8]) -> f64 fails { Problem } {
+    let seconds=0.0f64
+    for s in rows(clip,"samplers") {
+        let times=stream(doc,bin,index_of(s,"input"))?
+        if times.count==0 { fail damaged("Clip times") }
+        seconds=std.num.max(seconds,component(bin,times,times.count-1,0))
+    }
+    seconds
+}
+
+fn channel_value(doc: std.json.Value,s: std.json.Value,bin: [u8],time: f64,rotation: bool,morph: bool=false) -> std.json.Value fails { Problem } {
+    let times=stream(doc,bin,index_of(s,"input"))?
+    let track=stream(doc,bin,index_of(s,"output"))?
+    let mode=string(s,"interpolation","LINEAR")
+    let cubic=mode=="CUBICSPLINE"
+    let samples=times.count*(if cubic { 3u64 } else { 1u64 })
+    if samples==0 || track.count==0 || track.count%samples!=0 || track.lanes!=(if morph { 1u64 } else if rotation { 4u64 } else { 3u64 }) { fail damaged("Clip keyframes") }
+    let width=track.count/samples
+    if !morph && width!=1 { fail damaged("Clip channels") }
+    let lo=0u64
+    let hi=times.count
+    while lo+1<hi {
+        let mid=(lo+hi)/2
+        if component(bin,times,mid,0)<=time { lo=mid } else { hi=mid }
+    }
+    hi=std.num.min(hi,times.count-1)
+    let start=component(bin,times,lo,0)
+    let dt=component(bin,times,hi,0)-start
+    let t=if dt<=0.0 || mode=="STEP" { 0.0 } else { std.f64.clamp((time-start)/dt,0.0,1.0) }
+    let a=1.0-t
+    let b=t
+    if rotation && !cubic {
+        let dot=0.0f64
+        for j in 0..4 { dot+=component(bin,track,lo,j)*component(bin,track,hi,j) }
+        if std.f64.abs(dot)<0.9995 {
+            let angle=std.f64.acos(std.f64.abs(dot))
+            a=std.f64.sin(a*angle)/std.f64.sin(angle)
+            b=std.f64.sin(b*angle)/std.f64.sin(angle)
+        }
+        if dot<0.0 { b= -b }
+    }
+    let norm=0.0f64
+    let values=Vec.new<f64>()
+    for j in 0..track.lanes*width {
+        let lane=if morph { 0u64 } else { j }
+        let x=lo*width+(if morph { j } else { 0u64 })
+        let y=hi*width+(if morph { j } else { 0u64 })
+        let value=if cubic {
+            let u=1.0-t
+            let first=2*lo*width+x+width
+            let last=2*hi*width+y+width
+            (1.0+2.0*t)*u*u*component(bin,track,first,lane)+t*u*u*dt*component(bin,track,first+width,lane)+
+                t*t*(3.0-2.0*t)*component(bin,track,last,lane)-t*t*u*dt*component(bin,track,last-width,lane)
+        } else { a*component(bin,track,x,lane)+b*component(bin,track,y,lane) }
+        norm+=value*value
+        values.push(value)
+    }
+    if rotation && norm<0.0000001 { fail damaged("Rotation keyframe") }
+    let result=list()
+    for v in values { append(mut result,real(if rotation { v/norm.sqrt() } else { v })) }
+    result
+}
+
+fn sample_pose(bytes: [u8],name: str,seconds: f64,mut motion: Movement) -> Vec<u8> fails { Problem } {
+    let doc=glb_data(bytes)?
+    let start=28+std.bytes.load_u32_le(bytes,12).to_u64()
+    if start>bytes.len() { fail damaged("GLB data") }
+    let bin=bytes[start..]
+    let clip=find_by(rows(doc,"animations"),"name",name) ?? fail missing("No clip $name")
+    let duration=clip_length(doc,clip,bin)?
+    let time=if duration>0.0 && yes(field(clip,"extras"),"loop") { seconds-(seconds/duration).floor()*duration } else { seconds }
+    glb_bytes(pose_nodes(doc,clip,bin,time,mut motion)?,bin)
+}
+
+fn pose_nodes(doc: std.json.Value,clip: std.json.Value,bin: [u8],time: f64,mut motion: Movement) -> std.json.Value fails { Problem } {
+    let tracks=rows(clip,"samplers")
+    let nodes=Vec.new<std.json.Value>()
+    for n in rows(doc,"nodes") { nodes.push(n.clone()) }
+    for c in rows(clip,"channels") {
+        let target=field(c,"target")
+        let node=index_of(target,"node")
+        let key=string(target,"path")
+        let sampler=index_of(c,"sampler")
+        if sampler>=tracks.len() { fail damaged("Animation sampler") }
+        if node>=nodes.len() { continue }
+        if key=="weights" {
+            let weights=channel_value(doc,tracks[sampler],bin,time,false,true)?
+            put(mut nodes[node],"weights",move weights)
+            continue
+        }
+        if key!="rotation" && key!="scale" && key!="translation" { fail damaged("Unknown animation track") }
+        let value=channel_value(doc,tracks[sampler],bin,time,key=="rotation")?
+        put(mut nodes[node],key,move value)
+    }
+    let result=doc.clone()
+    put(mut result,"nodes",array_of(move nodes))
+    measure_motion(mut motion,result)?
+    result
+}

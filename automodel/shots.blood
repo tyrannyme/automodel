@@ -1,0 +1,120 @@
+namespace automodel
+
+fn scene_draw(mut engine: Engine,id: str,mut p: std.json.Value,name: str,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let folder = "${engine.library}/packs/$id"
+    let index = scene_index(p,input)?
+    let s = rows(p,"scenes")[index].clone()
+    let save_shot = name=="scene_shot"
+    let capture = name=="scene_capture"
+    let shots = rows(s,"shots")
+    let at = shots.len()
+    let shot = object()
+    if has(input,"shot") || save_shot {
+        let query = if save_shot { required_string(input,"name")? } else { required_string(input,"shot")? }
+        if save_shot && find_by(shots,"name",query).is_none() {
+            put(mut shot,"id",text(new_id()?))
+            put(mut shot,"name",text(query))
+        } else {
+            at=resolve(shots,query,"shot")?
+            shot=shots[at].clone()
+        }
+    }
+    let w = field(input,"width").as_u64() ?? (field(shot,"width").as_u64() ?? 960)
+    let h = field(input,"height").as_u64() ?? (field(shot,"height").as_u64() ?? 540)
+    let camera = if has(shot,"camera") { field(shot,"camera") } else { field(s,"camera") }
+    if has(input,"film") { put(mut shot,"film",film_settings(s,p,field(input,"film"))?) }
+    if w==0 || h==0 || w>8192 || h>8192 || (has(shot,"film") && (w>1920 || h>1080)) { fail bad("Invalid picture size") }
+    if capture && string(input,"format","png")!="png" {
+        let out=record_movie(engine.library,folder,mut p,s,shot,input,w,h)?
+        light_notes(folder,p,s,mut out)?
+        put(mut p,"updatedAt",text(now()))
+        store_pack(mut engine,id,p)?
+        return out
+    }
+    let data = ViewData {}
+    defer release_view(data)
+    load_view(mut data,folder,p,s)?
+    let edit = input.clone()
+    if name=="scene_ground" { put(mut edit,"view",text("top")) }
+    frame_camera(mut camera,edit,data,w,h)?
+    let out = project(s,"id name")
+    let save_camera = name=="scene_camera" && yes(input,"save",true) && camera!=field(s,"camera")
+    if save_camera { put(mut s,"camera",camera.clone()) }
+    if save_shot {
+        put(mut shot,"camera",camera.clone())
+        put(mut shot,"width",num(w))
+        put(mut shot,"height",num(h))
+        out=project(shot,"id name")
+        put(mut out,"scene",project(s,"id name"))
+        if has(shot,"film") {
+            let film = project(field(shot,"film"),"seconds fps")
+            let frames = (decimal(film,"seconds")*decimal(film,"fps")).round().to_u64()
+            put(mut film,"frames",num(frames))
+            put(mut film,"width",num(w))
+            put(mut film,"height",num(h))
+            put(mut out,"film",move film)
+        }
+        if has(input,"world") {
+            let world = object()
+            put(mut world,"shot",field(shot,"id"))
+            put(mut world,"scene",field(s,"id"))
+            let position = if yes(input,"world") { vector3(0.0,0.0,0.0) } else { field(input,"world") }
+            put(mut world,"at",move position)
+            put(mut out,"world",project(world,"at"))
+            put(mut p,"world",move world)
+        }
+        replace_row(mut s,"shots",at,shot.clone())
+    } else if name=="scene_show" { out=scene_show(folder,p,input)? }
+    else if !capture {
+        let counts = object()
+        put(mut counts,"drawn",num(data.set.items.len()))
+        if data.hidden>0 { put(mut counts,"hidden",num(data.hidden)) }
+        put(mut out,"objects",move counts)
+    }
+    let image_id = new_id()?
+    let dir = if capture { "$folder/captures" } else { "${engine.library}/cache/pictures" }
+    directory(dir)?
+    let path = "$dir/$image_id.png"
+    let bytes = if save_shot && has(shot,"film") {
+        let report=field(out,"film")
+        let preview=film_sheet(mut data,folder,p,s,shot,w,h,mut report)?
+        put(mut out,"film",move report)
+        preview
+    } else { draw_png(data,camera,field(s,"look"),w,h)? }
+    if capture {
+        let record = object()
+        put(mut record,"id",text(image_id))
+        put(mut record,"createdAt",text(now()))
+        put(mut record,"scene",field(s,"id"))
+        put(mut record,"name",text(string(shot,"name",string(s,"name"))))
+        maybe(mut record,"shot",field(shot,"id"))
+        out=project(record,"id")
+        put(mut out,"type",text("png"))
+        light_notes(folder,p,s,mut out)?
+        put(mut out,"scene",project(s,"id name"))
+        if has(shot,"id") { put(mut out,"shot",project(shot,"id name")) }
+        put(mut out,"file",text(path))
+        let count = rows(p,"captures").len()
+        replace_row(mut p,"captures",count,move record)
+        if has(input,"to") {
+            let dest = output_file(input,if has(shot,"name") { "${string(s,"name")}-${string(shot,"name")}" } else { string(s,"name") },"png")?
+            if present(dest)? && !yes(input,"overwrite") { fail Problem { code:"conflict",message:"File already exists" } }
+            directory(std.path.parent_in(std.path.host_flavor(),dest) ?? ".")?
+            save(dest,bytes)?
+            put(mut out,"written",text(dest))
+        }
+    }
+    save(path,bytes)?
+    if name!="scene_show" {
+        put(mut out,"width",num(w))
+        put(mut out,"height",num(h))
+        put(mut out,"camera",move camera)
+    }
+    images(mut out,path)
+    if save_camera || save_shot || capture {
+        replace_row(mut p,"scenes",index,move s)
+        put(mut p,"updatedAt",text(now()))
+        store_pack(mut engine,id,p)?
+    }
+    out
+}

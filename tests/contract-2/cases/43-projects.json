@@ -1,0 +1,1184 @@
+[
+  {
+    "name": "many packs in a project",
+    "steps": [
+      {
+        "run": ["pack", "create", "Crates"],
+        "save": {
+          "crates": "id"
+        }
+      },
+      {
+        "run": ["pack", "create", "Barrels"]
+      },
+      {
+        "run": ["pack", "create", "Carts"]
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 3,
+          "unsorted": 3,
+          "projects": "<none>"
+        },
+        "save": {
+          "then": "items.2.updatedAt"
+        }
+      },
+      {
+        "run": ["pack", "sort", "Crates", "Barrels", "--project", "Harbour"],
+        "error": "not_found",
+        "next": "re:^automodel pack sort .*--new-project"
+      },
+      {
+        "run": ["pack", "sort", "Crates", "Barels", "--project", "Harbour", "--new-project"],
+        "error": "not_found"
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "unsorted": 3
+        }
+      },
+      {
+        "run": ["pack", "sort", "Crates", "Barrels", "--project", "Harbour", "--new-project"],
+        "out": {
+          "changed": 2,
+          "project": {
+            "name": "Harbour"
+          },
+          "front": "<none>",
+          "sort": "<id>",
+          "next": "re:pack unsort"
+        },
+        "save": {
+          "sort": "sort",
+          "harbour": "project.id"
+        },
+        "files": {
+          "${library}/packs/${crates}/pack.json": {
+            "json": {
+              "project": "<text>",
+              "updatedAt": "${then}"
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "sort", "crates", "--project", "harbour", "--new-project"],
+        "out": {
+          "changed": 0,
+          "project": {
+            "id": "${harbour}"
+          },
+          "sort": "<none>",
+          "next": "<none>"
+        }
+      },
+      {
+        "run": ["pack", "sort", "Carts", "--project", "null"],
+        "out": {
+          "changed": 1,
+          "project": "<none>"
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 3,
+          "unsorted": "<none>",
+          "projects": [
+            {
+              "id": "${harbour}",
+              "name": "Harbour",
+              "packs": 2
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "list", "--project", "harbour"],
+        "out": {
+          "total": 2,
+          "items": [
+            {
+              "project": "Harbour"
+            },
+            {
+              "project": "Harbour"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "list", "--project", "null"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "name": "Carts",
+              "project": "<none>"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "show", "Crates"],
+        "out": {
+          "project": {
+            "id": "${harbour}",
+            "name": "Harbour"
+          }
+        }
+      },
+      {
+        "run": ["pack", "unsort"],
+        "out": {
+          "changed": 1,
+          "kept": "<none>"
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "unsorted": 1
+        }
+      },
+      {
+        "run": ["pack", "sort", "Barrels", "--project", "null"],
+        "out": {
+          "changed": 1
+        }
+      },
+      {
+        "run": ["pack", "unsort", "${sort}"],
+        "out": {
+          "changed": 1,
+          "kept": 1
+        },
+        "files": {
+          "${library}/packs/${crates}/pack.json": {
+            "json": {
+              "project": "<none>",
+              "updatedAt": "${then}"
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "unsort", "${sort}", "--again"],
+        "out": {
+          "changed": 1
+        }
+      },
+      {
+        "run": ["pack", "create", "Boats", "--project", "Harbour"],
+        "out": {
+          "project": {
+            "name": "Harbour"
+          }
+        }
+      },
+      {
+        "run": ["pack", "create", "Lamps", "--project", "Squares"],
+        "error": "not_found",
+        "next": "re:--new-project"
+      },
+      {
+        "run": ["pack", "sort", "Crates"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["pack", "sort", "Crates", "--project", "Harbour", "--front"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["pack", "sort", "Crates", "Boats", "--front"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["pack", "unsort", "00000009-0000-4000-8000-000000000009"],
+        "error": "not_found"
+      }
+    ]
+  },
+  {
+    "name": "the folder decides the project",
+    "steps": [
+      {
+        "write": {
+          "harbour/carts/deep/notes.txt": "Wheels.\n",
+          "elsewhere/notes.txt": "Nothing.\n"
+        }
+      },
+      {
+        "run": ["project", "list"],
+        "out": {
+          "total": 0
+        }
+      },
+      {
+        "run": ["project", "set", "Lamps", "--folder", "null"],
+        "out": {
+          "name": "Lamps",
+          "packs": 0,
+          "folders": "<none>"
+        }
+      },
+      {
+        "run": ["project", "set", "Harbour"],
+        "cwd": "harbour",
+        "out": {
+          "id": "<text>",
+          "name": "Harbour",
+          "packs": 0,
+          "folders": {
+            "$count": 1
+          }
+        },
+        "save": {
+          "harbour": "id"
+        }
+      },
+      {
+        "run": ["pack", "create", "Crates"],
+        "cwd": "harbour",
+        "out": {
+          "project": {
+            "id": "${harbour}",
+            "name": "Harbour"
+          }
+        }
+      },
+      {
+        "run": ["pack", "create", "Barrels"],
+        "cwd": "harbour/carts/deep",
+        "out": {
+          "project": {
+            "name": "Harbour"
+          }
+        }
+      },
+      {
+        "run": ["project", "set", "Carts", "--folder", "harbour/carts"],
+        "out": {
+          "name": "Carts",
+          "packs": 0,
+          "folders": {
+            "$count": 1
+          }
+        }
+      },
+      {
+        "run": ["pack", "create", "Wheels"],
+        "cwd": "harbour/carts/deep",
+        "out": {
+          "project": {
+            "name": "Carts"
+          }
+        }
+      },
+      {
+        "run": ["pack", "create", "Loose", "--project", "null"],
+        "cwd": "harbour/carts",
+        "out": {
+          "project": "<none>"
+        }
+      },
+      {
+        "run": ["pack", "create", "Lanterns", "--project", "harbour"],
+        "cwd": "elsewhere",
+        "out": {
+          "project": {
+            "name": "Harbour"
+          }
+        }
+      },
+      {
+        "run": ["pack", "create", "Nets"],
+        "cwd": "elsewhere",
+        "out": {
+          "project": "<none>"
+        }
+      },
+      {
+        "run": ["project", "set", "harbour"],
+        "cwd": "harbour/carts",
+        "out": {
+          "id": "${harbour}",
+          "folders": {
+            "$count": 2
+          }
+        }
+      },
+      {
+        "run": ["project", "set", "Carts"],
+        "cwd": "harbour/carts",
+        "out": {
+          "name": "Carts",
+          "packs": 1,
+          "folders": {
+            "$count": 1
+          }
+        }
+      },
+      {
+        "write": {
+          "../projects.json": {
+            "set": {
+              "projects.2.folder_by": ["person"]
+            }
+          }
+        }
+      },
+      {
+        "run": ["project", "set", "harbour"],
+        "cwd": "harbour/carts",
+        "error": "conflict"
+      },
+      {
+        "run": ["project", "set", "Everything", "--folder", ".."],
+        "error": "bad_input"
+      },
+      {
+        "run": ["project", "set", "Boats", "--folder", "boats"],
+        "error": "not_found"
+      },
+      {
+        "run": ["project", "set", "HARBOUR"],
+        "cwd": "harbour",
+        "out": {
+          "id": "${harbour}",
+          "name": "Harbour",
+          "packs": 3,
+          "folders": {
+            "$count": 1
+          }
+        }
+      },
+      {
+        "run": ["project", "rename", "harbour", "Old harbour"],
+        "out": {
+          "id": "${harbour}",
+          "name": "Old harbour",
+          "packs": 3,
+          "folders": {
+            "$count": 1
+          }
+        }
+      },
+      {
+        "run": ["project", "rename", "Carts", "old HARBOUR"],
+        "error": "conflict"
+      },
+      {
+        "run": ["project", "rename", "Boats", "Ships"],
+        "error": "not_found"
+      },
+      {
+        "run": ["project", "list"],
+        "out": {
+          "total": 3,
+          "items": [
+            {
+              "name": "Old harbour",
+              "packs": 3,
+              "folders": {
+                "$count": 1
+              }
+            },
+            {
+              "name": "Carts",
+              "packs": 1,
+              "folders": {
+                "$count": 1
+              }
+            },
+            {
+              "name": "Lamps",
+              "packs": 0
+            }
+          ]
+        }
+      },
+      {
+        "run": ["project", "list", "har"],
+        "out": {
+          "total": 1
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 6,
+          "unsorted": 1
+        }
+      },
+      {
+        "run": ["pack", "list", "--project", "Old harbour"],
+        "out": {
+          "total": 3
+        }
+      },
+      {
+        "run": ["pack", "create", "Ropes"],
+        "cwd": "harbour",
+        "out": {
+          "project": {
+            "id": "${harbour}",
+            "name": "Old harbour"
+          }
+        }
+      },
+      {
+        "run": ["pack", "sort", "Wheels", "--project", "null"],
+        "out": {
+          "changed": 1,
+          "project": "<none>"
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "projects": [
+            {
+              "id": "${harbour}",
+              "packs": 4
+            }
+          ]
+        }
+      },
+      {
+        "run": ["project", "list", "Carts"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "name": "Carts",
+              "packs": 0,
+              "folders": {
+                "$count": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "unsort"],
+        "out": {
+          "changed": 1
+        }
+      },
+      {
+        "run": ["project", "list", "Carts"],
+        "out": {
+          "items": [
+            {
+              "name": "Carts",
+              "packs": 1
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a project deleted for all tools, and put back",
+    "steps": [
+      {
+        "write": {
+          "harbour/notes.txt": "Boats.\n"
+        }
+      },
+      {
+        "run": ["project", "put-back"],
+        "error": "not_found"
+      },
+      {
+        "run": ["project", "set", "Harbour"],
+        "cwd": "harbour",
+        "save": {
+          "harbour": "id"
+        }
+      },
+      {
+        "run": ["pack", "create", "Crates"],
+        "cwd": "harbour",
+        "out": {
+          "project": {
+            "id": "${harbour}"
+          }
+        }
+      },
+      {
+        "run": ["project", "remove", "harbour"],
+        "out": {
+          "project": {
+            "id": "${harbour}",
+            "name": "Harbour"
+          },
+          "packs": 1,
+          "notes": ["<text>"],
+          "next": "re:^automodel project put-back"
+        },
+        "save": {
+          "next": "next"
+        }
+      },
+      {
+        "run": ["project", "list"],
+        "out": {
+          "total": 0
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "unsorted": 1,
+          "projects": "<none>",
+          "items": [
+            {
+              "name": "Crates",
+              "project": "<none>"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "create", "Nets"],
+        "cwd": "harbour",
+        "out": {
+          "project": "<none>"
+        }
+      },
+      {
+        "run": ["project", "remove", "Harbour"],
+        "error": "not_found"
+      },
+      {
+        "run": ["project", "set", "Squares", "--folder", "null"]
+      },
+      {
+        "run": "${next}",
+        "out": {
+          "id": "${harbour}",
+          "name": "Harbour",
+          "packs": 1,
+          "folders": {
+            "$count": 1
+          }
+        }
+      },
+      {
+        "run": ["project", "list"],
+        "out": {
+          "total": 2
+        }
+      },
+      {
+        "run": ["pack", "show", "Crates"],
+        "out": {
+          "project": {
+            "id": "${harbour}",
+            "name": "Harbour"
+          }
+        }
+      },
+      {
+        "run": ["project", "put-back"],
+        "error": "not_found"
+      },
+      {
+        "run": ["project", "remove", "Harbour"]
+      },
+      {
+        "run": ["project", "set", "HARBOUR", "--folder", "null"]
+      },
+      {
+        "run": ["project", "put-back", "Harbour"],
+        "error": "conflict"
+      }
+    ]
+  },
+  {
+    "name": "older copies behind their pack",
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 3,
+          "items": {
+            "$has": [
+              {
+                "id": "00000003-0000-4000-8000-000000000001",
+                "older": 1,
+                "olderOf": "<none>"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["pack", "list", "--older"],
+        "out": {
+          "total": 4,
+          "items": {
+            "$has": [
+              {
+                "id": "00000004-0000-4000-8000-000000000001",
+                "olderOf": {
+                  "id": "00000003-0000-4000-8000-000000000001",
+                  "name": "A new pack"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["pack", "list", "before the lid"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "id": "00000004-0000-4000-8000-000000000001",
+              "olderOf": {
+                "id": "00000003-0000-4000-8000-000000000001"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "show", "00000004-0000-4000-8000-000000000001"],
+        "out": {
+          "name": "A new pack (before the lid)",
+          "olderOf": {
+            "id": "00000003-0000-4000-8000-000000000001"
+          },
+          "models": {
+            "total": 1
+          }
+        }
+      },
+      {
+        "run": ["pack", "sort", "A new pack", "--older-of", "A new pack"],
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "pack",
+          "sort",
+          "00000004-0000-4000-8000-000000000001",
+          "--project",
+          "Harbour",
+          "--new-project"
+        ],
+        "out": {
+          "changed": 1,
+          "project": {
+            "name": "Harbour"
+          }
+        },
+        "save": {
+          "harbour": "project.id"
+        },
+        "files": {
+          "${library}/packs/00000003-0000-4000-8000-000000000001/pack.json": {
+            "json": {
+              "project": "<text>"
+            }
+          },
+          "${library}/packs/00000004-0000-4000-8000-000000000001/pack.json": {
+            "json": {
+              "project": "<none>",
+              "olderOf": "00000003-0000-4000-8000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "sort", "00000004-0000-4000-8000-000000000001", "--front"],
+        "out": {
+          "changed": 2,
+          "front": {
+            "id": "00000004-0000-4000-8000-000000000001"
+          }
+        },
+        "files": {
+          "${library}/packs/00000004-0000-4000-8000-000000000001/pack.json": {
+            "json": {
+              "project": "${harbour}",
+              "olderOf": "<none>"
+            }
+          },
+          "${library}/packs/00000003-0000-4000-8000-000000000001/pack.json": {
+            "json": {
+              "project": "<none>",
+              "olderOf": "00000004-0000-4000-8000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "unsort"],
+        "out": {
+          "changed": 2
+        },
+        "files": {
+          "${library}/packs/00000004-0000-4000-8000-000000000001/pack.json": {
+            "json": {
+              "project": "<none>",
+              "olderOf": "00000003-0000-4000-8000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "run": [
+          "pack",
+          "sort",
+          "An older pack",
+          "--older-of",
+          "00000004-0000-4000-8000-000000000001"
+        ],
+        "out": {
+          "changed": 1,
+          "front": {
+            "id": "00000003-0000-4000-8000-000000000001"
+          }
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 2,
+          "items": {
+            "$has": [
+              {
+                "id": "00000003-0000-4000-8000-000000000001",
+                "older": 2
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["pack", "sort", "00000004-0000-4000-8000-000000000001", "--older-of", "null"],
+        "out": {
+          "changed": 1,
+          "front": "<none>"
+        },
+        "files": {
+          "${library}/packs/00000004-0000-4000-8000-000000000001/pack.json": {
+            "json": {
+              "project": "${harbour}",
+              "olderOf": "<none>"
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "sort", "00000004-0000-4000-8000-000000000001", "--older-of", "A new pack"],
+        "out": {
+          "changed": 1
+        }
+      },
+      {
+        "run": ["pack", "delete", "A new pack", "--confirm", "A new pack"],
+        "out": {
+          "front": {
+            "name": "<text>"
+          }
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 2,
+          "items": {
+            "$has": [
+              {
+                "older": 1,
+                "project": "Harbour"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a conversion sorts what it brings",
+    "steps": [
+      {
+        "write": {
+          "old": {
+            "copy": "fixtures/format"
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000001": {
+            "copy": "fixtures/format/packs-data/packs/00000001-0000-4000-8000-000000000001"
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000002": {
+            "copy": "fixtures/format/packs-data/packs/00000001-0000-4000-8000-000000000001"
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000003": {
+            "copy": "fixtures/format/packs-data/packs/00000001-0000-4000-8000-000000000001"
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000004": {
+            "copy": "fixtures/format/packs-data/packs/00000001-0000-4000-8000-000000000001"
+          }
+        }
+      },
+      {
+        "write": {
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000001/pack.json": {
+            "set": {
+              "id": "00000009-0000-4000-8000-000000000001"
+            }
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000002/pack.json": {
+            "set": {
+              "id": "00000009-0000-4000-8000-000000000002",
+              "name": "Harbour: stalls",
+              "createdAt": "2026-01-05T00:00:00.000Z"
+            }
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000003/pack.json": {
+            "set": {
+              "id": "00000009-0000-4000-8000-000000000003",
+              "name": "harbour - boats",
+              "createdAt": "2026-01-06T00:00:00.000Z"
+            }
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000004/pack.json": {
+            "set": {
+              "id": "00000009-0000-4000-8000-000000000004",
+              "name": "every FIELD",
+              "createdAt": "2026-01-07T00:00:00.000Z"
+            }
+          }
+        }
+      },
+      {
+        "run": ["library", "convert", "old/packs-data"],
+        "out": {
+          "packs": 6,
+          "older": 1,
+          "projects": [
+            {
+              "name": "re:^[Hh]arbour$",
+              "packs": 2
+            }
+          ],
+          "sort": "<id>"
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 5,
+          "unsorted": 3,
+          "items": {
+            "$has": [
+              {
+                "id": "00000001-0000-4000-8000-000000000001",
+                "older": 1,
+                "release": "1.0",
+                "name": "Every field"
+              },
+              {
+                "id": "00000009-0000-4000-8000-000000000002",
+                "project": "re:^[Hh]arbour$"
+              },
+              {
+                "id": "00000009-0000-4000-8000-000000000003",
+                "project": "re:^[Hh]arbour$"
+              },
+              {
+                "id": "00000009-0000-4000-8000-000000000004",
+                "project": "<none>",
+                "name": "every FIELD"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["pack", "show", "Every field"],
+        "error": "ambiguous"
+      },
+      {
+        "run": ["pack", "unsort"],
+        "out": {
+          "changed": 3
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 6,
+          "unsorted": 6,
+          "items": {
+            "$has": [
+              {
+                "id": "00000009-0000-4000-8000-000000000001",
+                "name": "Every field",
+                "olderOf": "<none>"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["library", "convert", "old/packs-data"],
+        "out": {
+          "packs": 0,
+          "sort": "<none>"
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 6
+        }
+      }
+    ]
+  },
+  {
+    "name": "a conversion groups packs with a spaced bullet in their names",
+    "steps": [
+      {
+        "write": {
+          "old": {
+            "copy": "fixtures/format"
+          }
+        }
+      },
+      {
+        "write": {
+          "old/packs-data/packs/00000001-0000-4000-8000-000000000001/pack.json": {
+            "set": {
+              "name": "Harbour • Boats"
+            }
+          },
+          "old/packs-data/packs/00000002-0000-4000-8000-000000000001/pack.json": {
+            "set": {
+              "name": "Harbour • Lights"
+            }
+          }
+        }
+      },
+      {
+        "run": ["library", "convert", "old/packs-data"],
+        "out": {
+          "packs": 2,
+          "projects": [
+            {
+              "name": "Harbour",
+              "packs": 2
+            }
+          ],
+          "sort": "<id>"
+        }
+      },
+      {
+        "run": ["pack", "list", "--project", "Harbour"],
+        "out": {
+          "total": 2,
+          "items": {
+            "$has": [
+              {
+                "name": "Harbour • Boats",
+                "project": "Harbour"
+              },
+              {
+                "name": "Harbour • Lights",
+                "project": "Harbour"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["pack", "unsort"],
+        "out": {
+          "changed": 2
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 2,
+          "unsorted": 2
+        }
+      }
+    ]
+  },
+  {
+    "name": "a conversion groups packs by their first two words",
+    "steps": [
+      {
+        "write": {
+          "old": {
+            "copy": "fixtures/format"
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000001": {
+            "copy": "fixtures/format/packs-data/packs/00000002-0000-4000-8000-000000000001"
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000002": {
+            "copy": "fixtures/format/packs-data/packs/00000002-0000-4000-8000-000000000001"
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000003": {
+            "copy": "fixtures/format/packs-data/packs/00000002-0000-4000-8000-000000000001"
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000004": {
+            "copy": "fixtures/format/packs-data/packs/00000002-0000-4000-8000-000000000001"
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000005": {
+            "copy": "fixtures/format/packs-data/packs/00000002-0000-4000-8000-000000000001"
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000006": {
+            "copy": "fixtures/format/packs-data/packs/00000002-0000-4000-8000-000000000001"
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000007": {
+            "copy": "fixtures/format/packs-data/packs/00000002-0000-4000-8000-000000000001"
+          }
+        }
+      },
+      {
+        "write": {
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000001/pack.json": {
+            "set": {
+              "id": "00000009-0000-4000-8000-000000000001",
+              "name": "harbour-crane",
+              "createdAt": "2026-02-01T00:00:00.000Z"
+            }
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000002/pack.json": {
+            "set": {
+              "id": "00000009-0000-4000-8000-000000000002",
+              "name": "harbour-crane-hooks",
+              "createdAt": "2026-02-02T00:00:00.000Z"
+            }
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000003/pack.json": {
+            "set": {
+              "id": "00000009-0000-4000-8000-000000000003",
+              "name": "Harbour Crane at night",
+              "createdAt": "2026-02-03T00:00:00.000Z"
+            }
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000004/pack.json": {
+            "set": {
+              "id": "00000009-0000-4000-8000-000000000004",
+              "name": "Build and Play",
+              "createdAt": "2026-02-04T00:00:00.000Z"
+            }
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000005/pack.json": {
+            "set": {
+              "id": "00000009-0000-4000-8000-000000000005",
+              "name": "Build and Save",
+              "createdAt": "2026-02-05T00:00:00.000Z"
+            }
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000006/pack.json": {
+            "set": {
+              "id": "00000009-0000-4000-8000-000000000006",
+              "name": "build and see",
+              "createdAt": "2026-02-06T00:00:00.000Z"
+            }
+          },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000007/pack.json": {
+            "set": {
+              "id": "00000009-0000-4000-8000-000000000007",
+              "name": "old-mill-wheel",
+              "createdAt": "2026-02-07T00:00:00.000Z"
+            }
+          }
+        }
+      },
+      {
+        "run": ["project", "set", "Old Mill", "--folder", "null"],
+        "save": {
+          "mill": "id"
+        }
+      },
+      {
+        "run": ["library", "convert", "old/packs-data"],
+        "out": {
+          "packs": 9,
+          "older": "<none>",
+          "projects": {
+            "$has": [
+              {
+                "name": "Harbour Crane",
+                "packs": 3
+              },
+              {
+                "id": "${mill}",
+                "name": "Old Mill",
+                "packs": 1
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 9,
+          "unsorted": 5,
+          "projects": {
+            "$count": 2
+          }
+        }
+      },
+      {
+        "run": ["pack", "list", "--project", "harbour crane"],
+        "out": {
+          "total": 3,
+          "items": {
+            "$has": [
+              {
+                "name": "harbour-crane"
+              },
+              {
+                "name": "harbour-crane-hooks"
+              },
+              {
+                "name": "Harbour Crane at night"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["pack", "list", "--project", "null"],
+        "out": {
+          "total": 5
+        }
+      },
+      {
+        "run": ["pack", "unsort"],
+        "out": {
+          "changed": 4
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "unsorted": 9
+        }
+      }
+    ]
+  }
+]

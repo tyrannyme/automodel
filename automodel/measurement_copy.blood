@@ -1,0 +1,103 @@
+namespace automodel
+
+// The helper reads PNGs. Point it back to the original compressed views
+// for any image the script carries through unchanged.
+fn script_model(mut job: std.json.Value,glb: [u8],key: str) fails { Problem } {
+    let originals=list()
+    let prepared=script_copy(glb,mut originals)?
+    if prepared.is_empty() {
+        put(mut job,key,text(std.enc.base64_str(glb,.Standard)))
+        return
+    }
+    if key=="change" { maybe(mut job,"originalImages",move originals) }
+    put(mut job,key,text(std.enc.base64_str(prepared,.Standard)))
+}
+
+// A scratch GLB for the PNG-only reader. Keep existing views in place:
+// geometry and several images can share the same binary buffer.
+fn measurement_copy(glb: [u8]) -> Vec<u8> fails { Problem } {
+    let unused=list()
+    script_copy(glb,mut unused)?
+}
+
+fn script_image(mut views: std.json.Value,mut bin: std.bytes.Bytes,data: [u8]) -> u64 {
+    while bin.len()%4!=0 { bin.push_byte(0) }
+    let view=object()
+    put(mut view,"buffer",num(0))
+    put(mut view,"byteOffset",num(bin.len()))
+    put(mut view,"byteLength",num(data.len()))
+    let index=views.len()
+    append(mut views,move view)
+    bin.push_bytes(data)
+    index
+}
+
+fn script_copy(glb: [u8],mut originals: std.json.Value) -> Vec<u8> fails { Problem } {
+    let doc=glb_data(glb)?
+    let start=28+std.bytes.load_u32_le(glb,12).to_u64()
+    let bin=std.bytes.Bytes.new()
+    let views=field(doc,"bufferViews")
+    let images=list()
+    for img in rows(doc,"images") {
+        let entry=img.clone()
+        let name=string(img,"name","image ${images.len()+1}")
+        let data=Vec.new<u8>()
+        if has(img,"uri") {
+            if start>glb.len() { fail damaged("Picture $name needs an embedded buffer") }
+            let (mime,bytes)=inline_image(string(img,"uri"))?
+            data=move bytes
+            if bin.len()==0 { bin.push_bytes(glb[start..]) }
+            drop_key(mut entry,"uri")
+            put(mut entry,"mimeType",text(mime))
+            put(mut entry,"bufferView",num(script_image(mut views,mut bin,data)))
+        }
+        let mime=string(entry,"mimeType")
+        if mime!="image/jpeg" && mime!="image/webp" { append(mut images,move entry); continue }
+        let at=index_of(entry,"bufferView")
+        let ref=project(entry,"bufferView mimeType")
+        put(mut ref,"image",num(images.len()))
+        append(mut originals,move ref)
+        let pixels=if has(img,"uri") { image.decode(data,image.Caps {}) ?? fail failed("Could not decode picture $name ($mime)") }
+        else {
+            let original=rows(doc,"bufferViews")
+            if at>=original.len() || start>glb.len() { fail damaged("Picture $name needs an embedded buffer") }
+            let offset=field(original[at],"byteOffset").as_u64() ?? 0
+            let count=index_of(original[at],"byteLength")
+            if offset>glb.len()-start || count>glb.len()-start-offset { fail damaged("Picture $name has an invalid length") }
+            image.decode(glb[start+offset..start+offset+count],image.Caps {}) ?? fail failed("Could not decode picture $name ($mime)")
+        }
+        let png=image.png_encode(pixels) ?? fail failed("Could not prepare picture $name for a script")
+        if bin.len()==0 { bin.push_bytes(glb[start..]) }
+        put(mut entry,"mimeType",text("image/png"))
+        put(mut entry,"bufferView",num(script_image(mut views,mut bin,png)))
+        append(mut images,move entry)
+    }
+    if bin.len()==0 { return [] }
+    let textures=list()
+    for texture in rows(doc,"textures") {
+        let item=texture.clone()
+        let extensions=field(item,"extensions")
+        if has(extensions,"EXT_texture_webp") {
+            put(mut item,"source",num(texture_source(item)))
+            drop_key(mut extensions,"EXT_texture_webp")
+            drop_key(mut item,"extensions")
+            maybe(mut item,"extensions",move extensions)
+        }
+        append(mut textures,move item)
+    }
+    for key in ["extensionsUsed","extensionsRequired"] {
+        let kept=list()
+        for ext in rows(doc,key) {
+            if ext.as_str()!=.Some("EXT_texture_webp") { append(mut kept,ext.clone()) }
+        }
+        drop_key(mut doc,key)
+        maybe(mut doc,key,move kept)
+    }
+    let buffer=object()
+    put(mut buffer,"byteLength",num(bin.len()))
+    replace_row(mut doc,"buffers",0,move buffer)
+    put(mut doc,"bufferViews",move views)
+    put(mut doc,"images",move images)
+    maybe(mut doc,"textures",move textures)
+    glb_bytes(doc,bin.into_vec())
+}

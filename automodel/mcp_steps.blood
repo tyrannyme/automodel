@@ -1,0 +1,67 @@
+namespace automodel
+
+// Only adapt directions the engine supplies. A checkpoint's next steps, for
+// instance, are the caller's text and must be returned verbatim.
+fn mcp_page(mut value: std.json.Value,name: str,start: u64) {
+    if !string(value,"next").starts_with("$COMMAND ") || !has(value,"total") { return }
+    let at=start+rows(value,"items").len()
+    let step=if name=="scene_show" { "Use scene_show with query or objects to narrow the scene." }
+        else { "Repeat $name with the same filters and from: $at." }
+    put(mut value,"next",text(step))
+}
+
+fn mcp_steps(mut out: std.json.Value,name: str,input: std.json.Value) {
+    if has(out,"error") || has(out,"job") { return }
+    let pack=quoted(string(input,"pack"))
+    if name=="sky_list" || name=="palette_list" || name=="pack_notes" {
+        if has(out,"next") { put(mut out,"next",text("Use pack_show with a query to narrow the results.")) }
+    } else if name.ends_with("_list") || name=="study_search" || name=="effects_show" {
+        mcp_page(mut out,name,offset(input))
+    }
+    if name=="pack_create" {
+        let id=quoted(string(out,"id"))
+        if has(out,"next") { put(mut out,"next",text("pack_show { pack: $id, fullStyle: true }")) }
+    }
+    if name=="pack_status" || name=="pack_create" || name=="pack_edit" {
+        let release=field(out,"release")
+        if has(release,"next") {
+            put(mut release,"next",text(check_again(string(out,"id"),true)))
+            put(mut out,"release",move release)
+        }
+    }
+    if name=="pack_remove" && has(out,"id") {
+        put(mut out,"next",text("pack_put_back { pack: $pack, removal: ${field(out,"id")} }"))
+    }
+    if name.starts_with("remark_") && has(field(out,"remark"),"next") {
+        let r=field(out,"remark")
+        put(mut r,"next",text("Use remark_answer with remark ${field(r,"id")} and your text."))
+        put(mut out,"remark",move r)
+    }
+    if name=="model_show" && yes(input,"history") && rows(out,"items").len()==1 {
+        let item=rows(out,"items")[0].clone()
+        let history=field(item,"history")
+        if has(history,"next") {
+            mcp_page(mut history,name,offset(input))
+            put(mut item,"history",move history)
+            replace_row(mut out,"items",0,move item)
+        }
+    }
+    if name=="scene_show" || name=="scene_arrange" {
+        for key in ["objects","byModel","created"] {
+            if !has(field(out,key),"next") { continue }
+            let data=field(out,key)
+            mcp_page(mut data,"scene_show",0)
+            put(mut out,key,move data)
+        }
+    }
+    if name=="polyhaven_search" && has(out,"next") {
+        put(mut out,"next",text("Use polyhaven_download with the chosen id and type."))
+    }
+    if name=="reference_read" && string(out,"next").starts_with("$COMMAND ") {
+        let items=rows(out,"items")
+        if !items.is_empty() {
+            let page=index_of(items[items.len()-1],"page")+1
+            put(mut out,"next",text("Repeat reference_read with the same filters and page: $page."))
+        }
+    }
+}

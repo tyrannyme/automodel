@@ -8,9 +8,9 @@
   at one end, on its centre line; a floor, which turns in place, has it
   in the middle. Quarter turns then land on the grid again. The origin of your script is the pivot.
 - Declare both, so the checks measure every build:
-  `acceptance: { grid: { x: 2, z: 2.4 }, pivot: { x: "min", y: "center", reason: "Starts at a grid point" } }`.
-  Here z is up, as in every `acceptance`. Leave an axis out of `grid` if the piece must overhang there.
-  A piece with something on one side only, such as shutters, is off centre there: give it `y: "any"`.
+  `acceptance: { grid: { x: 2, y: 2.4 }, pivot: { x: "min", reason: "Starts at a grid point" } }`.
+  What a pivot leaves out is the bottom centre. Leave an axis out of `grid` if the piece must overhang there.
+  A piece with something on one side only, such as shutters, is off centre there: give it `z: "any"`.
 - Make each piece a model of its own, from one module: then each is checked against the grid. A kit in one file, as in
   Flesh's guide, shares one picture and draws faster, but only its size as a whole is checked. A scene places a
   piece of it with `part`.
@@ -97,11 +97,11 @@ without: turn the node, and say in the brief which way and how far. In an FBX wi
 `socket(place, out)` says which way its front looks: for the right end of a fence `[1, 0, 0]`. Names are
 lower-case words, numbers and a side at the end, such as `socket_end_L`. List them in `requiredParts`.
 
-In a scene, `{"modelId":"Lamp","attach":{"to":"<object ID>","spot":"socket_lamp"}}` hangs the lamp there, its origin on the
+In a scene, `{"model":"Lamp","attach":{"to":"<object ID>","spot":"socket_lamp"}}` hangs the lamp there, its origin on the
 spot and its axes along the spot's. With `"with":"socket_base"`, a spot of the lamp meets it instead, the two face to face.
 Moving the lamp detaches it.
 
-For a whole run, save these arrays as `run.json` and run `catkit scene arrange Yard --arrays @run.json --pack Garden`.
+For a whole run, save these arrays as `run.json` and run `automodel scene arrange Yard --arrays @run.json --pack Garden`.
 
 ```json
 [
@@ -112,17 +112,17 @@ For a whole run, save these arrays as `run.json` and run `catkit scene arrange Y
     "with": "socket_end_L",
     "count": 4,
     "run": [
-      { "modelId": "Fence", "count": 3 },
-      { "modelId": "Corner", "count": 1 }
+      { "model": "Fence", "count": 3 },
+      { "model": "Corner", "count": 1 }
     ]
   },
-  { "shape": "spots", "modelId": "Lamp", "onto": "Fence", "spot": "socket_light*" }
+  { "shape": "spots", "model": "Lamp", "onto": "Fence", "spot": "socket_light*" }
 ]
 ```
 
 The chain repeats the run four times from the first position, then the second array fills each free matching spot on
 every Fence. Read `fit` in the result to check the joins. After changing a model's spots, use
-`catkit scene arrange Yard --pack Garden --reseat`.
+`automodel scene arrange Yard --pack Garden --reseat`.
 
 ## The test build
 
@@ -162,11 +162,11 @@ export default finish(
 ```
 
 - Include every kind of joint once: in line, round a corner, stacked, and the open edge.
-- It doesn't ship: `edit_model { modelId, role: "scene-support" }`.
-- Rebuild it with the pieces after each change: `build_models { module: "hut_kit" }`.
-- Then place the finished pieces in a scene with `arrange_playground`, whose `arrays` repeat a piece
+- It doesn't ship: `model_edit { edits: [{ models: ["Hut test"], role: "scene-support" }] }`.
+- Rebuild it with the pieces after each change: `model_refine { module: "hut_kit" }`.
+- Then place the finished pieces in a scene with `scene_arrange`, whose `arrays` repeat a piece
   at the grid's spacing: that proves the pivots as well.
-- `prepare_release { godot: true }` measures each piece's size, pivot and collision in Godot, if you have it.
+- `pack_check { godot: true }` measures each piece's size, pivot and collision in Godot, if you have it.
 
 ## Ground tiles
 
@@ -207,12 +207,12 @@ const rows = Array.from({ length: 9 }, (_, r) => Array<number>(9).fill(1 - r / 8
 export default { bank: tile(8, rows, (_, down) => (down < 2 ? "#7da24e" : "#b8a277")) };
 ```
 
-Its `acceptance` names the sides, in measuring axes: `yMin` is the front and `yMax` the back.
+Its `acceptance` names the sides: `zMax` is the front and `zMin` the back.
 
 ```json
 {
-  "grid": { "x": 8, "y": 8 },
-  "edges": { "xMin": "rise", "xMax": "rise", "yMin": "low", "yMax": "high" }
+  "grid": { "x": 8, "z": 8 },
+  "edges": { "xMin": "rise", "xMax": "rise", "zMin": "high", "zMax": "low" }
 }
 ```
 
@@ -235,7 +235,7 @@ from above.
 ```
 
 - **Levels.** A raised side meets a flat tile of another map at that height, as long as one of
-  the two sides has no name. Leave `yMax` of a 1 m ledge unnamed, put dots where the upper
+  the two sides has no name. Leave `zMin` of a 1 m ledge unnamed, put dots where the upper
   level goes, and lay that with a second map whose position has Y one metre higher.
 - **Paths and shores.** Give a side that a path crosses a name of its own, such as `path`, and the
   check finds every place where a path ends at plain grass. A beach needs three tiles: straight, a

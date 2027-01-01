@@ -1,0 +1,92 @@
+namespace automodel
+
+fn list_commands(spec: std.json.Value,query: str,home: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let result = object()
+    let commands = list()
+    for op in rows(spec,"operations") {
+        let path = string(field(op,"cli"),"path")
+        let summary = string(op,"summary")
+        if !std.text.lower("$path $summary").contains(std.text.lower(query)) { continue }
+        let entry = project(op,"summary")
+        put(mut entry,"command",text("$COMMAND $path"))
+        append(mut commands,move entry)
+    }
+    put(mut result,"commands",move commands)
+    guide_hits(mut result,home,query,false)?
+    result
+}
+
+fn doctor(root: str,home: str) -> std.json.Value needs { Host } {
+    let result = object()
+    let checks = list()
+    let ok = true
+    for name in [PRODUCT,"Library","Settings","Engine","Renderer","Godot"] {
+        let item = object()
+        let works = true
+        let detail = ""
+        if name==PRODUCT { detail = package_version(home); works = present(helper_path(home)) ?? false }
+        if name=="Library" { detail = root.clone(); works = (try check_library(root)).is_ok() }
+        if name=="Settings" { detail = "$root/settings.json"; works = (try settings(root,object(),false)).is_ok() }
+        if name=="Engine" { detail = if present("$root/engine.json") ?? false { "Started" } else { "Starts on demand" } }
+        if name=="Renderer" { works = auto.stage.Card.open(0)>0; detail = if works { "Stage is available" } else { "No graphics backend" } }
+        if name=="Godot" {
+            try {
+                let (exe,version)=godot_program()?
+                detail=version.clone()
+            } catch { Problem { message,next,.. } => {
+                detail=message.clone()
+                works=false
+                put(mut item,"next",text(next))
+            } }
+        }
+        if !works && name!="Godot" { ok = false }
+        put(mut item,"name",text(name))
+        put(mut item,"ok",.Bool(works))
+        put(mut item,"detail",text(detail))
+        append(mut checks,move item)
+    }
+    put(mut result,"ok",.Bool(ok))
+    put(mut result,"checks",move checks)
+    result
+}
+
+fn setup_client(args: Vec<str>) -> std.json.Value needs { Host } fails { Problem } {
+    if args.len()<2 { fail bad("Name an MCP client") }
+    for i in 2..args.len() {
+        let arg=args[i]
+        if arg!="--write" && arg!="--json" && arg!="--text" { fail bad("Unexpected argument $arg. Use --write to save the settings.") }
+    }
+    let client = args[1]
+    let command=command_file()
+    let exe=setup_program(command)
+    let result = object()
+    if exe==command { put(mut result,"note",text("Run automodel setup $client again after an update if the command moves.")) }
+    if client=="codex" {
+        if args.contains("--write") { fail bad("Copy the entry to config.toml") }
+        put(mut result,"file",text("~/.codex/config.toml"))
+        put(mut result,"add",text("[mcp_servers.$COMMAND]\ncommand = ${quoted(exe)}\nargs = [\"mcp\"]\n"))
+        return result
+    }
+    let path = if client=="cursor" { ".cursor/mcp.json" } else { ".mcp.json" }
+    let add = parsed(r#"{"args":["mcp"]}"#)?
+    put(mut add,"command",text(exe))
+    if args.contains("--write") {
+        if client!="cursor" && client!="claude" { fail bad("No settings path for $client") }
+        let file = absolute(path)
+        let conflict = Problem { code:"conflict",message:"Check the JSON in $file" }
+        let doc = if present(file)? { read_json(file) ?? fail conflict } else { object() }
+        if !doc.is_object() || (has(doc,"mcpServers") && !field(doc,"mcpServers").is_object()) { fail Problem { code:"conflict",message:"Invalid MCP settings" } }
+        let servers = if has(doc,"mcpServers") { field(doc,"mcpServers") } else { object() }
+        put(mut servers,COMMAND,move add)
+        put(mut doc,"mcpServers",move servers)
+        directory(std.path.parent_in(std.path.host_flavor(),file) ?? ".")?
+        save_json(file,doc)?
+        put(mut result,"wrote",text(file))
+        put(mut result,"next",text("Restart the MCP client"))
+    } else {
+        if client=="claude" { put(mut result,"run",text("claude mcp add $COMMAND -- ${quoted(exe)} mcp")) }
+        put(mut result,"file",text(path))
+        put(mut result,"add",move add)
+    }
+    result
+}

@@ -1,0 +1,17 @@
+namespace auto.models
+test "preserve binary including zero and newline" {
+    let r=try { unpack(b"{}\n\x00\n")? } catch { _ => { assert false; return } }
+    assert r.header=="{}" && r.payload.len()==2 && r.payload[0]==0u8 && r.payload[1]==10u8
+}
+test "reject invalid deadlines before starting a child" {
+    provide { std.sys.Host } {
+        for seconds in [0u64,601u64] {
+            let limited = try {
+                let child = start_with_timeout("",b"{}",seconds)?
+                std.sys.IoChild.abort(move child)
+                false
+            } catch { err => err is .Limit }
+            assert limited
+        }
+    }
+}

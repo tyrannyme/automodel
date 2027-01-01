@@ -1,0 +1,205 @@
+namespace automodel
+
+// All that talking to an engine takes. Unlike `Host` it leaves out what only the main thread may use, so any thread may.
+bundle Line = { std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Net, std.sys.Stdio }
+
+linear struct Client { socket: std.os.Fd, token: str, version: str, build: u64 }
+
+fn disconnect(move client: Client) needs { std.sys.Net } {
+    let Client { socket, .. } = move client
+    std.sys.Net.close_quiet(move socket)
+}
+
+fn dial(root: str) -> Option<Client> needs { Line } {
+    let info = read_json("$root/engine.json") ?? .Null
+    let port = index_of(info,"port")
+    let token = string(info,"token")
+    if port == 0 || port > 65535 || token.len() != 64 { return .None }
+    try {
+        let socket = std.sys.Net.connect(std.sys.SocketAddr.localhost(port.to_u16()),.None)?
+        .Some(Client { socket: move socket, token, version:string(info,"version"), build:field(info,"build").as_u64() ?? 0 })
+    } catch { _ => .None }
+}
+
+fn spawn_background(command: std.sys.Command,root: str) -> std.sys.IoChild needs { std.sys.Process } fails { Problem } {
+    let opts = std.sys.SpawnOptions.piped()
+    opts.stdin = .Null
+    opts.stdout = .Null
+    opts.stderr = .Null
+    opts.detached = true
+    try { std.sys.spawn_io(command,opts)? }
+    catch { std.sys.IoError { kind, .. } => fail io_failure(root,kind) }
+}
+
+fn release_child(move child: std.sys.IoChild,program: str) needs { std.sys.Process } fails { Problem } {
+    match move std.sys.IoChild.detach(move child) {
+        .Ok(_) => {}
+        .Err(e) => {
+            let std.sys.IoDetachError { child, .. } = move e
+            std.sys.IoChild.abort(move child)
+            fail damaged(program)
+        }
+    }
+}
+
+fn detached(command: std.sys.Command,root: str) needs { Line } fails { Problem } {
+    let child=spawn_background(command,root)?
+    release_child(move child,command.program)?
+}
+
+fn online(client: Client) -> bool needs { std.sys.Net } {
+    let status = object()
+    put(mut status,"name",text("status"))
+    yes(exchange(client,status) ?? .Null,"running")
+}
+
+// An idle window or MCP connection can reconnect. A job must finish before
+// handing the lock to a newer build. The engine checks its queue at stop.
+fn retire_older(client: Client) -> bool needs { Line } fails { Problem } {
+    let local=package_version(install_root())
+    if client.version==local {
+        if client.build>=build_time(command_file()) { return false }
+    } else if !older_release(client.version,local) { return false }
+    stop_when_idle(client,true)?
+    true
+}
+
+fn stop_when_idle(client: Client,updating: bool) needs { Line } fails { Problem } {
+    let stop=object()
+    put(mut stop,"name",text("stop"))
+    let waiting=false
+    while true {
+        let reply=exchange(client,stop) ?? return
+        if yes(reply,"stopped") { return }
+        if string(field(reply,"error"),"code")!="busy" {
+            let action=if updating { "updating" } else { "converting the library" }
+            fail Problem { code:"engine_unreachable",message:"Restart Automodel and the MCP client to finish $action." }
+        }
+        if updating && !waiting {
+            std.sys.Stdio.write_err_bytes_no_sigpipe("Waiting for the previous Automodel engine to finish its jobs.\n") ?? ()
+            waiting=true
+        }
+        std.sys.Clock.sleep(std.time.millis(150))
+    }
+}
+
+// Several callers can race for the same library. The engine that answers
+// may be another caller's, even while our child still holds a process handle.
+fn ready_engine(root: str) -> Option<Client> needs { Line } {
+    if dial(root) is .Some(c) {
+        if online(c) { return .Some(move c) }
+        disconnect(move c)
+    }
+    .None
+}
+
+fn connect_engine(root: str,program: str="") -> Client needs { Line } fails { Problem } {
+    let _ = check_library(root)?
+    if ready_engine(root) is .Some(c) {
+        let retire=try { retire_older(c)? } catch { Problem { code,message,next,details } => { disconnect(move c); fail Problem { code,message,next,details } } }
+        if !retire { return c }
+        disconnect(move c)
+    }
+    let exe = launcher(if program=="" { command_file() } else { program.clone() })
+    let command = std.sys.argv_command([exe,"engine","--child","--library",root.clone()])
+    let deadline = std.sys.Clock.now()+30000000000
+    let retry = 10000000u64
+    let launches=10u64
+    for attempt in 0..launches {
+        if std.sys.Clock.now()>=deadline { break }
+        let child = spawn_background(command,root)?
+        let delay = 2i64
+        let ended = false
+        while std.sys.Clock.now()<deadline {
+            std.sys.Clock.sleep(std.time.millis(delay))
+            if ready_engine(root) is .Some(c) {
+                try { release_child(move child,command.program)? } catch {
+                    Problem { code,message,next,details } => { disconnect(move c); fail Problem { code,message,next,details } }
+                }
+                return c
+            }
+            if (child.try_wait() ?? .None).is_some() { ended=true; break }
+            delay=std.num.min(25i64,delay+1)
+        }
+        if !ended { release_child(move child,command.program)?; break }
+        let _=try std.sys.IoChild.close_exit(move child)
+        if attempt+1==launches { break }
+        // A losing child may exit while the lock holder is still starting.
+        // Give it time to publish its socket before trying another launch.
+        let until=std.num.min(deadline,std.sys.Clock.now()+retry)
+        while std.sys.Clock.now()<until {
+            std.sys.Clock.sleep(std.time.millis(10))
+            if ready_engine(root) is .Some(c) { return c }
+        }
+        retry*=2
+    }
+    fail Problem { code: "engine_unreachable", message: "Engine did not start in $root" }
+}
+
+fn exchange(client: Client, request: std.json.Value) -> std.json.Value needs { std.sys.Net } fails { Problem } {
+    let body = request.clone()
+    put(mut body,"token",text(client.token))
+    let bytes = std.bytes.Bytes.new()
+    try {
+        std.sys.Net.send(client.socket,"$body\n")?
+        while std.sys.Net.recv(client.socket,mut bytes)? > 0 {
+            if bytes.len() > 16777216 { break }
+            if bytes.view_of()[bytes.len()-1] == 10 {
+                return std.json.Value.parse_bytes(bytes.view_of())?
+            }
+        }
+    } catch { _ => fail Problem { code: "engine_unreachable",message: "Engine connection failed" } }
+    fail Problem { code: "engine_unreachable",message: "Engine stopped before the answer arrived" }
+}
+
+fn call_once(root: str, request: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    if string(request,"name") == "status" || string(request,"name") == "stop" {
+        // The last caller may leave after connect but before the reply.
+        // Read discovery again in case another engine has taken its place.
+        for _ in 0..2 {
+            let c=dial(root) ?? break
+            let reply=try exchange(c,request)
+            disconnect(move c)
+            if reply is .Ok(value) { return value.clone() }
+        }
+        let result = object()
+        put(mut result,if string(request,"name") == "status" { "running" } else { "stopped" },.Bool(false))
+        if string(request,"name") == "status" { put(mut result,"library",text(root)) }
+        return result
+    }
+    let client = connect_engine(root,appimage())?
+    defer disconnect(move client)
+    await_reply(client,request,false)?
+}
+
+fn await_reply(client: Client,request: std.json.Value,mcp: bool) -> std.json.Value needs { Host } fails { Problem } {
+    let start = std.sys.Clock.now()
+    let input = field(request,"input")
+    let seconds = field(input,"waitSeconds").as_u64() ?? (if mcp { 45u64 } else { 86400u64 })
+    let limit = std.num.min(seconds,if mcp { 45u64 } else { 86400u64 })
+    let response = exchange(client,request)?
+    if string(request,"name")=="remark_wait" {
+        let wait = std.num.min(limit,45u64)
+        while response.len()==0 && (std.sys.Clock.now()-start)/1000000000 < wait {
+            std.sys.Clock.sleep(std.time.millis(100))
+            response = exchange(client,request)?
+        }
+    }
+    let repeat = yes(response,"repeat")
+    if string(request,"name")=="job_show" { return response }
+    while has(response,"job") && (string(response,"state")=="running" || string(response,"state")=="queued") {
+        let elapsed = (std.sys.Clock.now()-start)/1000000000
+        if elapsed>=limit {
+            put(mut response,"elapsed",num(elapsed))
+            if mcp { put(mut response,"next",text("job_wait { job: ${quoted(string(response,"job"))} }")) }
+            return response
+        }
+        std.sys.Clock.sleep(std.time.millis(10))
+        let poll = project(request,"owner")
+        put(mut poll,"name",text("job_wait"))
+        put(mut poll,"input",project(response,"job"))
+        response = exchange(client,poll)?
+    }
+    if repeat { put(mut response,"repeat",.Bool(true)) }
+    response
+}

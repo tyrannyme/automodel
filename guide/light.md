@@ -3,8 +3,7 @@
 ## For a phone, or hundreds on screen
 
 What costs time is draws, then textures, then triangles. `model_complexity` counts all three for a
-model: `primitivePasses` is the draws, `images` the textures, `heaviestParts` where the triangles
-are.
+model, in `draws`, `textures` and `triangles`, and `heaviest` says which parts have the most triangles.
 
 - **Write the limit down first.** Give each model a `triangleBudget` in its plan: around 100 to 500
   for what appears by the dozen, 500 to 1,500 for a prop, 2,000 to 5,000 for a character or a
@@ -12,7 +11,7 @@ are.
 - **No texture where flat colour is enough.** `.color()` without `finish` makes no picture: the colour
   is the points'. A `material` with a name is one more draw, so let parts share one.
 - **Small pictures.** `finish({ … }, 0.3, { size: 256 })` does for a prop that fills a quarter of a phone's screen.
-  `read_textures` shows each texture by itself with its size, and writes them where you say with `to`.
+  `model_textures` shows each texture by itself with its size, and writes them where you say with `to`.
 - **One part for each thing that moves**, and the rest joined: a part is a draw of its own.
 - **Spend triangles on the outline.** Nothing under a pixel or two on screen needs geometry: paint
   it or leave it out. Leave out faces nobody sees, such as the underside of a fixed prop.
@@ -20,7 +19,7 @@ are.
   along a `tube` where it runs straight. `.round(radius, 1)`, and only on edges that show: a bevel
   multiplies a box's 12 triangles.
 
-Look at it as it will be seen: `inspect_model { view: "wireframe" }` shows where the triangles went, the thumbnail in
+Look at it as it will be seen: `model_inspect { model, view: "wireframe" }` shows where the triangles went, the thumbnail in
 `view: "review"` whether it still reads when small, and a scene with the camera at the game's distance settles it.
 
 ## Things a few centimetres long
@@ -34,5 +33,5 @@ An engine that wants them larger can scale them, and beside other models the siz
   thinnest side works well.
 - Keep parts that touch 0.0001 or more into each other, and surfaces that lie on others at least
   0.0002 above, or they flicker.
-- A scene's floor lies 2 cm below zero. Stand small things on it with `ground_playground`, and bring
-  the camera to them with `set_playground_camera { frameAll: true }`.
+- A scene's floor lies 2 cm below zero. Stand small things on it with `scene_ground`, and bring
+  the camera to them with `scene_camera { frame: "all" }`.

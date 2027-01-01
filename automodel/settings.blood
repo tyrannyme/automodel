@@ -1,0 +1,29 @@
+namespace automodel
+
+fn settings(root: str,input: std.json.Value,write: bool) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let path = "$root/settings.json"
+    let current = if present(path)? { read_json(path)? } else { object() }
+    let profile = if has(current,"profile") { field(current,"profile") } else { object() }
+    if !valid_profile(profile) || string(field(current,"review"),"by") == "model" { fail damaged(path) }
+    let by = review_by(current)?
+    if write {
+        let key = required_string(input,"name")?
+        let value = string(input,"value")
+        if key == "review-by" {
+            if value != "agent" && value != "person" && value != "off" { fail bad("Choose agent, person or off") }
+            by = value.clone()
+        } else if key == "name" || key == "license" || key == "website" || key == "about" {
+            adjust(mut profile,input,"value",key)
+            if !valid_profile(profile) { fail bad("Invalid profile $key") }
+        } else { fail bad("Unknown setting $key") }
+        let review = object()
+        put(mut review,"by",text(by))
+        put(mut current,"review",move review)
+        put(mut current,"profile",profile.clone())
+        save_json(path,current)?
+    }
+    let result = object()
+    put(mut result,"reviewBy",text(by))
+    put(mut result,"profile",move profile)
+    result
+}

@@ -1,0 +1,40 @@
+namespace automodel
+
+// A bright region in the upper hemisphere contributes a directional
+// light. Compute its direction from the energy in excess of the sky.
+fn measure_sun(mut sky: std.json.Value,map: Radiance) fails { Problem } {
+    put(mut sky,"scale",real(map.gain.to_f64()))
+    if map.peak.len()==0.0 { return }
+    let energy=[0.0f64;3]
+    let direction=auto.stage.V3 {}
+    let cone=std.f32.cos(12.0*std.f32.PI/180.0)
+    for y in 0..map.h/2 {
+        let (s,c)=std.f32.sin_cos((y.to_f32()+0.5)/map.h.to_f32()*std.f32.PI)
+        let area=s*2.0*std.f32.PI*std.f32.PI/(map.w*map.h).to_f32()
+        for x in 0..map.w {
+            let j=4*(y*map.w+x)
+            let scale=map.power[map.pixels[j+3].to_u64()]
+            let level=sky_luminance(map.pixels,j,scale)
+            if level<=map.threshold { continue }
+            let d=auto.stage.v3(s*map.azimuth[x].x,c,s*map.azimuth[x].z)
+            if d.dot(map.peak)<cone { continue }
+            direction=direction.plus(d.times(area*(level-map.threshold)))
+            let weight=scale*(1.0-map.threshold/level)*area
+            for k in 0..3 { energy[k]+=(map.pixels[j+k].to_f32()*weight).to_f64() }
+        }
+    }
+    let peak=std.num.max(energy[0],std.num.max(energy[1],energy[2]))
+    if peak<=0.0 || direction.len()==0.0 { return }
+    let color=[0u8;3]
+    for i in 0..3 { color[i]=paint_byte((energy[i]/peak).to_f32()) }
+    let sun=object()
+    let d=direction.unit()
+    let azimuth=std.f64.atan2(d.x.to_f64(),d.z.to_f64())*180.0/std.f64.PI
+    let elevation=std.f64.asin(std.f64.clamp(d.y.to_f64(),0.0,1.0))*180.0/std.f64.PI
+    let strength=(0.2126*energy[0]+0.7152*energy[1]+0.0722*energy[2])*map.gain.to_f64()
+    put(mut sun,"azimuth",real((azimuth*10.0).round()/10.0))
+    put(mut sun,"elevation",real((elevation*10.0).round()/10.0))
+    put(mut sun,"intensity",real((std.num.min(strength,1000000.0)*100.0).round()/100.0))
+    put(mut sun,"color",text("#${std.enc.hex_str(color)}"))
+    put(mut sky,"sun",move sun)
+}

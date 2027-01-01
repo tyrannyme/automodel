@@ -1,0 +1,47 @@
+// The parts that the page of a pack is made of. Nothing here knows the window: the shared look can take them in.
+namespace automodel.window
+
+extern service Type { fn font(n: i32, mut out: [u8]) -> i32 = "window_font" }
+const FACE_READ: u8 = 31; const FACE_COUNT: u8 = 32
+/// Gives the window the cuts of the letters that the shared look doesn't have.
+fn page_type(mut sh: ui.Window) needs { ui.WindowHost, auto.look.Fonts, Type } {
+    for n in 0..2i32 {
+        let none: Vec<u8> = []; let size = Type.font(n,mut none); if size <= 0 { continue }
+        let bytes = Vec.filled(size.to_u64(),0u8); let _ = Type.font(n,mut bytes); let _ = auto.look.face(mut sh,31+n.to_u64(),bytes)
+    }
+}
+/// Letters of any size. A line is as high as whole dots allow.
+fn letter(face: u8, size: f32, line: f32) -> auto.look.type.Type { auto.look.type.Type { face, size, line: std.f32.round(line) } }
+/// A whole number of points.
+fn dots(x: f32) -> f32 { std.f32.round(x) }
+/// So much white over the page's ground.
+fn veiled(share: f32) -> ui.Color { auto.look.color.part(auto.look.color.work(),auto.look.color.hex(0xffffff),share) }
+fn plain(rgb: u32) -> ui.Color { auto.look.color.hex(rgb) }
+fn wide_of(mut v: ui.View<auto.look.Do>, s: str, t: auto.look.type.Type) -> f32 { v.measure_text(s,auto.look.font(t)) }
+
+// ---- how large it all is
+/// The sizes of the page's parts, in a large and in a small window.
+@derive(Copy) struct Sizes { small: bool, head: f32, after: f32, gap: f32, square: (f32,f32), button: f32, side: f32, press: auto.look.type.Type, body: auto.look.type.Type, date: auto.look.type.Type, line: f32, apart: f32 }
+fn sizes(w: f32, h: f32) -> Sizes {
+    if w <= 1200.0 || h <= 750.0 { return Sizes { small: true, head: 25.0, after: 7.0, gap: 6.0, square: (23.0,23.0), button: 24.0, side: 8.0, press: letter(17,12.0,16.0), body: letter(16,12.0,16.0), date: letter(16,11.0,16.0), line: 24.0, apart: 5.0 } }
+    Sizes { small: false, head: 32.0, after: 12.0, gap: 8.0, square: (27.0,26.0), button: 29.0, side: 11.0, press: letter(17,13.0,18.0), body: letter(16,14.0,20.0), date: letter(16,12.0,16.0), line: std.f32.round(std.f32.clamp(h*0.034,26.0,40.0)), apart: 9.0 }
+}
+
+// ---- presses
+/// A line of a list: its sign, its name and something short at the end.
+fn entry(mut v: ui.View<auto.look.Do>, k: auto.look.Look, z: Sizes, key: str, i: auto.look.icon.Icon, name: str, end: str, w: f32, h: f32, d: auto.look.Does, side: f32 = 0.0, more: auto.look.icon.Icon = auto.look.icon.NONE) {
+    auto.look.press(mut v,k,key,ui.Box { w: .Fixed(w), h: .Fixed(h), pad: ui.Insets.xy(side,0.0) },auto.look.Face { list: .Row, over: .Some(veiled(0.078)) },d) { mut v =>
+        let left = w-side*2.0; if i.face != 0 { auto.look.icon(mut v,"i",i,16.0,plain(0xaaaab0)); v.spacer("g",.Fixed(z.apart),.Fixed(1.0)); left -= 16.0+z.apart }
+        if more.face != 0 { left -= 15.0+z.apart }; if end != "" { left -= wide_of(mut v,end,z.date)+z.apart }
+        let s = auto.look.cut(mut v,name,z.body,left); auto.look.words(mut v,"t",s,z.body,auto.look.color.text()); v.space()
+        if end != "" { auto.look.words(mut v,"e",end,z.date,plain(0x919196)) }; if more.face != 0 { v.spacer("h",.Fixed(z.apart),.Fixed(1.0)); auto.look.icon(mut v,"m",more,15.0,plain(0xaaaab0)) }
+    }
+}
+/// The line round what is being changed.
+fn ring_round(mut v: ui.View<auto.look.Do>, w: f32, h: f32) { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(-3.0,-3.0,w+6.0,h+6.0), fill: ui.Color.clear(), radius: auto.look.corner.TOOL+3.0, border_w: 1.5, border_color: plain(0xffffff) }) }
+
+// ---- a sheet over the page
+/// How high its head is.
+fn sheet_head(z: Sizes) -> f32 { z.button+26.0 }
+/// What is drawn in the sheet, by its key.
+fn in_sheet(key: str) -> ui.Id { ui.key("window").child("dialog").child("box").child("in").child("all").child(key) }

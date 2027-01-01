@@ -1,7 +1,6 @@
 /**
- * Holds a program to docs/contract: `node tests/contract/run.ts --command PATH` runs every case
- * in cases/ on it, each in a folder and a library of its own. README.md says how a case is written.
- * tests/contract-2 runs its cases with it too: a Contract is what the two versions differ in.
+ * Runs cases on a program, each in a folder and a library of its own, and says what differs.
+ * tests/contract-2 has the cases and what they are held to; its README.md says how to write one.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -12,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { differences, folderDifferences, sniff, zipNames } from "./match.ts";
+import { differences, folderDifferences, sniff, zipFiles, zipNames } from "./match.ts";
 import { resultMisfits, type Schema } from "./schema.ts";
 
 type Json = Record<string, any>;
@@ -26,7 +25,6 @@ interface Case {
 }
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const here = fileURLToPath(new URL(".", import.meta.url));
 const readJson = (file: string): any => JSON.parse(fs.readFileSync(file, "utf8"));
 
 type Say = (what: string) => void;
@@ -34,11 +32,9 @@ type Say = (what: string) => void;
 export interface Contract {
   /** The folder that has the cases. */
   folder: string;
-  /** The program that is run when none is named. */
-  command?: string;
   operations: Schema[];
   definitions: Schema;
-  /** Where the library is, in the folder that CATKIT_USER_DATA names. */
+  /** Where the library is, in the folder that AUTOMODEL_USER_DATA names. */
   library: string;
   /** The field of an answer that names a job. */
   job: string;
@@ -56,11 +52,13 @@ export interface Contract {
   left?(place: string): number[] | undefined;
   /** Whether the cases run in the order they are written, instead of the longest first. */
   inOrder?: boolean;
+  /** The steps that a written one stands for. */
+  steps?(step: Json): Json[];
   /** What to say after the run. */
   notes?(): string[];
 }
 
-/** The exit code of each error, as docs/contract/command.md lists them; the others' is 1. */
+/** The exit code of each error, as docs/contract-2/command.md lists them; the others' is 1. */
 const exitCodes: Record<string, number> = {
   bad_input: 2,
   not_found: 3,
@@ -95,47 +93,20 @@ export const operationFinder =
       .sort((a, b) => b.cli.path.length - a.cli.path.length)[0];
   };
 
-function firstContract(): Contract {
-  const { operations, definitions } = readJson(path.join(root, "docs/contract/operations.json"));
-  const byName = new Map<string, Schema>(
-    operations.flatMap((item: Schema) =>
-      [item.name, ...(item.aliases ?? [])].map((name) => [name, item]),
-    ),
-  );
-  const byWords = operationFinder(operations);
-  const operationOf = (words: string[]) =>
-    words[0] === "tool" ? byName.get(words[1]!) : byWords(words);
-  return {
-    folder: here,
-    command: path.join(root, "bin/catkit.mjs"),
-    operations,
-    definitions,
-    library: "packs-data",
-    job: "jobId",
-    operationOf,
-    toolOf: (name) => byName.get(name),
-    commandOf: (words) => operationOf(words)?.cli.path ?? words[0]!,
-    lacks: (_need, checks) => {
-      const browser = checks.find(({ name }) => name === "Browser");
-      return browser?.ok ? undefined : `${browser?.detail} ${browser?.next ?? ""}`.trim();
-    },
-  };
-}
-
 /** The words of a command line as an answer writes it, without the program's name. */
-function wordsOf(line: string): string[] {
+export function wordsOf(line: string): string[] {
   const words = [...line.matchAll(/(?:"(?:\\.|[^"\\])*"|'[^']*'|[^\s"'])+/g)].map(([word]) =>
     word.replace(/"((?:\\.|[^"\\])*)"|'([^']*)'/g, (_all, double?: string, single?: string) =>
       double === undefined ? single! : double.replace(/\\(.)/g, "$1"),
     ),
   );
-  if (words[0] !== "catkit") throw new Error(`This is no command of catkit: ${line}`);
+  if (words[0] !== "automodel") throw new Error(`This is no command: ${line}`);
   return words.slice(1);
 }
 
 /** A web server with what Poly Haven would say, so that no case needs the network. */
 async function polyHaven(): Promise<http.Server> {
-  const routes = readJson(path.join(here, "polyhaven.json"));
+  const routes = readJson(path.join(import.meta.dirname, "polyhaven.json"));
   const server = http.createServer((request, response) => {
     const { pathname, searchParams } = new URL(request.url!, "http://localhost");
     const type = searchParams.get("type") ?? searchParams.get("t");
@@ -157,7 +128,7 @@ async function polyHaven(): Promise<http.Server> {
   return server;
 }
 
-/** An MCP client of one `catkit mcp`, on its stdin and stdout. */
+/** An MCP client of one `automodel mcp`, on its stdin and stdout. */
 function mcpClient(child: ChildProcess) {
   const waiting = new Map<unknown, (message: Json | Error) => void>();
   let text = "";
@@ -219,10 +190,9 @@ export interface Report {
 }
 
 interface Options {
-  /** What the program is held to: version 1, if nothing else is given. */
-  contract?: Contract;
-  /** The program, instead of this checkout's. */
-  command?: string | undefined;
+  /** What the program is held to. */
+  contract: Contract;
+  command: string;
   /** Only cases whose name matches this pattern. */
   only?: string | undefined;
   /** How many run side by side. */
@@ -235,37 +205,37 @@ interface Options {
 }
 
 export async function runCases({
-  contract = firstContract(),
-  command = contract.command,
+  contract,
+  command,
   only = "",
   jobs = Math.max(2, Math.min(6, os.availableParallelism())),
   keep = false,
   show = false,
   told,
-}: Options = {}): Promise<Report> {
-  if (!command || !fs.existsSync(command)) throw new Error(`There is no program ${command ?? ""}`);
+}: Options): Promise<Report> {
+  if (!fs.existsSync(command)) throw new Error(`There is no program ${command}`);
   const program = path.resolve(command);
   const start = /\.[cm]?[jt]s$/.test(program) ? [process.execPath, program] : [program];
-  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "catkit contract "));
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "automodel contract "));
   const web = await polyHaven();
   const { port } = web.address() as AddressInfo;
   const answered = new Set<string>();
   const codes = new Set<string>();
 
-  /** Nothing of this computer's CatKit: its settings, its library and its variables stay out. */
+  /** Nothing of this computer's Automodel: its settings, its library and its variables stay out. */
   const environment = (folder: string): NodeJS.ProcessEnv => ({
     ...Object.fromEntries(
-      Object.entries(process.env).filter(([name]) => !name.startsWith("CATKIT_")),
+      Object.entries(process.env).filter(([name]) => !name.startsWith("AUTOMODEL_")),
     ),
     HOME: folder,
+    USERPROFILE: folder,
     XDG_CONFIG_HOME: path.join(folder, "config"),
     XDG_DATA_HOME: path.join(folder, "data"),
+    AUTO_PROJECTS_FILE: path.join(folder, "projects.json"),
     XDG_CACHE_HOME: process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), ".cache"),
-    CATKIT_USER_DATA: path.join(folder, "user data"),
-    CATKIT_POLYHAVEN_API: `http://127.0.0.1:${port}`,
-    CATKIT_POLYHAVEN_DIR: path.join(folder, "polyhaven"),
-    CATKIT_GRAPHICS: process.env.CATKIT_GRAPHICS ?? "software",
-    ...(process.env.CATKIT_BROWSER && { CATKIT_BROWSER: process.env.CATKIT_BROWSER }),
+    AUTOMODEL_USER_DATA: path.join(folder, "user data"),
+    AUTOMODEL_POLYHAVEN_API: `http://127.0.0.1:${port}`,
+    AUTOMODEL_POLYHAVEN_DIR: path.join(folder, "polyhaven"),
   });
 
   async function runCase({ name, env = {}, steps }: Case): Promise<Outcome> {
@@ -304,7 +274,7 @@ export async function runCases({
     const launch = (args: string[], more: NodeJS.ProcessEnv, cwd = folder) => {
       const child = spawn(start[0]!, [...start.slice(1), ...args], {
         cwd,
-        env: { ...base, ...env, ...more },
+        env: { ...base, ...fill(env), ...more },
         stdio: ["pipe", "pipe", "pipe"],
       });
       children.add(child);
@@ -354,6 +324,20 @@ export async function runCases({
         else fs.writeFileSync(target, JSON.stringify(content.json));
       }
     };
+    const checkBytes = (bytes: Buffer, wanted: any, file: string, say: Say) => {
+      const { holds, inside, json, text, ...is } = wanted;
+      const found = { ...sniff(bytes), bytes: bytes.length };
+      differences(found, is, folder, file).forEach(say);
+      if (text) differences(bytes.toString("utf8"), text, folder, file).forEach(say);
+      if (json) differences(JSON.parse(bytes.toString("utf8")), json, folder, file).forEach(say);
+      if (holds) differences(zipNames(bytes), { $has: holds }, folder, file).forEach(say);
+      const files = inside && zipFiles(bytes);
+      for (const [name, item] of Object.entries<any>(inside ?? {})) {
+        const read = files.get(name);
+        if (Boolean(read) !== (item !== null)) say(`${file} has ${read ? "" : "no "}${name}`);
+        else if (read) checkBytes(read(), item, `${file}/${name}`, say);
+      }
+    };
     const checkFile = (file: string, wanted: any, say: Say) => {
       const target = path.resolve(folder, file);
       const exists = fs.existsSync(target);
@@ -365,13 +349,7 @@ export async function runCases({
         return folderDifferences(target, path.join(root, wanted.like), file).forEach(say);
       if (wanted.names)
         return differences(fs.readdirSync(target).sort(), wanted.names, folder, file).forEach(say);
-      const bytes = fs.readFileSync(target);
-      const { holds, json, text, ...is } = wanted;
-      const found = { ...sniff(bytes), bytes: bytes.length };
-      differences(found, is, folder, file).forEach(say);
-      if (text) differences(bytes.toString("utf8"), text, folder, file).forEach(say);
-      if (json) differences(JSON.parse(bytes.toString("utf8")), json, folder, file).forEach(say);
-      if (holds) differences(zipNames(bytes), { $has: holds }, folder, file).forEach(say);
+      checkBytes(fs.readFileSync(target), wanted, file, say);
     };
     const save = (answer: any, wanted: Record<string, string> = {}) => {
       for (const [key, at] of Object.entries(wanted)) {
@@ -604,6 +582,7 @@ export async function runCases({
     .flatMap((file) =>
       (readJson(path.join(contract.folder, "cases", file)) as Case[]).map((item) => ({
         ...item,
+        steps: item.steps.flatMap((step) => contract.steps?.(step) ?? [step]),
         name: `${path.parse(file).name}: ${item.name}`,
       })),
     )
@@ -660,11 +639,11 @@ export async function runCases({
 }
 
 /** Runs the cases with the words of the command line, and prints how each went. */
-export async function runFromShell(contract: Contract = firstContract()): Promise<void> {
+export async function runFromShell(contract: Contract): Promise<void> {
   const words = process.argv.slice(2);
   const after = (flag: string) =>
     words.includes(flag) ? words[words.indexOf(flag) + 1] : undefined;
-  const command = after("--command") ?? contract.command;
+  const command = after("--command");
   if (!command) {
     console.error("Name the program to run: --command PROGRAM");
     process.exitCode = 2;
@@ -710,6 +689,3 @@ export async function runFromShell(contract: Contract = firstContract()): Promis
   );
   process.exitCode = failed ? 1 : 0;
 }
-
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  await runFromShell();

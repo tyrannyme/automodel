@@ -1,0 +1,71 @@
+namespace automodel
+
+// Keep the original JSON tree. Number spellings, old chat data and unknown fields
+// must survive even where we only use one or two fields.
+fn field(v: std.json.Value, key: str) -> std.json.Value {
+    v.get(key) ?? .Null
+}
+
+fn string(v: std.json.Value, key: str, fallback: str = "") -> str {
+    if v.get_view(key) is .Some(x) { return x.as_str() ?? fallback.clone() }
+    fallback.clone()
+}
+
+
+fn rows(v: std.json.Value, key: str, empty: [std.json.Value] = []) -> [std.json.Value] from { v, empty } {
+    if v.get_view(key) is .Some(a) { if a is .List { items } { return items.view_of() } }
+    empty
+}
+
+fn units(s: str) -> u64 {
+    let n = 0u64
+    for c in s.chars() { n += if c > 65535 { 2 } else { 1 } }
+    n
+}
+
+fn id36(s: str) -> bool {
+    if s.len() != 36 { return false }
+    for i in 0..36 {
+        let c = s.byte(i)
+        if c != 45 && !(c >= 48 && c <= 57) && !(c >= 97 && c <= 102) { return false }
+    }
+    true
+}
+
+@derive(std.Json)
+struct Problem {
+    code: str
+    message: str
+    @std.Json(omit_empty) next: str = ""
+    @std.Json(omit_empty) details: Option<std.json.Value> = .None
+}
+
+fn damaged(path: str) -> Problem {
+    Problem { code: "damaged", message: "Cannot read $path" }
+}
+
+fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    try {
+        if std.sys.Fs.lstat(path)?.kind != .File { fail damaged(path) }
+        std.json.Value.parse(std.sys.Fs.read_text(path)?)?
+    } catch {
+        std.sys.IoError { kind, .. } => fail Problem { code: "io", message: "$path: ${std.sys.IoKind.message(kind)}" }
+        std.Malformed { .. } | std.json.Bad { .. } => fail damaged(path)
+        _ => ?
+    }
+}
+
+fn present(path: str) -> bool needs { std.sys.Fs } fails { Problem } {
+    try { let _ = std.sys.Fs.lstat(path)?; true } catch {
+        std.sys.IoError { kind: .NotFound, .. } => false
+        _ => fail damaged(path)
+    }
+}
+
+fn entries(path: str) -> Vec<std.sys.DirEntry> needs { std.sys.Fs } fails { Problem } {
+    if !present(path)? { return [] }
+    try {
+        if std.sys.Fs.lstat(path)?.kind != .Dir { fail damaged(path) }
+        std.sys.Fs.list(path)?
+    } catch { _ => fail damaged(path) }
+}

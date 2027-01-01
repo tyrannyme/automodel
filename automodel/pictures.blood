@@ -1,0 +1,140 @@
+namespace automodel
+
+fn no_renderer() -> Problem {
+    Problem { code:"renderer_unavailable",message:"Could not draw a picture",next:"Check graphics support with $COMMAND doctor." }
+}
+
+fn picture(bytes: [u8],side: str) -> Vec<u8> needs { Host } fails { Problem } {
+    let layout=object()
+    let facts=if side=="contacts" { y_up(field(measure_model(bytes)?,"facts")) } else { object() }
+    inspection_sheet(bytes,side,"",facts,mut layout)?
+}
+
+fn release_textures(textures: Vec<u32>) needs { auto.stage.Card } {
+    for id in textures { auto.stage.Card.drop_texture(id) }
+}
+
+fn model_image(root: str,m: std.json.Value,glb: [u8],side: str) -> str needs { Host } fails { Problem } {
+    let dir = "$root/cache/pictures"
+    directory(dir)?
+    let path = "$dir/${string(m,"current")}-${hash("sheet-1-stage-014-$side")}.png"
+    if !present(path)? || (side=="review" && sheet_issue(path)!="") { save(path,picture(glb,side)?)? }
+    path
+}
+
+fn inspect_model(root: str,folder: str,p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let models = rows(p,"models")
+    let m = models[resolve(models,string(input,"model"),"model")?].clone()
+    if has(input,"version") {
+        let v=field(input,"version")
+        let at=find_version(m,v.as_str() ?? v.encode())?
+        put(mut m,"current",field(rows(m,"versions")[at],"id"))
+    }
+    let current = built_version(m)?
+    let side = string(input,"view","perspective")
+    let glb = read_bytes("$folder/models/${string(m,"id")}/$current.glb")?
+    let out = project(m,"id name")
+    put(mut out,"version",version_ref(m,current))
+    put(mut out,"view",text(side))
+    let g = geometry(glb)?
+    let node=string(input,"node")
+    if has(input,"seconds") && !has(input,"clip") { fail bad("Give --clip with --seconds.") }
+    if (node!="" || has(input,"clip")) && (side=="contacts" || side=="world" || side=="expressions") { fail bad("Choose a single view or review with --node and --clip.") }
+    let report=measure_model(glb)?
+    put(mut out,"checks",model_checks(p,m,g,glb,object(),report)?)
+    put(mut out,"geometry",reported_geometry(g)?)
+    if has(input,"clip") {
+        let motion=Movement {}
+        glb=sample_pose(glb,string(input,"clip"),decimal(input,"seconds"),mut motion)?
+        put(mut out,"clip",field(input,"clip"))
+        put(mut out,"seconds",real(decimal(input,"seconds")))
+    }
+    if node!="" { put(mut out,"node",text(node)) }
+    let layout=object()
+    let bytes=if side=="world" { world_picture(folder,p,m,mut out,glb)? } else { inspection_sheet(glb,side,node,y_up(field(report,"facts")),mut layout)? }
+    if side=="review" || side=="portrait" || side=="contacts" || side=="expressions" { put(mut out,"layout",move layout) }
+    let dir="$root/cache/pictures"
+    directory(dir)?
+    let path="$dir/${hash(bytes)}.png"
+    if !present(path)? { save(path,bytes)? }
+    if has(input,"to") {
+        let stem=string(m,"name")
+        if side!="perspective" { stem.push("-$side") }
+        let dest = output_file(input,stem,"png")?
+        if present(dest)? && !yes(input,"overwrite") { fail Problem { code:"conflict",message:"File already exists" } }
+        directory(std.path.parent_in(std.path.host_flavor(),dest) ?? ".")?
+        save(dest,read_bytes(path)?)?
+        path = dest.clone()
+        put(mut out,"file",text(path))
+    }
+    images(mut out,path)
+    out
+}
+
+fn copy_images(mut result: std.json.Value,dir: str) needs { Host } fails { Problem } {
+    let output = list()
+    let folder = absolute(dir)
+    directory(folder)?
+    let items=rows(result,"items")
+    let name=if items.len()==1 { string(items[0],"name","picture") } else { "picture" }
+    for file in rows(result,"images") {
+        let path = file.as_str() ?? ""
+        let stem = std.text.lower(string(result,"name",name)).replace(" ","-")
+        let base = if safe_path(stem) && !stem.contains("/") { stem.clone() } else { "picture" }
+        let dest = "$folder/$base.${suffix(path)}"
+        let number = 1u64
+        while present(dest)? { number+=1; dest="$folder/$base-$number.${suffix(path)}" }
+        save(dest,read_bytes(path)?)?
+        append(mut output,text(dest))
+    }
+    put(mut result,"images",move output)
+}
+
+fn world_picture(folder: str,p: std.json.Value,m: std.json.Value,mut out: std.json.Value,trial: [u8]=[]) -> Vec<u8> needs { Host } fails { Problem } {
+    let world=field(p,"world")
+    let absent=Problem { code:"bad_input",message:"This pack needs a world shot.",next:"Use $COMMAND pack edit --world with the scene, shot and position." }
+    let scene=find_by(rows(p,"scenes"),"id",string(world,"scene")) ?? fail absent
+    let s=scene.to_owned()
+    let shot=find_by(rows(s,"shots"),"id",string(world,"shot")) ?? fail absent
+    let camera=field(shot,"camera")
+    let w=field(shot,"width").as_u64() ?? 960
+    let h=field(shot,"height").as_u64() ?? 540
+    let count=0u64
+    for item in rows(s,"objects") { if string(item,"model")==string(m,"id") && !yes(item,"hidden") { count+=1 } }
+    if count==0 {
+        let obj=project(world,"at=position")
+        put(mut obj,"model",field(m,"id"))
+        replace_row(mut s,"objects",rows(s,"objects").len(),move obj)
+    }
+    let data=ViewData {}
+    defer release_view(data)
+    load_view(mut data,folder,p,s,0.0,string(m,"id"),trial)?
+    let info=object()
+    put(mut info,"copies",num(count))
+    let lens=auto.stage.Lens { cam:auto.stage.Camera { eye:xyz(camera,"position"),at:xyz(camera,"target") },w:w.to_f32(),h:h.to_f32(),radius:data.bounds.radius(),
+        pads:auto.stage.Pads { top:0.0,bottom:0.0 },fov:decimal(camera,"fov",36.0).to_f32(),tall:decimal(camera,"viewHeight").to_f32() }
+    for i in 0..data.meshes.len() {
+        if !data.ids[i].starts_with("${string(m,"id")}/") { continue }
+        for item in data.set.items {
+            if item.mesh!=data.meshes[i].id { continue }
+            let lo=auto.stage.v3(w.to_f32(),h.to_f32(),0.0)
+            let hi=auto.stage.V3 {}
+            for point in data.meshes[i].points {
+                let px=lens.pixel(auto.stage.at(item.place,point))
+                if px.z<=0.0 { continue }
+                lo.x=std.f32.min(lo.x,px.x)
+                lo.y=std.f32.min(lo.y,px.y)
+                hi.x=std.f32.max(hi.x,px.x)
+                hi.y=std.f32.max(hi.y,px.y)
+            }
+            let size=list()
+            append(mut size,num(std.f32.max(0.0,std.f32.min(w.to_f32(),hi.x)-std.f32.max(0.0,lo.x)).round().to_u64()))
+            append(mut size,num(std.f32.max(0.0,std.f32.min(h.to_f32(),hi.y)-std.f32.max(0.0,lo.y)).round().to_u64()))
+            put(mut info,"onScreen",move size)
+            break
+        }
+        break
+    }
+    put(mut out,"world",move info)
+    draw_png(data,camera,field(s,"look"),w,h)?
+}

@@ -1,0 +1,66 @@
+namespace automodel
+
+// Save the intended remark changes before publishing the pack. Its digest
+// decides whether to finish them after an interrupted approval or undo.
+fn finish_approval(root: str) needs { std.sys.Fs } fails { Problem } {
+    let path="$root/work/approval.json"
+    if !present(path)? { return }
+    let record=read_json(path)?
+    let id=string(record,"pack")
+    if !id36(id) { fail damaged(path) }
+    let folder="$root/packs/$id"
+    if hash(read_bytes("$folder/pack.json")?)==string(record,"digest") {
+        for r in rows(record,"remarks") {
+            let key=string(r,"id")
+            if !id36(key) { fail damaged(path) }
+            save_json("$folder/remarks/$key.json",r)?
+        }
+    }
+    std.sys.Fs.remove(path) ?? fail damaged(path)
+}
+
+fn remark_status(r: std.json.Value) -> std.json.Value {
+    project(r,"state takenBy takenAt updatedAt")
+}
+
+fn approval_steps(mut engine: Engine,id: str,models: Set<str>,mut steps: Vec<std.json.Value>) needs { Host } fails { Problem } {
+    if models.is_empty() { return }
+    let schema=read_json("${engine.home}/docs/format-2/remark.schema.json")?
+    for r in read_remarks("${engine.library}/packs/$id",schema,mut engine.checks)? {
+        let view=field(r,"view")
+        if string(view,"kind")!="model" || !models.contains(string(view,"id")) || string(r,"state")=="done" { continue }
+        let closed=object()
+        put(mut closed,"state",text("done"))
+        put(mut closed,"updatedAt",text(now()))
+        undoing(["remarks",string(r,"id")],remark_status(r),closed,std.u64.MAX,mut steps)
+    }
+}
+
+fn store_approval(mut engine: Engine,id: str,p: std.json.Value,steps: [std.json.Value]) needs { Host } fails { Problem } {
+    let changes=list()
+    for step in steps {
+        let at=rows(step,"at")
+        if at.len()!=2 || at[0].as_str()!=.Some("remarks") { continue }
+        let key=at[1].as_str() ?? ""
+        if !id36(key) { fail bad("Invalid remark") }
+        let path="${engine.library}/packs/$id/remarks/$key.json"
+        if !present(path)? { fail Problem { code:"conflict",message:"This remark is gone" } }
+        let r=read_json(path)?
+        if string(r,"id")!=key || remark_status(r)!=field(step,"now") { fail Problem { code:"conflict",message:"This remark has changed" } }
+        for k in ["state","takenBy","takenAt","updatedAt"] { drop_key(mut r,k) }
+        merge(mut r,remark_status(field(step,"was")))
+        let schema=read_json("${engine.home}/docs/format-2/remark.schema.json")?
+        validate(mut engine.checks,schema,schema,r,"remark")?
+        append(mut changes,move r)
+    }
+    if changes.len()==0 { return store_pack(mut engine,id,p)? }
+    let record=object()
+    put(mut record,"pack",text(id))
+    put(mut record,"digest",text(hash(p.encode())))
+    put(mut record,"remarks",move changes)
+    directory("${engine.library}/work")?
+    save_json("${engine.library}/work/approval.json",record)?
+    store_pack(mut engine,id,p)?
+    finish_approval(engine.library)?
+    note(mut engine,"remarks $id")
+}

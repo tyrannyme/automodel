@@ -1,0 +1,164 @@
+namespace automodel
+
+const VERSION: str = "0.1.0"
+
+fn call_engine(mut engine: Engine, name: str, input: std.json.Value, owner: str,mcp: bool=false) -> std.json.Value needs { Host } fails { Problem } {
+    if std.text.lower(owner) == "person" { fail bad("Choose an owner other than person") }
+    if owner.trim()=="" || units(owner)>200 { fail bad("Choose a caller name of 1 to 200 characters") }
+    // A person's own word given through the command is no change of an agent's.
+    engine.doing = Doing { by:if name=="review_approve" { PERSON } else { owner.clone() },what:name.clone() }
+    if name.starts_with("remark_") { return remark_op(mut engine,name,input,owner)? }
+    record_heartbeat(engine.library,owner)?
+    if name=="polyhaven_search" { return haven_search(engine.library,input)? }
+    if name=="polyhaven_download" { return haven_download(engine.library,input,string(input,"type"))? }
+    if name.starts_with("study_") { return study(engine.home,name,input)? }
+    if name=="pack_restore" { return restore_pack(mut engine,input)? }
+    if name.starts_with("review_") { return reviews(mut engine,name,input,owner,mcp)? }
+    if name.starts_with("job_") { return job_op(mut engine,name,input)? }
+    if name == "settings" || name == "settings_set" {
+        let result = settings(engine.library,input,name=="settings_set")?
+        if name=="settings_set" { note(mut engine,"settings") }
+        return result
+    }
+    if (name == "claim_list" || name == "claim_release") && !has(input,"pack") {
+        if name=="claim_release" { note(mut engine,"claims") }
+        return claims(engine.library,"",object(),name,input,owner)?
+    }
+    if name.starts_with("project_") { return project_command(mut engine,name,input)? }
+    if name=="pack_sort" { return pack_sort(mut engine,input)? }
+    if name=="pack_unsort" { return unsort(mut engine,input)? }
+    if name=="pack_list" { return pack_listing(mut engine,input)? }
+    if name == "pack_create" { return new_pack(mut engine,input)? }
+    let id = pack_id(mut engine,string(input,"pack"))?
+    let p = load_pack(mut engine,id)?
+    if name.starts_with("claim_") {
+        if name!="claim_list" { note(mut engine,"claims") }
+        return claims(engine.library,id,p,name,input,owner)?
+    }
+    if name=="pack_delete" || name=="scene_shot" || name=="scene_capture" || (name=="scene_camera" && yes(input,"save",true)) {
+        let _=claims(engine.library,id,p,name,input,owner)?
+    }
+    if name=="pack_backup" || name=="pack_delete" { return backup_pack(mut engine,id,p,input,name=="pack_delete")? }
+    if name == "pack_status" { return pack_status(engine,id,p,owner)? }
+    if name == "pack_edit" && has(input,"name") { available_name(mut engine,string(input,"name"),id)? }
+    if name == "pack_show" {
+        let remarks = find_remarks(mut engine,id)?
+        let out=pack_show(id,p,input,remarks,mcp)?
+        let broken=list()
+        let all=pack_index(mut engine,"",mut broken)?
+        let item=project(p,"project olderOf name")
+        put(mut item,"id",text(id))
+        describe_place(mut out,all,item,project_book()?)
+        let states=state_index("${engine.library}/packs/$id/states")?
+        if !states.is_empty() { put(mut out,"states",num(states.len())) }
+        return out
+    }
+    if (name=="scene_show" && yes(input,"picture")) || name=="scene_camera" || name=="scene_ground" || name=="scene_shot" || name=="scene_capture" { return scene_draw(mut engine,id,mut p,name,input)? }
+    if name == "scene_show" { return scene_show("${engine.library}/packs/$id",p,input)? }
+    if name == "scene_list" {
+        let items = Vec.new<std.json.Value>()
+        for s in rows(p,"scenes") { if name_match(s,std.text.lower(string(input,"query"))) { items.push(scene_entry(s)) } }
+        return page(items,offset(input),"scene list --pack $id")
+    }
+    if name == "sky_list" { return page(rows(p,"skies"),0,"sky list --pack $id") }
+    if name == "model_list" { return model_list(id,p,input) }
+    if name == "model_show" {
+        let models = rows(p,"models")
+        let asked = rows(input,"models")
+        if asked.len()!=1 && yes(input,"history") { fail bad("History needs a single model") }
+        if asked.is_empty() || asked.len() > 20 { fail bad("Name 1 to 20 models") }
+        let items = list()
+        for q in asked {
+            let i = resolve(models,q.as_str() ?? "","model")?
+            append(mut items,model_show("${engine.library}/packs/$id",p,models[i],input,asked.len() == 1)?)
+        }
+        let output = object()
+        put(mut output,"items",move items)
+        return output
+    }
+    if name == "pack_notes" { return page(rows(p,"notes"),0,"pack notes --pack $id") }
+    let folder = "${engine.library}/packs/$id"
+    if name=="reference_show" || name=="reference_list" || name=="reference_read" || name=="capture_list" || name=="capture_show" { return catalog_read(folder,p,name,input)? }
+    if name == "palette_list" { return page(rows(p,"palettes"),0,"palette list --pack $id") }
+    if name=="effects_preview" { return effect_preview(engine.library,folder,p,input)? }
+    if name=="effects_show" { return effects_show(folder,p,input)? }
+    if name=="pack_states" { return page(state_index("$folder/states")?,offset(input),"pack states $id") }
+    if name=="pack_keep" {
+        let _=claims(engine.library,id,p,name,input,owner)?
+        return keep_state(mut engine,id,p,required_string(input,"name")?,string(input,"note"))?
+    }
+    if name=="pack_compare" || name=="pack_return" { return use_state(mut engine,id,p,input,name=="pack_return")? }
+    if name=="pack_check" {
+        let chosen=for_delivery(mut engine,id,p,input)?
+        return pack_check(engine,id,chosen,input,true,mcp)?
+    }
+    if name=="model_export" { return export_models(engine.home,folder,p,input)? }
+    if name=="model_play" { return playback(engine.library,folder,p,input)? }
+    if name=="model_game_camera" { return game_camera(engine.library,folder,p,input)? }
+    if name=="model_inspect" { return inspect_model(engine.library,folder,p,input)? }
+    if name=="model_complexity" { return model_complexity(folder,p,input)? }
+    if name=="model_textures" { return textures(folder,p,input)? }
+    if name == "model_query" { return model_query(engine.home,folder,p,input)? }
+    if name == "module_show" { return module_op(mut engine,folder,mut p,input,false)? }
+    let _ = claims(engine.library,id,p,name,input,owner)?
+    if name=="polyhaven_import" { return haven_import(mut engine,id,mut p,input)? }
+    if name=="pack_pictures" { return store_pictures(engine,folder,p,input)? }
+    if name=="pack_release" {
+        let chosen=for_delivery(mut engine,id,p,input)?
+        return pack_release(mut engine,id,mut chosen,input,mcp)?
+    }
+    if name=="model_import" { return import_models(mut engine,id,mut p,input)? }
+    if name=="model_refine" && has(input,"module") {
+        let targets = outdated_models(p,input)?
+        if rows(targets,"models").is_empty() { return parsed(r#"{"built":0,"failed":0,"checksFailed":0,"items":[]}"#)? }
+        if engine.shared { return enqueue(mut engine,id,name,targets,owner)? }
+        return build_models(mut engine,id,mut p,targets,true)?
+    }
+    if name == "model_build" || name == "model_refine" {
+        if engine.shared { return enqueue(mut engine,id,name,input,owner)? }
+        return build_models(mut engine,id,mut p,input,name == "model_refine")? }
+    if name=="pack_put_back" { return put_back(mut engine,id,mut p,input)? }
+    let result = if name=="effects_save" { effects_save(mut engine,folder,mut p,input)? }
+        else if name=="scene_arrange" { arrange(folder,mut p,input)? }
+        else if name=="sky_add" { sky_add(folder,mut p,input)? }
+        else if name=="pack_copy" { copy_from_pack(mut engine,id,mut p,input)? }
+        else if name=="pack_remove" { remove_items(mut engine,id,mut p,input)? }
+        else if name=="reference_add" { add_references(folder,mut p,input)? }
+        else if name=="reference_edit" || name=="capture_edit" { catalog_edit(mut p,input,name=="capture_edit")? }
+        else if name == "palette_save" { palette_save(mut p,input)? }
+        else if name == "module_save" { module_op(mut engine,folder,mut p,input,true)? }
+        else { change(mut p,id,name,input)? }
+    if name != "pack_edit" || !has(input,"favorite") || input.len() > 2 { put(mut p,"updatedAt",text(now())) }
+    store_pack(mut engine,id,p)?
+    result
+}
+
+fn error_result(problem: Problem) -> std.json.Value {
+    let result = object()
+    put(mut result,"error",std.json.Value.parse(std.json.encode(problem)) ?? .Null)
+    result
+}
+
+fn dispatch(mut engine: Engine, request: std.json.Value) -> std.json.Value needs { Host } {
+    try {
+        finish_approval(engine.library)?
+        let result = request_result(mut engine,request)?
+        if units(result.encode()) > 100000 {
+            fail Problem { code: "failed",message: "The answer is over 100,000 characters. Ask for fewer items." }
+        }
+        result
+    } catch { Problem { code,message,next,details } => error_result(Problem { code,message,next,details }) }
+}
+
+fn standalone(root: str, home: str, request: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let _ = check_library(root)?
+    let fd = acquire(root)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let engine = start_engine(root,home)?
+    while !engine.coming.plan.is_null() {
+        let id=requested_pack(mut engine,request)?
+        if id=="" { break }
+        let _=bring_now(mut engine,id)?
+    }
+    dispatch(mut engine,request)
+}

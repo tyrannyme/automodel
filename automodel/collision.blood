@@ -1,0 +1,94 @@
+namespace automodel
+
+fn append_field(mut object: std.json.Value,key: str,move value: std.json.Value) -> u64 {
+    let index=rows(object,key).len()
+    replace_row(mut object,key,index,move value)
+    index
+}
+
+fn add_extension(mut doc: std.json.Value,name: str) {
+    if !among(rows(doc,"extensionsUsed"),text(name)) { let _=append_field(mut doc,"extensionsUsed",text(name)) }
+}
+
+fn collision_stream(mut doc: std.json.Value,offset: u64,n: u64,vertices: bool,g: Geometry,small: bool=false) -> u64 fails { Problem } {
+    let view=parsed(r#"{"buffer":0}"#)?
+    put(mut view,"byteOffset",num(offset))
+    put(mut view,"byteLength",num(n*(if vertices { 12u64 } else if small { 2u64 } else { 4u64 })))
+    put(mut view,"target",num(if vertices { 34962u64 } else { 34963u64 }))
+    let id=append_field(mut doc,"bufferViews",move view)
+    let accessor=if vertices { parsed(r#"{"componentType":5126,"type":"VEC3"}"#)? } else { parsed(r#"{"componentType":5125,"type":"SCALAR"}"#)? }
+    if small { put(mut accessor,"componentType",num(5123)) }
+    if vertices {
+        put(mut accessor,"min",parsed(std.json.encode(g.bounds.min))?)
+        put(mut accessor,"max",parsed(std.json.encode(g.bounds.max))?)
+    }
+    put(mut accessor,"count",num(n))
+    put(mut accessor,"bufferView",num(id))
+    append_field(mut doc,"accessors",move accessor)
+}
+
+fn collision_mesh(mut doc: std.json.Value,mut bin: std.bytes.Bytes,reduced: ColliderMesh) -> u64 fails { Problem } {
+    let bounds=Geometry { materialCount:0,imageCount:0,fileBytes:0 }
+    for i in 0..reduced.points.len() {
+        let p=reduced.points[i]
+        let value=[p.x.to_f64(),p.y.to_f64(),p.z.to_f64()]
+        for j in 0..3 {
+            if i==0 || value[j]<bounds.bounds.min[j] { bounds.bounds.min[j]=value[j] }
+            if i==0 || value[j]>bounds.bounds.max[j] { bounds.bounds.max[j]=value[j] }
+        }
+    }
+    let position=collision_stream(mut doc,bin.len(),reduced.points.len(),true,bounds)?
+    for p in reduced.points {
+        bin.push_u32_le(p.x.to_bits())
+        bin.push_u32_le(p.y.to_bits())
+        bin.push_u32_le(p.z.to_bits())
+    }
+    let small=reduced.points.len()<=65535
+    let index=collision_stream(mut doc,bin.len(),reduced.indices.len(),false,bounds,small)?
+    for i in reduced.indices {
+        if small { bin.push_byte((i%256).to_u8()); bin.push_byte((i/256).to_u8()) }
+        else { bin.push_u32_le(i) }
+    }
+    while bin.len()%4!=0 { bin.push_byte(0) }
+    let hull=parsed("{\"name\":\"Collision\",\"primitives\":[{\"attributes\":{\"POSITION\":$position},\"indices\":$index}]}")?
+    append_field(mut doc,"meshes",move hull)
+}
+
+fn with_collision(bytes: [u8],shape: str,automatic: bool,stem: str,keep_names: bool,tile: bool=false) -> Vec<u8> fails { Problem } {
+    let doc=glb_data(bytes)?
+    // An unbound skin on a rigid rig makes importers create a skeleton
+    // even though the clips drive the parts directly.
+    if has(doc,"skins") && !skinned(doc) { drop_key(mut doc,"skins") }
+    let _=color_uv_first(mut doc)
+    let parts=stem.split("/")
+    release_names(mut doc,parts[parts.len()-1],keep_names)
+    let raw=bytes[28+std.bytes.load_u32_le(bytes,12).to_u64()..]
+    if shape=="none" || has(field(doc,"extensions"),"OMI_physics_shape") { return glb_bytes(doc,raw) }
+    let bin=std.bytes.Bytes.new()
+    bin.push_bytes(raw)
+    let shapes=object()
+    let groups=body_groups(doc,raw,automatic)?
+    let skin=skinned(doc)
+    for g in groups {
+        if g.mesh.corners.is_empty() { continue }
+        let moving=g.carrier!=std.u64.MAX || skin
+        let last=false
+        let kind=if automatic && !skin { surface_shape(g.mesh,tile,mut last) } else { shape.clone() }
+        if moving && kind=="trimesh" { kind="convex" }
+        let spec=if skin && automatic { fit_character(g.mesh,true)? }
+            else { body_shape(mut doc,mut bin,g.mesh,kind,tile,last)? }
+        add_body(mut doc,mut shapes,g,move spec,skin)?
+    }
+    if rows(shapes,"shapes").is_empty() { return glb_bytes(doc,raw) }
+    if bin.len()!=raw.len() {
+        let buffer=rows(doc,"buffers")[0].clone()
+        put(mut buffer,"byteLength",num(bin.len()))
+        replace_row(mut doc,"buffers",0,move buffer)
+    }
+    let extensions=if has(doc,"extensions") { field(doc,"extensions") } else { object() }
+    put(mut extensions,"OMI_physics_shape",move shapes)
+    put(mut doc,"extensions",move extensions)
+    add_extension(mut doc,"OMI_physics_shape")
+    add_extension(mut doc,"OMI_physics_body")
+    glb_bytes(doc,bin.view_of())
+}

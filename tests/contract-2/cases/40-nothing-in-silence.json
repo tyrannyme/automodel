@@ -1,0 +1,540 @@
+[
+  {
+    "name": "a field that nobody has, before anything is written",
+    "env": {
+      "AUTOMODEL_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"]
+      },
+      {
+        "run": ["scene", "create", "Yard"]
+      },
+      {
+        "run": ["pack", "edit", "Market", "--stlye", "Chunky"],
+        "error": "bad_input",
+        "says": "re:--stlye.*--style"
+      },
+      {
+        "run": [
+          "pack",
+          "edit",
+          "--input",
+          "{\"pack\": \"Market\", \"style\": \"Chunky\", \"favourite\": true}"
+        ],
+        "error": "bad_input",
+        "says": "re:favourite.*favorite"
+      },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\": \"Crate\"}, {\"name\": \"Chest\", \"breif\": \"Oak\"}]"
+        ],
+        "error": "bad_input",
+        "says": "re:breif.*brief"
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--look",
+          "{\"exposure\": 2, \"backgroud\": \"#112233\", \"flor\": {\"show\": \"none\"}}"
+        ],
+        "error": "bad_input",
+        "says": "re:(?=.*backgroud)(?=.*background)(?=.*flor)(?=.*floor)"
+      },
+      {
+        "mcp": "agent",
+        "call": "pack_edit",
+        "input": {
+          "pack": "Market",
+          "stlye": "Chunky"
+        },
+        "error": "bad_input",
+        "says": "re:stlye.*style"
+      },
+      {
+        "mcp": "agent",
+        "call": "scene_arrange",
+        "input": {
+          "pack": "Market",
+          "scene": "Yard",
+          "look": {
+            "floor": {
+              "shwo": "none"
+            }
+          }
+        },
+        "error": "bad_input",
+        "says": "re:shwo.*show"
+      },
+      {
+        "mcp": "agent",
+        "method": "tools/call",
+        "params": {
+          "name": "call_tool",
+          "arguments": {
+            "name": "pack_note",
+            "input": {
+              "pack": "Market",
+              "title": "Wood",
+              "text": "Oak"
+            },
+            "pakc": "Market"
+          }
+        },
+        "out": {
+          "result": {
+            "isError": true
+          }
+        }
+      },
+      {
+        "run": ["pack", "show", "Market"],
+        "out": {
+          "style": "",
+          "notes": [],
+          "models": {
+            "total": 0
+          }
+        }
+      },
+      {
+        "run": ["scene", "show", "Yard", "--include", "look"],
+        "out": {
+          "look": {
+            "exposure": 1,
+            "floor": {
+              "show": "plain"
+            }
+          }
+        }
+      },
+      {
+        "run": ["scene", "lihgt", "--help"],
+        "error": "bad_input",
+        "says": "re:scene lihgt"
+      }
+    ]
+  },
+  {
+    "name": "a batch that was cancelled says what is left",
+    "env": {
+      "AUTOMODEL_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"]
+      },
+      {
+        "write": {
+          "box.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n",
+          "wrong.ts": "export default { Body: nothing };\n",
+          "endless.ts": "import { box } from \"flesh\";\nwhile (true);\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n"
+        }
+      },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\": \"Crate\"}, {\"name\": \"Chest\"}, {\"name\": \"Barrel\"}, {\"name\": \"Post\"}]"
+        ]
+      },
+      {
+        "run": [
+          "model",
+          "build",
+          "--models",
+          "[{\"model\": \"Crate\", \"code\": \"@box.ts\"}, {\"model\": \"Chest\", \"code\": \"@wrong.ts\"}, {\"model\": \"Barrel\", \"code\": \"@endless.ts\"}, {\"model\": \"Post\", \"code\": \"@box.ts\"}]",
+          "--no-wait"
+        ],
+        "out": {
+          "job": "<job>"
+        },
+        "save": {
+          "job": "job"
+        }
+      },
+      {
+        "run": ["job", "wait", "${job}", "--wait", "5"],
+        "exit": 7
+      },
+      {
+        "run": ["job", "cancel", "${job}"]
+      },
+      {
+        "run": ["job", "wait", "${job}"],
+        "error": "cancelled",
+        "next": "<text>",
+        "details": {
+          "saved": [
+            {
+              "name": "Crate",
+              "version": {
+                "number": 1
+              }
+            }
+          ],
+          "unsaved": [
+            {
+              "name": "Chest",
+              "error": {
+                "code": "failed"
+              }
+            },
+            {
+              "name": "Barrel",
+              "error": "<none>"
+            },
+            {
+              "name": "Post",
+              "error": "<none>"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "list"],
+        "out": {
+          "items": [
+            {
+              "name": "Crate",
+              "status": "in-progress"
+            },
+            {
+              "name": "Chest",
+              "status": "planned"
+            },
+            {
+              "name": "Barrel",
+              "status": "planned"
+            },
+            {
+              "name": "Post",
+              "status": "planned"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["job", "list", "--state", "cancelled"],
+        "out": {
+          "items": [
+            {
+              "id": "${job}",
+              "saved": [
+                {
+                  "name": "Crate"
+                }
+              ],
+              "error": {
+                "code": "cancelled"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a batch that the engine broke off says what is left",
+    "env": {
+      "AUTOMODEL_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"]
+      },
+      {
+        "write": {
+          "box.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n",
+          "wrong.ts": "export default { Body: nothing };\n",
+          "endless.ts": "import { box } from \"flesh\";\nwhile (true);\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n"
+        }
+      },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\": \"Crate\"}, {\"name\": \"Chest\"}, {\"name\": \"Barrel\"}, {\"name\": \"Post\"}]"
+        ]
+      },
+      {
+        "run": [
+          "model",
+          "build",
+          "--models",
+          "[{\"model\": \"Crate\", \"code\": \"@box.ts\"}, {\"model\": \"Chest\", \"code\": \"@wrong.ts\"}, {\"model\": \"Barrel\", \"code\": \"@endless.ts\"}, {\"model\": \"Post\", \"code\": \"@box.ts\"}]",
+          "--no-wait"
+        ],
+        "out": {
+          "job": "<job>"
+        },
+        "save": {
+          "job": "job"
+        }
+      },
+      {
+        "run": ["job", "wait", "${job}", "--wait", "5"],
+        "exit": 7
+      },
+      {
+        "run": ["stop", "--force"],
+        "out": {
+          "stopped": true
+        }
+      },
+      {
+        "run": ["job", "wait", "${job}"],
+        "error": "interrupted",
+        "next": "<text>",
+        "details": {
+          "saved": [
+            {
+              "name": "Crate",
+              "version": {
+                "number": 1
+              }
+            }
+          ],
+          "unsaved": [
+            {
+              "name": "Chest",
+              "error": {
+                "code": "failed"
+              }
+            },
+            {
+              "name": "Barrel",
+              "error": "<none>"
+            },
+            {
+              "name": "Post",
+              "error": "<none>"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "list"],
+        "out": {
+          "items": [
+            {
+              "name": "Crate",
+              "status": "in-progress"
+            },
+            {
+              "name": "Chest",
+              "status": "planned"
+            },
+            {
+              "name": "Barrel",
+              "status": "planned"
+            },
+            {
+              "name": "Post",
+              "status": "planned"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["job", "list", "--state", "interrupted"],
+        "out": {
+          "items": [
+            {
+              "id": "${job}",
+              "saved": [
+                {
+                  "name": "Crate"
+                }
+              ],
+              "error": {
+                "code": "interrupted"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "no verdict on a sheet that is gone",
+    "needs": ["renderer"],
+    "env": {
+      "AUTOMODEL_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"]
+      },
+      {
+        "write": {
+          "box.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n",
+          "wrong.ts": "export default { Body: nothing };\n",
+          "endless.ts": "import { box } from \"flesh\";\nwhile (true);\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n"
+        }
+      },
+      {
+        "run": ["model", "plan", "--models", "[{\"name\": \"Crate\"}, {\"name\": \"Post\"}]"]
+      },
+      {
+        "run": [
+          "model",
+          "build",
+          "--models",
+          "[{\"model\": \"Crate\", \"code\": \"@box.ts\"}, {\"model\": \"Post\", \"code\": \"@box.ts\"}]"
+        ]
+      },
+      {
+        "run": ["review", "start", "Crate"],
+        "save": {
+          "review": "id",
+          "sheet": "images.0"
+        },
+        "pictures": 1
+      },
+      {
+        "write": {
+          "${sheet}": null
+        }
+      },
+      {
+        "run": [
+          "review",
+          "submit",
+          "${review}",
+          "--verdicts",
+          "[{\"item\": \"Crate\", \"verdict\": \"ready\"}]"
+        ],
+        "exit": 8,
+        "out": {
+          "items": [
+            {
+              "name": "Crate",
+              "verdict": "unavailable",
+              "reason": "<text>",
+              "next": "re:review start"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "show", "Crate"],
+        "out": {
+          "items": [
+            {
+              "status": "in-progress"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["review", "start", "Crate"],
+        "save": {
+          "review": "id",
+          "sheet": "images.0"
+        },
+        "out": {
+          "imageWarnings": "<none>"
+        },
+        "pictures": 1
+      },
+      {
+        "write": {
+          "${sheet}": "no picture"
+        }
+      },
+      {
+        "run": [
+          "review",
+          "submit",
+          "${review}",
+          "--verdicts",
+          "[{\"item\": \"Crate\", \"verdict\": \"revise\", \"defects\": [\"Too plain.\"]}]"
+        ],
+        "exit": 8,
+        "out": {
+          "items": [
+            {
+              "verdict": "unavailable"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["review", "start", "Crate"],
+        "save": {
+          "review": "id"
+        },
+        "pictures": 1
+      },
+      {
+        "run": [
+          "review",
+          "submit",
+          "${review}",
+          "--verdicts",
+          "[{\"item\": \"Crate\", \"verdict\": \"ready\"}]"
+        ],
+        "out": {
+          "items": [
+            {
+              "verdict": "ready"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a picture of one colour",
+    "needs": ["renderer"],
+    "env": {
+      "AUTOMODEL_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"]
+      },
+      {
+        "run": ["scene", "create", "Empty"]
+      },
+      {
+        "run": ["scene", "arrange", "Empty", "--look", "{\"floor\": {\"show\": \"none\"}}"]
+      },
+      {
+        "run": ["scene", "capture", "Empty", "--width", "320", "--height", "180"],
+        "pictures": 1,
+        "out": {
+          "imageWarnings": [
+            {
+              "path": "<path>",
+              "reason": "one_color",
+              "omitted": "<none>",
+              "panels": "<none>",
+              "next": "<text>"
+            }
+          ]
+        }
+      },
+      { "run": ["model", "import", "--sample", "lantern"], "save": { "lantern": "items.0.id" } },
+      {
+        "run": ["scene", "arrange", "Empty", "--add", "[{\"model\": \"${lantern}\"}]"]
+      },
+      {
+        "run": ["scene", "capture", "Empty", "--width", "320", "--height", "180"],
+        "pictures": 1,
+        "out": {
+          "imageWarnings": "<none>"
+        }
+      }
+    ]
+  }
+]

@@ -3,275 +3,218 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>CatKit · A local studio for 3D asset packs</title>
+    <title>Automodel: Make 3D models with your AI agent.</title>
     <meta
       name="description"
-      content="Make 3D asset packs on Linux and Windows. CatKit runs locally and includes a desktop app, a command line and an MCP server. Free, with no account or API key required."
+      content="Automodel makes packs of 3D models for games. The AI agent you already use builds them, and you look, point at what should change and put them in scenes. Free, on your own computer, for Windows, Linux and Mac."
     />
-    <meta name="theme-color" content="#ffdf67" />
-    <link rel="canonical" href="https://catkit.tyranny.me/" />
-    <meta property="og:title" content="CatKit · A studio for 3D asset packs" />
-    <meta
-      property="og:description"
-      content="Build models in Blender, arrange scenes and export game assets on your own computer. Free for Linux and Windows."
-    />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://catkit.tyranny.me/" />
-    <meta property="og:image" content="https://catkit.tyranny.me/img/social.png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta
-      property="og:image:alt"
-      content="Five tabby cats stacked like toy blocks beside the CatKit wordmark."
-    />
-    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#131316" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="canonical" href="https://automodel.tyranny.me/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Automodel" />
+    <meta property="og:url" content="https://automodel.tyranny.me/" />
+    <meta property="og:title" content="Automodel: Make 3D models with your AI agent." />
+    <meta
+      property="og:description"
+      content="Packs of 3D models for games, made by the AI agent you already use. Free, for Windows, Linux and Mac."
+    />
+    <meta property="og:image" content="https://automodel.tyranny.me/art/v1/share.jpg" />
+    <meta
+      property="og:image:alt"
+      content="Pip, a yellow toy cat, stands in a dark room. In front of it, the name Automodel in solid letters."
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link
+      rel="preload"
+      href="/fonts/instrument-sans-latin-standard-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <link rel="stylesheet" href="/style.css" />
-    <script src="/turntable.js" defer></script>
+    <link rel="modulepreload" href="/hold.js" />
+    <link rel="modulepreload" href="/steps.js" />
+    <link rel="modulepreload" href="/room.js" />
+    <link rel="modulepreload" href="/stage.js" />
+    <link rel="modulepreload" href="/shapes.js" />
+    <script type="module" src="/page.js"></script>
   </head>
   <body>
-    <header class="wrap">
-      <a class="brand" href="/"
-        ><img src="/img/wordmark.svg" alt="CatKit" width="132" height="39"
-      /></a>
-      <nav aria-label="Main">
-        <a href="#studio">Studio</a>
-        <a href="#agents">For agents</a>
-        <a href="https://github.com/tyrannyme/catkit">GitHub <span aria-hidden="true">↗</span></a>
-      </nav>
-    </header>
     <main>
-      <section class="hero wrap">
-        <div>
-          <h1>Make 3D<br />asset packs.</h1>
-          <p>
-            Build in Blender, arrange scenes and export game assets on your computer. Free, with no
-            account or API key required.
-          </p>
-          <div class="downloads">
-            <a
-              class="button"
-              href="https://github.com/tyrannyme/catkit/releases/latest/download/CatKit-Setup.exe"
-              aria-label="Download CatKit for Windows"
-            >
-              <svg viewBox="0 0 20 20" aria-hidden="true">
-                <path
-                  fill="currentColor"
-                  d="M1 3.7 8.3 2.6V9H1zm8.8-1.4L19 1v8H9.8zM1 10.5h7.3V17L1 15.9zm8.8 0H19V19l-9.2-1.7z"
-                />
-              </svg>
-              Windows
-            </a>
-            <a
-              class="button outline"
-              href="https://github.com/tyrannyme/catkit/releases/latest/download/CatKit-x86_64.AppImage"
-              aria-label="Download the CatKit AppImage for Linux"
-            >
-              <svg viewBox="0 0 20 20" aria-hidden="true">
-                <g
+      <section class="hero">
+        <canvas class="room" aria-hidden="true"></canvas>
+        <div class="still">
+          <picture>
+            <source
+              media="(max-width:760px),(max-width:1023px) and (orientation:portrait)"
+              srcset="/art/v1/front-tall.webp"
+            />
+            <img
+              src="/art/v1/front-wide.webp"
+              fetchpriority="high"
+              alt="Pip, a yellow toy cat, stands on the floor of a dark room."
+            />
+          </picture>
+        </div>
+        <header class="top">
+          <img src="/automodel.svg" width="48" height="48" alt="" />
+          <div>
+            <a href="#get">CLI and MCP</a
+            ><a href="https://github.com/tyrannyme/automodel#documentation">Docs</a
+            ><a href="https://github.com/tyrannyme/automodel">Source</a>
+          </div>
+        </header>
+        <div
+          class="hold"
+          tabindex="0"
+          role="group"
+          aria-label="Pip, a 3D cat. Arrow keys turn it. Enter turns it over."
+        ></div>
+        <div class="words">
+          <h1>Automodel<i></i></h1>
+          <div class="say">
+            <p>Make 3D models with your AI agent.</p>
+            <div class="get">
+              <a class="download" href="https://github.com/tyrannyme/automodel/releases/latest"
+                ><svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
+                  stroke-width="2.2"
+                  aria-hidden="true"
                 >
-                  <path d="M10 2v11M5 8l5 5 5-5M2 14v3h16v-3" />
-                </g>
-              </svg>
-              Linux
-            </a>
+                  <path d="M12 2v13m-6-6 6 6 6-6M4 16v5h16v-5" /></svg
+                >Download</a
+              >
+              <small>Free, no account. <br />Windows, Linux, Mac.</small>
+            </div>
           </div>
-          <small>
-            The Windows installer is unsigned, so Windows may warn you. ZIP installs need
-            manual updates.
-          </small>
         </div>
-        <figure>
-          <img
-            src="/img/cats.webp"
-            fetchpriority="high"
-            alt="Pip and Dot perched on top of Skip and Bean. Pop winks beside them."
-            width="1460"
-            height="876"
+        <button class="corner" type="button">
+          <span>Turn it over</span><img src="/art/v1/plate-rest.webp" alt="" /><img
+            src="/art/v1/plate-folded.webp"
+            alt=""
+            hidden
           />
-          <svg viewBox="0 0 580 348" aria-hidden="true" fill="currentColor">
-            <path
-              d="M436 41Q437 57 452 60Q438 61 436 79Q434 62 420 60Q434 57 436 41ZM458 71Q459 81 468 82Q459 83 458 93Q457 83 447 82Q457 81 458 71"
-            />
-            <path
-              d="M79 85 66 71M72 97 54 92M91 78 86 62"
-              stroke="currentColor"
-              stroke-linecap="round"
-              stroke-width="5"
-            />
-          </svg>
-          <figcaption>
-            <a href="#cats">Try the sample pack <span aria-hidden="true">↓</span></a>
-          </figcaption>
-        </figure>
+        </button>
+        <p class="vh" aria-live="polite"></p>
       </section>
-      <section id="studio">
-        <div class="wrap">
-          <h2 class="hidden">The studio</h2>
-          <a href="/img/studio.webp" class="screenshot">
-            <img
-              src="/img/studio.webp"
-              width="1640"
-              height="812"
-              alt="Open the full-size CatKit screenshot. Five cats in the playground, with the scene inspector, model tray and chat."
-            />
-          </a>
-          <div class="steps">
-            <div>
-              <h3>Save the pack’s style.</h3>
-              <p>
-                Keep a palette, references and notes with your models. Build in
-                <a href="https://www.blender.org/download/">Blender 4.5 or newer</a> or import GLB,
-                FBX and VOX files.
-              </p>
-            </div>
-            <div>
-              <h3>Review each version.</h3>
-              <p>
-                Inspect the model from several angles. Try the pieces together in real time, then
-                switch to path tracing for the cover shot.
-              </p>
-            </div>
-            <div>
-              <h3>Export a ZIP.</h3>
-              <p>
-                Choose a license and export models, sources and previews. You can check the models
-                in Godot before export. Anyone can use the GLBs without CatKit.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-      <section id="cats">
-        <div class="wrap spread">
-          <div class="turntable">
-            <div class="model">
-              <img
-                width="512"
-                height="432"
-                src="/img/pip.webp"
-                alt="Pip, a golden tabby with white paws and two orange stripes on each side."
-                loading="lazy"
-                draggable="false"
-              />
-            </div>
-            <div class="controls" hidden>
-              <button type="button" aria-label="Turn Pip left">←</button>
-              <span>Drag to turn Pip</span>
-              <button type="button" aria-label="Turn Pip right">→</button>
-            </div>
-          </div>
+      <div class="below">
+        <canvas class="room" aria-hidden="true"></canvas>
+        <section class="ask">
           <div>
-            <h2>Stackable cats.</h2>
-            <p>
-              Try all five cats in the studio without Blender. The pack includes their GLBs,
-              scene, palette and style tips.
-            </p>
-            <p>
-              Choose <strong>Pack → Restore from backup…</strong> in CatKit and select the ZIP.
-              Restoring runs no code. Rebuilding runs the pack’s Python with your permissions.
-            </p>
-            <a class="button" href="/stackable-cats.catkit.zip" download
-              >Download the pack <span aria-hidden="true">↓</span></a
-            >
-            <small>
-              675 KiB · MIT<br />Backups include conversations, references and all versions.
-              Use Releases to share assets.
-            </small>
+            <h2>Ask your agent</h2>
+            <blockquote>Give Pip a paper crown.</blockquote>
+            <p class="then">Version 2 of Pip. Version 1 is still there.</p>
+            <details>
+              <summary>What the agent ran</summary>
+              <pre>
+automodel pack show "Stackable cats"
+automodel model refine Pip --pack "Stackable cats" --note "A paper crown" --code @crown.ts
+automodel model inspect Pip --pack "Stackable cats" --view review</pre>
+              <p class="then small">crown.ts is 15 lines.</p>
+            </details>
           </div>
-        </div>
-      </section>
-      <section id="agents">
-        <div class="wrap">
-          <div class="spread">
-            <div>
-              <h2>Use an agent.</h2>
-              <p>
-                An agent can build, review and export models with the studio closed.
-              </p>
-              <p>
-                Only connect clients you trust. They can run Python through Blender. An agent
-                with shell access has your permissions. It can change settings and approve charges.
-              </p>
+          <figure>
+            <div class="still">
+              <picture>
+                <source
+                  media="(max-width:760px),(max-width:1023px) and (orientation:portrait)"
+                  srcset="/art/v1/below-tall.webp"
+                />
+                <img
+                  src="/art/v1/below-wide.webp"
+                  loading="lazy"
+                  alt="Pip wearing a white paper crown"
+                />
+              </picture>
             </div>
-            <blockquote>
-              “Make a sixth cat. Use Pip for scale and Bean for the eyes. Give it a lilac coat and a
-              tail that curls left. Check the paws from below, then stack it on Pop and take a
-              family portrait.”
-            </blockquote>
-          </div>
-          <div class="spread setup">
+          </figure>
+        </section>
+        <section class="how" id="get">
+          <h2>It runs on your own computer</h2>
+          <dl>
             <div>
-              <h3>Use the command line.</h3>
-              <p>
-                The
-                <a
-                  href="https://github.com/tyrannyme/catkit/blob/main/docs/cli.md#from-the-installed-app"
-                  >app includes the command</a
-                >. Put it on your PATH as <code>catkit</code>. To install just the command, use
-                Node.js 24 or newer and <a href="https://pnpm.io/installation">pnpm</a>.
-              </p>
-              <code>pnpm add -g github:tyrannyme/catkit#cli</code>
-              <p>
-                Run <code>catkit doctor</code> to check for Blender 4.5 or newer and a
-                Chromium-based browser for drawing scenes in the background.
-                <a href="https://github.com/tyrannyme/catkit/blob/main/docs/cli.md"
-                  >Command guide</a
+              <dt>The app</dt>
+              <dd class="more">
+                <a data-os="windows" href="https://github.com/tyrannyme/automodel/releases/latest/download/Automodel-Setup.exe">Windows</a
+                ><a data-os="linux" href="https://github.com/tyrannyme/automodel/releases/latest/download/Automodel-x86_64.AppImage">Linux</a
+                ><a data-os="mac" href="https://github.com/tyrannyme/automodel/releases/latest">Mac with Apple silicon</a>
+              </dd>
+            </div>
+            <div>
+              <dt>The first time</dt>
+              <dd>
+                <span
+                  >Windows doesn’t know the publisher: choose More info, then Run anyway. A Mac says
+                  Not Opened: choose Done, then Open Anyway in System Settings → Privacy &amp;
+                  Security.</span
                 >
-              </p>
-              <h3>Chat in the studio.</h3>
-              <p>
-                Choose a model in the app or
-                <a
-                  href="https://github.com/tyrannyme/catkit/blob/v1.4.2/docs/providers.md#your-own-model-server"
-                  >run your own</a
-                >
-                with Ollama, LM Studio or llama.cpp. For building and review, pick one that can see
-                pictures and call tools. Paid services for generating images and 3D models are
-                optional.
-              </p>
+              </dd>
             </div>
             <div>
-              <h3>Connect over MCP.</h3>
-              <p>Run the command for your agent from your project folder.</p>
-              <dl>
-                <dt>Claude Code</dt>
-                <dd><code>catkit setup claude --write</code></dd>
-                <dt>Cursor</dt>
-                <dd><code>catkit setup cursor --write</code></dd>
-                <dt>Codex</dt>
-                <dd><code>catkit setup codex</code></dd>
-              </dl>
-              <p>
-                The first two commands update the project’s settings. For Codex, paste the printed
-                entry into <code>~/.codex/config.toml</code>.
-              </p>
-              <p>
-                Any other
-                <a href="https://github.com/tyrannyme/catkit/blob/main/docs/mcp.md">MCP client</a>
-                can run <code>catkit mcp</code> over stdio.
-              </p>
+              <dt>Your agent</dt>
+              <dd>
+                <span
+                  >Click Connect an agent in the app. It knows Claude Code, Codex and Cursor.</span
+                >
+              </dd>
             </div>
-          </div>
-        </div>
-      </section>
+            <div>
+              <dt>Any other, over MCP</dt>
+              <dd>
+                <pre>{"mcpServers":{"automodel":{"command":"automodel","args":["mcp"]}}}</pre>
+                <button type="button">Copy</button>
+              </dd>
+            </div>
+            <div>
+              <dt>The command</dt>
+              <dd>
+                <pre>
+automodel pack restore stackable-cats.zip
+automodel model inspect Pip --pack "Stackable cats" --view review --to pictures/</pre>
+                <button type="button">Copy</button>
+              </dd>
+            </div>
+            <div>
+              <dt>Good to know</dt>
+              <dd>
+                <span
+                  >The command comes with the app. On a Mac,
+                  <a href="https://github.com/tyrannyme/automodel/blob/main/docs/cli.md#from-the-installed-app">give it its short name</a>
+                  first.</span
+                >
+              </dd>
+            </div>
+            <div>
+              <dt>More</dt>
+              <dd class="more">
+                <a href="https://github.com/tyrannyme/automodel">Source</a
+                ><a href="https://github.com/tyrannyme/automodel#documentation">Docs</a
+                ><a href="https://github.com/tyrannyme/automodel/blob/main/docs/cli.md">Commands</a
+                ><a href="/stackable-cats.zip">The cats, as a pack</a>
+              </dd>
+            </div>
+          </dl>
+        </section>
+        <nav aria-label="The other tools">
+          <a href="/" aria-current="page"
+            ><img src="/automodel.svg" width="26" height="26" alt="" />Automodel</a
+          >
+          <a href="https://automedia.tyranny.me/"
+            ><img src="/automedia.svg" width="26" height="26" alt="" />Automedia</a
+          >
+          <a href="https://autoasset.tyranny.me/"
+            ><img src="/autoasset.svg" width="26" height="26" alt="" />Autoasset</a
+          >
+        </nav>
+      </div>
     </main>
-    <footer class="wrap">
-      <a href="https://tyranny.me"
-        ><img src="/favicon.svg" alt="" width="38" height="38" /> Made by Tyranny</a
-      >
-      <nav aria-label="More">
-        <a href="https://github.com/tyrannyme/catkit#inside-catkit">Docs</a>
-        <a href="https://github.com/tyrannyme/catkit/releases">Releases</a>
-        <a href="https://github.com/tyrannyme/catkit/blob/main/LICENSE">MIT</a>
-      </nav>
-    </footer>
   </body>
 </html>

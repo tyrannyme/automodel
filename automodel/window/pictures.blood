@@ -1,0 +1,215 @@
+// The pictures of a pack: a wall of them, and one large. What the scenes were captured as hangs in Models, beside the folders;
+// what the models should match hangs on the pack's own page. Both walls are this one.
+namespace automodel.window
+
+@derive(Copy, Eq) enum Sort { Capture, Film, Reference, Document }
+/// One of them. `of` is the scene or the model it belongs to.
+struct Still { id: str, sort: Sort, name: str, note: str = "", file: str, of: str = "", of_name: str = "", pages: u64 = 0, cover: bool = false }
+struct Album {
+    wall: auto.wall.Wall = auto.wall.Wall {}
+    all: Vec<Still> = []
+    find: str = ""
+    open: str = ""                       // the one that is large
+    again: str = ""                      // one that is coming back: it is large once it is there
+    from: u32 = 0                        // the place to go back to from there, when it wasn't the wall
+    shown: str = ""                      // the one that is on the screen: the last one stays until the next is read
+    bare: Set<str> = Set.new<str>()      // these show something on a plain ground, not a whole scene
+    size: Map<str,(u64,u64)> = Map.new<str,(u64,u64)>()       // how many dots each large one really has
+    keep: Option<(str,str)> = .None      // a file, and the name to offer for a copy of it somewhere else
+    drag: Vec<str> = []                  // files on their way out of the window
+    take: Option<(u64,u64)> = .None      // a picture is wanted of the scene, this large. 0: as large as the view
+    through: bool = false                // as the picked shot has it
+}
+const SIZES: [(u64,u64); 5] = [(0,0),(1600,1200),(1920,1080),(2048,2048),(3840,2160)]
+
+fn album_id() -> ui.Id { auto.look.work().child("all").child("wall") }
+fn sort_of(s: str) -> str { match s { "jpg" | "png" | "webp" => "references", _ => "documents" } }
+fn Sort.list(s: Sort) -> str { match s { .Capture => "captures", .Film => "films", .Reference => "references", .Document => "documents" } }
+fn Auto.on_album(t: Auto) -> bool { t.place == PICTURES || t.place == PAGE }
+/// The panel beside it is open.
+fn Auto.has_side(t: Auto) -> bool { if t.on_page() { t.page_side() } else { t.folders } }
+fn Auto.large(t: Auto) -> Option<u64> { if !t.on_album() || t.album.open == "" { return .None }; t.album.all.find_index { s => s.id == t.album.open } }
+
+// ---- which hang
+/// The pictures of the scenes. One without a name is called after its scene, and counted from the oldest.
+fn Auto.captures(t: Auto) -> Vec<Still> {
+    let out: Vec<Still> = []; let names = Map.new<str,str>(); let shots = Map.new<str,str>(); let count = Map.new<str,u64>(); let cover = automodel.string(t.pack.raw,"cover")
+    for s in automodel.rows(t.pack.raw,"scenes") { let id = automodel.string(s,"id"); names.insert(id.clone(),t.pack.title(automodel.string(s,"name"))); for q in automodel.rows(s,"shots") { shots.insert("$id ${automodel.string(q,"id")}",automodel.string(q,"name")) } }
+    for film in [false,true] { for c in automodel.rows(t.pack.raw,if film { "films" } else { "captures" }) {
+        let id = automodel.string(c,"id"); let of = automodel.string(c,"scene"); let of_name = names.get_cloned(of) ?? ""; let n = (count.get_cloned(of) ?? 0)+1; count.insert(of.clone(),n)
+        let shot = shots.get_cloned("$of ${automodel.string(c,"shot")}") ?? ""; let name = automodel.string(c,"name"); if name == "" { name = if shot != "" { shot } else { "${if of_name == "" { "Picture" } else { of_name }} $n" } }
+        out.push(Still { sort: if film { .Film } else { .Capture }, name, file: if film { "${t.pack.folder}/films/$id.${automodel.string(c,"type","webm")}" } else { "${t.pack.folder}/captures/$id.png" }, of, of_name, cover: id == cover, id })
+    } }
+    out
+}
+/// Under each scene the newest first, and the scene with the newest of all on top.
+fn Auto.hang_album(mut t: Auto) {
+    if !t.on_album() { return }
+    t.album.all = if t.on_page() { t.sheets("") } else { t.captures() }; let all = t.album.all.clone(); let q = small(t.album.find.trim()); let done = Set.new<str>()
+    let groups: Vec<auto.wall.Group> = if t.on_page() { t.sheet_groups(all,q) } else { [] }; let i = if t.on_page() { 0 } else { all.len() }
+    while i > 0 {
+        i -= 1; let of = all[i].of.clone(); if !done.insert(of.clone()) { continue }
+        let tiles: Vec<auto.wall.Tile> = []; let j = all.len()
+        while j > 0 { j -= 1; let s = all[j]; if s.of == of && (q == "" || small("${s.name} ${s.of_name}").contains(q)) { tiles.push(t.tile_of(j,s)) } }
+        if tiles.len() > 0 { groups.push(auto.wall.Group { name: if all[i].of_name == "" { "No scene" } else { all[i].of_name.clone() }, dot: false, tiles }) }
+    }
+    t.album.wall.groups = move groups; t.album.wall.size = t.wall.size; t.album.wall.tidy(); t.album.wall.words = t.album.find.clone(); t.album.wall.place = "${t.pack.id} ${if t.on_page() { "references" } else { "pictures" }}"; if t.sharp.len() > 0 { t.repaint() }; if t.album.open != "" && t.large() is .None { t.album.open = "" }
+    if t.album.again != "" { for s in all { if s.id == t.album.again { t.album.open = s.id.clone(); t.album.again = ""; return } } }
+}
+/// The picture that a step took away.
+fn Auto.thrown(t: Auto, s: Step) -> str { let _ = t; let i = automodel.field(s.acts[0].input,"input"); for x in ["captures","films","references","documents"] { let l = automodel.rows(i,x); if l.len() > 0 { return l[0].as_str() ?? "" } }; "" }
+fn Auto.tile_of(t: Auto, n: u64, s: Still) -> auto.wall.Tile {
+    let bad = t.failed.contains("still ${s.id}")
+    auto.wall.Tile { n, name: s.name.clone(), picture: t.picture_of("still ${s.id}"), wide: THUMB.to_u32(), sign: if s.sort == .Film { auto.look.icon.PLAY } else if !s.drawn() || s.outside() { auto.look.icon.REMARKS } else { auto.look.icon.NONE }, words: if bad { "Its file can’t be read" } else if s.sort == .Film { "Video" } else if s.outside() { "PDF" } else if !s.drawn() { "Document" } else { "" }, about: "${if s.of_name == "" { "" } else { "${s.of_name}. " }}${if s.cover { "The pack’s cover. " } else { "" }}${s.note}" }
+}
+
+// ---- coming and going
+fn Auto.to_album(mut t: Auto, mut k: auto.look.Look) {
+    if t.pack.id == "" || !t.drop_ask(mut k) { return }
+    k.hush(); t.leave_set(mut k); t.compare(.None); t.stage.hold = .None; t.place = PICTURES; t.album.open = ""; t.album.from = 0; t.album.find = ""; t.album.wall.choose_none(); t.dirty = true; t.hang_album()
+}
+fn Auto.enlarge(mut t: Auto, mut k: auto.look.Look, n: u64) {
+    let s = t.album.all[n].clone(); if s.outside() { t.jobs.push(.Start { path: s.file.clone(), folder: false }); return }
+    k.hush(); t.tint_keep(mut k,false); t.keep_page(); t.page.leaf = 0; t.album.open = s.id.clone(); t.album.wall.last = .Some(n); if t.on_page() { k.scroll_to(auto.look.work().child("text").child("list"),0.0) }
+}
+/// Back from the large one to the wall, or to where it was opened.
+fn Auto.lessen(mut t: Auto, mut k: auto.look.Look) {
+    if t.album.from != 0 { let to = t.album.from; t.keep_page(); t.album.from = 0; t.album.open = ""; t.run(mut k,to); return }; t.keep_page()
+    if t.large() is .Some(n) { t.album.wall.choose_none(); t.album.wall.show(mut k,album_id(),n) }; t.album.open = ""
+}
+fn Auto.turn_page(mut t: Auto, mut k: auto.look.Look, by: i64) {
+    let .Some(n) = t.large() else { return }; let l: Vec<u64> = []; for i in t.album.wall.order() { if t.album.all[i].sort != .Film && (t.album.from != REVIEW || t.album.all[i].of == t.model) { l.push(i) } }; let at = l.find_index { x => x == n } ?? 0; let to = at.to_i64()+by
+    if to < 0 || to >= l.len().to_i64() { k.tell(if by < 0 { "This is the first." } else { "This is the last." },"",0); return }
+    t.enlarge(mut k,l[to.to_u64()])
+}
+
+// ---- what a person does with them
+/// The ones a command is about.
+fn Auto.those(t: Auto) -> Vec<Still> { let l: Vec<Still> = []; if t.large() is .Some(n) { l.push(t.album.all[n].clone()) } else if t.hangs() { for n in t.album.wall.all_chosen() { l.push(t.album.all[n].clone()) } } else if t.on_page() { if t.page.near is .Some(n) { if n < t.album.all.len() { l.push(t.album.all[n].clone()) } } }; l }
+fn many_of(l: Vec<Still>, of: str = "picture") -> str { if l.len() == 1 { "“${l[0].name}”" } else { "${l.len()} ${of}s" } }
+fn ids_of(l: Vec<Still>, sort: Sort) -> std.json.Value { let o = automodel.list(); for s in l { if s.sort == sort { automodel.append(mut o,automodel.text(s.id)) } }; o }
+/// Values of the pack itself.
+fn Auto.change_pack(mut t: Auto, what: str, l: Vec<(Vec<str>,std.json.Value)>) {
+    let steps = t.steps([],l); if steps.len() == 0 { return }
+    let q = automodel.object(); automodel.put(mut q,"pack",automodel.text(t.pack.id)); automodel.put(mut q,"changes",move steps); let a = t.act("window_change",q); t.did(what,[a]); t.hang_album()
+}
+fn Auto.throw_away(mut t: Auto, mut k: auto.look.Look) {
+    let l = t.those(); if l.len() == 0 { return }; let i = automodel.object(); automodel.put(mut i,"pack",automodel.text(t.pack.id)); let next: Option<u64> = .None
+    if t.large() is .Some(n) { let o = t.album.wall.order(); let at = o.find_index { x => x == n } ?? 0; if at+1 < o.len() { next = .Some(o[at+1]) } else if at > 0 { next = .Some(o[at-1]) } }
+    let then = if next is .Some(n) { t.album.all[n].id.clone() } else { "" }
+    for s in [Sort.Capture,Sort.Film,Sort.Reference,Sort.Document] { let ids = ids_of(l,s); if ids.len() > 0 { automodel.put(mut i,s.list(),ids) } }
+    let what = many_of(l,if t.on_page() { "reference" } else { "picture" }); let a = t.call("pack_remove",i); t.did("removal of $what",[a])
+    for s in l { let at: Vec<str> = [s.sort.list(),s.id.clone()]; let _ = t.reach(at,.Null); if s.cover { let _ = t.reach(["cover"],.Null) } }
+    if t.album.open != "" { t.album.open = then }; t.hang_album(); k.tell("Removed $what.","Undo",UNDO)
+}
+/// The picture couldn’t be made or written: nothing waits for it any more.
+fn Auto.not_taken(mut t: Auto, key: str) {
+    let tag: u64 = 0; for h in t.held { if h.key == key { tag = h.call.tag } }; t.held.retain { h => h.key != key }; let l: Vec<Step> = []; for s in t.back { let mine = false; for a in s.acts { if a.tag == tag { mine = true } }; if !mine { l.push(s.clone()) } }; t.back = l
+    t.trouble = "The picture can’t be taken: the graphics card or the disk has no room for it."
+}
+/// The engine draws nothing for this: the window has the picture already.
+fn Auto.took(mut t: Auto, path: str, name: str, scene: str, shot: str) {
+    let q = automodel.object(); automodel.put(mut q,"pack",automodel.text(t.pack.id)); automodel.put(mut q,"scene",automodel.text(scene)); automodel.put(mut q,"picture",automodel.text(path)); if shot != "" { automodel.put(mut q,"shot",automodel.text(shot)) }
+    let key = "take $path"; let tag = t.hold(key,"window_capture",q.clone()); t.sent += 1; t.did("picture of $name",[Act { tag, name: "window_capture", input: q }])
+}
+fn Auto.run_album(mut t: Auto, mut k: auto.look.Look, id: u32) -> bool {
+    if id == PICTURES { t.to_album(mut k); return true }
+    if id == TAKE { k.open_at(M_SIZES,k.w*0.5,k.h*0.4); return true }
+    if !t.on_album() { return false }
+    if !t.hangs() && t.album.open == "" { match id { FIND => { t.page.refs = true; t.hang_album() }, ALL | NONE | CLEAR | LEFT | RIGHT | UP | DOWN => return true, _ => () } }
+    let l = t.those(); let one = l.len() == 1
+    match id {
+        MODELS => { if t.on_page() { t.turn_to_part(mut k,.All,"") }; t.album.open = ""; return false }
+        FIND => if t.album.open == "" { k.focus_on(auto.wall.strip_words(auto.look.work().child("all").child("strip"))) } else { return false }
+        OPEN => if !t.hangs() { if t.page.near is .Some(n) { t.enlarge(mut k,n) } } else { let c = t.album.wall.all_chosen(); if c.len() > 0 { t.enlarge(mut k,c[0]) } }
+        ALL => if t.album.open == "" { t.album.wall.choose_all() }
+        NONE => t.album.wall.choose_none()
+        CLEAR => { t.album.find = ""; t.hang_album() }
+        LEFT | RIGHT | UP | DOWN => { let (x,y): (i64,i64) = match id { LEFT => (-1,0), RIGHT => (1,0), UP => (0,-1), _ => (0,1) }; t.album.wall.step(mut k,album_id(),x,y) }
+        PANEL => t.folders = !t.folders
+        SMALLER => t.lessen(mut k)
+        STILL_BEFORE => t.turn_page(mut k,-1)
+        STILL_AFTER => t.turn_page(mut k,1)
+        THROW => t.throw_away(mut k)
+        COVER => if one { let was = l[0].cover; t.change_pack("cover of the pack",[(["cover"],if was { .Null } else { automodel.text(l[0].id) })]); k.tell(if was { "The pack shows its newest picture again." } else { "This is the pack’s cover now." },"Undo",UNDO) }
+        AS_REFERENCE => { let acts: Vec<Act> = []; for s in l { if s.sort == .Capture { acts.push(t.as_reference(s)) } }; let n = acts.len(); if n == 0 { return true }; t.did(if n == 1 { "new reference" } else { "$n new references" },acts); k.tell(if n == 1 { "Agents build from this picture now." } else { "Agents build from these $n pictures now." },"Undo",UNDO) }
+        RENAME => if one { t.naming = .Some(Naming { at: ["pack value",l[0].sort.list(),l[0].id.clone(),"name"], title: "Rename", text: l[0].name.clone() }); k.focus_on(name_id()) }
+        COPY_PATH => if l.len() > 0 { t.clip = std.text.join(paths_of(l),"\n"); k.tell(if one { "Copied where its file is." } else { "Copied where their files are." },"",0) }
+        KEEP => if one { t.choosing = .Copy; let kind = std.path.file_name_in(std.path.host_flavor(),l[0].file) ?? ""; t.album.keep = .Some((l[0].file.clone(),"${file_name(l[0].name)}.${last_of(kind.split("."))}")) }
+        REVEAL => if one { t.jobs.push(.Start { path: l[0].file.clone(), folder: true }) }
+        ITS_SCENE => if one && t.pack.has_scene(l[0].of) { let _ = t.open_scene(mut k,l[0].of.clone()) }
+        _ => return false
+    }
+    true
+}
+/// Each goes by itself, under the name it has here: a picture without one would be called after its ID.
+fn Auto.as_reference(mut t: Auto, s: Still) -> Act { let i = automodel.object(); automodel.put(mut i,"pack",automodel.text(t.pack.id)); automodel.put(mut i,"captures",ids_of([s.clone()],.Capture)); automodel.put(mut i,"name",automodel.text(s.name)); t.call("reference_add",i) }
+fn paths_of(l: Vec<Still>) -> Vec<str> { let o: Vec<str> = []; for s in l { o.push(s.file.clone()) }; o }
+/// A name as every system takes it for a file.
+fn file_name(name: str) -> str { let s = name.clone(); for c in ["/","\\",":","*","?","\"","<",">","|"] { s = s.replace(c,"-") }; s }
+fn Auto.on_album_wall(mut t: Auto, mut k: auto.look.Look, touch: auto.look.Touch) {
+    match t.album.wall.touch(mut k,album_id(),touch) {
+        .Open { n } => t.enlarge(mut k,n)
+        .Chosen => k.hush()
+        .Menu { on, left, top } => k.open_at(if on { M_STILLS } else { M_ALBUM },left,top)
+        // there is no place for them here: they leave as files
+        .Carry { all } => { let l: Vec<str> = []; for n in all { l.push(t.album.all[n].file.clone()) }; t.album.drag = l }
+        .Above { n: _ } | .Beside { n: _ } | .Drop { all: _ } | .Nothing => ()
+    }
+}
+fn Auto.album_menu(t: Auto, k: auto.look.Look, which: u32) -> Vec<auto.look.Item> {
+    if which == M_SIZES { let l: Vec<auto.look.Item> = []; for i in 0..SIZES.len() { let (w,h) = SIZES[i]; l.push(auto.look.Item { id: TAKE_AS, n: .Some(i), name: if w == 0 { "As large as the view" } else { "$w × $h" } }) }; let s = t.shot(); if !s.is_null() { l.push(auto.look.line()); l.push(auto.look.Item { id: TAKE_AS, n: .Some(SIZES.len()), name: "As the shot ${automodel.string(s,"name")}" }) }; return l }
+    if which == M_ALBUM && t.on_page() { return [k.item(ADD_SHEETS), k.item(ALL), auto.look.line(), k.item(WRITE), k.item(PAGE), k.item(MODELS)] }
+    if which == M_ALBUM { return [k.item(ALL), auto.look.line(), k.item(FOLDERS), k.item(MODELS), k.item(SCENE)] }
+    let l = t.those(); let c = k.item(COVER); c.on = l.len() == 1 && l[0].cover; let open = t.album.open == ""
+    let out: Vec<auto.look.Item> = []; if open { out.push(k.item(OPEN)); out.push(auto.look.line()) }
+    let l: Vec<auto.look.Item> = if t.on_page() { let f = k.item(SHOW_FIRST); f.on = l.len() == 1 && l[0].id == automodel.string(t.pack.raw,"leadReference"); if l.len() == 1 && l[0].sort == .Reference { [f,k.item(RENAME)] } else { [k.item(RENAME)] } } else { [c,k.item(AS_REFERENCE),k.item(RENAME),k.item(ITS_SCENE)] }; for x in l { out.push(x.clone()) }; for x in [auto.look.line(),k.item(KEEP),k.item(COPY_PATH),k.item(REVEAL),auto.look.line(),k.item(THROW)] { out.push(x.clone()) }; out
+}
+
+// ---- drawing
+fn Auto.album_work(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    if t.large() is .Some(n) { t.large_one(k,mut v,n); return }
+    if t.on_refs() { t.page_wall(k,mut v); return }; if t.on_page() { t.pack_page(k,mut v); return }; let w = k.work_wide(t.folders); let n = t.album.wall.all_chosen().len()
+    v.col("all",ui.Box { h: .Fill }) { mut v =>
+        auto.wall.strip(mut v,k,"strip",FIND_PICTURE,"Find a picture",t.album.find,w,auto.look.Handle { id: FOLDERS, on: t.folders, sub: "Pictures" },MODELS,"All models")
+        auto.wall.wall(mut v,k,"wall",ALBUM,t.album.wall,if t.album.find.trim() != "" { "No picture called “${t.album.find.trim()}”" } else { "No pictures yet. Take one in Scene: More tools, Take picture." },if t.album.find.trim() != "" { auto.look.Few { name: "Show all", does: auto.look.does(k,CLEAR) } } else { auto.look.Few { name: "Go to Scene", does: auto.look.does(k,SCENE) } })
+    }
+    auto.wall.dock(mut v,k,"") { mut v => if n > 0 {
+        auto.look.answer(mut v,k,"open",auto.look.icon.REVIEW,"Open",.Plain,auto.look.does_as(k,OPEN,"Open"))
+        auto.look.few(mut v,k,"few",[auto.look.Few { name: if n == 1 { "Use as reference" } else { "Use these $n as references" }, does: auto.look.does(k,AS_REFERENCE) },auto.look.Few { name: "Remove", does: auto.look.does(k,THROW) }])
+    } }
+}
+/// How large it stands in the work: whole, and never larger than it is.
+fn fitted_in(w: f32, h: f32, pw: u64, ph: u64) -> (f32,f32) { let s = std.num.min<f32>(1.0,std.num.min<f32>(w/std.num.max<f32>(1.0,pw.to_f32()),h/std.num.max<f32>(1.0,ph.to_f32()))); (std.f32.round(pw.to_f32()*s),std.f32.round(ph.to_f32()*s)) }
+const ROUND_LARGE: f32 = 16.0; const UNDER_LARGE: f32 = 86.0; const OVER_LARGE: f32 = 46.0
+fn Auto.large_room(t: Auto, k: auto.look.Look) -> (f32,f32) { (k.work_wide(t.has_side())-ROUND_LARGE*2.0,k.h-auto.look.size.BAR-OVER_LARGE-UNDER_LARGE) }
+fn Auto.large_one(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, n: u64) {
+    let s = t.album.all[n]; if s.drawn() { t.large_picture(k,mut v,s) } else { t.document(k,mut v) }; let more = t.leaves() > 1
+    if s.sort != .Document { auto.look.touched(mut v,k,LARGE,false) }
+    auto.look.back(mut v,k,"back",SMALLER,if t.album.from != 0 { t.now().name.clone() } else if t.on_refs() { "References" } else if t.on_page() { "Pack" } else { "Pictures" })
+    auto.look.dock(mut v,k,"") { mut v =>
+        if t.on_page() {
+            let l: Vec<auto.look.Few> = []; if more { l.push(auto.look.Few { name: "Page before", does: auto.look.does(k,LEAF_BEFORE) }); l.push(auto.look.Few { name: "Next page", does: auto.look.does(k,LEAF_AFTER) }) }
+            if s.sort == .Reference { l.push(auto.look.Few { name: if s.id == automodel.string(t.pack.raw,"leadReference") { "Don’t show large on the page" } else { "Show large on the page" }, does: auto.look.does(k,SHOW_FIRST) }) }
+            l.push(auto.look.Few { name: "Save as…", does: auto.look.does(k,KEEP) }); l.push(auto.look.Few { name: "Remove", does: auto.look.does(k,THROW) }); auto.look.few(mut v,k,"few",l); return
+        }
+        auto.look.few(mut v,k,"few",[auto.look.Few { name: if s.cover { "Not the cover any more" } else { "Make cover" }, does: auto.look.does(k,COVER) },auto.look.Few { name: "Use as reference", does: auto.look.does(k,AS_REFERENCE) },auto.look.Few { name: "Save as…", does: auto.look.does(k,KEEP) },auto.look.Few { name: "Remove", does: auto.look.does(k,THROW) }])
+    }
+}
+fn Auto.large_picture(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, s: Still) {
+    let st = v.style(ui.Style { bg: .Some(auto.look.color.work()) }); let bad = t.failed.contains("big ${t.large_id()}"); let _ = s
+    v.col("large",ui.Box { h: .Fill, align: .Center, justify: .Center, style: st, pad: ui.Insets { top: OVER_LARGE, bottom: UNDER_LARGE } }) { mut v =>
+        if bad { auto.look.words(mut v,"bad","The file of this picture can’t be read.",auto.look.type.BODY,auto.look.color.soft()); return }
+        let id = t.picture_of("big ${t.album.shown}"); if id.is_none() { return }
+        let (pw,ph) = t.album.size.get_cloned(t.album.shown) ?? (1,1); let (w,h) = t.large_room(k); let (iw,ih) = fitted_in(w,h,pw,ph); v.image("picture",ui.Size { w: iw, h: ih },id)
+    }
+}
+/// All references and documents of the pack.
+fn Auto.page_wall(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    let w = k.work_wide(t.page_side()); let looks = t.album.find.trim() != ""
+    v.col("all",ui.Box { h: .Fill }) { mut v =>
+        auto.wall.strip(mut v,k,"strip",FIND_PICTURE,"Find a reference",t.album.find,w,auto.look.Handle { id: ADD_SHEETS, name: "Add", icon: auto.look.icon.ADD, sub: "Pictures, documents" },SEE_REFS,"Pack")
+        auto.wall.wall(mut v,k,"wall",ALBUM,t.album.wall,if looks { "No reference called “${t.album.find.trim()}”" } else { "Nothing to match yet. Drop pictures and documents here, and agents build from them." },if looks { auto.look.Few { name: "Show all", does: auto.look.does(k,CLEAR) } } else { auto.look.Few { name: "Add one…", does: auto.look.does(k,ADD_SHEETS) } })
+    }
+    t.page_foot(k,mut v,w)
+}

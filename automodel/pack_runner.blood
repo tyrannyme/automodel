@@ -1,0 +1,109 @@
+namespace automodel
+
+linear struct PackTask {
+    child: std.sys.IoChild
+    output: std.bytes.Bytes
+    closing: bool=false
+    snapshot: std.json.Value
+}
+
+fn start_pack_task(mut engine: Engine,job: std.json.Value) -> PackTask needs { Host } fails { Problem } {
+    let request=prepare_task(mut engine,job)?
+    spawn_pack_task(request,if string(job,"operation")=="pack release" { field(request,"snapshot") } else { .Null })?
+}
+
+fn spawn_pack_task(request: std.json.Value,snapshot: std.json.Value) -> PackTask needs { std.sys.Process } fails { Problem } {
+    let opts=std.sys.SpawnOptions.piped()
+    opts.stderr=.Null
+    // On Windows the default job object would kill the child before it can
+    // remove its staging files on EOF. We keep the process handle and join it.
+    opts.detached=std.os.windows()
+    let command=std.sys.argv_command([command_file(),"engine","--pack-task"])
+    let child=std.sys.spawn_io(command,opts) ?? fail failed("Could not start the pack worker")
+    try { child.write_all("$request\n")? } catch {
+        _ => { std.sys.IoChild.abort(move child); fail failed("Could not send the pack snapshot") }
+    }
+    PackTask { child:move child,snapshot:snapshot.clone(),output:std.bytes.Bytes.new() }
+}
+
+fn stop_pack_task(move task: PackTask) needs { std.sys.Process } {
+    let PackTask { child,closing,.. }=move task
+    if !closing { child.close_stdin() }
+    let _=try std.sys.IoChild.close_exit(move child)
+}
+
+fn read_pack_task(mut task: PackTask) -> bool fails { Problem } {
+    for _ in 0..64 {
+        let n=try { task.child.read_stdout_within(mut task.output,0)? } catch {
+            std.sys.IoError { kind:.TimedOut,.. } => return false
+            _ => fail failed("Could not read the pack worker's reply")
+        }
+        let end=task.output.len()
+        if n==0 { fail failed("The pack worker exited without an answer") }
+        if task.output.view_of()[end-1]=='\n' { return true }
+    }
+    false
+}
+
+fn advance_pack(mut engine: Engine,mut tasks: Vec<PackTask>) needs { Host } fails { Problem } {
+    let job=engine.queue[0].clone()
+    if tasks.len_linear()==0 {
+        put(mut job,"startedAt",text(now()))
+        put(mut job,"state",text("running"))
+        drop_key(mut job,"ahead")
+        job_record(engine.library,job)?
+        let task=start_pack_task(mut engine,job)?
+        tasks.push_linear(move task)
+        engine.queue[0]=move job
+        return
+    }
+    let task=tasks.pop_linear() ?? return
+    if yes(job,"cancelling") && !task.closing { task.child.close_stdin(); task.closing=true }
+    let complete=try { read_pack_task(mut task)? } catch {
+        Problem { code,message,next,details } => {
+            stop_pack_task(move task)
+            fail Problem { code,message,next,details }
+        }
+    }
+    if !complete { tasks.push_linear(move task); return }
+    defer stop_pack_task(move task)
+    if yes(job,"cancelling") {
+        drop_key(mut job,"cancelling")
+        terminate_job(mut job,"cancelled")
+    } else {
+        let reply=std.json.Value.parse_bytes(task.output.view_of()) ?? fail failed("Invalid answer from the pack worker")
+        if !has(reply,"error") { install_task(mut engine,job,mut reply,task.snapshot)? }
+        end_job(mut job,if has(reply,"error") { "failed" } else { "done" },move reply)
+    }
+    engine.queue[0]=move job
+}
+
+fn step_pack(mut engine: Engine,mut tasks: Vec<PackTask>) needs { Host } fails { Problem } {
+    engine.doing = Doing {}
+    try { advance_pack(mut engine,mut tasks)? } catch {
+        Problem { code,message,next,details } => {
+            end_job(mut engine.queue[0],"failed",error_result(Problem { code,message,next,details }))
+        }
+    }
+    if has(engine.queue[0],"finishedAt") {
+        let path="${engine.library}/work/jobs/${string(engine.queue[0],"id")}.progress"
+        if string(engine.queue[0],"operation")=="pack pictures" {
+            if (try read_json(path)) is .Ok(state) { merge(mut engine.queue[0],state) }
+            std.sys.Fs.remove(path) ?? ()
+        }
+        job_record(engine.library,engine.queue[0])?
+        let _=engine.queue.try_remove(0)
+    }
+}
+
+// Only one pack task draws at a time. A script can still finish and save a new
+// version while a snapshot is being exported. Keep other jobs in queue order.
+fn step_script_beside_pack(mut engine: Engine,mut workers: Vec<Worker>) needs { Host } fails { Problem } {
+    for i in 1..engine.queue.len() {
+        if !is_script_job(engine.queue[i]) { continue }
+        let j=i
+        while j>1 { engine.queue.swap(j,j-1); j-=1 }
+        step_job(mut engine,mut workers,1)?
+        return
+    }
+}

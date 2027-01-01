@@ -1,0 +1,18 @@
+namespace automodel
+
+fn output_file(input: std.json.Value,stem: str,ext: str,multiple: bool=false) -> str needs { Host } fails { Problem } {
+    let target=string(input,"to",".")
+    let path=absolute(target)
+    let folder=multiple || target.ends_with("/") || (std.os.windows() && target.ends_with("\\")) ||
+        (present(path)? && try { std.sys.Fs.lstat(path)?.kind==.Dir } catch { _ => false })
+    if folder {
+        let name=if ext=="zip" && stem.contains("_v") { stem.clone() } else { std.text.lower(stem).replace(" ","-") }
+        if !safe_path(name) || name.contains("/") { name="export" }
+        path=std.path.join_in(std.path.host_flavor(),path,"$name.$ext")
+    } else if multiple || !std.text.lower(path).ends_with(".$ext") {
+        let want=if multiple { "a folder for several files" } else { "a folder or a file ending in .$ext" }
+        fail Problem { code:"bad_input",message:"--to needs $want.",next:"End a new folder name with /, for example --to exports/." }
+    }
+    directory(std.path.parent_in(std.path.host_flavor(),path) ?? ".")?
+    path
+}

@@ -9,9 +9,13 @@
     "site",
     "docs",
     "/*.md",
-    "fixtures/polyhaven",
+    // Its kit copies have to stay as they came, and tools/whole checks that.
+    "automodel",
+    "notes",
     "fixtures/format",
     "fixtures/format-2",
-    "guide/examples/*.fx.json"
+    "guide/examples/*.fx.json",
+    // Agents pay for each line.
+    "guide/**/*.md"
   ]
 }

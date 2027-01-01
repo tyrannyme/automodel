@@ -1,6 +1,5 @@
 /** What must hold in a pack of format 2 beyond its schema: docs/format-2/pack.md, "A valid pack". */
-import type { Item } from "./convert.ts";
-
+export type Item = Record<string, unknown>;
 type Any = Record<string, never>;
 const list = (value: unknown) => value as (Any & { id: string; name: string })[];
 
@@ -121,6 +120,13 @@ export function checkPack(pack: Item): string[] {
     }
   }
   say(!pack.cover || captures.has(pack.cover as string), "The cover isn't one of the captures.");
+  const references = new Set(list(pack.references).map(({ id }) => id));
+  say(
+    !pack.leadReference || references.has(pack.leadReference as string),
+    "The leading reference isn't one of the pack's.",
+  );
+  for (const id of (pack.leadModels ?? []) as string[])
+    say(models.has(id), "A leading model isn't there.");
   const { scene } = (pack.release ?? {}) as { scene?: string };
   say(!scene || scenes.has(scene), "The scene for releases isn't there.");
   const world = pack.world as { scene: string; shot: string } | undefined;

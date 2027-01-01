@@ -2,7 +2,7 @@
   {
     "name": "an agent's verdicts",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -193,7 +193,7 @@
   {
     "name": "a person's verdicts",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -227,7 +227,7 @@
         "run": ["review", "start", "Crate"],
         "out": {
           "by": "person",
-          "next": "re:catkit review approve"
+          "next": "re:automodel review approve"
         },
         "save": {
           "review": "id"
@@ -236,7 +236,7 @@
       {
         "run": ["review", "submit", "${review}", "--item", "Crate", "--verdict", "ready"],
         "error": "needs_person",
-        "next": "re:catkit review approve"
+        "next": "re:automodel review approve"
       },
       {
         "mcp": "agent",

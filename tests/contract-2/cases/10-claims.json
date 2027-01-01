@@ -2,7 +2,7 @@
   {
     "name": "two agents",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -100,7 +100,7 @@
   {
     "name": "the whole pack",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -149,7 +149,7 @@
       {
         "run": ["claim", "list"],
         "env": {
-          "CATKIT_PACK": ""
+          "AUTOMODEL_PACK": ""
         },
         "out": {
           "total": 2
@@ -158,7 +158,7 @@
       {
         "run": ["claim", "release", "--as", "mia"],
         "env": {
-          "CATKIT_PACK": ""
+          "AUTOMODEL_PACK": ""
         },
         "out": {
           "released": 2
@@ -172,7 +172,7 @@
   {
     "name": "what can't be claimed",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -199,7 +199,7 @@
       {
         "run": ["claim", "release", "Crate", "--as", "mia"],
         "env": {
-          "CATKIT_PACK": ""
+          "AUTOMODEL_PACK": ""
         },
         "error": "bad_input",
         "says": "re:pack"

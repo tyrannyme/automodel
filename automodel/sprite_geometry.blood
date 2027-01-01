@@ -1,0 +1,108 @@
+namespace automodel
+
+// The ends of a streak or ribbon can have different widths and colours.
+// A billboard uses the same geometry with its ends one diameter apart.
+@derive(Copy)
+struct BandEnd {
+    center: auto.stage.V3, half: auto.stage.V3, color: auto.stage.V3, alpha: f32
+}
+@derive(Copy)
+struct Band { first: BandEnd, last: BandEnd, style: u32 }
+
+const SOLID_BAND: u32=0
+const SOFT_BAND: u32=1
+const LIGHT_BAND: u32=2
+const ROUND_BAND: u32=3
+const BALL_BAND: u32=4
+const SHARD_BAND: u32=5
+
+@derive(Copy)
+struct CanvasAxes {
+    right: auto.stage.V3, up: auto.stage.V3, forward: auto.stage.V3, eye: auto.stage.V3
+    height: f32, spread: f32, flat: bool
+}
+
+fn canvas_axes(lens: auto.stage.Lens) -> CanvasAxes {
+    let view=lens.cam.view()
+    let spread=if lens.tall>0.0 { lens.tall }
+        else { 2.0*std.f32.tan(lens.fov*std.f32.PI/360.0)*std.f32.max(1.0,lens.h/lens.w) }
+    CanvasAxes { right:auto.stage.v3(view[0],view[4],view[8]),up:auto.stage.v3(view[1],view[5],view[9]),
+        forward:auto.stage.v3(-view[2],-view[6],-view[10]),eye:lens.cam.eye,height:lens.h,spread,flat:lens.tall>0.0 }
+}
+
+fn CanvasAxes.width(c: CanvasAxes,z: f32) -> f32 {
+    if c.flat { c.spread } else { c.spread*std.f32.max(z,0.01) }
+}
+
+fn square_band(c: CanvasAxes,at: auto.stage.V3,color: auto.stage.V3,radius: f32,alpha: f32,style: u32) -> Band {
+    let first=BandEnd { center:at,half:c.right.times(radius),color,alpha }
+    let last=first
+    first.center=at.minus(c.up.times(radius))
+    last.center=at.plus(c.up.times(radius))
+    Band { first,last,style }
+}
+
+fn weather_bands(mut out: Vec<Band>,c: CanvasAxes,dots: [WeatherDot]) {
+    for p in dots {
+        let z=c.forward.dot(p.at.minus(c.eye))
+        if z<=0.0 || p.alpha<=0.0 { continue }
+        let pixel=c.width(z)/c.height
+        let radius=std.f32.clamp(p.diameter/pixel,1.0,64.0)*0.5*pixel
+        out.push(square_band(c,p.at,p.color,radius,p.alpha,if p.add { LIGHT_BAND } else { SOFT_BAND }))
+    }
+}
+
+fn effect_channel(x: f32) -> f32 {
+    let v=x/255.0
+    if v<=0.04045 { v/12.92 } else { std.f32.pow((v+0.055)/1.055,2.4) }
+}
+
+fn fx_color(p: Fleck) -> auto.stage.V3 {
+    auto.stage.v3(effect_channel(p.color.x),effect_channel(p.color.y),effect_channel(p.color.z))
+}
+
+fn effect_bands(mut out: Vec<Band>,c: CanvasAxes,parts: [Fleck]) {
+    let previous=Map.new<u64,u64>()
+    for i in 0..parts.len() {
+        let p=parts[i]
+        let z=c.forward.dot(p.at.minus(c.eye))
+        if p.shape=="streak" || p.shape=="ribbon" {
+            let tail=p.tail
+            let width=p.radius
+            let alpha=p.alpha
+            let color=fx_color(p)
+            let cap=0.0125f32
+            if p.shape=="ribbon" {
+                let j=previous.get(p.trail) ?? parts.len()
+                let _=previous.insert(p.trail,i)
+                if j==parts.len() { continue }
+                tail=parts[j].at
+                width=parts[j].radius
+                alpha=parts[j].alpha
+                color=fx_color(parts[j])
+                cap=0.035
+            }
+            let last_z=c.forward.dot(tail.minus(c.eye))
+            if last_z<=0.0 || z<=0.0 { continue }
+            let delta=p.at.minus(tail)
+            let side=c.forward.cross(delta).unit()
+            if side.len()==0.0 {
+                out.push(square_band(c,p.at,fx_color(p),std.f32.min(p.radius,c.width(z)*cap),p.alpha,ROUND_BAND))
+                continue
+            }
+            let first=BandEnd { center:tail,half:side.times(std.f32.min(width,c.width(last_z)*cap)),color,alpha }
+            let last=BandEnd { center:p.at,half:side.times(std.f32.min(p.radius,c.width(z)*cap)),color:fx_color(p),alpha:p.alpha }
+            out.push(Band { first,last,style:SOLID_BAND })
+        } else if z>0.0 {
+            let radius=std.f32.min(p.radius,c.width(z)*0.25)
+            let style=match p.shape { "ball"=>BALL_BAND,"shard"=>SHARD_BAND,_=>ROUND_BAND }
+            let axes=c
+            if p.shape=="shard" {
+                let (s,k)=std.f32.sin_cos(p.turn)
+                axes.right=c.right.times(k).plus(c.up.times(s))
+                axes.up=c.up.times(k).minus(c.right.times(s))
+            }
+            out.push(square_band(axes,p.at,fx_color(p),radius,p.alpha,style))
+        }
+    }
+}

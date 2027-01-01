@@ -1,0 +1,76 @@
+namespace automodel
+
+shareable extern service Disk {
+    fn terminal() -> i32 = "stdout_terminal"
+    fn put_folder(stage: [u8],path: [u8],replace: i32) -> i32 = "library_put_folder"
+    fn available(folder: [u8]) -> u64 = "library_free"
+    fn clone_file(from_path: [u8],target: [u8],batch: i32) -> i32 = "library_clone"
+    fn shares(from_path: [u8],folder: [u8]) -> i32 = "library_shares"
+    fn flush(folder: [u8]) -> i32 = "library_flush"
+}
+
+bundle Host = { auto.stage.Card, Disk, auto.webp.Encoder, std.tasks.Tasks, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Process, std.sys.Env, std.sys.Net, std.sys.Stdio }
+
+fn new_id() -> str needs { std.sys.Random } fails { Problem } {
+    try { std.Uuid.v4()?.text() } catch { _ => fail Problem { code: "failed", message: "Cannot create a random ID" } }
+}
+
+fn iso(time: std.time.Timestamp) -> str {
+    let stamp = std.time.format_rfc3339(time)
+    let fraction = if stamp.len() > 20 { stamp[20..stamp.len()-1].clone() } else { "" }
+    let padded = "${fraction}000"
+    "${stamp[0..19]}.${padded[0..3]}Z"
+}
+
+fn now() -> str needs { std.sys.Clock } { iso(std.sys.Clock.wall()) }
+
+fn io_failure(path: str, kind: std.sys.IoKind) -> Problem {
+    Problem { code: "failed", message: "$path: ${std.sys.IoKind.message(kind)}" }
+}
+
+fn directory(path: str) needs { std.sys.Fs } fails { Problem } {
+    try {
+        std.sys.Fs.make_dir_all(path)?
+        if std.sys.Fs.lstat(path)?.kind != .Dir { fail damaged(path) }
+    } catch {
+        std.sys.IoError { kind, .. } => fail io_failure(path, kind)
+        _ => ?
+    }
+}
+
+fn save(path: str, bytes: [u8]) needs { std.sys.Fs } fails { Problem } {
+    checkpoint()?
+    try { std.sys.Fs.write_durable(path, bytes, .Stable)? }
+    catch { std.sys.IoError { kind, .. } => fail io_failure(path, kind) }
+}
+
+fn save_json(path: str, data: std.json.Value) needs { std.sys.Fs } fails { Problem } {
+    save(path, data.encode())?
+}
+
+// The descriptor is close-on-exec and scoped to a call. A killed writer can't
+// leave a stale lock. No job helper may inherit the library.
+fn acquire(root: str, wait: bool = true) -> std.os.Fd needs { std.sys.Fs, std.sys.Clock } fails { Problem } {
+    directory(root)?
+    let path = "$root/engine.lock"
+    let fd = try { std.sys.Fs.open(path, .ReadWriteCreateNoFollow)? }
+        catch { std.sys.IoError { kind, .. } => fail io_failure(path, kind) }
+    errdefer std.sys.Fs.close_quiet(move fd)
+    for attempt in 0..=500 {
+        try { std.sys.Fs.lock(fd, .ExclusiveNonBlocking)?; return fd }
+        catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => { if !wait { break }; std.sys.Clock.sleep(std.time.millis(10)) }
+            std.sys.IoError { kind, .. } => fail io_failure(path, kind)
+        }
+    }
+    fail Problem { code: "busy", message: "The engine is busy in $root" }
+}
+
+fn within(path: str,root: str) -> bool {
+    if std.os.windows() {
+        let dir=std.text.lower(path.replace("\\","/"))
+        let base=std.text.lower(root.replace("\\","/"))
+        return dir==base || dir.starts_with(if base.ends_with("/") { base.clone() } else { "$base/" })
+    }
+    path==root || path.starts_with(if root.ends_with("/") { root.clone() } else { "$root/" })
+}

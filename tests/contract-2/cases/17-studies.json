@@ -20,7 +20,7 @@
       },
       {
         "write": {
-          "../data/catkit/reference-library/8ccc5cd845de2ee299708ca00ff3eb89dd761ea215fe1ac4e40eaa49ccc4b809/catalog.json": {
+          "../data/automodel/reference-library/8ccc5cd845de2ee299708ca00ff3eb89dd761ea215fe1ac4e40eaa49ccc4b809/catalog.json": {
             "json": {
               "packs": [
                 {
@@ -34,7 +34,7 @@
               ]
             }
           },
-          "../data/catkit/reference-library/8ccc5cd845de2ee299708ca00ff3eb89dd761ea215fe1ac4e40eaa49ccc4b809/harbour/catalog.json": {
+          "../data/automodel/reference-library/8ccc5cd845de2ee299708ca00ff3eb89dd761ea215fe1ac4e40eaa49ccc4b809/harbour/catalog.json": {
             "json": {
               "assets": [
                 {
@@ -87,7 +87,7 @@
   {
     "name": "Poly Haven",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {

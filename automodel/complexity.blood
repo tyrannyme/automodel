@@ -1,0 +1,91 @@
+namespace automodel
+
+fn glb_data(bytes: [u8]) -> std.json.Value fails { Problem } {
+    if bytes.len()<20 || !std.bytes.starts_with(bytes,"glTF") { fail damaged("GLB header") }
+    let end = 20+std.bytes.load_u32_le(bytes,12).to_u64()
+    if end>bytes.len() { fail damaged("GLB JSON") }
+    std.json.Value.parse_bytes(bytes[20..end]) ?? fail damaged("GLB JSON")
+}
+
+fn complexity(folder: str,p: std.json.Value,m: std.json.Value,v: std.json.Value,limit: u64) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let id = string(v,"id")
+    let bytes = read_bytes("$folder/models/${string(m,"id")}/$id.glb")?
+    let g = geometry(bytes)?
+    let doc = glb_data(bytes)?
+    let accessors = rows(doc,"accessors")
+    let meshes = rows(doc,"meshes")
+    let heaviest = Vec.new<std.json.Value>()
+    let draws = 0u64
+    for node in rows(doc,"nodes") {
+        let index = index_of(node,"mesh")
+        if index>=meshes.len() { continue }
+        let part = object()
+        let vertices = 0u64
+        let triangles = 0u64
+        for primitive in rows(meshes[index],"primitives") {
+            let pos = index_of(field(primitive,"attributes"),"POSITION")
+            let ix = if has(primitive,"indices") { index_of(primitive,"indices") } else { pos }
+            if pos>=accessors.len() || ix>=accessors.len() { fail damaged("GLB mesh") }
+            vertices+=index_of(accessors[pos],"count")
+            triangles+=index_of(accessors[ix],"count")/3
+            draws+=1
+        }
+        put(mut part,"triangles",num(triangles))
+        put(mut part,"vertices",num(vertices))
+        put(mut part,"name",text(string(node,"name",string(meshes[index],"name","Part"))))
+        heaviest.push(move part)
+    }
+    heaviest.sort_by { a,b => index_of(b,"triangles").cmp(index_of(a,"triangles")) }
+    let image_bytes = 0u64
+    let views = rows(doc,"bufferViews")
+    for img in rows(doc,"images") {
+        let at = index_of(img,"bufferView")
+        if at<views.len() { image_bytes+=index_of(views[at],"byteLength") }
+    }
+    let out = project(m,"id name")
+    put(mut out,"version",version_ref(m,id))
+    put(mut out,"triangles",num(g.triangles))
+    put(mut out,"vertices",num(g.vertices))
+    put(mut out,"materials",num(g.materialCount))
+    put(mut out,"draws",num(draws))
+    put(mut out,"textures",num(g.imageCount))
+    put(mut out,"imageBytes",num(image_bytes))
+    put(mut out,"fileBytes",num(g.fileBytes))
+    put(mut out,"size",measured_size(g.bounds.size))
+    let b = budget(p,m)
+    let over = g.triangles>index_of(b,"triangles")
+    put(mut b,"over",.Bool(over))
+    put(mut out,"budget",move b)
+    put(mut out,"parts",num(heaviest.len()))
+    if limit<heaviest.len() { heaviest.truncate(limit) }
+    put(mut out,"heaviest",array_of(move heaviest))
+    let warnings = list()
+    if over { append(mut warnings,text("Triangle budget exceeded")) }
+    put(mut out,"warnings",move warnings)
+    out
+}
+
+fn model_complexity(folder: str,p: std.json.Value,input: std.json.Value) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let models = rows(p,"models")
+    let m = models[resolve(models,string(input,"model"),"model")?]
+    let versions = rows(m,"versions")
+    let version = field(input,"version")
+    let query = if version.is_null() { built_version(m)? } else { version.as_str() ?? version.encode() }
+    let current = find_version(m,query)?
+    let result = complexity(folder,p,m,versions[current],field(input,"parts").as_u64() ?? 12)?
+    if has(input,"compareTo") || current>0 {
+        let other = field(input,"compareTo")
+        let index = if has(input,"compareTo") { find_version(m,other.as_str() ?? other.encode())? }
+            else if has(versions[current],"parent") { find_version(m,string(versions[current],"parent"))? }
+            else { current-1 }
+        let previous = complexity(folder,p,m,versions[index],0)?
+        let comparison = project(previous,"version triangles vertices draws materials textures imageBytes fileBytes")
+        let delta = object()
+        for k in ["triangles","vertices","draws","materials","textures","imageBytes","fileBytes"] {
+            put(mut delta,k,real(decimal(result,k)-decimal(previous,k)))
+        }
+        put(mut comparison,"change",move delta)
+        put(mut result,"comparison",move comparison)
+    }
+    result
+}

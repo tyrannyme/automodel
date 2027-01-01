@@ -1,0 +1,357 @@
+[
+  {
+    "name": "a kit in a scene",
+    "steps": [
+      {
+        "write": {
+          "fence.ts": "import { box, socket } from \"flesh\";\nexport default { Body: box(2, 1, 0.1).stand(), socket_end_L: socket([-1, 0.5, 0], [-1, 0, 0]), socket_end_R: socket([1, 0.5, 0], [1, 0, 0]), socket_light: socket([0, 1, 0]) };\n",
+          "tile.ts": "import { mesh } from \"flesh\";\nexport default { Body: mesh([[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]], [[0, 3, 2, 1]]).color(\"#7da24e\") };\n",
+          "lamp.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.1, 0.1, 0.1).stand() };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Fence\"},{\"name\":\"Lamp\"},{\"name\":\"Grass\"}]",
+          "--pack",
+          "Market"
+        ]
+      },
+      {
+        "run": [
+          "model",
+          "build",
+          "Fence",
+          "--code",
+          "@fence.ts",
+          "--no-preview",
+          "--pack",
+          "Market"
+        ],
+        "exit": [0, 8]
+      },
+      {
+        "run": ["model", "build", "Lamp", "--code", "@lamp.ts", "--no-preview", "--pack", "Market"],
+        "exit": [0, 8]
+      },
+      {
+        "run": [
+          "model",
+          "build",
+          "Grass",
+          "--code",
+          "@tile.ts",
+          "--no-preview",
+          "--pack",
+          "Market"
+        ],
+        "exit": [0, 8]
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\":\"chain\",\"position\":[0,0,0],\"spot\":\"socket_end_R\",\"with\":\"socket_end_L\",\"count\":2,\"run\":[{\"model\":\"Fence\",\"count\":2}]}]",
+          "--pack",
+          "Market"
+        ],
+        "error": "not_found",
+        "next": "re:scene create"
+      },
+      { "run": ["scene", "create", "Yard", "--pack", "Market"] },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\":\"chain\",\"position\":[0,0,0],\"spot\":\"socket_end_R\",\"with\":\"socket_end_L\",\"count\":2,\"run\":[{\"model\":\"Fence\",\"count\":2}]},{\"shape\":\"spots\",\"model\":\"Lamp\",\"onto\":\"Fence\",\"spot\":\"socket_light*\"}]",
+          "--pack",
+          "Market"
+        ],
+        "out": { "objects": 8, "created": { "total": 8 } }
+      },
+      {
+        "run": ["scene", "show", "Yard", "--query", "Fence", "--pack", "Market"],
+        "out": {
+          "objects": {
+            "items": {
+              "$has": [
+                { "position": [0, 0, 0] },
+                { "position": [2, 0, 0] },
+                { "position": [4, 0, 0] },
+                { "position": [6, 0, 0] }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Yard",
+          "--arrays",
+          "[{\"shape\":\"spots\",\"model\":\"Lamp\",\"onto\":\"Fence\",\"spot\":\"socket_light*\"}]",
+          "--pack",
+          "Market"
+        ],
+        "out": { "objects": 8, "created": { "total": 0 } }
+      },
+      {
+        "run": ["scene", "arrange", "Yard", "--reseat", "--pack", "Market"],
+        "out": { "objects": 8 }
+      },
+      { "run": ["scene", "create", "Land", "--pack", "Market"] },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "Land",
+          "--arrays",
+          "[{\"shape\":\"map\",\"position\":[0,0,0],\"legend\":{\"g\":\"Grass\"},\"rows\":[\"g g .\",\"g2 . g\"]}]",
+          "--pack",
+          "Market"
+        ],
+        "out": { "objects": 4 }
+      },
+      {
+        "run": ["scene", "show", "Land", "--query", "Grass", "--pack", "Market"],
+        "out": {
+          "objects": {
+            "items": {
+              "$has": [
+                { "position": [0, 0, 0], "rotation": [0, 0, 0] },
+                { "position": [0, 0, 2], "rotation": [0, 180, 0] },
+                { "position": [4, 0, 2] }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "light and films with only what matters",
+    "steps": [
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["scene", "create", "Yard", "--pack", "Market"] },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "--look",
+          "{\"gradient\":{\"top\":\"#89abc1\",\"horizon\":\"#eee3c8\"},\"sun\":{\"elevation\":35}}",
+          "--pack",
+          "Market"
+        ],
+        "out": {
+          "look": {
+            "gradient": { "top": "#89abc1", "horizon": "#eee3c8", "clouds": 0, "stars": 0 },
+            "sun": { "azimuth": -34, "elevation": 35 }
+          }
+        }
+      },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "--lights",
+          "[{\"name\":\"Lantern\",\"type\":\"point\",\"position\":[1,2,0],\"color\":\"#ffba70\",\"intensity\":12,\"distance\":6}]",
+          "--pack",
+          "Market"
+        ]
+      },
+      {
+        "run": ["scene", "show", "--include", "look", "--pack", "Market"],
+        "out": {
+          "lights": [{ "name": "Lantern", "decay": 2, "castShadow": false, "enabled": true }]
+        }
+      },
+      {
+        "run": ["scene", "arrange", "--look", "{\"sun\":{\"height\":35}}", "--pack", "Market"],
+        "error": "bad_input",
+        "says": "re:height[^]*elevation"
+      },
+      {
+        "run": ["scene", "arrange", "--lights", "[{\"type\":\"point\"}]", "--pack", "Market"],
+        "error": "bad_input",
+        "says": "re:^(?!.*pack\\.json).*(name|position)"
+      }
+    ]
+  },
+  {
+    "name": "a film with only its length",
+    "needs": ["renderer"],
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["model", "plan", "--models", "[{\"name\":\"Crate\"}]", "--pack", "Market"] },
+      {
+        "run": [
+          "model",
+          "build",
+          "Crate",
+          "--code",
+          "@crate.ts",
+          "--no-preview",
+          "--pack",
+          "Market"
+        ]
+      },
+      { "run": ["scene", "arrange", "--add", "[{\"model\":\"Crate\"}]", "--pack", "Market"] },
+      {
+        "run": [
+          "scene",
+          "shot",
+          "Turn",
+          "--width",
+          "320",
+          "--height",
+          "180",
+          "--film",
+          "{\"seconds\":0.5,\"loop\":true,\"orbit\":360}",
+          "--pack",
+          "Market"
+        ],
+        "out": { "film": { "seconds": 0.5, "fps": 30, "frames": 15, "seam": "<any>" } },
+        "pictures": 1
+      }
+    ]
+  },
+  {
+    "name": "what a build of several tells",
+    "needs": ["renderer"],
+    "steps": [
+      {
+        "write": {
+          "mill.ts": "import { box, moving } from \"flesh\";\nexport default moving({ Post: box(0.2, 1, 0.2).stand(), Sails: box(1, 0.1, 0.05).at(0, 1, 0.12).pivot(0, 1, 0.12) }, { clips: { turn: { loop: true, Sails: { 0: {}, 1: { turn: [0, 0, 360] } } } } });\n",
+          "painted.ts": "import { box, finish } from \"flesh\";\nexport default finish({ Body: box(0.5, 0.5, 0.5).round(0.02).stand().color(\"#a9744a\").wood() }, 0.3, { size: 256 });\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Mill\"},{\"name\":\"Box\"}]",
+          "--pack",
+          "Market"
+        ]
+      },
+      {
+        "run": [
+          "model",
+          "build",
+          "--models",
+          "[{\"model\":\"Mill\",\"code\":\"@mill.ts\"},{\"model\":\"Box\",\"code\":\"@painted.ts\"}]",
+          "--pack",
+          "Market"
+        ],
+        "exit": [0, 8],
+        "out": {
+          "built": 2,
+          "sheets": { "$count": 1 },
+          "items": [
+            {
+              "name": "Mill",
+              "clips": [{ "name": "turn", "seconds": 1, "loop": true }],
+              "size": { "$count": 3 }
+            },
+            { "name": "Box", "checks": { "status": "pass" } }
+          ]
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["model", "textures", "Box", "--pack", "Market"],
+        "out": {
+          "items": { "$has": [{ "uses": { "$has": ["re:colou?r"] }, "width": 256, "height": 256 }] }
+        }
+      },
+      { "run": ["scene", "create", "Night", "--pack", "Market"] },
+      {
+        "run": [
+          "scene",
+          "shot",
+          "Game",
+          "--scene",
+          "Night",
+          "--width",
+          "320",
+          "--height",
+          "180",
+          "--position",
+          "0",
+          "2",
+          "4",
+          "--target",
+          "0",
+          "0.3",
+          "0",
+          "--input",
+          "{\"world\":[0,0,1]}",
+          "--pack",
+          "Market"
+        ],
+        "out": { "world": { "at": [0, 0, 1] } }
+      },
+      {
+        "run": ["model", "refine", "Box", "--pack", "Market"],
+        "out": { "items": [{ "world": { "copies": 0, "onScreen": { "$count": 2 } } }] },
+        "pictures": 2
+      }
+    ]
+  },
+  {
+    "name": "a scaled object, and what only a scene needs",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      {
+        "write": {
+          "box.ts": "import { box } from \"flesh\";\nexport default { Body: box(1, 2, 1).stand() };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Box\"},{\"name\":\"Backdrop\",\"role\":\"scene-support\"}]"
+        ]
+      },
+      { "run": ["model", "build", "Box", "--code", "@box.ts", "--no-preview"] },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "--add",
+          "[{\"model\":\"Box\",\"position\":[1,0,0],\"rotation\":[0,90,0],\"scale\":2}]"
+        ]
+      },
+      {
+        "run": ["scene", "show"],
+        "out": {
+          "bounds": { "min": [0, 0, -1], "max": [2, 4, 1] },
+          "objects": { "items": [{ "bounds": { "min": [0, 0, -1], "max": [2, 4, 1] } }] }
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": { "items": [{ "name": "Market", "models": 1, "sceneSupport": 1 }] }
+      },
+      { "run": ["model", "list"], "out": { "total": 2 } }
+    ]
+  }
+]

@@ -1,0 +1,31 @@
+[
+  {
+    "version": "0.4.45",
+    "archive": "auto-blood-0.4.45-08a1815.tar.gz",
+    "sha256": "0fe4da94a288c89b3d88cc39ec2baf0200cca46aecb43151a7c5ed664d3259bb",
+    "copy": {
+      "pkg/desktop": "pkg/desktop",
+      "pkg/look": "pkg/look",
+      "pkg/space": "pkg/space",
+      "pkg/stage": "pkg/stage",
+      "pkg/update": "pkg/update",
+      "pkg/wall": "pkg/wall",
+      "patches/blood": "patches/blood",
+      "tools": "tools",
+      "pkg/webp": "vendor/webp",
+      "pkg/command": "vendor/command",
+      "pkg/models/helper.blood": "vendor/models/helper.blood",
+      "pkg/models/helper_tests.blood": "vendor/models/helper_tests.blood",
+      "pkg/models/package.blood": "vendor/models/package.blood",
+      "tools/package/linux/cc": "vendor/linux/cc",
+      "tools/package/linux/environment": "vendor/linux/environment",
+      "tools/package/linux/jammy.lock": "vendor/linux/jammy.lock",
+      "tools/package/linux/sysroot": "vendor/linux/sysroot",
+      "tools/package/linux/verify-glibc": "vendor/linux/verify-glibc",
+      "LICENSE": "vendor/linux/LICENSE",
+      "pkg/projects": "pkg/projects",
+      "pkg/newer": "pkg/newer",
+      "pkg/time": "pkg/time"
+    }
+  }
+]

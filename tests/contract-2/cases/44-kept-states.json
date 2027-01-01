@@ -1,0 +1,637 @@
+[
+  {
+    "name": "a state instead of a copy",
+    "env": {
+      "AUTOMODEL_PACK": "Market"
+    },
+    "steps": [
+      {
+        "write": {
+          "low.ts": "import { box } from \"flesh\";\nexport default { Body: box(1, 1, 1).stand() };\n",
+          "high.ts": "import { box } from \"flesh\";\nexport default { Body: box(1, 2, 1).stand() };\n"
+        }
+      },
+      {
+        "run": ["pack", "create", "Market", "--style", "Flat and calm."],
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["pack", "states", "Market"],
+        "out": {
+          "total": 0
+        }
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@low.ts", "--no-preview"],
+        "error": "not_found"
+      },
+      {
+        "run": ["model", "plan", "Crate"]
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@low.ts", "--no-preview"],
+        "exit": [0, 8]
+      },
+      {
+        "run": ["pack", "keep", "Flat roofs", "--note", "Before the towers.", "--as", "ada"],
+        "out": {
+          "id": "<id>",
+          "name": "Flat roofs",
+          "note": "Before the towers.",
+          "by": "ada",
+          "models": 1,
+          "release": "<none>"
+        },
+        "save": {
+          "state": "id"
+        }
+      },
+      {
+        "run": ["pack", "keep", "flat ROOFS"],
+        "error": "conflict"
+      },
+      {
+        "run": ["pack", "compare", "Flat roofs"],
+        "out": {
+          "state": {
+            "name": "Flat roofs"
+          },
+          "changes": {
+            "total": 0
+          }
+        }
+      },
+      {
+        "run": ["pack", "return", "Flat roofs"],
+        "out": {
+          "changed": 0,
+          "kept": "<none>",
+          "next": "<none>"
+        }
+      },
+      {
+        "run": ["model", "refine", "Crate", "--code", "@high.ts", "--no-preview"],
+        "exit": [0, 8]
+      },
+      {
+        "run": ["model", "plan", "Barrel"]
+      },
+      {
+        "run": ["pack", "edit", "--style", "Towers."]
+      },
+      {
+        "run": ["pack", "edit", "--name", "Market square"]
+      },
+      {
+        "run": ["pack", "compare", "Flat roofs", "--pack", "${pack}"],
+        "out": {
+          "changes": {
+            "total": 3,
+            "items": {
+              "$has": [
+                {
+                  "in": "models",
+                  "name": "Crate",
+                  "how": "changed",
+                  "then": {
+                    "number": 1
+                  },
+                  "now": {
+                    "number": 2
+                  }
+                },
+                {
+                  "in": "models",
+                  "name": "Barrel",
+                  "how": "new",
+                  "then": "<none>"
+                },
+                {
+                  "in": "pack",
+                  "how": "changed",
+                  "keys": ["style"]
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "return", "Flat roofs", "--pack", "${pack}"],
+        "out": {
+          "state": {
+            "id": "${state}"
+          },
+          "changed": 3,
+          "kept": {
+            "name": "re:^Before returning to Flat roofs"
+          },
+          "next": "re:^automodel pack return"
+        },
+        "save": {
+          "towers": "kept.id",
+          "next": "next"
+        }
+      },
+      {
+        "run": ["pack", "show", "${pack}"],
+        "out": {
+          "name": "Market square",
+          "style": "Flat and calm.",
+          "states": 2,
+          "models": {
+            "total": 1
+          }
+        }
+      },
+      {
+        "run": ["model", "show", "Crate", "--history", "--pack", "${pack}"],
+        "out": {
+          "items": [
+            {
+              "current": {
+                "number": 1
+              },
+              "history": {
+                "total": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "states", "${pack}"],
+        "out": {
+          "total": 2,
+          "items": [
+            {
+              "id": "${towers}"
+            },
+            {
+              "id": "${state}"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "backup", "--to", "market.zip", "--pack", "${pack}"]
+      },
+      {
+        "run": "${next}",
+        "out": {
+          "changed": 3,
+          "kept": "<none>"
+        }
+      },
+      {
+        "run": ["pack", "show", "${pack}"],
+        "out": {
+          "style": "Towers.",
+          "models": {
+            "total": 2
+          }
+        }
+      },
+      {
+        "run": ["model", "show", "Crate", "--pack", "${pack}"],
+        "out": {
+          "items": [
+            {
+              "current": {
+                "number": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "return", "Round roofs", "--pack", "${pack}"],
+        "error": "not_found"
+      },
+      {
+        "run": ["pack", "restore", "market.zip"],
+        "out": {
+          "id": "<id>"
+        },
+        "save": {
+          "other": "id"
+        }
+      },
+      {
+        "run": ["pack", "states", "${other}"],
+        "out": {
+          "total": 2
+        }
+      },
+      {
+        "run": ["pack", "return", "Flat roofs", "--pack", "${other}"],
+        "out": {
+          "changed": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "back to a model that was only planned",
+    "env": {
+      "AUTOMODEL_PACK": "Market"
+    },
+    "steps": [
+      {
+        "write": {
+          "low.ts": "import { box } from \"flesh\";\nexport default { Body: box(1, 1, 1).stand() };\n",
+          "high.ts": "import { box } from \"flesh\";\nexport default { Body: box(1, 2, 1).stand() };\n"
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"]
+      },
+      {
+        "run": ["model", "plan", "Crate"]
+      },
+      {
+        "run": ["pack", "keep", "Only planned"],
+        "save": {
+          "plan": "id"
+        }
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@low.ts", "--no-preview"],
+        "exit": [0, 8],
+        "out": {
+          "items": [
+            {
+              "version": {
+                "number": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "compare", "Only planned"],
+        "out": {
+          "changes": {
+            "total": 1,
+            "items": [
+              {
+                "in": "models",
+                "name": "Crate",
+                "how": "changed",
+                "then": "<none>",
+                "now": {
+                  "number": 1
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["pack", "keep", "Low"],
+        "save": {
+          "low": "id"
+        }
+      },
+      {
+        "run": ["model", "refine", "Crate", "--code", "@high.ts", "--no-preview"],
+        "exit": [0, 8],
+        "out": {
+          "items": [
+            {
+              "version": {
+                "number": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "return", "Low"],
+        "out": {
+          "changed": 1,
+          "kept": {
+            "name": "Before returning to Low"
+          }
+        }
+      },
+      {
+        "run": ["model", "show", "Crate", "--history"],
+        "out": {
+          "items": [
+            {
+              "name": "Crate",
+              "current": {
+                "number": 1
+              },
+              "history": {
+                "total": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "return", "Only planned"],
+        "out": {
+          "changed": 1,
+          "kept": {
+            "name": "Before returning to Only planned"
+          }
+        },
+        "save": {
+          "both": "kept.id",
+          "next": "next"
+        }
+      },
+      {
+        "run": ["model", "show", "Crate"],
+        "out": {
+          "items": [
+            {
+              "name": "Crate",
+              "status": "planned",
+              "current": "<none>"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "return", "Only planned"],
+        "out": {
+          "changed": 0,
+          "kept": "<none>"
+        }
+      },
+      {
+        "run": "${next}",
+        "out": {
+          "state": {
+            "id": "${both}"
+          },
+          "changed": 1,
+          "kept": "<none>"
+        }
+      },
+      {
+        "run": ["model", "show", "Crate", "--history"],
+        "out": {
+          "items": [
+            {
+              "name": "Crate",
+              "current": {
+                "number": 1
+              },
+              "history": {
+                "total": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "return", "Only planned"],
+        "out": {
+          "changed": 1,
+          "kept": "<none>"
+        }
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@high.ts", "--no-preview"],
+        "exit": [0, 8],
+        "out": {
+          "items": [
+            {
+              "version": {
+                "number": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "return", "${both}"],
+        "out": {
+          "changed": 1,
+          "kept": {
+            "name": "re:^Before returning to Before returning"
+          }
+        }
+      },
+      {
+        "run": ["model", "show", "Crate", "--history"],
+        "out": {
+          "items": [
+            {
+              "name": "Crate",
+              "current": {
+                "number": 2
+              },
+              "history": {
+                "total": 3
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "an older version, looked at without returning to it",
+    "needs": ["renderer"],
+    "env": {
+      "AUTOMODEL_PACK": "Market"
+    },
+    "steps": [
+      {
+        "write": {
+          "low.ts": "import { box } from \"flesh\";\nexport default { Body: box(1, 1, 1).stand() };\n",
+          "high.ts": "import { box } from \"flesh\";\nexport default { Body: box(1, 2, 1).stand() };\n"
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"]
+      },
+      {
+        "run": ["model", "plan", "Crate"]
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@low.ts", "--no-preview"],
+        "exit": [0, 8]
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@high.ts", "--no-preview"],
+        "exit": [0, 8]
+      },
+      {
+        "run": ["model", "inspect", "Crate", "--version", "1"],
+        "exit": [0, 8],
+        "out": {
+          "version": {
+            "number": 1
+          },
+          "geometry": {
+            "bounds": {
+              "size": [1, 1, 1]
+            }
+          }
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["model", "inspect", "Crate"],
+        "exit": [0, 8],
+        "out": {
+          "version": {
+            "number": 2
+          },
+          "geometry": {
+            "bounds": {
+              "size": [1, 2, 1]
+            }
+          }
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["model", "inspect", "Crate", "--version", "3"],
+        "error": "not_found"
+      }
+    ]
+  },
+  {
+    "name": "a release keeps its state",
+    "needs": ["renderer"],
+    "env": {
+      "AUTOMODEL_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market", "--license", "CC0-1.0"],
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "import", "--sample", "cart"],
+        "out": {
+          "items": [
+            {
+              "name": "Market cart"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["scene", "create", "Square"]
+      },
+      {
+        "run": ["scene", "arrange", "Square", "--add", "[{\"model\":\"Market cart\"}]"]
+      },
+      {
+        "run": ["pack", "release", "--wip", "--no-fbx", "--to", "draft.zip"]
+      },
+      {
+        "run": ["pack", "states"],
+        "out": {
+          "total": 0
+        }
+      },
+      {
+        "run": ["pack", "release", "--no-fbx", "--version", "1.2", "--to", "first.zip"],
+        "out": {
+          "version": "1.2",
+          "models": 1
+        }
+      },
+      {
+        "run": ["pack", "states"],
+        "out": {
+          "total": 1,
+          "items": [
+            {
+              "name": "1.2",
+              "release": "1.2",
+              "by": "<none>",
+              "models": 1
+            }
+          ]
+        },
+        "save": {
+          "state": "items.0.id"
+        }
+      },
+      {
+        "run": ["model", "import", "--sample", "lantern"]
+      },
+      {
+        "run": ["pack", "edit", "--license", "null"]
+      },
+      {
+        "run": ["pack", "check"],
+        "exit": 8,
+        "out": {
+          "ready": false,
+          "models": 2
+        }
+      },
+      {
+        "run": ["pack", "check", "--state", "1.2"],
+        "out": {
+          "ready": true,
+          "models": 1,
+          "version": "1.3"
+        }
+      },
+      {
+        "run": ["pack", "release", "--no-fbx", "--state", "1.2", "--to", "again.zip"],
+        "out": {
+          "version": "1.3",
+          "models": 1
+        },
+        "files": {
+          "${library}/packs/${pack}/pack.json": {
+            "json": {
+              "releases": [
+                {
+                  "version": "1.2",
+                  "path": "<path>"
+                },
+                {
+                  "version": "1.3"
+                }
+              ],
+              "models": {
+                "$count": 2
+              }
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "states"],
+        "out": {
+          "total": 1
+        }
+      },
+      {
+        "run": ["pack", "compare", "1.2"],
+        "out": {
+          "changes": {
+            "items": {
+              "$has": [
+                {
+                  "in": "models",
+                  "name": "Street lantern",
+                  "how": "new"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+]

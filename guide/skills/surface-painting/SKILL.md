@@ -73,14 +73,14 @@ export default finish({ chipped }, 0.2);
 
 `import model from "model"`, and paint its part. `here.color` is what is there now, so
 `mix(here.color, "#3f6f8c", 0.7)` recolours and keeps the painted folds and shade. To pick a region by its old colour, print a few
-first with `query_model`, then compare `here.color` in the script. Paint after the shape is final.
+first with `model_query`, then compare `here.color` in the script. Paint after the shape is final.
 
 ## A texture of your own
 
-Add it with `add_references` and pass its ID in `referenceIds`. `material(name, "#ffffff", { image, bumps, finish })` takes a colour
+Add it with `reference_add` and name it in `references` of the build. `material(name, "#ffffff", { image, bumps, finish })` takes a colour
 picture, a normal map (OpenGL, green up) and a map with roughness in green and metal in blue, and `.uv` says how they lie. The skill `polyhaven`
 has a whole script, with `uv` in real metres. A concept drawing is not a texture: its light and its angle are baked in.
 Leave out `finish()`.
 
-**Judge it** close and at the game's size: `inspect_model { node: "statue" }` for the paint, the thumbnail for whether it still reads
+**Judge it** close and at the game's size: `model_inspect { model, node: "statue" }` for the paint, the thumbnail for whether it still reads
 as one material. Sizes: 512 for a small prop, 1024 for most, 2048 for a figure seen close.

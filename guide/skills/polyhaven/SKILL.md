@@ -14,14 +14,14 @@ Search first and look at the previews, not the names. Then download one, not fiv
 ## A texture
 
 1. `polyhaven_search { type: "textures", query: "wood planks" }`: each result has `sizeMeters`, the real size of one repeat.
-2. `polyhaven_download { type: "textures", id: "wood_planks" }` saves `diffuse`, `normal` and `arm` in `folder`. Keep `1k`.
-3. `add_references` with those three files, then the three IDs in `referenceIds`, in this order:
+2. `polyhaven_download { type: "textures", id: "wood_planks" }` saves `diffuse`, `normal` and `arm` in `folder`, and `maps` has their file names. Keep `1k`.
+3. `reference_add` with those three files, then their three names as `references` of the build, in this order:
 
 ```ts
 import { box, material, type Shape } from "flesh";
 import { references } from "pack";
 
-const [color, normal, arm] = Object.values(references); // in the order of referenceIds
+const [color, normal, arm] = Object.values(references); // in the order you gave them
 const planks = material("Planks", "#ffffff", {
   rough: 1, // times what the map says
   metal: 1,
@@ -48,13 +48,14 @@ export default { box: mapped(box(1, 0.8, 0.6).round(0.01).stand()) };
 
 ## A model
 
-`polyhaven_import_model` with the pack, a model or a `name`, and the id brings a scan in as a new version and records its source. Good for a
+`polyhaven_import` with the pack, a model or a `name`, and the id brings a scan in as a new version and records its source. Good for a
 background prop in a realistic scene. `polycount` in the results says how heavy it is. Then treat it as any import: size, pivot, triangles,
 as in `guide { topic: "planning" }`.
 
 ## A sky
 
-`polyhaven_download { type: "hdris" }` returns a `path`. Pass it to `arrange_playground` as `hdriFile: { path }`; the pack keeps a copy.
+`polyhaven_download { type: "hdris", id }` returns a `path`. `sky_add { file: path, name: "Clear morning" }` puts a copy in the pack, and
+`scene_arrange { look: { sky: { id: "Clear morning" } } }` lights a scene with it.
 1k or 2k is enough for light. When it beats a painted sky is in the skill `scenes`.
 
 Say where it came from when you show it: "surface from Poly Haven, CC0, by Amal Kumar".

@@ -32,12 +32,20 @@ const style = text(
 );
 const license = text(
   { maxLength: 100000 },
-  "A name with its full text in CatKit (CC0-1.0, CC-BY-4.0, CC-BY-SA-4.0), or the whole text of another licence.",
+  "A name with its full text in Automodel (CC0-1.0, CC-BY-4.0, CC-BY-SA-4.0), or the whole text of another licence. Another name alone is refused.",
 );
 export const budget = (about: string) => int({ minimum: 1, maximum: 1000000 }, about);
 const packBudget = budget("Triangle limit of each model without its own.");
 const name = text({ minLength: 1, maxLength: 120 });
 const many = (item = named(), ...given: string[]) => list(item, { maxItems: 500 }, ...given);
+const project = orNull(named("Its name or ID. null means No project."));
+const newProject = bool("Make the project if there is none of that name.");
+const personsProject = object({
+  id: text(),
+  name: text(),
+  "folders?": list(file),
+  packs: int("In this library, without older copies."),
+});
 const nameIsFree = "name is one no pack has yet, in any case: else conflict.";
 const packItems = { items: list(ref("Removed")), "objects?": int("Copies in scenes.") };
 
@@ -49,8 +57,13 @@ export const packs: Operation[] = [
     words: ["query"],
     summary: "List the library's packs",
     description:
-      "List the packs in this library, newest first, with how many models each has, and how many of those are ready or only planned. Scene support isn't counted.",
-    input: { "query?": text("Part of the name."), ...from },
+      "List the packs in this library, newest first, with how many models each has, and how many of those are ready or only planned. Models that are only for scenes are counted apart, in sceneSupport. Older copies of a pack stand behind it: the one in front says how many in older, and older: true lists them.",
+    input: {
+      "query?": text("Part of the name."),
+      "project?": orNull(named("Only its packs. null finds those without one.")),
+      "older?": bool("Older copies too."),
+      ...from,
+    },
     result: (() => {
       const { properties, required } = page(
         object({
@@ -59,17 +72,38 @@ export const packs: Operation[] = [
           models: int(),
           ready: int(),
           planned: int(),
+          "sceneSupport?": int("Models that are only for scenes; model_list has them too."),
           "favorite?": yes(),
+          "release?": text("The version of its last one."),
+          "project?": text("Its name."),
+          "older?": int("How many older copies stand behind it."),
+          "olderOf?": thing,
           updatedAt: time,
         }),
       );
+      const projects = list(
+        object({ id: text(), name: text(), packs: int() }),
+        "The projects of the packs in this library, at most 50.",
+      );
+      const unsorted = int("Packs that nobody has put in a project, or in none.");
       const damaged = list(
         object({ id: text(), problem: text(), "next?": text() }),
         "Packs that can't be read.",
       );
+      const coming = object(
+        {
+          left: int(),
+          failed: int(),
+          "waits?": text("Why it can't go on now."),
+          "shares?": yes(
+            "The copies share their contents with the old files and take almost no room.",
+          ),
+        },
+        "Packs of an old library that are still being brought here. Work on one brings it first.",
+      );
       return {
         type: "object",
-        properties: { ...properties, library: file, damaged },
+        properties: { ...properties, library: file, damaged, projects, unsorted, coming },
         required: [...required, "library"],
       };
     })(),
@@ -82,13 +116,15 @@ export const packs: Operation[] = [
     changes: "adds",
     summary: "Create a pack",
     description:
-      "Create an empty pack. Give `style` when the person described the colours; without it the answer offers colours to start from, drawn for this pack.",
+      "Create an empty pack. Give `style` when the person described the colours; without it the answer offers colours to start from, drawn for this pack. It goes into the project of the folder you work in, unless you give `project`.",
     input: {
       name,
       "style?": style,
       "triangleBudget?": packBudget,
       "noTextures?": bool(),
       "license?": license,
+      "project?": project,
+      "newProject?": newProject,
     },
     rules: [nameIsFree],
     result: ref("Pack"),
@@ -103,6 +139,14 @@ export const packs: Operation[] = [
     input: {
       "name?": name,
       "style?": style,
+      "leadReference?": orNull(named("The reference that shows best how the pack should look.")),
+      "leadModels?": orNull(
+        list(
+          named(),
+          { minItems: 1, maxItems: 8 },
+          "The models that show it best, in this order; replaces the list.",
+        ),
+      ),
       "triangleBudget?": orNull(packBudget),
       "noTextures?": bool(),
       "favorite?": bool(),
@@ -127,18 +171,136 @@ export const packs: Operation[] = [
         ),
       ),
     },
-    rules: [nameIsFree],
+    rules: [nameIsFree, "Each of leadModels is another model."],
     examples: { world: { scene: "Village", shot: "Game", at: [2, 0, 1] } },
     result: object({
       id,
       name: text(),
       style: text("Its first 300 characters."),
+      "leadReference?": thing,
+      "leadModels?": list(thing),
       triangleBudget: ref("Budget"),
       "noTextures?": yes(),
       "favorite?": yes(),
       release: ref("Release"),
       "world?": ref("World"),
     }),
+  },
+  {
+    command: "pack sort",
+    kind: "write",
+    pack: "none",
+    words: ["packs"],
+    summary: "Put many packs in a project, or older copies behind the pack they belong to",
+    description:
+      "Sort up to 500 packs in one call: into a project, into none, or as older copies behind the living pack, so lists show that one alone. Nothing is renamed, moved or deleted, and pack_unsort takes the whole call back. An older copy in packs stands for the pack in front of it.",
+    input: {
+      packs: list(named(), { minItems: 1, maxItems: 500 }),
+      "project?": project,
+      "newProject?": newProject,
+      "olderOf?": orNull(
+        named("The pack they are older copies of; null lets each stand by itself again."),
+      ),
+      "front?": yes("Put this one pack in front of the others of its family."),
+    },
+    rules: [
+      "One of project, olderOf and front. newProject goes with project.",
+      "front takes one pack.",
+    ],
+    result: object({
+      changed: int("Packs."),
+      "project?": object({ id: text(), name: text() }),
+      "front?": thing,
+      "sort?": id,
+      "next?": text("The call that takes it back."),
+    }),
+  },
+  {
+    command: "pack unsort",
+    kind: "write",
+    pack: "none",
+    words: ["sort"],
+    summary: "Take back a pack_sort",
+    description:
+      "Take back one pack_sort whole: the one named, or the latest. Packs that were sorted otherwise since stay where they are.",
+    input: {
+      "sort?": named("The latest one, if left out."),
+      "again?": bool("Do it once more after it was taken back."),
+    },
+    result: object({
+      changed: int("Packs."),
+      "kept?": int("Packs that were sorted otherwise since."),
+    }),
+  },
+  {
+    command: "project list",
+    kind: "read",
+    pack: "none",
+    words: ["query"],
+    summary: "List the person's projects, the same ones in all their Auto tools",
+    description:
+      "List the person's projects with their folders and how many packs of this library each has, those with some first. A new pack made in one of the folders goes into that project.",
+    input: { "query?": text("Part of the name."), ...from },
+    result: page(personsProject),
+  },
+  {
+    command: "project set",
+    kind: "write",
+    pack: "none",
+    words: ["name"],
+    changes: "adds",
+    summary: "Say which project a folder belongs to, and make the project if it isn't there",
+    description:
+      "Say that the folder you work in belongs to a project, so new packs made there go into it, in every Auto tool. Makes the project if there is none of that name. Packs that are there already stay where they are: pack_sort moves them.",
+    input: {
+      name,
+      "folder?": orNull(text("Another folder than the one you work in. null adds none.")),
+    },
+    rules: [
+      "Not the home folder or one above it: bad_input.",
+      "A folder that the person gave another project is conflict: only they can move it.",
+    ],
+    result: personsProject,
+  },
+  {
+    command: "project rename",
+    kind: "write",
+    pack: "none",
+    words: ["project", "name"],
+    summary: "Rename a project, in all Auto tools",
+    description:
+      "Rename one of the person's projects, in all their Auto tools. Its packs and folders stay in it.",
+    input: { project: named(), name },
+    rules: ["name is one no other project has, in any case: else conflict."],
+    result: personsProject,
+  },
+  {
+    command: "project remove",
+    kind: "write",
+    pack: "none",
+    words: ["project"],
+    summary: "Delete a project's name from the list that all Auto tools share",
+    description:
+      "Delete a project from the list that all the person's Auto tools share, only when they ask for that: other tools may use it. Packs stay, without a project. To take a project apart in this library alone, use pack_sort with project null. project_put_back brings it back.",
+    input: { project: named() },
+    result: object({
+      project: object({ id: text(), name: text() }),
+      packs: int("Packs of this library that have no project now."),
+      notes: list(text()),
+      next: text("The call that puts it back."),
+    }),
+  },
+  {
+    command: "project put-back",
+    kind: "write",
+    pack: "none",
+    words: ["project"],
+    summary: "Bring back a project that project_remove deleted",
+    description:
+      "Bring a removed project back with its ID and folders, so that the packs that were in it are in it again.",
+    input: { "project?": named("The last one removed, if left out.") },
+    rules: ["Another project with its name or one of its folders is conflict."],
+    result: personsProject,
   },
   {
     command: "pack show",
@@ -220,6 +382,67 @@ export const packs: Operation[] = [
       "Undo a removal: the one named, or the latest. Its items return with their versions, their places in scenes and their groups.",
     input: { "removal?": named("The latest one, if left out.") },
     result: object({ ...packItems, left: int("Removals that can still be undone.") }),
+  },
+  {
+    command: "pack keep",
+    kind: "write",
+    words: ["name"],
+    changes: "adds",
+    summary: "Keep the pack as it is now under a name, to return to or release later",
+    description:
+      "Keep the state of a whole pack under a name, before a big change or a trial, instead of making a copy or an archive of the pack. It takes almost no space, as versions are never stored twice. Every release keeps its state by itself. pack_return brings one back.",
+    input: { name, "note?": text({ maxLength: 1200 }, "What it is, or why it is kept.") },
+    rules: ["name is one no state of the pack has yet, in any case: else conflict."],
+    result: ref("State"),
+  },
+  {
+    command: "pack states",
+    kind: "read",
+    words: ["pack"],
+    summary: "List the kept states of a pack, such as those of its releases",
+    description:
+      "List the states of a pack that were kept, the latest first, with those of releases.",
+    input: { ...from },
+    result: page(ref("State")),
+  },
+  {
+    command: "pack compare",
+    kind: "read",
+    words: ["state"],
+    summary: "Compare a pack with one of its kept states",
+    description:
+      "Say what is different in a pack now from a state that was kept: what is new, gone or changed, and both versions of each model. model_inspect with version draws the older one.",
+    input: { state: named(), ...from },
+    result: object({
+      state: ref("State"),
+      changes: page(
+        object({
+          in: text("Such as models or scenes, or pack for its own settings."),
+          "id?": id,
+          "name?": text(),
+          how: oneOf("new|gone|changed"),
+          "then?": ref("Version"),
+          "now?": ref("Version"),
+          "keys?": list(text(), "The fields that changed."),
+        }),
+      ),
+    }),
+  },
+  {
+    command: "pack return",
+    kind: "write",
+    words: ["state"],
+    summary: "Bring a pack back to a kept state",
+    description:
+      "Bring a pack back to a state that was kept. The present is kept first, under a name of its own, so nothing is lost: models keep their newer versions, with the older one current again, and what is new since can be put back too. Releases, pictures and films stay.",
+    input: { state: named() },
+    rules: ["Another owner's claim on something it would change refuses it, and so does a job."],
+    result: object({
+      state: thing,
+      changed: int("How many things are other than before."),
+      "kept?": { ...thing, description: "The state just before, if no kept one was the same." },
+      "next?": text("The call that brings that one back."),
+    }),
   },
   {
     command: "pack notes",
@@ -321,7 +544,8 @@ export const packs: Operation[] = [
     result: object({
       id,
       name: text(),
-      "leftOut?": list(text(), "What the backup held that CatKit can't save, in words."),
+      "olderOf?": { ...thing, description: "The pack in front of it." },
+      "leftOut?": list(text(), "What the backup held that Automodel can't save, in words."),
     }),
   },
   {
@@ -340,6 +564,7 @@ export const packs: Operation[] = [
       id,
       name: text(),
       file: { ...file, description: "The backup made first." },
+      "front?": { ...thing, description: "The older copy that took its place." },
     }),
   },
   {
@@ -349,8 +574,11 @@ export const packs: Operation[] = [
     changes: "nothing",
     summary: "List what blocks a release, with the call that fixes each",
     description:
-      "Check whether a pack can be released: what blocks it, with the call that fixes each, and what the ZIP will hold: licence, scene and each model's collision. Builds nothing. godot: true also loads every model in Godot, if it is installed, and measures it there.",
-    input: { "godot?": bool("Also check the models in Godot.") },
+      "Check whether a pack can be released: what blocks it, with the call that fixes each, and what the ZIP will hold: licence, scene and each model's collision. Builds nothing. godot: true also loads every ready model in Godot, if it is installed, and measures it there; later checks show that result again.",
+    input: {
+      "godot?": bool("Also check the models in Godot."),
+      "state?": named("A kept state instead of the pack as it is now."),
+    },
     result: object({
       ready: bool(),
       version: text("The next one."),
@@ -371,9 +599,9 @@ export const packs: Operation[] = [
         checkedAt: time,
         checked: int(),
         failed: int(),
-        failing: list(object({ id, name: text(), why: list(text()) })),
-        "report?": file,
-        changedSince: int("Models with another version since."),
+        failing: list(object({ id, name: text(), why: list(text()) }), "The first 12."),
+        report: file,
+        changedSince: int("Ready models with another version now, or not in it."),
       }),
       next: text(),
     }),
@@ -394,12 +622,13 @@ export const packs: Operation[] = [
       "fbx?": bool(),
       "models?": list(named(), { minItems: 1, maxItems: 500 }, "For a draft."),
       "folder?": text({ maxLength: 240 }, "For a draft: the models in this folder."),
+      "state?": named("Release this kept state instead of the pack as it is now."),
       "overwrite?": bool("Replace the ZIP if it exists."),
     },
     rules: [
       "models and folder go with wip.",
       "version is numbers with dots.",
-      "A release that something blocks is refused with checks_failed.",
+      "A release that something blocks is refused with checks_failed. A draft is made without what is missing.",
     ],
     result: object({
       file,
@@ -410,7 +639,32 @@ export const packs: Operation[] = [
       files: int(),
       bytes: int(),
       fbx: object({ made: int(), reused: int(), "omitted?": int() }),
+      "notes?": list(text(), "What it lacks, such as a licence."),
     }),
+  },
+  {
+    command: "pack pictures",
+    kind: "render",
+    words: ["pack"],
+    changes: "adds",
+    summary: "Make the pictures for a store page: cover, grid, a turning GIF and every model",
+    description:
+      "Make the pictures that a store page needs, in a folder: the release scene as the cover and as a turning GIF, all models in a grid, and each model by itself, with traced light. Works before the pack can be released. A big pack takes minutes; nothing is written until all are done.",
+    input: {
+      "to?": text({ default: "." }, "The folder to put their folder in, or the folder to make."),
+      "overwrite?": bool("Replace the pictures of an earlier run."),
+    },
+    rules: ["A folder with anything but an earlier run's pictures is never replaced."],
+    result: object({
+      folder: file,
+      cover: file,
+      grid: file,
+      spin: file,
+      models: int("Those with a picture each."),
+      bytes: int(),
+      "notes?": list(text(), "Such as a GIF with fewer frames, to stay small enough."),
+    }),
+    images: "the cover and the grid",
   },
 ];
 
@@ -422,7 +676,7 @@ const colors = list(
     "shadow?": newColor,
     "highlight?": newColor,
   }),
-  { minItems: 2, maxItems: 32 },
+  { minItems: 1, maxItems: 32 },
 );
 const savedPalette = saved("palette").properties;
 const rowNames = list(effectName());
@@ -672,7 +926,7 @@ export const parts: Operation[] = [
       "Copy an environment map (.hdr or .exr, 64 MB at most) into the pack, from polyhaven_download or your own. scene_arrange lights a scene with it: look: { sky: { id: NAME } }. A map that the pack has already isn't added again.",
     input: {
       file: text({ minLength: 1 }),
-      "name?": text({ minLength: 1, maxLength: 120 }, "Else its file name."),
+      "name?": text({ minLength: 1, maxLength: 120 }, "Else its file name, without the ending."),
       "provenance?": { ...provenance(), description: "Not needed for Poly Haven." },
     },
     examples: { provenance: { author: "Ada", license: "CC0-1.0" } },

@@ -1,0 +1,124 @@
+namespace automodel
+
+fn rotation_xyzw(o: std.json.Value) -> std.json.Value {
+    let x=number_at(o,"rotation",0)*std.f64.PI/360.0
+    let y=number_at(o,"rotation",1)*std.f64.PI/360.0
+    let z=number_at(o,"rotation",2)*std.f64.PI/360.0
+    let sx=std.f64.sin(x)
+    let sy=std.f64.sin(y)
+    let sz=std.f64.sin(z)
+    let cx=std.f64.cos(x)
+    let cy=std.f64.cos(y)
+    let cz=std.f64.cos(z)
+    let q=list()
+    for n in [sx*cy*cz+cx*sy*sz,cx*sy*cz-sx*cy*sz,cx*cy*sz+sx*sy*cz,cx*cy*cz-sx*sy*sz] { append(mut q,real(n)) }
+    q
+}
+
+fn release_settings(mut z: ReleaseZip,folder: str,p: std.json.Value,s: std.json.Value,mut scene: std.json.Value,stem: str) needs { Host } fails { Problem } {
+    let look=field(s,"look")
+    let out=project(s,"name camera shots terrain water lights")
+    put(mut out,"format",text("automodel-showcase-scene"))
+    put(mut out,"version",num(1))
+    merge(mut out,project(scene,"glb"))
+    merge(mut out,project(look,"fog exposure ambient background gradient post"))
+    let sun=field(look,"sun")
+    let d=auto.stage.outdoors(auto.stage.V3 {},1.0,decimal(sun,"azimuth").to_f32(),decimal(sun,"elevation").to_f32()).to_sun
+    put(mut sun,"direction",coordinates(d))
+    put(mut out,"sun",move sun)
+    let ground=field(look,"floor")
+    put(mut ground,"hidden",.Bool(string(ground,"show")=="none"))
+    put(mut out,"ground",move ground)
+    let sky=field(look,"sky")
+    if has(sky,"id") {
+        let id=string(sky,"id")
+        let record=find_by(rows(p,"skies"),"id",id) ?? fail missing("Missing scene sky $id")
+        let ext=string(record,"type")
+        let src="skies/$id.$ext"
+        include_file(mut z,"$stem.$ext",read_bytes("$folder/$src")?,"hdri",src)?
+        let hdri=project(sky,"rotation intensity visible=background blur")
+        merge(mut hdri,project(record,"name provenance"))
+        put(mut hdri,"file",text("$stem.$ext"))
+        put(mut scene,"hdri",hdri.clone())
+        put(mut out,"hdri",move hdri)
+    }
+    let objects=list()
+    for item in rows(s,"objects") {
+        if yes(item,"hidden") { continue }
+        let model=find_by(rows(p,"models"),"id",string(item,"model")) ?? continue
+        if string(model,"role")=="scene-support" || !has(model,"current") { continue }
+        let row=item.clone()
+        put(mut row,"glb",text("GLB/${release_path(model)}.glb"))
+        put(mut row,"rotation",rotation_xyzw(item))
+        append(mut objects,move row)
+    }
+    put(mut out,"objects",move objects)
+    let fx=list()
+    for item in rows(s,"effects") {
+        let e=project(item,"set effect position attached=attach seed tint")
+        for key in ["size","amount"] { put(mut e,key,real(decimal(item,key,1.0)*1000.0)) }
+        let wind=list()
+        for i in 0..3 { append(mut wind,real(number_at(item,"wind",i)*1000.0)) }
+        put(mut e,"wind",move wind)
+        append(mut fx,move e)
+    }
+    put(mut out,"effects",move fx)
+    include_file(mut z,"$stem.json",out.encode(),"scene-settings")?
+}
+
+fn include_showcase(mut z: ReleaseZip,folder: str,p: std.json.Value,mut manifest: std.json.Value) needs { Host } fails { Problem } {
+    let s=release_scene(p)
+    let stem="Scenes/${release_path(s)}"
+    let scene=project(s,"name")
+    let visible=Set.new<str>()
+    for item in rows(s,"objects") {
+        if !yes(item,"hidden") { let _=visible.insert(string(item,"model")) }
+    }
+    let omitted=list()
+    for m in rows(p,"models") {
+        if string(m,"role")=="scene-support" && visible.contains(string(m,"id")) { append(mut omitted,field(m,"name")) }
+    }
+    maybe(mut scene,"omittedModels",move omitted)
+    let data=ViewData {}
+    defer release_view(data)
+    load_view(mut data,folder,p,s)?
+    let cover=draw_png(data,field(s,"camera"),field(s,"look"),1920,1080)?
+    include_file(mut z,"$stem.png",cover,"scene-picture")?
+    put(mut scene,"picture",text("$stem.png"))
+    let assembled=showcase(folder,p,s)?
+    include_file(mut z,"$stem.glb",assembled,"scene")?
+    put(mut scene,"glb",text("$stem.glb"))
+    put(mut scene,"settings",text("$stem.json"))
+    release_settings(mut z,folder,p,s,mut scene,stem)?
+    put(mut manifest,"scene",move scene)
+}
+
+fn include_effects(mut z: ReleaseZip,home: str,folder: str,p: std.json.Value,mut manifest: std.json.Value) needs { Host } fails { Problem } {
+    if rows(p,"effectSets").is_empty() { return }
+    let player="effects/godot_effects.gd"
+    include_file(mut z,player,read_bytes("$home/scripts/godot_effects.gd")?,"effect-player")?
+    put(mut manifest,"effectPlayer",text(player))
+    let sets=list()
+    for set in rows(p,"effectSets") {
+        let name=string(set,"name")
+        let path="effects/$name.fx.json"
+        let src="effects/$name/${string(set,"version")}.fx.json"
+        include_file(mut z,path,read_bytes("$folder/$src")?,"effect-set",src)?
+        let block=project(set,"name=set version")
+        put(mut block,"file",text(path))
+        let effects=list()
+        for effect in rows(set,"effects") {
+            let key=effect.as_str() ?? fail damaged("Effect name")
+            let tscn="effects/$name/$key.tscn"
+            let code="[gd_scene load_steps=3 format=3]\n\n[ext_resource type=\"Script\" path=\"../godot_effects.gd\" id=\"1\"]\n[ext_resource type=\"JSON\" path=\"../$name.fx.json\" id=\"2\"]\n\n[node name=${effect.encode()} type=\"Node3D\"]\nscript = ExtResource(\"1\")\ntable = ExtResource(\"2\")\neffect = ${effect.encode()}\n"
+            include_file(mut z,tscn,code,"effect-scene")?
+            let row=object()
+            put(mut row,"name",effect.clone())
+            put(mut row,"scene",text(tscn))
+            append(mut effects,move row)
+        }
+        put(mut block,"effects",move effects)
+        append(mut sets,move block)
+    }
+    put(mut manifest,"effectSets",move sets)
+}

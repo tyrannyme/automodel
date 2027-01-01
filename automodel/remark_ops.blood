@@ -1,0 +1,133 @@
+namespace automodel
+
+fn images(mut result: std.json.Value,path: str) {
+    let a = list()
+    append(mut a,text(path))
+    put(mut result,"images",move a)
+}
+
+fn record_heartbeat(root: str,owner: str) needs { Host } fails { Problem } {
+    let path = "$root/work/holders/${hash(owner)}"
+    if present(path)? { save(path,now())? }
+}
+
+fn find_remarks(mut engine: Engine,pack: str,expire: bool=true) -> Vec<std.json.Value> needs { Host } fails { Problem } {
+    let found = Vec.new<std.json.Value>()
+    let schema = read_json("${engine.home}/docs/format-2/remark.schema.json")?
+    let root = engine.library
+    let broken = list()
+    let packs = pack_index(mut engine,"",mut broken)?
+    for item in packs {
+        let id = string(item,"id")
+        if pack!="" && pack!=id { continue }
+        let folder = "$root/packs/$id"
+        let records = read_remarks(folder,schema,mut engine.checks)?
+        for r in move records {
+            if expire && has(r,"takenBy") {
+                let holder = hash(string(r,"takenBy"))
+                let stamp = std.sys.Fs.read_text("$root/work/holders/$holder") ?? string(r,"takenAt")
+                if stamp.cmp(deadline(-1800))==.Less {
+                    drop_key(mut r,"takenBy")
+                    drop_key(mut r,"takenAt")
+                    save_json("$folder/remarks/${string(r,"id")}.json",r)?
+                    note(mut engine,"remarks $id")
+                }
+            }
+            put(mut r,"pack",project(item,"id name"))
+            found.push(move r)
+        }
+    }
+    found.sort_by { a,b => string(a,"createdAt").cmp(string(b,"createdAt")) }
+    found
+}
+
+fn remark_op(mut engine: Engine,name: str,input: std.json.Value,owner: str) -> std.json.Value needs { Host } fails { Problem } {
+    let pack = if has(input,"pack") { pack_id(mut engine,string(input,"pack"))? } else { "" }
+    let found = find_remarks(mut engine,pack,name!="remark_view")?
+    if name=="remark_list" {
+        let state = string(input,"state","waiting")
+        let items = Vec.new<std.json.Value>()
+        for r in found {
+            if state!="all" && string(r,"state")!=state { continue }
+            let item = project(r,"id pack state createdAt text takenBy")
+            let view = field(r,"view")
+            if has(view,"name") { put(mut item,"about",project(view,"id name")) }
+            for key in ["marks","picks","answers"] {
+                let n = rows(r,key).len()
+                if n>0 { put(mut item,key,num(n)) }
+            }
+            items.push(move item)
+        }
+        return page(items,offset(input),"remark list")
+    }
+    let index = found.len()
+    if name=="remark_wait" {
+        for i in 0..found.len() {
+            if string(found[i],"state")=="waiting" && !has(found[i],"takenBy") { index=i; break }
+        }
+        if index==found.len() { return object() }
+    } else { index = resolve(found,string(input,"remark"),"remark")? }
+    let r = found[index].clone()
+    let id = string(r,"id")
+    let about = field(r,"pack")
+    drop_key(mut r,"pack")
+    let path = "${engine.library}/packs/${string(about,"id")}/remarks/$id"
+    if name=="remark_view" {
+        let pack_id=string(about,"id")
+        let source=load_pack(mut engine,pack_id)?
+        return remark_view(engine.library,pack_id,source,r,input)?
+    }
+    if name=="remark_answer" {
+        let count = rows(r,"answers").len()
+        if count>=100 { fail bad("The remark already has 100 answers") }
+        let answer = object()
+        put(mut answer,"by",text(owner))
+        put(mut answer,"text",text(required_string(input,"text")?))
+        put(mut answer,"at",text(now()))
+        replace_row(mut r,"answers",count,move answer)
+        put(mut r,"updatedAt",text(now()))
+        // What the person has closed stays closed: an answer that comes late opens nothing.
+        put(mut r,"state",text(if yes(input,"done") || string(r,"state")=="done" { "done" } else { "answered" }))
+        drop_key(mut r,"takenBy")
+        drop_key(mut r,"takenAt")
+        save_json("$path.json",r)?
+        note(mut engine,"remarks ${string(about,"id")}")
+        return project(r,"id state")
+    }
+    if string(r,"state")=="waiting" && !has(r,"takenBy") {
+        directory("${engine.library}/work/holders")?
+        save("${engine.library}/work/holders/${hash(owner)}",now())?
+        put(mut r,"takenBy",text(owner))
+        put(mut r,"takenAt",text(now()))
+        save_json("$path.json",r)?
+        note(mut engine,"remarks ${string(about,"id")}")
+    }
+    let result = object()
+    let drawn=yes(r,"picture") && present("$path.png")?
+    if yes(r,"picture") { images(mut result,"$path.png") }
+    let about_id=string(about,"id")
+    let source=load_pack(mut engine,about_id)?
+    let detail = project(r,"id createdAt updatedAt state text view marks answers takenBy")
+    mark_pieces("${engine.library}/packs/$about_id",source,r,mut detail)
+    let view = field(r,"view")
+    if has(view,"version") {
+        if find_by(rows(source,"models"),"id",string(view,"id")) is .Some(m) {
+            let version = version_ref(m,string(view,"version"))
+            if has(version,"id") { put(mut view,"version",move version) } else { drop_key(mut view,"version") }
+        } else { drop_key(mut view,"version") }
+        put(mut detail,"view",move view)
+    }
+    put(mut detail,"pack",move about)
+    let picks = list()
+    for pick in rows(r,"picks") {
+        let entry = project(pick,"object")
+        put(mut entry,"model",project(pick,"model=id name"))
+        append(mut picks,move entry)
+    }
+    put(mut detail,"picks",move picks)
+    let changed = remark_changes("${engine.library}/packs/$about_id",source,r,drawn)
+    if !changed.is_empty() { put(mut detail,"changed",change_lines(changed)) }
+    put(mut detail,"next",text("$COMMAND remark answer $id"))
+    put(mut result,"remark",move detail)
+    result
+}

@@ -1,0 +1,207 @@
+[
+  {
+    "name": "a verdict stands until something changes",
+    "needs": ["renderer"],
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n",
+          "taller.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.75, 0.5).stand() };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["model", "plan", "Crate", "--brief", "A crate."] },
+      { "run": ["model", "build", "Crate", "--code", "@crate.ts", "--no-preview"] },
+      {
+        "run": ["review", "start", "Crate"],
+        "out": { "items": [{ "name": "Crate" }], "settled": "<none>" },
+        "save": { "review": "id" }
+      },
+      {
+        "run": ["review", "submit", "${review}", "--item", "Crate", "--verdict", "ready"],
+        "out": { "items": [{ "verdict": "ready", "status": "ready" }] }
+      },
+      {
+        "run": ["review", "start", "Crate"],
+        "out": {
+          "id": "<none>",
+          "settled": [{ "name": "Crate", "verdict": "ready", "reason": "earlier" }]
+        }
+      },
+      { "run": ["model", "edit", "Crate", "--brief", "A crate with a lid."] },
+      {
+        "run": ["review", "start", "Crate"],
+        "out": { "items": [{ "name": "Crate" }], "settled": "<none>" },
+        "save": { "review": "id" }
+      },
+      {
+        "run": [
+          "review",
+          "submit",
+          "${review}",
+          "--verdicts",
+          "[{\"item\": \"Crate\", \"verdict\": \"revise\", \"defects\": [\"The lid is missing.\"]}]"
+        ],
+        "exit": 8
+      },
+      {
+        "run": ["review", "start", "Crate"],
+        "exit": [0, 8],
+        "out": {
+          "id": "<none>",
+          "settled": [
+            { "verdict": "revise", "reason": "earlier", "defects": ["The lid is missing."] }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a verdict that comes too late",
+    "needs": ["renderer"],
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n",
+          "taller.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.75, 0.5).stand() };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["model", "plan", "Crate", "--brief", "A crate."] },
+      { "run": ["model", "build", "Crate", "--code", "@crate.ts", "--no-preview"] },
+      {
+        "run": ["review", "start", "Crate"],
+        "out": { "items": [{ "name": "Crate" }], "settled": "<none>" },
+        "save": { "review": "id" }
+      },
+      { "run": ["model", "edit", "Crate", "--brief", "A crate with a lid."] },
+      {
+        "run": ["review", "submit", "${review}", "--item", "Crate", "--verdict", "ready"],
+        "exit": 8,
+        "out": { "items": [{ "name": "Crate", "reason": "inputs", "next": "re:review start" }] }
+      },
+      {
+        "run": ["review", "start", "Crate"],
+        "out": { "items": [{ "name": "Crate" }], "settled": "<none>" },
+        "save": { "review": "id" }
+      },
+      { "run": ["model", "build", "Crate", "--code", "@taller.ts", "--no-preview"] },
+      {
+        "run": ["review", "submit", "${review}", "--item", "Crate", "--verdict", "ready"],
+        "exit": 8,
+        "out": { "items": [{ "name": "Crate", "reason": "changed", "next": "re:review start" }] }
+      },
+      { "run": ["model", "show", "Crate"], "out": { "items": [{ "status": "in-progress" }] } }
+    ]
+  },
+  {
+    "name": "the person's verdict stands against an agent's",
+    "needs": ["renderer"],
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n",
+          "taller.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.75, 0.5).stand() };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["model", "plan", "Crate", "--brief", "A crate."] },
+      { "run": ["model", "build", "Crate", "--code", "@crate.ts", "--no-preview"] },
+      {
+        "run": ["review", "start", "Crate", "--by", "agent"],
+        "out": { "items": [{ "name": "Crate" }], "settled": "<none>" },
+        "save": { "agent": "id" }
+      },
+      {
+        "run": ["review", "start", "Crate", "--by", "person"],
+        "out": { "items": [{ "name": "Crate" }], "settled": "<none>" },
+        "save": { "person": "id" }
+      },
+      {
+        "run": ["review", "approve", "${person}"],
+        "out": { "items": [{ "verdict": "ready", "reviewer": "re:[Tt]he person" }] }
+      },
+      {
+        "run": [
+          "review",
+          "submit",
+          "${agent}",
+          "--verdicts",
+          "[{\"item\": \"Crate\", \"verdict\": \"revise\", \"defects\": [\"Too plain.\"]}]"
+        ],
+        "out": { "items": [{ "verdict": "ready", "reason": "earlier" }] }
+      },
+      {
+        "run": ["review", "start", "Crate", "--by", "agent"],
+        "out": {
+          "id": "<none>",
+          "settled": [{ "name": "Crate", "verdict": "ready", "reason": "earlier" }]
+        }
+      },
+      {
+        "run": ["model", "show", "Crate"],
+        "out": { "items": [{ "status": "ready", "reviews": { "$count": 1 } }] }
+      },
+      { "run": ["--as", "The person", "model", "list"], "error": "bad_input" }
+    ]
+  },
+  {
+    "name": "the last four reviews",
+    "needs": ["renderer"],
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n",
+          "taller.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.75, 0.5).stand() };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["model", "plan", "Crate", "--brief", "A crate."] },
+      { "run": ["model", "build", "Crate", "--code", "@crate.ts", "--no-preview"] },
+      { "run": ["model", "edit", "Crate", "--brief", "Crate 1."] },
+      {
+        "run": ["review", "start", "Crate"],
+        "out": { "items": [{ "name": "Crate" }], "settled": "<none>" },
+        "save": { "review": "id" }
+      },
+      { "run": ["review", "submit", "${review}", "--item", "Crate", "--verdict", "ready"] },
+      { "run": ["model", "edit", "Crate", "--brief", "Crate 2."] },
+      {
+        "run": ["review", "start", "Crate"],
+        "out": { "items": [{ "name": "Crate" }], "settled": "<none>" },
+        "save": { "review": "id" }
+      },
+      { "run": ["review", "submit", "${review}", "--item", "Crate", "--verdict", "ready"] },
+      { "run": ["model", "edit", "Crate", "--brief", "Crate 3."] },
+      {
+        "run": ["review", "start", "Crate"],
+        "out": { "items": [{ "name": "Crate" }], "settled": "<none>" },
+        "save": { "review": "id" }
+      },
+      { "run": ["review", "submit", "${review}", "--item", "Crate", "--verdict", "ready"] },
+      { "run": ["model", "edit", "Crate", "--brief", "Crate 4."] },
+      {
+        "run": ["review", "start", "Crate"],
+        "out": { "items": [{ "name": "Crate" }], "settled": "<none>" },
+        "save": { "review": "id" }
+      },
+      { "run": ["review", "submit", "${review}", "--item", "Crate", "--verdict", "ready"] },
+      { "run": ["model", "edit", "Crate", "--brief", "Crate 5."] },
+      {
+        "run": ["review", "start", "Crate"],
+        "out": { "items": [{ "name": "Crate" }], "settled": "<none>" },
+        "save": { "review": "id" }
+      },
+      { "run": ["review", "submit", "${review}", "--item", "Crate", "--verdict", "ready"] },
+      {
+        "run": ["model", "show", "Crate"],
+        "out": { "items": [{ "status": "ready", "reviews": { "$count": 4 } }] }
+      },
+      { "run": ["pack", "check"], "exit": [0, 8] }
+    ]
+  }
+]

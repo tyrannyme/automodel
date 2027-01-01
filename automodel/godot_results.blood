@@ -1,0 +1,136 @@
+namespace automodel
+
+fn checked_piece(p: std.json.Value,m: std.json.Value,info: std.json.Value,details: std.json.Value) -> std.json.Value {
+    let id=string(m,"id")
+    let item=project(m,"id name")
+    put(mut item,"version",version_ref(m,string(m,"current")))
+    let measure=find_by(rows(details,"pieces"),"id",id) ?? .Null
+    let issues=list()
+    let warnings=list()
+    let errors=list()
+    let limit=budget(p,m)
+    let acceptance=field(m,"acceptance")
+    let pivot=field(acceptance,"pivot")
+    merge(mut item,project(info,"collision skeleton"))
+    maybe(mut item,"pivot",pivot.clone())
+    put(mut item,"budget",limit.clone())
+    merge(mut item,project(measure,"triangles materials"))
+    if has(info,"error") { append(mut errors,field(info,"error")) }
+    for message in rows(measure,"importErrors") { append(mut errors,message.clone()) }
+    if has(acceptance,"skeleton") && !has(info,"skeleton") { append(mut issues,text("The rig does not match the standard skeleton")) }
+    if !has(measure,"min") { append(mut issues,text("Godot found no mesh")) }
+    else {
+        if index_of(measure,"triangles")>index_of(limit,"triangles") { append(mut issues,text("Over the triangle budget")) }
+        let size=[0.0f64,0.0f64,0.0f64]
+        let centre=[0.0f64,0.0f64,0.0f64]
+        let longest=0.0f64
+        let off=false
+        for i in 0..3 {
+            let low=number_at(measure,"min",i)
+            let high=number_at(measure,"max",i)
+            centre[i]=(high+low)*0.5
+            size[i]=high-low
+            longest=std.num.max(longest,size[i])
+            let axis=["x","y","z"][i]
+            let point=match string(pivot,axis,if i==1 { "min" } else { "center" }) {
+                "min" => low
+                "max" => high
+                "any" => 0.0
+                _ => centre[i]
+            }
+            if std.f64.abs(point)>0.010001 {
+                if has(acceptance,"pivot") { append(mut issues,text("Pivot is off along $axis")) }
+                else if i==1 { append(mut issues,text("Base is more than 1 cm from the ground. Set a pivot if intentional.")) }
+                else { off=true }
+            }
+        }
+        if off { append(mut issues,text("Footprint centre is more than 1 cm from the origin. Set a pivot if intentional.")) }
+        put(mut item,"size",measured_size(size))
+        put(mut item,"centre",measured_size([centre[0],centre[2]]))
+        put(mut item,"lowest",rounded(number_at(measure,"min",1)))
+        let side=decimal(measure,"sideSupport")>std.num.max(0.000001f64,decimal(measure,"baseSupport")*2.0)
+        put(mut item,"onSide",.Bool(side))
+        if side { append(mut warnings,text("May be lying on its side")) }
+        if longest<0.05 || longest>100.0 { append(mut warnings,text("Check the export scale")) }
+        check_shapes(info,measure,longest,mut issues,mut warnings)
+        check_playback(mut item,info,measure,details,size[1],mut issues,mut warnings,mut errors)
+    }
+    let status=if issues.len()>0 || errors.len()>0 { "fail" } else if warnings.len()>0 { "warn" } else { "pass" }
+    if warnings is .List { items } { for warning in items.view_of() { append(mut issues,warning.clone()) } }
+    put(mut item,"status",text(status))
+    put(mut item,"issues",move issues)
+    put(mut item,"importErrors",move errors)
+    item
+}
+
+fn check_shapes(info: std.json.Value,measure: std.json.Value,longest: f64,mut issues: std.json.Value,mut warnings: std.json.Value) {
+    let expected=field(info,"collision")
+    let collision=field(measure,"collision")
+    let shapes=rows(collision,"shapes")
+    let moving=rows(expected,"moving")
+    let fixed=string(expected,"shape","none")!="none"
+    if shapes.len()<moving.len()+(if fixed { 1u64 } else { 0u64 }) { append(mut issues,text("Godot did not import every collision shape")); return }
+    if shapes.is_empty() { return }
+    let tolerance=std.num.max(0.02f64,longest*0.05)
+    for shape in shapes {
+        let drift=field(shape,"drift")
+        let capsule=string(shape,"class")=="CapsuleShape3D"
+        if string(shape,"body")!=(if capsule { "AnimatableBody3D" } else { "StaticBody3D" }) { append(mut issues,text("Wrong collision body")) }
+        if decimal(drift,"move")>0.005 || decimal(drift,"turn")>0.5 { append(mut issues,text("Collision drifts during ${string(drift,"clip")}")) }
+        if capsule { continue }
+        if find_by(moving,"part",string(shape,"part")) is .Some(spec) && has(spec,"size") {
+            for i in 0..3 {
+                let d=number_at(shape,"max",i)-number_at(shape,"min",i)
+                if std.f64.abs(d-number_at(spec,"size",i))>tolerance { append(mut warnings,text("Check collision on ${string(shape,"part")}")); break }
+            }
+        }
+    }
+    for i in 0..3 {
+        if i!=1 && string(shapes[0],"class")=="CapsuleShape3D" { continue }
+        if std.f64.abs(number_at(measure,"min",i)-number_at(collision,"min",i))>tolerance ||
+           std.f64.abs(number_at(measure,"max",i)-number_at(collision,"max",i))>tolerance {
+            append(mut warnings,text("Collision bounds differ from the mesh"))
+            break
+        }
+    }
+}
+
+fn check_playback(mut item: std.json.Value,info: std.json.Value,measure: std.json.Value,details: std.json.Value,height: f64,mut issues: std.json.Value,mut warnings: std.json.Value,mut errors: std.json.Value) {
+    let id=string(item,"id")
+    let clips=list()
+    if has(info,"fbxError") { append(mut errors,field(info,"fbxError")) }
+    let fbx=find_by(rows(details,"pieces"),"id","$id-fbx") ?? .Null
+    for message in rows(fbx,"importErrors") { append(mut errors,message.clone()) }
+    for clip in rows(info,"clips") {
+        let name=string(clip,"name")
+        for kind in ["GLB","FBX"] {
+            let data=if kind=="GLB" { measure.clone() } else { fbx.to_owned() }
+            let result=find_by(rows(data,"clips"),"name",name) ?? .Null
+            if result.is_null() { append(mut issues,text("$kind has no clip named $name")); continue }
+            let record=project(result,"name seconds move turn lowest rootTravel")
+            put(mut record,"loop",field(clip,"loop"))
+            if kind=="FBX" { put(mut record,"fbx",.Bool(true)) }
+            append(mut clips,move record)
+            if decimal(result,"move")<0.00001 && decimal(result,"turn")<0.001 && decimal(result,"expression")<0.00001 { append(mut issues,text("$kind $name moves nothing")) }
+            for message in rows(result,"errors") { append(mut issues,text("$kind $name: ${message.as_str() ?? "playback error"}")) }
+            if decimal(result,"lowest")< -0.02 { append(mut warnings,text("$kind $name goes below ground")) }
+            if std.f64.abs(decimal(result,"seconds")-decimal(clip,"seconds"))>0.01 { append(mut warnings,text("$kind $name duration differs")) }
+            if has(info,"skeleton") && std.f64.abs(decimal(result,"rootTravel")-decimal(field(clip,"rootMotion"),"distance"))>0.02 {
+                if kind=="FBX" { append(mut issues,text("FBX root travel differs for $name")) }
+                else { append(mut warnings,text("Root travel differs for $name")) }
+            }
+        }
+    }
+    maybe(mut item,"clips",move clips)
+    if find_by(rows(details,"shared"),"id",id) is .Some(shared) {
+        for key in ["missing","parents","rest","errors"] {
+            if !rows(shared,key).is_empty() { append(mut issues,text("Shared skeleton $key: ${field(shared,key)}")) }
+        }
+        for clip in rows(shared,"clips") {
+            if !rows(clip,"unbound").is_empty() { append(mut issues,text("Unbound bones in ${string(clip,"name")}")) }
+            if decimal(clip,"groundDifference")>std.num.max(0.03f64,height*0.03) { append(mut warnings,text("Ground differs for ${string(clip,"name")}")) }
+            if find_by(rows(info,"clips"),"name",string(clip,"name")).is_none() { append(mut warnings,text("Missing shared clip ${string(clip,"name")}")) }
+        }
+        put(mut item,"shared",project(shared,"source=from clips"))
+    }
+}

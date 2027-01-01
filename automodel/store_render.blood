@@ -1,0 +1,89 @@
+namespace automodel
+
+fn store_look() -> std.json.Value fails { Problem } {
+    parsed(r##"{"background":"#303943","floor":{"show":"plain","color":"#566270"},"sun":{"azimuth":-38,"elevation":60,"color":"#fff5e6","intensity":2.4,"softness":1.5},"ambient":{"sky":"#dfe8f2","ground":"#5c6670","intensity":1.2},"post":{"enabled":true,"vignette":0.45}}"##)?
+}
+
+fn store_camera(target: auto.stage.V3,angle: f64,elevation: f64,distance: f64) -> std.json.Value {
+    let r=elevation*std.f64.PI/180.0
+    let d=distance*std.f64.cos(r)
+    let camera=object()
+    put(mut camera,"target",coordinates(target))
+    put(mut camera,"position",vector3(target.x.to_f64()+d*std.f64.sin(angle),target.y.to_f64()+distance*std.f64.sin(r),target.z.to_f64()+d*std.f64.cos(angle)))
+    put(mut camera,"fov",real(33.0))
+    camera
+}
+
+fn store_object(m: std.json.Value,b: Bounds,scale: f64,x: f64,z: f64) -> std.json.Value {
+    let o=object()
+    put(mut o,"model",field(m,"id"))
+    put(mut o,"scale",real(scale))
+    put(mut o,"position",vector3(x-(b.min[0]+b.max[0])*scale*0.5,-b.min[1]*scale,z-(b.min[2]+b.max[2])*scale*0.5))
+    o
+}
+
+fn store_draw(folder: str,p: std.json.Value,move objects: std.json.Value,camera: std.json.Value,w: u64,h: u64) -> Vec<u8> needs { Host } fails { Problem } {
+    let scene=object()
+    put(mut scene,"objects",move objects)
+    put(mut scene,"look",store_look()?)
+    let data=ViewData { floor: -0.002 }
+    defer release_view(data)
+    load_view(mut data,folder,p,scene)?
+    draw_png(data,camera,data.look,w,h)?
+}
+
+fn store_piece(folder: str,p: std.json.Value,m: std.json.Value,b: Bounds) -> Vec<u8> needs { Host } fails { Problem } {
+    let size=std.num.max(b.size[0],std.num.max(b.size[1],b.size[2]))
+    if size<=0.0 { fail bad("Empty mesh for ${string(m,"name")}") }
+    let scale=2.5/size
+    let angle=35.0*std.f64.PI/180.0
+    let el=22.0*std.f64.PI/180.0
+    let distance=0.0f64
+    // Each corner must fit inside the lens at its own depth.
+    for i in 0..8 {
+        let x=b.size[0]*scale*(if i%2==0 { -0.5 } else { 0.5 })
+        let y=b.size[1]*scale*(if (i/2)%2==0 { -0.5 } else { 0.5 })
+        let z=b.size[2]*scale*(if i<4 { -0.5 } else { 0.5 })
+        let side=x*std.f64.cos(angle)-z*std.f64.sin(angle)
+        let front=x*std.f64.sin(angle)+z*std.f64.cos(angle)
+        let up=y*std.f64.cos(el)-front*std.f64.sin(el)
+        let depth=front*std.f64.cos(el)+y*std.f64.sin(el)
+        distance=std.num.max(distance,depth+1.2*std.num.max(std.f64.abs(side),std.f64.abs(up))/std.f64.tan(16.5*std.f64.PI/180.0))
+    }
+    let camera=store_camera(auto.stage.v3(0.0,(b.size[1]*scale*0.5).to_f32(),0.0),angle,22.0,distance)
+    let objects=list()
+    append(mut objects,store_object(m,b,scale,0.0,0.0))
+    store_draw(folder,p,move objects,camera,1080,1080)?
+}
+
+fn store_grid(folder: str,p: std.json.Value,models: [std.json.Value],boxes: [Bounds]) -> Vec<u8> needs { Host } fails { Problem } {
+    let count=models.len()
+    let cols=1u64
+    let cell=0.0f64
+    for n in 1..=count {
+        let size=std.num.min(1824.0/n.to_f64(),984.0/((count+n-1)/n).to_f64())
+        if size>cell { cell=size; cols=n }
+    }
+    let lines=(count+cols-1)/cols
+    let angle=35.0*std.f64.PI/180.0
+    let cos=std.f64.cos(angle)
+    let sin=std.f64.sin(angle)
+    let up=std.f64.cos(std.f64.PI/6.0)
+    let objects=list()
+    // Invert the projection onto the floor so the centres of the boxes
+    // land in the middle of the cells even when their heights differ.
+    for i in 0..count {
+        let b=boxes[i]
+        let width=cos*b.size[0]+sin*b.size[2]
+        let height=up*b.size[1]+0.5*(sin*b.size[0]+cos*b.size[2])
+        let scale=cell/(100.0*1.2*std.num.max(width,height))
+        let n=std.num.min(cols,count-(i/cols)*cols)
+        let side=((i%cols).to_f64()-0.5*(n-1).to_f64())*cell/100.0
+        let front=((i/cols).to_f64()-0.5*(lines-1).to_f64())*cell/50.0+up*b.size[1]*scale
+        append(mut objects,store_object(models[i],b,scale,side*cos+front*sin,front*cos-side*sin))
+    }
+    let camera=store_camera(auto.stage.V3 {},angle,30.0,60.0)
+    put(mut camera,"viewHeight",real(10.8))
+    put(mut camera,"projection",text("orthographic"))
+    store_draw(folder,p,move objects,camera,1920,1080)?
+}

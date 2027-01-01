@@ -1,0 +1,110 @@
+namespace automodel
+
+// Never open a path supplied by a pack. Compare references with actual
+// relative names gathered without following links.
+fn inventory(folder: str, prefix: str, mut files: Set<str>) needs { std.sys.Fs } fails { Problem } {
+    checkpoint()?
+    for e in entries(folder)? {
+        let name = "$prefix${e.name}"
+        if e.kind == .Dir {
+            inventory("$folder/${e.name}", "$name/", mut files)?
+        } else if e.kind == .File {
+            let _ = files.insert(name)
+        } else { fail damaged("$folder/${e.name}") }
+    }
+}
+
+fn require_file(files: Set<str>, path: str) fails { Problem } {
+    if !files.contains(path) { fail damaged(path) }
+}
+
+fn listed_files(files: Set<str>, data: std.json.Value) fails { Problem } {
+    for ref in rows(data, "references") { require_file(files, string(ref, "path"))? }
+    for d in rows(data, "documents") {
+        require_file(files, string(d, "path"))?
+        let dir = "documents/${string(d, "id")}"
+        require_file(files, "$dir/text.json")?
+        if string(d, "kind") == "pdf" {
+            let pages = field(d, "pageCount").as_u64() ?? 0
+            if pages > 500 || pages == 0 { fail damaged(dir) }
+            for i in 1..=pages { require_file(files, "$dir/pages/$i.webp")? }
+        }
+    }
+    for sky in rows(data, "hdris") { require_file(files, string(sky, "path"))?; require_file(files, string(sky, "previewPath"))? }
+    for key in ["captures", "annotations", "chatImages"] {
+        for f in rows(data, key) { require_file(files, f.as_str() ?? "")? }
+    }
+    for key in ["modules", "films"] {
+        for f in rows(data, key) { require_file(files, string(f, "path"))? }
+    }
+    for set in rows(data, "effectSets") {
+        require_file(files, "effects/versions/${string(set, "name")}/${string(set, "version")}.fx.json")?
+    }
+    let models = Set.new<str>()
+    for model in rows(data, "models") {
+        if !models.insert(string(model, "id")) { fail damaged("duplicate model ID") }
+        for ref in rows(model, "references") { require_file(files, string(ref, "path"))? }
+        let selected = string(model, "selectedRevisionId")
+        let found = selected == ""
+        for rev in rows(model, "revisions") {
+            if string(rev, "id") == selected { found = true }
+            require_file(files, string(rev, "path"))?
+            for key in ["scriptPath", "voxPath", "blendPath"] {
+                if rev.get_view(key) is .Some(f) && !f.is_null() { require_file(files, f.as_str() ?? "")? }
+            }
+            if rev.get_view("modules") is .Some(m) {
+                if m is .Object { values, .. } {
+                    for f in values.view_of() { require_file(files, f.as_str() ?? "")? }
+                }
+            }
+        }
+        if !found { fail damaged("selectedRevisionId $selected") }
+    }
+    for scene in rows(data, "scenes") {
+        for obj in rows(scene, "objects") {
+            if !models.contains(string(obj, "modelId")) { fail damaged("object ${string(obj, "id")} (modelId)") }
+        }
+    }
+}
+
+@derive(std.Json)
+struct Report {
+    packs: u64
+    models: u64 = 0
+    revisions: u64 = 0
+    scenes: u64 = 0
+    remarks: u64 = 0
+    removals: u64 = 0
+    files: u64 = 0
+    issues: Vec<Problem> = []
+}
+
+fn audit_v1(root: str, schemas: str) -> Report needs { std.sys.Fs } fails { Problem } {
+    let library = legacy_library(root)?
+    let schema = read_json("$schemas/pack.schema.json")?
+    let remarks = read_json("$schemas/remarks.schema.json")?
+    let checks = Checks {}
+    let result = Report { packs: library.packs.len(), issues: move library.issues }
+    for p in library.packs {
+        let folder = p.folder
+        result.models += rows(p.data, "models").len()
+        result.scenes += rows(p.data, "scenes").len()
+        for m in rows(p.data, "models") { result.revisions += rows(m, "revisions").len() }
+        try {
+            validate(mut checks, schema, schema, p.data, "pack.json")?
+            let files = Set.new<str>()
+            inventory(folder, "", mut files)?
+            result.files += files.len()
+            listed_files(files, p.data)?
+            result.remarks += read_remarks(folder, remarks, mut checks)?.len()
+            for e in entries("$folder/removed")? {
+                if e.kind == .File && e.name.ends_with(".json") && e.name.len() == 41 {
+                    let removed = read_json("$folder/removed/${e.name}")?
+                    if "${string(removed, "id")}.json" != e.name { fail damaged(e.name) }
+                    result.removals += 1
+                }
+            }
+        } catch { Problem { code, message, .. } => result.issues.push(Problem { code, message: "$folder $message" }) }
+    }
+    result
+}

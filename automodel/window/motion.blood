@@ -1,0 +1,332 @@
+// What moves: a model's own animations, how one goes over into another, and the shapes of its face.
+// The time on the bar is all there is to know: each pose is made from it anew, so playing, dragging and stepping agree.
+namespace automodel.window
+
+struct Clip { name: str, long: f64, loops: bool, fps: f64 }
+/// What moves in the file of a version.
+struct Reel { key: str = "", doc: std.json.Value = .Null, bytes: Vec<u8> = [], mould: Mould = Mould {}, skins: Vec<auto.stage.Skin> = [], clips: Vec<Clip> = [], shapes: Vec<str> = [], bones: Vec<(u64,u64)> = [] }
+/// A video on its way to a file, one picture of the stage after another.
+struct Filming { path: str, name: str, frame: u64 = 0, of: u64, w: u64 = 0, h: u64 = 0, posed: bool = false }
+struct Motion {
+    on: bool = false
+    clip: str = ""                       // empty: at rest
+    rest: bool = false                   // at rest because someone asked for it
+    into: str = ""                       // the animation it goes over into
+    fade: f64 = 0.2
+    from: Option<f64> = .None            // where that starts. None: so that the first has just ended
+    shape: str = ""
+    at: f64 = 0.0                        // seconds
+    playing: bool = false
+    loops: bool = false
+    speed: f64 = 1.0
+    bones: bool = false
+    ghosts: bool = false
+    lines: Vec<(auto.stage.V3,auto.stage.V3)> = []       // the bones as they stand
+    meshes: Vec<u32> = []                // the pose on the stage, and its ghosts
+    posed: str = ""                      // which one that is
+    was: u64 = 0                         // when the time last went on
+    free: u64 = 0                        // no new pose before this, so that the window stays quick
+    opened: bool = false                 // just now: the view may have to step back
+    film: Option<Filming> = .None
+}
+const SPEEDS: [f64; 5] = [0.1,0.25,0.5,1.0,2.0]
+const FADES: [f64; 5] = [0.1,0.2,0.3,0.4,0.5]
+const RATES: [f64; 7] = [24.0,25.0,30.0,48.0,50.0,60.0,120.0]
+const VIDEO: f64 = 30.0
+
+// ---- reading it
+fn reel_of(key: str, bytes: Vec<u8>, file: automodel.MeshFile) -> Option<Reel> fails { automodel.Problem } {
+    let doc = automodel.glb_data(bytes)?; let shapes: Vec<str> = []
+    for m in automodel.rows(doc,"meshes") { for s in shapes_of(m) { if !shapes.contains(s) { shapes.push(s.clone()) } } }
+    let all = automodel.rows(doc,"animations"); if all.len() == 0 && shapes.len() == 0 { return .None }
+    let bin = bin_of(bytes); let clips: Vec<Clip> = []
+    for i in 0..all.len() {
+        let times: Vec<f64> = []
+        for s in automodel.rows(all[i],"samplers") { let q = automodel.stream(doc,bin,automodel.index_of(s,"input"))?; for j in 0..q.count { times.push(automodel.component(bin,q,j,0)) } }
+        let fps = 30.0; for r in RATES { let fits = true; for x in times { if std.f64.abs(x*r-std.f64.round(x*r)) > 0.012 { fits = false; break } }; if fits { fps = r; break } }
+        clips.push(Clip { name: automodel.string(all[i],"name","Animation ${i+1}"), long: automodel.clip_length(doc,all[i],bin)?, loops: automodel.yes(automodel.field(all[i],"extras"),"loop"), fps })
+    }
+    let skins: Vec<auto.stage.Skin> = []; for _ in automodel.rows(doc,"materials") { skins.push(auto.stage.Skin {}) }
+    for p in file.data.parts { if p.material < skins.len() { skins[p.material] = p.skin } }
+    let bones = bones_of(doc); let mould = mould_of(doc,bin)?; .Some(Reel { key: key.clone(), mould, doc, bytes: bytes.clone(), skins, clips, shapes, bones })
+}
+fn bin_of(bytes: Vec<u8>) -> [u8] { bytes[28+std.bytes.load_u32_le(bytes,12).to_u64()..] }
+fn shapes_of(mesh: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []; let names = automodel.rows(automodel.field(mesh,"extras"),"targetNames"); let n: u64 = 0
+    for p in automodel.rows(mesh,"primitives") { n = std.num.max<u64>(n,automodel.rows(p,"targets").len()) }
+    for i in 0..n { out.push(if i < names.len() { names[i].as_str() ?? "Shape ${i+1}" } else { "Shape ${i+1}" }) }
+    out
+}
+/// Each bone from the one it hangs on. A model without a skeleton has the parts that its animations move.
+fn bones_of(doc: std.json.Value) -> Vec<(u64,u64)> {
+    let mine = Set.new<u64>()
+    for s in automodel.rows(doc,"skins") { for j in automodel.rows(s,"joints") { let _ = mine.insert(j.as_u64() ?? 0) } }
+    if mine.len() == 0 { for a in automodel.rows(doc,"animations") { for c in automodel.rows(a,"channels") { let _ = mine.insert(automodel.index_of(automodel.field(c,"target"),"node")) } } }
+    let out: Vec<(u64,u64)> = []; let nodes = automodel.rows(doc,"nodes")
+    for i in 0..nodes.len() { for c in automodel.rows(nodes[i],"children") { let j = c.as_u64() ?? 0; if mine.contains(i) && mine.contains(j) { out.push((i,j)) } } }
+    out
+}
+
+// ---- which pose
+fn Reel.clip(r: Reel, name: str) -> Option<u64> { r.clips.find_index { c => c.name == name } }
+/// When the first animation begins to go over into the second.
+fn Motion.fades(m: Motion, r: Reel) -> Option<f64> {
+    let a = r.clip(m.clip) ?? return .None; let _ = r.clip(m.into) ?? return .None
+    .Some(m.from ?? std.num.max<f64>(0.0,r.clips[a].long-m.fade))
+}
+/// The clip as the kit's line shows it. It runs with the stage, so the line doesn't move by itself.
+fn Motion.line(m: Motion, r: Reel) -> auto.time.Time { auto.time.Time { long: m.long(r), frame: 1.0/m.rate(r), now: m.at, playing: m.playing, loops: m.loops, runs: false } }
+fn Motion.long(m: Motion, r: Reel) -> f64 {
+    let a = r.clip(m.clip) ?? return 0.0
+    if m.fades(r) is .Some(at) { let b = r.clip(m.into) ?? a; at+std.num.max<f64>(r.clips[b].long,m.fade) } else { r.clips[a].long }
+}
+fn Motion.rate(m: Motion, r: Reel) -> f64 { let a = r.clip(m.clip) ?? return 30.0; r.clips[a].fps }
+fn round_in(at: f64, long: f64) -> f64 { if long <= 0.0 { 0.0 } else { at-std.f64.floor(at/long)*long } }
+fn list_of(l: Vec<f64>) -> std.json.Value { let o = automodel.list(); for x in l { automodel.append(mut o,automodel.real(x)) }; o }
+fn shaped_as(doc: std.json.Value, name: str) -> std.json.Value {
+    let meshes = automodel.rows(doc,"meshes"); let nodes = automodel.list()
+    for n in automodel.rows(doc,"nodes") {
+        let q = n.clone(); let i = automodel.index_of(n,"mesh")
+        if i < meshes.len() { let l = shapes_of(meshes[i]); if l.contains(name) { let w: Vec<f64> = []; for s in l { w.push(if s == name { 1.0 } else { 0.0 }) }; automodel.put(mut q,"weights",list_of(w)) } }
+        automodel.append(mut nodes,q)
+    }
+    let out = doc.clone(); automodel.put(mut out,"nodes",nodes); out
+}
+/// The way from pose `a` to pose `b`: 0 is all `a`, 1 all `b`.
+fn between(a: std.json.Value, b: std.json.Value, k: f64) -> std.json.Value {
+    let x = automodel.rows(a,"nodes"); let y = automodel.rows(b,"nodes"); let nodes = automodel.list()
+    for i in 0..x.len() {
+        let n = x[i].clone()
+        for key in ["translation","rotation","scale","weights"] {
+            let p = automodel.field(x[i],key); let q = automodel.field(y[i],key); if p == q { continue }
+            let count = std.num.max<u64>(automodel.rows(x[i],key).len(),automodel.rows(y[i],key).len()); let v: Vec<f64> = []; let u: Vec<f64> = []; let dot = 0.0
+            for j in 0..count { let none = if key == "scale" || key == "rotation" && j == 3 { 1.0 } else { 0.0 }; let c = automodel.number_at(x[i],key,j,none); let d = automodel.number_at(y[i],key,j,none); v.push(c); u.push(d); dot += c*d }
+            let s = 1.0-k; let e = k
+            if key == "rotation" {
+                let near = std.f64.abs(dot); if near < 0.9995 { let t = std.f64.acos(near); s = std.f64.sin(s*t)/std.f64.sin(t); e = std.f64.sin(e*t)/std.f64.sin(t) }
+                if dot < 0.0 { e = 0.0-e }
+            }
+            for j in 0..count { v[j] = v[j]*s+u[j]*e }
+            if key == "rotation" { let n2 = 0.0; for q in v { n2 += q*q }; let r = std.f64.sqrt(n2); if r > 0.0 { for j in 0..count { v[j] = v[j]/r } } }
+            automodel.put(mut n,key,list_of(v))
+        }
+        automodel.append(mut nodes,n)
+    }
+    let out = a.clone(); automodel.put(mut out,"nodes",nodes); out
+}
+fn Motion.pose(m: Motion, r: Reel, at: f64) -> std.json.Value fails { automodel.Problem } {
+    let doc = if m.shape != "" { shaped_as(r.doc,m.shape) } else { r.doc.clone() }; let a = r.clip(m.clip) ?? return doc
+    let all = automodel.rows(r.doc,"animations"); let bin = bin_of(r.bytes); let long = r.clips[a].long; let still = automodel.Movement {}
+    let .Some(start) = m.fades(r) else { return automodel.pose_nodes(doc,all[a],bin,std.num.min<f64>(at,long),mut still)? }
+    let one = automodel.pose_nodes(doc,all[a],bin,if r.clips[a].loops { round_in(at,long) } else { std.num.min<f64>(at,long) },mut still)?; if at <= start { return one }
+    let b = r.clip(m.into) ?? return one; let two = automodel.pose_nodes(doc,all[b],bin,std.num.min<f64>(at-start,r.clips[b].long),mut still)?
+    between(one,two,std.num.min<f64>(1.0,(at-start)/m.fade))
+}
+
+// ---- on the stage
+fn Auto.reel(t: Auto) -> Option<u64> { let v = t.version_id(); t.reels.find_index { r => r.key == v } }
+/// The reel that is on the stage now, if one is.
+fn Auto.moving(t: Auto) -> Option<u64> { if !t.motion.on || t.on_set || t.place != REVIEW || t.with is .Some(_) || t.flipped || t.shown == "" || t.shown != t.version_id() { .None } else { t.reel() } }
+/// Another version may lack what the last one did: then its first animation plays.
+fn Auto.fits_reel(mut t: Auto, i: u64) {
+    let m = t.motion; let (clip,into,shape) = (m.clip.clone(),m.into.clone(),m.shape.clone()); let had = t.reels[i].clip(clip) is .Some(_); let first = t.reels[i].clips.len() > 0
+    if t.reels[i].clip(into) is .None { t.motion.into = "" }; if !t.reels[i].shapes.contains(shape) { t.motion.shape = "" }
+    if had || t.motion.rest && clip == "" { return }
+    if first { let name = t.reels[i].clips[0].name.clone(); t.choose_clip(name) } else { t.motion.clip = ""; t.motion.playing = false }
+}
+fn Auto.choose_clip(mut t: Auto, name: str) {
+    t.motion.clip = name.clone(); t.motion.into = ""; t.motion.from = .None; t.motion.at = 0.0; t.motion.was = 0; t.motion.rest = name == ""; t.motion.playing = name != ""
+    if t.reel() is .Some(i) { if t.reels[i].clip(name) is .Some(n) { t.motion.loops = t.reels[i].clips[n].loops } }
+}
+fn Auto.play_from(mut t: Auto, at: f64) { let .Some(i) = t.reel() else { return }; let long = t.motion.long(t.reels[i]); t.motion.at = std.num.max<f64>(0.0,std.num.min<f64>(long,at)); t.motion.was = 0 }
+fn Auto.step_frame(mut t: Auto, by: f64) {
+    let .Some(i) = t.reel() else { return }; let long = t.motion.long(t.reels[i]); let fps = t.motion.rate(t.reels[i]); let last = std.f64.round(long*fps); if last < 1.0 { return }
+    let f = std.f64.round(t.motion.at*fps)+by; if t.motion.loops { f = round_in(f,last) }; t.motion.playing = false; t.motion.at = std.num.max<f64>(0.0,std.num.min<f64>(last,f))/fps
+}
+/// The time goes on. True when the next picture of the window is to come at once.
+fn Auto.time_goes(mut t: Auto, i: u64, now: u64) -> bool {
+    if t.motion.film is .Some(_) || !t.motion.playing || t.motion.clip == "" { t.motion.was = now; return false }
+    let long = t.motion.long(t.reels[i]); let was = t.motion.was; t.motion.was = now; if was == 0 || now <= was { return true }
+    let at = t.motion.at+std.num.min<f64>(0.25,(now-was).to_f64()/1000000000.0)*t.motion.speed
+    if at >= long { if t.motion.loops && long > 0.0 { at = round_in(at,long) } else { at = long; t.motion.playing = false } }
+    t.motion.at = at; t.motion.playing
+}
+/// The moment that the stage shows, as a remark keeps it. While one animation goes over into another it is the second's.
+fn Auto.moment(t: Auto) -> Option<std.json.Value> {
+    let i = t.moving() ?? return .None; if t.motion.clip == "" { return .None }; let r = t.reels[i]; let m = t.motion; let a = r.clip(m.clip) ?? return .None; let (name,at) = (m.clip.clone(),m.at)
+    if m.fades(r) is .Some(start) { if at > start { name = m.into.clone(); at -= start } else if r.clips[a].loops { at = round_in(at,r.clips[a].long) } }
+    let o = automodel.object(); automodel.put(mut o,"clip",automodel.text(name)); automodel.put(mut o,"seconds",automodel.real(at)); .Some(o)
+}
+/// An old remark is shown at its moment again.
+fn Auto.go_to_moment(mut t: Auto, pose: std.json.Value) {
+    let clip = automodel.string(pose,"clip"); if clip == "" { return }
+    t.choose_clip(clip); t.motion.on = true; t.motion.playing = false; t.motion.at = automodel.decimal(pose,"seconds"); t.motion.posed = ""
+}
+fn raised(doc: std.json.Value, r: Reel, skins: Vec<auto.stage.Skin>) -> auto.stage.Mesh needs { auto.stage.Card } fails { automodel.Problem } {
+    let m = auto.stage.load(r.mould.cast(doc,bin_of(r.bytes))?,r.mould.order.clone()) ?? fail automodel.no_renderer(); let at: u32 = 0
+    for (n,s) in r.mould.parts { let skin = if s < skins.len() { skins[s] } else { auto.stage.Skin {} }; if !m.part(at,n,skin) { auto.stage.Card.drop_mesh(m.id); fail automodel.no_renderer() }; at += n }
+    m
+}
+/// The pose at this time and, when they are wanted, the ones round it.
+fn Auto.raise(t: Auto, i: u64) -> (Vec<auto.stage.Mesh>,Vec<(auto.stage.V3,auto.stage.V3)>) needs { auto.stage.Card } fails { automodel.Problem } {
+    let r = t.reels[i]; let m = t.motion; let out: Vec<auto.stage.Mesh> = []; let maps: Vec<u32> = [auto.stage.WHITE,auto.stage.FLAT]; if t.loaded(r.key) is .Some(l) { for x in t.loads[l].textures { maps.push(x) } }
+    let skins = with_maps(r.skins,maps)
+    let doc = m.pose(r,m.at)?; out.push(raised(doc,r,skins)?)
+    let lines: Vec<(auto.stage.V3,auto.stage.V3)> = []
+    if m.bones { let w = automodel.node_matrices(doc)?; for (a,b) in r.bones { lines.push((spot_of(w[a]),spot_of(w[b]))) } }
+    if m.ghosts && m.clip != "" {
+        let long = m.long(r); let fps = m.rate(r)
+        for by in [-6.0f64,-4.0,-2.0,2.0,4.0,6.0] {
+            let at = m.at+by/fps; if m.loops { at = round_in(at,long) } else if at < 0.0 || at > long { continue }
+            let light = if by < 0.0 { 0.36f32 } else { 0.05 }; let pale: Vec<auto.stage.Skin> = []
+            for s in skins { pale.push(auto.stage.Skin { r: light, g: light, b: light, a: if s.a <= 0.0 { 0.0 } else { (0.17-std.f64.abs(by)*0.02).to_f32() }, metal: -1.0, cut: -1.0, casts: false, both: s.both }) }
+            out.push(raised(m.pose(r,at)?,r,pale)?)
+        }
+    }
+    (out,lines)
+}
+fn spot_of(m: automodel.Matrix) -> auto.stage.V3 { auto.stage.v3(m.m[12].to_f32(),m.m[13].to_f32(),m.m[14].to_f32()) }
+/// Puts the pose on the stage that belongs there: a moment of an animation, or the model at rest. True when it is another.
+fn Auto.moves(mut t: Auto, k: auto.look.Look, now: u64, hurry: bool, free: bool) -> bool needs { auto.stage.Card } {
+    let old = t.motion.meshes.clone(); let room: f32 = if t.moving() is .Some(_) { 138.0 } else { 92.0 }
+    if t.place == REVIEW && !t.on_set && t.with is .None && t.stage.pads.bottom != room { t.stage.pads.bottom = room; t.stage.changed() }
+    let .Some(i) = t.moving() else {
+        if old.len() == 0 { return false }
+        for x in old { auto.stage.Card.drop_mesh(x); t.lose_mesh(x) }; t.motion.meshes.clear(); t.motion.lines.clear(); t.motion.posed = ""; t.motion.was = 0
+        let home = t.on_set; let l = if home { t.parked.set.items.clone() } else { t.stage.set.items.clone() }; if l.len() == 0 || !old.contains(l[0].mesh) { return false }
+        let rest: Vec<auto.stage.Item> = []; if t.loaded(t.shown) is .Some(n) { rest.push(auto.stage.Item { mesh: t.loads[n].mesh, place: auto.stage.still() }) }
+        if home { t.parked.set.items = rest; t.parked.changed() } else { t.stage.set.items = rest; t.stage.changed() }; return true
+    }
+    if t.motion.posed == "" { t.fits_reel(i) }
+    if t.motion.opened { t.steps_back(k,i) }
+    let more = t.time_goes(i,now)
+    if t.motion.film is .Some(f) { if !free || f.posed { return true }; t.motion.at = std.num.min<f64>(t.motion.long(t.reels[i]),f.frame.to_f64()/VIDEO); t.motion.film = .Some(Filming { posed: true, ..f.clone() }) }
+    let m = t.motion; let want = "${t.shown} ${m.clip} ${m.into} ${m.fade} ${m.from ?? -1.0} ${m.shape} ${m.at} ${m.bones} ${m.ghosts}"; let ours = t.stage.set.items.len() > 0 && old.contains(t.stage.set.items[0].mesh)
+    if ours && want == t.motion.posed || !hurry && now < t.motion.free { return more }
+    let began = std.perf.now_ns(); let .Ok((meshes,lines)) = try { t.raise(i)? } else { t.motion.on = false; t.trouble = "This animation can’t be played: its data is damaged. Ask your agent to build the model again."; return true }
+    for x in old { auto.stage.Card.drop_mesh(x); t.lose_mesh(x) }; t.motion.meshes.clear(); let items: Vec<auto.stage.Item> = []
+    for x in meshes { items.push(auto.stage.Item { mesh: x.id, place: auto.stage.still() }); t.motion.meshes.push(x.id); t.hold_mesh(x.clone(),false) }
+    t.stage.set.items = items; t.motion.lines = lines; t.motion.posed = want; t.stage.changed()
+    // half of the time stays for the rest of the window
+    t.motion.free = now+(std.perf.now_ns()-began)*2; true
+}
+
+/// Steps back until all of the movement is in the picture, unless the person has gone closer to something.
+fn Auto.steps_back(mut t: Auto, k: auto.look.Look, i: u64) {
+    t.motion.opened = false; let s = t.stage; let dir = s.cam.eye.minus(s.cam.at).unit(); let long = t.motion.long(t.reels[i]); if s.w < 8.0 || long <= 0.0 { return }
+    let b = s.bounds; let all: Vec<auto.stage.V3> = [b.lo,b.hi]; for m in s.meshes { for x in s.set.items { if x.mesh == m.id { all = m.points.clone() } } }
+    let rest = auto.stage.fit(all,b,dir,s.w,s.h,s.pads); if s.cam.eye.minus(s.cam.at).len() < rest.eye.minus(rest.at).len()*0.9 { return }
+    for q in 0..8u64 {
+        let .Ok(d) = try { let r = t.reels[i]; r.mould.cast(t.motion.pose(r,long*q.to_f64()/8.0)?,bin_of(r.bytes))? } else { return }
+        let n = d.len()/12; let j: u64 = 0; while j < n { let p = auto.stage.v3(d[j*12],d[j*12+1],d[j*12+2]); all.push(p); b = b.around(p); j += std.num.max<u64>(1,n/300) }
+    }
+    t.stage.go(k,auto.stage.fit(all,b,dir,s.w,s.h,s.pads))
+}
+/// Ghosts stand behind the model, so that it hides them where they cross: each is moved away from the eye and made as much
+/// larger, which shows it on the same spot. True when the eye has moved.
+fn Auto.ghosts_back(mut t: Auto) -> bool {
+    if t.motion.meshes.len() < 2 || t.stage.set.items.len() != t.motion.meshes.len() { return false }
+    let e = t.stage.cam.eye; let far = e.minus(t.stage.bounds.middle()).len(); let r = t.stage.bounds.radius(); let s = (far+r)/std.num.max<f32>(far*0.4,far-r)
+    let place: [f32; 16] = [s,0.0,0.0,0.0, 0.0,s,0.0,0.0, 0.0,0.0,s,0.0, e.x*(1.0-s),e.y*(1.0-s),e.z*(1.0-s),1.0]; if t.stage.set.items[1].place == place { return false }
+    for i in 1..t.stage.set.items.len() { t.stage.set.items[i].place = place }; t.stage.changed(); true
+}
+
+// ---- a video of it
+fn Auto.start_film(mut t: Auto, mut k: auto.look.Look) {
+    let .Some(i) = t.moving() else { return }; if t.motion.clip == "" || t.motion.film is .Some(_) { return }; let long = t.motion.long(t.reels[i])
+    let name = "${t.now().name} ${t.motion.clip}${if t.motion.into != "" { " to ${t.motion.into}" } else { "" }}"; for c in ["/","\\",":","*","?","\"","<",">","|"] { name = name.replace(c,"-") }
+    t.motion.playing = false; t.motion.film = .Some(Filming { path: "", name, of: std.num.max<u64>(1,std.f64.round(long*VIDEO).to_u64()) }); k.tell("Saving the video…","",0)
+}
+/// The stage shows the next picture of the video: off it goes.
+fn Auto.film_goes(mut t: Auto, mut k: auto.look.Look, folder: str) {
+    let .Some(f) = t.motion.film.clone() else { return }
+    if t.moving() is .None { t.jobs.push(.Cut { key: "film ${f.name}", keep: false }); t.motion.film = .None; k.tell("The video wasn’t saved: it stops when you leave.","",0); return }
+    if !f.posed { return }
+    let (w,h,px) = t.stage.shown(); let v: Vec<u8> = []; for b in px { v.push(b) }
+    if f.frame == 0 { f.w = w; f.h = h; f.path = "$folder/${f.name}.webm"; t.jobs.push(.Film { key: "film ${f.name}", path: f.path.clone(), w, h, fps: VIDEO.to_u64() }) }
+    if w != f.w || h != f.h { t.jobs.push(.Cut { key: "film ${f.name}", keep: false }); t.motion.film = .None; k.tell("The video wasn’t saved: the window changed its size.","",0); return }
+    t.jobs.push(.Frame { key: "film ${f.name}", w, h, pixels: v }); f.frame += 1; f.posed = false
+    if f.frame >= f.of { t.jobs.push(.Cut { key: "film ${f.name}", keep: true }); t.motion.film = .None } else { t.motion.film = .Some(f) }
+}
+
+// ---- what a person does with it
+fn Auto.run_motion(mut t: Auto, mut k: auto.look.Look, id: u32) -> bool {
+    if t.place != REVIEW { return false }
+    match id {
+        ANIMATION => { t.motion.on = !t.motion.on; if t.motion.on { t.motion.opened = true; t.compare(.None); t.stage.hold = .None; if t.motion.clip == "" { t.motion.rest = false }; t.motion.posed = "" } }
+        PLAY => { let .Some(i) = t.moving() else { return true }; if t.motion.clip == "" { t.motion.rest = false; t.fits_reel(i); return true }; if !t.motion.playing && t.motion.at >= t.motion.long(t.reels[i])-0.0001 { t.motion.at = 0.0 }; t.motion.playing = !t.motion.playing; t.motion.was = 0 }
+        FRAME_ON => t.step_frame(1.0)
+        FRAME_BACK => t.step_frame(-1.0)
+        TO_START => { t.motion.playing = false; t.play_from(0.0) }
+        TO_END => { t.motion.playing = false; t.play_from(1000000.0) }
+        LOOPS => t.motion.loops = !t.motion.loops
+        BONES => t.motion.bones = !t.motion.bones
+        GHOSTS => t.motion.ghosts = !t.motion.ghosts
+        SAVE_VIDEO => t.start_film(mut k)
+        _ => return false
+    }
+    true
+}
+fn Auto.motion_nth(mut t: Auto, id: u32, n: u64) -> bool {
+    let .Some(i) = t.reel() else { return false }
+    match id {
+        CLIP => t.choose_clip(if n < t.reels[i].clips.len() { t.reels[i].clips[n].name.clone() } else { "" })
+        SHAPE => { let s = t.reels[i].shapes[n].clone(); t.motion.shape = if t.motion.shape == s { "" } else { s } }
+        SPEED => t.motion.speed = SPEEDS[n]
+        INTO => { t.motion.into = if n < t.reels[i].clips.len() { t.reels[i].clips[n].name.clone() } else { "" }; t.motion.from = .None; t.motion.at = 0.0; t.motion.playing = true; t.motion.was = 0 }
+        FADE => t.motion.fade = FADES[n]
+        FADE_FROM => t.motion.from = if n == 0 { .None } else { let a = t.reels[i].clip(t.motion.clip) ?? 0; .Some(std.num.min<f64>(t.motion.at,t.reels[i].clips[a].long)) }
+        _ => return false
+    }
+    true
+}
+fn Auto.on_time(mut t: Auto, mut k: auto.look.Look, e: auto.look.Touch) {
+    let .Some(i) = t.moving() else { return }; let line = t.motion.line(t.reels[i]); line.pull_line(mut k,e)
+    if e.hand is .Down || e.hand is .Drag { t.motion.playing = line.playing; t.play_from(line.now) }
+}
+fn to_two(x: f64) -> str { let n = std.f64.round(x*100.0).to_u64(); "${n/100}.${n%100/10}${n%10}" }
+
+// ---- the bar
+fn Auto.motion_bar(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    let .Some(i) = t.moving() else { return }; let r = t.reels[i]; let m = t.motion; let long = m.long(r); let ground = auto.look.color.ground()
+    let wide = std.num.min<f32>(520.0,std.num.max<f32>(280.0,k.work_wide(t.panel != 0)-316.0)); let name = std.num.min<f32>(150.0,wide*0.3)
+    auto.look.floats(mut v,"motion",.Hug,.Fixed(36.0),auto.look.corner.FLOAT,auto.look.color.rim(),ground,auto.look.shade.FLOAT) { mut v =>
+        v.row("r",ui.Box { w: .Hug, h: .Fill, align: .Center, gap: 4.0, pad: ui.Insets.xy(5.0,0.0) }) { mut v =>
+            if r.clips.len() > 0 {
+                auto.time.player_line(mut v,k,"line",MOTION_AT,PLAY-auto.time.PLAY,m.line(r),wide-name-44.0)
+                auto.look.choice(mut v,k,"clip",if m.clip == "" { "At rest" } else if m.into != "" { "${m.clip} to ${m.into}" } else { m.clip.clone() },M_CLIPS,name)
+                auto.look.small(mut v,k,"more",auto.look.icon.MENU,auto.look.size.ICON,ground,auto.look.opens(M_MOTION,.Above,"Speed, loop, bones and more"))
+            } else { auto.look.choice(mut v,k,"shape",if m.shape == "" { "At rest" } else { m.shape.clone() },M_SHAPES,name+60.0) }
+        }
+    }
+}
+/// The skeleton, over the picture.
+fn Auto.skeleton(t: Auto, mut v: ui.View<auto.look.Do>) {
+    if t.motion.lines.len() == 0 || t.moving() is .None { return }
+    let s = t.stage; let lens = s.lens(); let l: Vec<(ui.canvas.Pt,ui.canvas.Pt)> = []
+    for (a,b) in t.motion.lines { let p = lens.pixel(a); let q = lens.pixel(b); l.push((ui.canvas.Pt.new(p.x,p.y),ui.canvas.Pt.new(q.x,q.y))) }
+    v.canvas("bones",ui.Size { w: s.w, h: s.h }) { mut c, _t =>
+        for (w,ink) in [(4.0f32,auto.look.color.mark_edge()),(1.5,auto.look.color.text())] {
+            for (a,b) in l { c.line(a,b,ui.canvas.StrokeStyle { width: w, ink, caps: ui.CAP_ROUND }); c.line(b,b,ui.canvas.StrokeStyle { width: w+3.0, ink, caps: ui.CAP_ROUND }) }
+        }
+    }
+}
+fn Auto.motion_menu(t: Auto, k: auto.look.Look, which: u32) -> Vec<auto.look.Item> {
+    let out: Vec<auto.look.Item> = []; let .Some(i) = t.reel() else { return out }; let r = t.reels[i]; let m = t.motion
+    match which {
+        M_CLIPS => { for j in 0..r.clips.len() { let c = r.clips[j]; out.push(auto.look.Item { id: CLIP, n: .Some(j), name: c.name.clone(), key: "${to_two(c.long)} s", on: m.clip == c.name }) }; out.push(auto.look.line()); out.push(auto.look.Item { id: CLIP, n: .Some(r.clips.len()), name: "At rest", on: m.clip == "" }) }
+        M_SHAPES => for j in 0..r.shapes.len() { out.push(auto.look.Item { id: SHAPE, n: .Some(j), name: r.shapes[j].clone(), on: m.shape == r.shapes[j] }) }
+        M_SPEED => for j in 0..SPEEDS.len() { out.push(auto.look.Item { id: SPEED, n: .Some(j), name: "${SPEEDS[j]} ×", on: m.speed == SPEEDS[j] }) }
+        M_INTO => { out.push(auto.look.Item { id: INTO, n: .Some(r.clips.len()), name: "Nothing", on: m.into == "" }); out.push(auto.look.line()); for j in 0..r.clips.len() { if r.clips[j].name != m.clip { out.push(auto.look.Item { id: INTO, n: .Some(j), name: r.clips[j].name.clone(), on: m.into == r.clips[j].name }) } } }
+        M_FADE => for j in 0..FADES.len() { out.push(auto.look.Item { id: FADE, n: .Some(j), name: "${FADES[j]} s", on: m.fade == FADES[j] }) }
+        M_FADE_FROM => { out.push(auto.look.Item { id: FADE_FROM, n: .Some(0), name: "When the first ends", on: m.from is .None }); out.push(auto.look.Item { id: FADE_FROM, n: .Some(1), name: "Here, at ${to_two(m.at)} s", on: m.from is .Some(_) }) }
+        _ => {
+            let none = m.clip == ""
+            out = [k.item(PLAY), k.item(FRAME_BACK), k.item(FRAME_ON), k.item(TO_START), k.item(TO_END), auto.look.line(), auto.look.Item { name: "Speed", key: "${m.speed} ×", sub: M_SPEED }, k.item(LOOPS), auto.look.line(), k.item(BONES), k.item(GHOSTS)]
+            if r.shapes.len() > 0 { out.push(auto.look.Item { name: "Expression", sub: M_SHAPES }) }
+            if r.clips.len() > 1 { out.push(auto.look.line()); out.push(auto.look.Item { name: "Blend into", sub: M_INTO, off: none }); if m.into != "" { out.push(auto.look.Item { name: "Blend time", sub: M_FADE }); out.push(auto.look.Item { name: "Blend starts", sub: M_FADE_FROM }) } }
+            out.push(auto.look.line()); out.push(k.item(SAVE_VIDEO))
+        }
+    }
+    out
+}

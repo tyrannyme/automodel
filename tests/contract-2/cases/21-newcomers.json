@@ -1,0 +1,451 @@
+[
+  { "name": "help says all of each command", "steps": [{ "help": "all" }] },
+  {
+    "name": "the overview and the groups",
+    "steps": [
+      {
+        "run": ["--help"],
+        "text": "re:^(?=[^]*automodel)(?=[^]*library convert)(?=[^]*mcp)(?=[^]*guide)(?=[^]*--pack)(?=[^]*--json)(?=[^]*--wait)(?=[^]*--as)(?=[^]*--images)(?=[^]*--input)(?!([^\\n]*\\n){61})"
+      },
+      { "run": ["library", "--help"], "text": "re:library convert" },
+      {
+        "run": ["model", "--help"],
+        "text": "re:^(?=[^]*model plan)(?=[^]*model build)(?=[^]*model game-camera)"
+      },
+      { "run": ["scene"], "text": "re:^(?=[^]*scene show)(?=[^]*scene capture)" }
+    ]
+  },
+  {
+    "name": "the guide's topics",
+    "steps": [
+      {
+        "run": ["guide"],
+        "text": "re:^(?=[^]*guide start)(?=[^]*guide list)(?=[^]*model build)(?=[^]*model import)(?=[^]*scene capture)(?:.{0,100}\\n){5,40}$"
+      },
+      {
+        "run": ["guide", "start"],
+        "text": "re:^(?=[^]*What to read for the job)(?=[^]*model build)"
+      },
+      {
+        "run": ["guide", "list"],
+        "text": "re:^(?=[^]*kits)(?=[^]*characters)(?=[^]*voxel-art)(?=[^]*moving)(?=[^]*start)(?=[^]*characters +People and creatures)"
+      },
+      { "run": ["guide", "character-animation"], "text": "re:^(?!---)[^]*fox" },
+      { "run": ["guide", "character-animation", "fox.ts"], "text": "re:flesh" },
+      { "run": ["guide", "effects", "examples/starter.fx.json"], "text": "re:\"kinds\"" },
+      {
+        "run": ["guide", "flesh"],
+        "text": "re:^(?=[^]*gardener)(?=[^]*lathe)(?![^]*flesh guide )"
+      },
+      { "run": ["guide", "moving"], "text": "re:Blender" },
+      { "run": ["guide", "gardener"], "text": "re:from \"flesh\"" },
+      {
+        "run": ["guide", "charcters"],
+        "error": "not_found",
+        "says": "re:charcters",
+        "details": { "candidates": { "$has": [{ "name": "characters" }] } }
+      },
+      { "run": ["guide", "effects", "none.json"], "error": "not_found" },
+      {
+        "run": ["tools", "voxel"],
+        "out": { "guide": { "$has": [{ "command": "automodel guide voxel-art" }] } }
+      },
+      { "mcp": "agent", "call": "guide", "input": { "topic": "voxel-art" }, "text": "re:voxel" },
+      {
+        "mcp": "agent",
+        "call": "find_tools",
+        "input": { "query": "voxel" },
+        "out": { "guide": "<any>" }
+      },
+      { "mcp": "agent", "close": true }
+    ]
+  },
+  {
+    "name": "mistakes, in the caller's words",
+    "steps": [
+      { "run": ["frobnicate"], "error": "bad_input", "says": "re:frobnicate" },
+      { "run": ["model", "lisst"], "error": "bad_input", "says": "re:model lisst[^]*model list" },
+      {
+        "run": ["model", "blorp"],
+        "error": "bad_input",
+        "says": "re:model blorp[^]*model [a-z]",
+        "next": "re:automodel model --help"
+      },
+      {
+        "run": ["--pack", "Market", "model", "list"],
+        "error": "bad_input",
+        "says": "re:(?=[^]*[Ff]lags? go(es)? after)[^]*--pack"
+      },
+      { "run": ["model", "show", "Crate", "--help"], "text": "re:--history" },
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.6, 0.5, 0.4).stand() };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Crate\"},{\"name\":\"Barrel\"}]",
+          "--pack",
+          "Market"
+        ]
+      },
+      { "run": ["model", "build", "Crate", "--code", "@crate.ts", "--pack", "Market"] },
+      {
+        "run": ["model", "build", "Crat", "--code", "@crate.ts", "--pack", "Market"],
+        "error": "not_found",
+        "says": "re:Crat",
+        "details": { "candidates": { "$has": [{ "name": "Crate" }] } }
+      },
+      {
+        "run": ["model", "build", "Lamp", "--code", "@crate.ts", "--pack", "Market"],
+        "error": "not_found",
+        "says": "re:Lamp",
+        "next": "re:^automodel model plan"
+      },
+      {
+        "run": ["model", "inspect", "Barrel", "--pack", "Market"],
+        "error": "bad_input",
+        "says": "re:^(?!.*Expected).*Barrel.*version",
+        "next": "re:model build"
+      },
+      {
+        "run": ["model", "complexity", "Barrel", "--pack", "Market"],
+        "error": "bad_input",
+        "says": "re:^(?!.*Expected).*Barrel",
+        "next": "re:model build"
+      },
+      {
+        "run": [
+          "model",
+          "refine",
+          "Barrel",
+          "--edits",
+          "[{\"old\":\"a\",\"new\":\"b\"}]",
+          "--pack",
+          "Market"
+        ],
+        "error": "bad_input",
+        "says": "re:Barrel",
+        "next": "re:model build"
+      },
+      {
+        "run": [
+          "model",
+          "refine",
+          "Crate",
+          "--edits",
+          "[{\"old\":\"width = 9\",\"new\":\"width = 8\"}]",
+          "--pack",
+          "Market"
+        ],
+        "error": "bad_input",
+        "says": "re:^(?!.*\\[0\\]).*width = 9"
+      },
+      {
+        "run": [
+          "model",
+          "refine",
+          "Crate",
+          "--edits",
+          "[{\"from\":\"0.6\",\"to\":\"0.5\"}]",
+          "--pack",
+          "Market"
+        ],
+        "error": "bad_input",
+        "says": "re:^(?!.*models\\[0\\]).*(old|from)"
+      },
+      {
+        "run": ["model", "inspect", "Crate", "--view", "above", "--pack", "Market"],
+        "error": "bad_input",
+        "says": "re:above[^]*perspective[^]*review"
+      },
+      {
+        "run": ["model", "list", "--status", "done", "--pack", "Market"],
+        "error": "bad_input",
+        "says": "re:done[^]*planned[^]*in-progress[^]*ready"
+      },
+      {
+        "run": ["pack", "edit", "Market", "--triangle-budget", "many"],
+        "error": "bad_input",
+        "says": "re:triangle-budget[^]*many"
+      },
+      { "run": ["pack", "show", "Harbour"], "error": "not_found", "next": "re:pack (create|list)" }
+    ]
+  },
+  {
+    "name": "the axes of a script, everywhere",
+    "steps": [
+      {
+        "write": {
+          "${library}": { "copy": "fixtures/format-2" },
+          "box.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.75, 0.25).stand().at(0, 0, 0.125) };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": [
+          "model",
+          "plan",
+          "Shelf",
+          "--acceptance",
+          "{\"size\":{\"width\":0.5,\"height\":0.75,\"depth\":0.25,\"tolerance\":0.01},\"grid\":{\"x\":0.5,\"y\":0.375,\"z\":0.125},\"pivot\":{\"x\":\"center\",\"y\":\"min\",\"z\":\"min\",\"reason\":\"Hangs on a wall\"}}",
+          "--pack",
+          "Market"
+        ]
+      },
+      {
+        "run": ["model", "build", "Shelf", "--code", "@box.ts", "--pack", "Market"],
+        "out": {
+          "items": [
+            {
+              "checks": { "status": "pass" },
+              "geometry": {
+                "bounds": {
+                  "min": [-0.25, 0, 0],
+                  "max": [0.25, 0.75, 0.25],
+                  "size": [0.5, 0.75, 0.25]
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": [
+          "model",
+          "edit",
+          "Shelf",
+          "--acceptance",
+          "{\"pivot\":{\"z\":\"max\",\"reason\":\"Its front is at the wall\"}}",
+          "--pack",
+          "Market"
+        ]
+      },
+      {
+        "run": ["model", "build", "Shelf", "--code", "@box.ts", "--pack", "Market"],
+        "exit": 8,
+        "out": { "items": [{ "checks": { "status": "fail", "errors": ["re:0\\.25.*z"] } }] }
+      },
+      {
+        "run": ["model", "show", "Grass tile", "--pack", "Every field"],
+        "out": {
+          "items": [
+            {
+              "acceptance": {
+                "edges": { "xMin": "grass", "xMax": "grass", "zMin": "path", "zMax": "grass" },
+                "grid": { "x": 2, "y": 0.1, "z": 2 },
+                "pivot": { "x": "center", "y": "any", "z": "center" }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "show", "Door", "--pack", "Every field"],
+        "out": {
+          "items": [{ "acceptance": { "pivot": { "x": "min", "y": "min", "z": "center" } } }]
+        }
+      }
+    ]
+  },
+  {
+    "name": "where files go",
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.6, 0.5, 0.4).stand() };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Crate\"},{\"name\":\"Barrel\"}]",
+          "--pack",
+          "Market"
+        ]
+      },
+      { "run": ["model", "build", "Crate", "--code", "@crate.ts", "--pack", "Market"] },
+      { "write": { "kept/note.txt": "Here." } },
+      {
+        "run": ["pack", "backup", "kept", "--pack", "Market"],
+        "out": { "file": "path:kept/market-backup.zip" },
+        "files": { "kept": { "names": ["market-backup.zip", "note.txt"] }, "kept.zip": null }
+      },
+      { "run": ["pack", "backup", "kept", "--pack", "Market"], "error": "conflict" },
+      { "run": ["pack", "backup", "kept", "--overwrite", "--pack", "Market"] },
+      {
+        "run": ["pack", "backup", "new/deep/", "--pack", "Market"],
+        "files": { "new/deep": { "names": ["market-backup.zip"] } }
+      },
+      {
+        "run": ["pack", "backup", "new/market.zip", "--pack", "Market"],
+        "out": { "file": "path:new/market.zip" }
+      },
+      {
+        "run": ["pack", "backup", "market.rar", "--pack", "Market"],
+        "error": "bad_input",
+        "says": "re:zip"
+      },
+      {
+        "run": ["model", "export", "Crate", "--to", "kept", "--pack", "Market"],
+        "files": { "kept": { "names": ["crate.glb", "market-backup.zip", "note.txt"] } }
+      },
+      {
+        "run": ["model", "export", "Crate", "--to", "one/box.glb", "--pack", "Market"],
+        "files": { "one": { "names": ["box.glb"] } }
+      },
+      {
+        "run": ["model", "export", "Crate", "--to", "box.png", "--pack", "Market"],
+        "error": "bad_input",
+        "says": "re:glb"
+      }
+    ]
+  },
+  {
+    "name": "where pictures go",
+    "needs": ["renderer"],
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.6, 0.5, 0.4).stand() };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Crate\"},{\"name\":\"Barrel\"}]",
+          "--pack",
+          "Market"
+        ]
+      },
+      { "run": ["model", "build", "Crate", "--code", "@crate.ts", "--pack", "Market"] },
+      {
+        "run": ["model", "inspect", "Crate", "--to", "kept/", "--pack", "Market"],
+        "out": { "file": "path:kept/crate.png" },
+        "files": { "kept": { "names": ["crate.png"] } }
+      },
+      {
+        "run": [
+          "model",
+          "inspect",
+          "Crate",
+          "--view",
+          "review",
+          "--to",
+          "kept",
+          "--pack",
+          "Market"
+        ],
+        "files": { "kept": { "names": ["crate-review.png", "crate.png"] } }
+      },
+      {
+        "run": ["model", "inspect", "Crate", "--to", "crate.jpg", "--pack", "Market"],
+        "error": "bad_input",
+        "says": "re:png"
+      },
+      {
+        "run": [
+          "model",
+          "game-camera",
+          "Crate",
+          "--fov",
+          "50",
+          "--distances",
+          "4",
+          "--to",
+          "kept",
+          "--pack",
+          "Market"
+        ],
+        "files": { "kept": { "names": ["crate-game-camera.png", "crate-review.png", "crate.png"] } }
+      }
+    ]
+  },
+  {
+    "name": "sheets of views",
+    "needs": ["renderer"],
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.6, 0.5, 0.4).stand() };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Crate\"},{\"name\":\"Barrel\"}]",
+          "--pack",
+          "Market"
+        ]
+      },
+      { "run": ["model", "build", "Crate", "--code", "@crate.ts", "--pack", "Market"] },
+      {
+        "write": {
+          "cross.ts": "import { box } from \"flesh\";\nexport default { Slab: box(1, 0.1, 1), Post: box(0.2, 1, 0.2).stand() };\n",
+          "head.glb": { "copy": "fixtures/expressive-head.glb" }
+        }
+      },
+      {
+        "run": ["model", "inspect", "Crate", "--view", "review", "--pack", "Market"],
+        "out": {
+          "view": "review",
+          "layout": {
+            "panels": [
+              { "view": "perspective", "x": "<number>", "width": "<number>" },
+              { "view": "front", "x": "<number>", "width": "<number>" },
+              { "view": "side", "x": "<number>", "width": "<number>" },
+              { "view": "back", "x": "<number>", "width": "<number>" },
+              { "view": "low", "x": "<number>", "width": "<number>" }
+            ]
+          }
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["model", "build", "Barrel", "--code", "@cross.ts", "--pack", "Market"],
+        "exit": [0, 8]
+      },
+      {
+        "run": ["model", "inspect", "Barrel", "--view", "contacts", "--pack", "Market"],
+        "out": { "layout": { "panels": { "$has": [{ "kind": "<text>", "parts": "<any>" }] } } },
+        "pictures": 1
+      },
+      {
+        "run": ["model", "import", "head.glb", "--name", "Head", "--pack", "Market"],
+        "exit": [0, 8]
+      },
+      {
+        "run": ["model", "inspect", "Head", "--view", "expressions", "--pack", "Market"],
+        "out": { "layout": { "panels": { "$has": [{ "parts": ["rest"] }] } } },
+        "pictures": 1
+      },
+      {
+        "run": ["model", "inspect", "Crate", "--view", "expressions", "--pack", "Market"],
+        "out": { "layout": { "panels": [] } },
+        "pictures": 1
+      },
+      {
+        "run": ["model", "inspect", "Crate", "--view", "wireframe", "--pack", "Market"],
+        "pictures": 1
+      },
+      {
+        "run": ["model", "inspect", "Crate", "--view", "world", "--pack", "Market"],
+        "error": "bad_input",
+        "next": "re:pack edit[^]*--world"
+      }
+    ]
+  }
+]

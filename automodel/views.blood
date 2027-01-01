@@ -1,0 +1,162 @@
+namespace automodel
+
+fn view_direction(name: str) -> auto.stage.V3 {
+    match name {
+        "front"=>auto.stage.Side.Front.dir(),"side"=>auto.stage.Side.Right.dir(),
+        "back"=>auto.stage.Side.Back.dir(),"left"=>auto.stage.Side.Left.dir(),
+        "top"=>auto.stage.Side.Top.dir(),"bottom"=>auto.stage.Side.Bottom.dir(),
+        "low"=>auto.stage.v3(0.6,-0.8,1.0).unit(),_=>auto.stage.Side.Corner.dir()
+    }
+}
+
+fn draw_panel(m: auto.stage.Mesh,at: auto.stage.V3,dir: auto.stage.V3,d: f32,w: u64,wire: bool=false) -> Vec<u8> needs { auto.stage.Card } fails { Problem } {
+    let cam=auto.stage.Camera { at,eye:at.plus(dir.unit().times(d)) }
+    let lens=auto.stage.Lens { pads:auto.stage.Pads { top:0.0,bottom:0.0 },cam,w:w.to_f32(),h:w.to_f32(),radius:m.bounds.radius() }
+    let set=auto.stage.Set { items:[auto.stage.Item { mesh:m.id,place:auto.stage.still() }] }
+    let light=auto.stage.studio(m.bounds)
+    if cam.eye.y<=light.floor { light.behind=.Color(auto.stage.tint(0x383a40)) }
+    auto.stage.picture(lens,light,set,auto.stage.Look { lines:wire }) ?? fail no_renderer()
+}
+
+fn panel_info(x: u64,y: u64,w: u64,label: str) -> std.json.Value {
+    let info=object()
+    put(mut info,"x",num(x))
+    put(mut info,"y",num(y))
+    put(mut info,"width",num(w))
+    put(mut info,"height",num(w))
+    put(mut info,"view",text(label))
+    info
+}
+
+fn draw_tile(mut s: Sheet,px: [u8],w: u64,col: u64,row: u64,label: str) {
+    let x=col*w
+    let y=row*(w+30)
+    for j in 0..w { s.pixels.copy_from_slice(((y+j)*s.width+x)*4,px,j*w*4,w*4) }
+    caption(mut s,x,y+w,w,label)
+}
+
+fn contact_sites(facts: std.json.Value) -> std.json.Value {
+    let sites=list()
+    for key in ["floating","overlaps","inverted","gaps","pairs"] {
+        for item in rows(facts,key) {
+            if key=="pairs" && !yes(item,"crossing") && decimal(item,"distance")>decimal(facts,"touch") { continue }
+            let kind=if key=="pairs" { if yes(item,"crossing") { "crossing" } else { "contact" } } else { key.clone() }
+            let site=project(item,"parts at=location distance=gap")
+            if !has(site,"parts") { replace_row(mut site,"parts",0,field(item,"name")) }
+            if !has(site,"location") && !rows(item,"places").is_empty() { put(mut site,"location",field(rows(item,"places")[0],"at")) }
+            if !has(site,"location") { continue }
+            put(mut site,"kind",text(kind))
+            if key!="pairs" { put(mut site,"finding",text(kind)) }
+            append(mut sites,move site)
+            if sites.len()==9 { return sites }
+        }
+    }
+    sites
+}
+
+fn inspection_sheet(bytes: [u8],side: str,node: str,facts: std.json.Value,mut layout: std.json.Value) -> Vec<u8> needs { Host } fails { Problem } {
+    if auto.stage.Card.open(0)<1 { fail no_renderer() }
+    let doc=glb_data(bytes)?
+    let sites=contact_sites(facts)
+    let labels=Vec.new<str>()
+    let selection=node.clone()
+    if side=="turnaround" { labels=["front","side","back","top"] }
+    if side=="review" { labels=["perspective","front","side","back","low","thumbnail"] }
+    if side=="contacts" && sites is .List { items } {
+        for place in items.view_of() { labels.push(string(place,"kind")) }
+    }
+    if side=="expressions" {
+        for mesh in rows(doc,"meshes") {
+            let names=rows(field(mesh,"extras"),"targetNames")
+            let count=0u64
+            for prim in rows(mesh,"primitives") { count=std.num.max(count,rows(prim,"targets").len()) }
+            if count==0 { continue }
+            labels.push("rest")
+            for i in 0..std.num.min(8u64,count) {
+                labels.push(if i<names.len() { names[i].as_str() ?? "expression" } else { "expression ${i+1}" })
+            }
+            break
+        }
+    }
+    let head=std.u64.MAX
+    if side=="portrait" || side=="expressions" {
+        head=head_index(doc)
+        if head!=std.u64.MAX && has(rows(doc,"nodes")[head],"mesh") { selection=string(rows(doc,"nodes")[head],"name") }
+        if side=="portrait" {
+            if head==std.u64.MAX { fail Problem { code:"bad_input",message:"This model has no head or face to frame.",next:"Name the head part or bone Head, or choose --view review." } }
+            labels=["front","perspective","side"]
+        }
+    }
+    let empty=labels.is_empty()
+    if empty { labels.push(side.clone()) }
+    let cols=if side=="turnaround" { 2u64 } else { std.num.min(3u64,labels.len()) }
+    let w=if empty { 640u64 } else { 384u64 }
+    let h=if empty { w } else { w+30 }
+    let canvas=sheet(cols*w,((labels.len()+cols-1)/cols)*h)?
+    let panels=list()
+    let textures=Vec.new<u32>()
+    defer release_textures(textures)
+    let mesh=stage_mesh(bytes,mut textures,if side=="expressions" { 0u64 } else { std.u64.MAX },selection)?
+    defer auto.stage.Card.drop_mesh(mesh.id)
+    let b=mesh.bounds
+    let center=b.middle()
+    let dist=0.0f32
+    for label in labels {
+        let fit=auto.stage.fit(mesh.points,b,view_direction(label),w.to_f32(),w.to_f32(),auto.stage.Pads { top:0.0,bottom:0.0 },if empty { 1.04 } else { 1.18 })
+        dist=std.f32.max(dist,fit.eye.minus(center).len())
+    }
+    if head!=std.u64.MAX && selection=="" {
+        let matrices=node_matrices(doc)?
+        let t=matrices[head]
+        center=auto.stage.v3(t.m[12].to_f32(),t.m[13].to_f32()+b.radius()*0.1,t.m[14].to_f32())
+        dist=b.radius()*1.2
+    }
+    for i in 0..labels.len() {
+        checkpoint()?
+        let label=labels[i]
+        let col=i%cols
+        let row=i/cols
+        let info=panel_info(col*w,row*h,w,label)
+        let dir=view_direction(label)
+        let tile=if side=="contacts" && !empty {
+            let site=if sites is .List { items } { items.get(i).clone() } else { object() }
+            let at=xyz(site,"location")
+            let away=at.minus(b.middle()).unit()
+            if away.len()<0.5 { away=auto.stage.Side.Corner.dir() }
+            away=away.plus(auto.stage.v3(0.18,0.24,0.12)).unit()
+            let close=stage_mesh(bytes,mut textures,std.u64.MAX,"",site)?
+            defer auto.stage.Card.drop_mesh(close.id)
+            let d=std.f32.max(b.radius()*1.25,b.radius()*2.6-at.minus(center).len()*2.0)
+            put(mut info,"camera",coordinates(at.plus(away.times(d))))
+            merge(mut info,site)
+            draw_panel(close,at,away,d,w)?
+        } else if side=="expressions" && !empty {
+            let m=stage_mesh(bytes,mut textures,i,selection)?
+            defer auto.stage.Card.drop_mesh(m.id)
+            replace_row(mut info,"parts",0,text(label))
+            draw_panel(m,center,auto.stage.Side.Front.dir(),dist,w)?
+        } else if label=="thumbnail" {
+            let px=draw_panel(mesh,center,dir,dist,96)?
+            let bg=std.bytes.Bytes.zeroed(w*w*4)
+            for j in 0..w*w { bg.copy_from_slice(j*4,[35u8,35u8,35u8,255u8],0,4) }
+            for j in 0..96 { bg.copy_from_slice(((j+(w-96)/2)*w+(w-96)/2)*4,px,j*384,384) }
+            bg.into_vec()
+        } else { draw_panel(mesh,center,dir,dist,w,side=="wireframe")? }
+        if empty { panel(mut canvas,tile,w,w,0,0) }
+        else { draw_tile(mut canvas,tile,w,col,row,label) }
+        if !empty && label!="thumbnail" { append(mut panels,move info) }
+    }
+    put(mut layout,"panels",move panels)
+    put(mut layout,"width",num(canvas.width))
+    put(mut layout,"height",num(canvas.height))
+    image.png_encode(image.Image { w:canvas.width.to_u32(),h:canvas.height.to_u32(),pixels:canvas.pixels.into_vec() }) ?? fail no_renderer()
+}
+
+fn head_index(doc: std.json.Value) -> u64 {
+    let nodes=rows(doc,"nodes")
+    for i in 0..nodes.len() {
+        let name=std.text.lower(string(nodes[i],"name"))
+        if name=="head" || name=="face" || name.ends_with(":head") || name.ends_with("_head") { return i }
+    }
+    std.u64.MAX
+}

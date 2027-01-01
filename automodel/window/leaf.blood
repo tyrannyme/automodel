@@ -1,0 +1,158 @@
+// The sheets over the page of a pack: the whole style, the notes, one note, the documents, the palettes, and the models
+// that show the style. A sheet covers the page until it is closed, and closing keeps what was written.
+namespace automodel.window
+
+const SHEET_DONE: u32 = 550; const JUMP: u32 = 551; const PICK_PALETTE: u32 = 552; const RENAME_PALETTE: u32 = 553; const LEADS: u32 = 555; const F_LEADS: u32 = 557; const PICK_LEAD: u32 = 558; const LEADS_SELF: u32 = 559
+const MOST_LEADS: u64 = 8
+
+/// What is on a sheet now.
+fn Auto.on_sheet(t: Auto) -> bool { t.on_page() && !t.page.refs && t.album.open == "" && match t.page.part { .Style | .Notes | .Note | .Documents | .Palettes | .Leads => true, _ => false } }
+fn sheet_words(p: Part) -> ui.Id { in_sheet(if p == .Style { "book" } else { "note" }).child("paper").child("in").child("words") }
+fn note_title() -> ui.Id { in_sheet("note").child("title").child("words") }
+fn leads_find() -> ui.Id { in_sheet("both").child("find at").child("find").child("words") }
+fn leads_list() -> ui.Id { in_sheet("both").child("rows").child("l").child("list") }
+
+/// Closes the sheet. A note that was opened from the list goes back there.
+fn Auto.sheet_done(mut t: Auto, mut k: auto.look.Look) {
+    let part = t.page.part; let was = automodel.string(t.pack.raw,"style"); let wrote = t.page.wrote; let back = part == .Note && t.page.listed
+    t.turn_to_part(mut k,if back { .Notes } else { .All },""); if wrote && part == .Style && automodel.string(t.pack.raw,"style") != was { k.tell("The style is kept.","Undo",UNDO) }
+}
+/// The titles in a style, each with the byte it starts at.
+fn titles_in(s: str) -> Vec<(u64,str)> {
+    let l: Vec<(u64,str)> = []; let at: u64 = 0
+    for line in s.split("\n") {
+        if line.trim().len() > 2 && is_title(line) { let q = line.trim().clone(); while q.starts_with("#") || q.starts_with(" ") { q = q[1..q.len()].clone() }; for cut in [" — "," – "," - ",":"] { let first = q.split(cut)[0].clone(); if first != "" { q = first } }; let low = if q == std.text.ascii_upper_str(q) { small(q) } else { q.clone() }; if low.len() > 0 { let first = low.next_grapheme(0); l.push((at,"${std.text.ascii_upper_str(low[0..first].clone())}${low[first..low.len()]}")) } }
+        at += line.len()+1
+    }
+    l
+}
+fn Auto.sheet_run(mut t: Auto, mut k: auto.look.Look, id: u32) -> bool {
+    match id {
+        SHEET_DONE => if t.on_sheet() { t.sheet_done(mut k) }
+        WRITE_STYLE => { t.show_page(mut k,.Style); if t.on_sheet() { k.focus_on(sheet_words(.Style)) } }
+        ALL_NOTES => t.show_page(mut k,.Notes)
+        ALL_DOCS => t.show_page(mut k,.Documents)
+        PALETTES => t.show_page(mut k,.Palettes)
+        LEADS => { t.page.find = ""; t.show_page(mut k,.Leads); if t.on_sheet() { k.focus_on(leads_find()) } }
+        LEADS_SELF => { t.change_pack("models on the pack’s page",[(["leadModels"],.Null)]); t.turn_to_part(mut k,.All,"") }
+        RENAME_PALETTE => { let id = t.palette_on(); if id != "" { t.naming = .Some(Naming { at: ["pack value","palettes",id.clone(),"name"], title: "Rename palette", text: t.words_at(["palettes",id,"name"]) }); k.focus_on(name_id()) } }
+        DROP_PALETTE => { let id = t.palette_on(); if id != "" { t.page.id = id.clone(); t.drop_from(mut k,"palettes","“${t.words_at(["palettes",id,"name"])}”") } }
+        _ => return false
+    }
+    true
+}
+/// The page, without a wall or a large picture over it, and this part of it.
+fn Auto.show_page(mut t: Auto, mut k: auto.look.Look, part: Part, id: str = "") { t.to_page(mut k,part,id); if !t.on_page() { return }; if t.album.open != "" { t.album.open = "" }; if t.page.refs { t.page.refs = false; t.hang_album() } }
+fn Auto.sheet_nth(mut t: Auto, mut k: auto.look.Look, id: u32, n: u64) -> bool {
+    match id {
+        JUMP => { let at = n & 0xffffffff; let line = n >> 32; let s = t.page.sheet.clone(); s.at = std.num.min<u64>(at,s.text.len()); s.other = s.at; s.top = line; s.loose = false; t.page.sheet = s; k.focus_on(sheet_words(.Style)) }
+        PICK_PALETTE => { let l = automodel.rows(t.pack.raw,"palettes"); if n < l.len() { t.page.palette = automodel.string(l[n],"id"); t.dirty = true; t.turn_to_part(mut k,.All,"") } }
+        PICK_LEAD => if n < t.pack.models.len() { t.lead_with(mut k,t.pack.models[n].id.clone()) }
+        _ => return false
+    }
+    true
+}
+fn Auto.leads(t: Auto) -> Vec<str> { let l: Vec<str> = []; for x in automodel.rows(t.pack.raw,"leadModels") { let id = x.as_str() ?? ""; if t.pack.model(id) is .Some(_) { l.push(id) } }; l }
+/// Puts a model among those that show the style, or takes it away.
+fn Auto.lead_with(mut t: Auto, mut k: auto.look.Look, id: str) {
+    let l = t.leads(); if l.len() == 0 { l = t.group_now() }; if l.contains(id) { l.retain { x => x != id } } else if l.len() >= MOST_LEADS { k.tell("There is room for $MOST_LEADS. Take one away first.","",0); return } else { l.push(id.clone()) }
+    let o = automodel.list(); for x in l { automodel.append(mut o,automodel.text(x)) }; t.change_pack("models on the pack’s page",[(["leadModels"],if l.len() == 0 { .Null } else { o })])
+}
+
+// ---- drawing
+fn Auto.ask_sheet(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    if !t.on_sheet() { return }; let z = sizes(k.w,k.h); let vw = k.w/100.0; let vh = k.h/100.0
+    match t.page.part {
+        .Style => { let w = dots(std.num.min<f32>(1010.0,vw*91.0)); let h = dots(vh*82.0); auto.look.sheet(mut v,k,"Style",SHEET_DONE,w,h,|mut v| auto.look.page_button(mut v,k,"ok","Save",true,auto.look.does_as(k,SHEET_DONE,"")),|mut v, w, h| t.style_sheet(k,mut v,z,w,h)) }
+        .Notes => { let l = t.notes_now(); let w = dots(std.num.min<f32>(840.0,vw*88.0)); let h = std.num.min<f32>(dots(vh*88.0),sheet_head(z)+30.0+std.num.max<f32>(1.0,l.len().to_f32())*34.0)
+            auto.look.sheet(mut v,k,"Notes",SHEET_DONE,w,h,|mut v| if l.len() < MOST_NOTES { auto.look.page_button(mut v,k,"new","New note",false,auto.look.does_as(k,NEW_NOTE,"")) },|mut v, w, h| rows_of(mut v,k,w,h,|mut v, room| { for i in 0..l.len() { let (n,title,at) = l[i]; entry(mut v,k,z,"n$i",automodel.window.icon.NOTE,title,day(at),room,34.0,auto.look.Does { what: .Nth { id: NOTE_ROW, n } },8.0,auto.look.icon.RIGHT) }; if l.len() == 0 { hint_line(mut v,k,z,"What every agent should know, in a few lines.",0) } })) }
+        .Documents => { let l = t.papers(); let w = dots(std.num.min<f32>(840.0,vw*88.0)); let h = std.num.min<f32>(dots(vh*88.0),sheet_head(z)+30.0+std.num.max<f32>(1.0,l.len().to_f32())*34.0)
+            auto.look.sheet(mut v,k,"Documents",SHEET_DONE,w,h,|mut v| auto.look.page_button(mut v,k,"new","Add document",false,auto.look.does_as(k,ADD_SHEETS,"")),|mut v, w, h| rows_of(mut v,k,w,h,|mut v, room| { for i in 0..l.len() { let s = t.album.all[l[i]]; entry(mut v,k,z,"d$i",automodel.window.icon.DOC,s.name,paged(s),room,34.0,auto.look.Does { what: .Nth { id: REF_SHOWN, n: l[i] } },8.0,auto.look.icon.RIGHT) }; if l.len() == 0 { hint_line(mut v,k,z,"Attach a checklist or brief.",0) } })) }
+        .Palettes => t.palette_sheet(k,mut v,z,dots(std.num.min<f32>(480.0,vw*86.0)),dots(vh*88.0))
+        .Note => t.note_sheet(k,mut v,z,dots(std.num.min<f32>(840.0,vw*88.0)),dots(vh*82.0))
+        .Leads => t.leads_sheet(k,mut v,z,dots(std.num.min<f32>(840.0,vw*88.0)),dots(vh*82.0))
+        _ => ()
+    }
+}
+/// Lines that scroll when they don't fit, with air round them.
+fn rows_of(mut v: ui.View<auto.look.Do>, k: auto.look.Look, w: f32, h: f32, body: |mut ui.View<auto.look.Do>, f32| -> ()) {
+    v.col("rows",ui.Box { w: .Fixed(w), h: .Fixed(h), pad: ui.Insets { left: 12.0, right: 4.0, top: 15.0, bottom: 15.0 } }) { mut v => let me = v.scope_id().child("l").child("list"); let room = k.list_wide(me,w-24.0); auto.look.list(mut v,k,"l") { mut v => body(mut v,room) } }
+}
+fn Auto.style_sheet(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, z: Sizes, w: f32, h: f32) {
+    let s = t.page.sheet; let l = titles_in(s.text); let aside: f32 = if l.len() == 0 { 0.0 } else if z.small { 160.0 } else { std.f32.round(std.f32.clamp(w*0.26,224.0,300.0)) }; let T = if z.small { letter(FACE_READ,14.0,22.0) } else { letter(FACE_READ,16.0,26.0) }; let W = w-aside
+    v.row("book",ui.Box { h: .Fixed(h) }) { mut v =>
+        if aside > 0.0 {
+            // the title stands at the top once it is pressed, so it is known here which line of the paper it is
+            let lines = auto.look.leaf_lines(mut v,s.text,W,h,T)
+            v.col("aside",ui.Box { w: .Fixed(aside), h: .Fixed(h), pad: ui.Insets { left: 12.0, right: 12.0, top: 16.0, bottom: 12.0 } }) { mut v => let here = title_here(l,s.at); auto.look.list(mut v,k,"l") { mut v => for i in 0..l.len() {
+                let (at,name) = l[i]; let line: u64 = 0; for j in 0..lines.len() { if lines[j].0 <= at { line = j } }; let B = letter(if i == here { 17 } else { 16 },if z.small { 12.0 } else { 13.0 },18.0); let name = auto.look.cut(mut v,name,B,aside-48.0)
+                auto.look.press(mut v,k,"t$i",ui.Box { w: .Fixed(aside-26.0), h: .Fixed(30.0), pad: ui.Insets.xy(9.0,0.0) },auto.look.Face { list: if i == here { .Chosen } else { .Row }, over: .Some(veiled(0.078)), radii: auto.look.round(auto.look.corner.TOOL) },auto.look.Does { what: .Nth { id: JUMP, n: line << 32 | at } }) { mut v => auto.look.words(mut v,"t",name,B,if i == here { auto.look.color.text() } else { plain(0xc4c4c8) }) }
+            } } }
+        }
+        auto.look.leaf(mut v,k,"paper",SHEET,s,"How should this pack look? The first sentence stands large on the page.",W,h,T)
+    }
+}
+/// The title over the place where the hand is.
+fn title_here(l: Vec<(u64,str)>, at: u64) -> u64 { let n: u64 = std.u64.MAX; for i in 0..l.len() { if l[i].0 <= at { n = i } }; n }
+fn Auto.note_sheet(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, z: Sizes, w: f32, h: f32) {
+    let n = t.raw_in("notes",t.page.id); let fresh = t.page.id == ""; let some = !fresh || t.page.title != "" || t.page.words != "" || !t.page.sheet.is_empty()
+    auto.look.sheet(mut v,k,if fresh { "New note" } else { "Note" },SHEET_DONE,w,h,|mut v| {
+        if automodel.has(n,"updatedAt") { auto.look.words(mut v,"at",day(automodel.string(n,"updatedAt")),z.date,plain(0x919196)) }
+        if some { square(mut v,k,z,"bin",auto.look.icon.BIN,auto.look.does_as(k,DROP_NOTE,if fresh { "Throw away" } else { "Remove note" })) }
+        auto.look.page_button(mut v,k,"ok","Save",true,auto.look.does_as(k,SHEET_DONE,""))
+    },|mut v, w, h| v.col("note",ui.Box { w: .Fixed(w), h: .Fixed(h), pad: ui.Insets.all(18.0), gap: 12.0 }) { mut v =>
+        let T = letter(17,if z.small { 13.0 } else { 15.0 },20.0); let B = if z.small { letter(FACE_READ,13.0,20.0) } else { letter(FACE_READ,15.0,24.0) }; let field: f32 = if z.small { 30.0 } else { 36.0 }
+        boxed(mut v,k,"title",F_TITLE,"What it is about",t.typed_or(F_TITLE,if fresh { t.page.title.clone() } else { automodel.string(n,"title") }),w-36.0,field,12.0,T)
+        auto.look.leaf(mut v,k,"paper",SHEET,t.page.sheet,"What every agent should know",w-36.0,h-36.0-12.0-field,B,18.0)
+    })
+}
+/// A sign that can be pressed.
+fn square(mut v: ui.View<auto.look.Do>, k: auto.look.Look, z: Sizes, key: str, i: auto.look.icon.Icon, d: auto.look.Does) { auto.look.press(mut v,k,key,ui.Box { w: .Fixed(z.square.0), h: .Fixed(z.square.1), justify: .Center },auto.look.Face { over: .Some(auto.look.color.button_over()), radii: auto.look.round(auto.look.corner.TOOL) },d) { mut v => auto.look.icon(mut v,"i",i,15.0,auto.look.color.text()) } }
+fn Auto.palette_sheet(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, z: Sizes, w: f32, most: f32) {
+    let l = automodel.rows(t.pack.raw,"palettes"); let on = t.palette_on(); let foot: f32 = if l.len() == 0 { 0.0 } else { 44.0 }; let rows = std.num.min<f32>(most-sheet_head(z)-foot,30.0+std.num.max<f32>(1.0,l.len().to_f32())*34.0)
+    auto.look.sheet(mut v,k,"Palettes",SHEET_DONE,w,sheet_head(z)+rows+foot,|mut v| if l.len() < MOST_PALETTES { auto.look.page_button(mut v,k,"new","New palette",false,auto.look.opens(M_STARTERS,.Below,"New palette")) },|mut v, w, _h| v.col("both",ui.Box { w: .Fixed(w), h: .Hug }) { mut v =>
+        rows_of(mut v,k,w,rows,|mut v, room| {
+            for i in 0..l.len() {
+                let c = automodel.rows(l[i],"colors"); let mine = automodel.string(l[i],"id") == on; let n = std.num.min<u64>(c.len(),12); let chips = n.to_f32()*11.0
+                auto.look.press(mut v,k,"p$i",ui.Box { w: .Fixed(room), h: .Fixed(34.0), pad: ui.Insets.xy(8.0,0.0) },auto.look.Face { list: if mine { .Chosen } else { .Row }, over: .Some(veiled(0.078)) },auto.look.Does { what: .Nth { id: PICK_PALETTE, n: i } }) { mut v =>
+                    let name = auto.look.cut(mut v,automodel.string(l[i],"name"),z.body,room-16.0-chips-34.0); auto.look.words(mut v,"t",name,z.body,auto.look.color.text()); v.space()
+                    v.stack("c",ui.Box.fixed(chips,12.0)) { mut v => for j in 0..n { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(j.to_f32()*11.0,0.0,11.0,12.0), fill: plain(tones_of(c[j]).0) }) } }; v.spacer("g",.Fixed(12.0),.Fixed(1.0))
+                    if mine { auto.look.icon(mut v,"on",auto.look.icon.CHECK,15.0,auto.look.color.text()) } else { v.spacer("off",.Fixed(15.0),.Fixed(1.0)) }
+                }
+            }
+            if l.len() == 0 { hint_line(mut v,k,z,"A pack can have more than one, for seasons or places.",0) }
+        })
+        if foot > 0.0 { v.row("foot",ui.Box { h: .Fixed(foot), w: .Fixed(w), align: .Center, gap: 18.0, pad: ui.Insets.xy(20.0,0.0) }) { mut v => let c = plain(0xb2b2b5); let name = auto.look.cut(mut v,t.palette_name(),z.date,w-240.0); auto.look.words(mut v,"n",name,z.date,plain(0x919196)); v.space(); auto.look.link(mut v,k,"a","Rename",z.date,auto.look.does_as(k,RENAME_PALETTE,""),c,z.date.line+6.0,false); auto.look.link(mut v,k,"b","Remove",z.date,auto.look.does_as(k,DROP_PALETTE,""),c,z.date.line+6.0,false) } }
+    })
+}
+/// The models that can stand in the middle, as they are found.
+fn Auto.leads_found(t: Auto) -> Vec<u64> {
+    let q = small(t.page.find.trim()); let on = t.group_now(); let first: Vec<u64> = []; let rest: Vec<u64> = []
+    for i in 0..t.pack.models.len() { let m = t.pack.models[i]; if m.versions.len() == 0 || q != "" && !q.split(" ").all({ w => m.words.contains(w) }) { continue }; if on.contains(m.id) { first.push(i) } else { rest.push(i) } }
+    for i in rest { first.push(i) }; first
+}
+const LEAD_TILE: f32 = 116.0
+/// The models whose pictures are in sight, while they are chosen.
+fn Auto.leads_seen(t: Auto, k: auto.look.Look) -> Vec<u64> {
+    if !t.on_sheet() || t.page.part != .Leads { return [] }; let l = t.leads_found(); let per = leads_across(std.num.min<f32>(840.0,k.w*0.88)); let row = std.num.max<f32>(0.0,(k.scroll_of(in_sheet("both").child("rows").child("l").child("list"))/(LEAD_TILE+20.0)).floor()).to_u64()
+    let out: Vec<u64> = []; for i in row*per..std.num.min<u64>(l.len(),(row+(k.h/LEAD_TILE).to_u64()+1)*per) { out.push(l[i]) }; out
+}
+fn leads_across(w: f32) -> u64 { std.num.max<u64>(1,((w-24.0)/LEAD_TILE).to_u64()) }
+fn Auto.leads_sheet(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, z: Sizes, w: f32, h: f32) {
+    let l = t.leads_found(); let on = t.group_now(); let own = t.leads().len() > 0; let per = leads_across(w); let field: f32 = if z.small { 30.0 } else { 34.0 }
+    auto.look.sheet(mut v,k,"Models on this page",SHEET_DONE,w,h,|mut v| { if own { auto.look.page_button(mut v,k,"self","Let Automodel choose",false,auto.look.does_as(k,LEADS_SELF,"")) }; auto.look.page_button(mut v,k,"ok","Done",true,auto.look.does_as(k,SHEET_DONE,"")) },|mut v, w, h| v.col("both",ui.Box { w: .Fixed(w), h: .Hug }) { mut v =>
+        v.row("find at",ui.Box { w: .Fixed(w), h: .Fixed(field+16.0), pad: ui.Insets { left: 16.0, top: 14.0 } }) { mut v => boxed(mut v,k,"find",F_LEADS,"Find a model",t.page.find,w-32.0,field,12.0,letter(16,if z.small { 13.0 } else { 14.0 },20.0)) }
+        let tall = h-field-16.0; let me = v.scope_id().child("rows").child("l").child("list")
+        rows_of(mut v,k,w,tall,|mut v, _room| {
+            auto.look.many(mut v,k,me,0.0,(l.len()+per-1)/per,LEAD_TILE+20.0) { mut v, r => v.row("r$r",ui.Box { h: .Fixed(LEAD_TILE+20.0) }) { mut v => for i in r*per..std.num.min<u64>(l.len(),(r+1)*per) {
+                let m = t.pack.models[l[i]]; let mine = on.contains(m.id); let side = LEAD_TILE-8.0
+                auto.look.press(mut v,k,"m$i",ui.Box { w: .Fixed(LEAD_TILE), h: .Fixed(LEAD_TILE+16.0) },auto.look.Face { list: .Row, ground: if mine { .Some(veiled(0.1)) } else { .None }, over: .Some(veiled(0.078)), radii: auto.look.round(auto.look.corner.TOOL) },auto.look.Does { what: .Nth { id: PICK_LEAD, n: l[i] }, tip: "${m.name}|${leaf(m.folder)}|" }) { mut v => v.stack("in",ui.Box.fixed(LEAD_TILE,LEAD_TILE+16.0)) { mut v =>
+                    let p = t.face_of(m); if !p.is_none() { auto.look.at(mut v,"p",4.0,-4.0) { mut v => v.image("i",ui.Size { w: side, h: side },p) } }
+                    let T = letter(16,11.5,16.0); let s = auto.look.cut(mut v,m.name,T,side-4.0); let wide = wide_of(mut v,s,T); auto.look.on_top(mut v,LEAD_TILE,LEAD_TILE+16.0) { mut v => auto.look.paint_words(mut v,s,T,auto.look.color.text(),std.f32.round((LEAD_TILE-wide)*0.5),LEAD_TILE-6.0,side) }
+                    if mine { auto.look.at(mut v,"on",LEAD_TILE-22.0,6.0) { mut v => auto.look.icon(mut v,"i",auto.look.icon.CHECK,15.0,auto.look.color.text()) } }
+                } }
+            } } }
+            if l.len() == 0 { hint_line(mut v,k,z,"No model called “${t.page.find.trim()}”",0) }
+        })
+    })
+}

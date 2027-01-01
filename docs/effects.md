@@ -1,4 +1,4 @@
-# CatKit effects, version 1
+# Effects, version 1
 
 An effect set is UTF-8 JSON in `effects/<set>.fx.json`. Each named effect plays independently. This complete file doubles as a test case.
 
@@ -16,7 +16,7 @@ An effect set is UTF-8 JSON in `effects/<set>.fx.json`. Each named effect plays 
 }
 ```
 
-All four top-level fields are required. Readers also take `"format": "catkit-effects"`, the same format under an earlier name, and CatKit writes it back as `particle-effects`. Names match `^[a-z][a-z0-9_]{0,63}$`. Avoid reserved device names for filenames. Reject unknown fields, unsupported versions, missing kind references and cycles through either child field, even in unused rows. All table numbers are integers. Ranges include both ends. Units are millimetres, seconds for rates, ticks (1/60 s) for times, degrees for angles and thousandths (‰) for fractions. Use a right-handed frame with +Y up and +Z out. Keep fractions during simulation.
+All four top-level fields are required. Names match `^[a-z][a-z0-9_]{0,63}$`. Avoid reserved device names for filenames. Reject unknown fields, unsupported versions, missing kind references and cycles through either child field, even in unused rows. All table numbers are integers. Ranges include both ends. Units are millimetres, seconds for rates, ticks (1/60 s) for times, degrees for angles and thousandths (‰) for fractions. Use a right-handed frame with +Y up and +Z out. Keep fractions during simulation.
 
 ## Kinds
 
@@ -89,7 +89,7 @@ Use t = age/life, starting at zero. Death endpoints are approached but never dra
 - **streak** is unlit and extends back from the center by world velocity × stretch/60, including wind drift. The tail may darken as little as a glow's rim. With motion own, first take away what is left of the mount's velocity: for a world particle the part it inherited, reduced by drag each tick like the rest, and for a local one the mount's velocity now. A particle born through becomes keeps its parent's part.
 - **ribbon** joins successive living knots of one emitter as a continuous unlit strip, using each knot's width and color. Each leaves parent gets its own strip. Break on stop or zero amount. Break at every loop boundary unless `at` is 0 and `for` equals `loop`. Ordinary intervals and fractional skips keep the connection. The newest knot is the end, even when the mount has moved on.
 
-Near the eye a particle can fill the picture, and sparks turn into flat planks. Players limit the width on screen by shrinking a particle for drawing only, and let the game set the limits. CatKit's players limit twice the radius, at the particle's distance from the eye, to these shares of the picture's height: 25 ‰ for streaks, 70 ‰ for ribbons and 500 ‰ for balls, glows and shards. Each knot of a ribbon and each end of a streak has its own limit. Length doesn't change. A fast game whose bolts pass close to the eye looks better with far less, such as 8, 14 and 400 ‰.
+Near the eye a particle can fill the picture, and sparks turn into flat planks. Players limit the width on screen by shrinking a particle for drawing only, and let the game set the limits. Automodel's players limit twice the radius, at the particle's distance from the eye, to these shares of the picture's height: 25 ‰ for streaks, 70 ‰ for ribbons and 500 ‰ for balls, glows and shards. Each knot of a ribbon and each end of a streak has its own limit. Length doesn't change. A fast game whose bolts pass close to the eye looks better with far less, such as 8, 14 and 400 ‰.
 
 Players may drop particles near the eye and decide what to do beyond their own capacity.
 

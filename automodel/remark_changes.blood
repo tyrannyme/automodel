@@ -1,0 +1,109 @@
+namespace automodel
+
+const MOST_CHANGES: u64 = 20
+
+fn change_lines(all: Vec<str>) -> std.json.Value {
+    let out = list()
+    for i in 0..all.len() {
+        if i==MOST_CHANGES-1 && all.len()>MOST_CHANGES { append(mut out,text("${all.len()-i} more things have changed.")); break }
+        append(mut out,text(all[i]))
+    }
+    out
+}
+
+fn number_of(m: std.json.Value,id: str) -> u64 { field(version_ref(m,id),"number").as_u64() ?? 0 }
+
+/// The current version by its number, with what was said when it was made.
+fn newest(m: std.json.Value) -> str {
+    let id = string(m,"current")
+    let note = if find_by(rows(m,"versions"),"id",id) is .Some(v) { string(v,"note").trim() } else { "" }
+    if note=="" { "version ${number_of(m,id)}" } else { "version ${number_of(m,id)} (“${first_chars(note,200)}”)" }
+}
+
+/// The parts that marks point at and the current version of the model hasn't any more.
+fn lost_parts(folder: str,m: std.json.Value,parts: Vec<(str,str)>,mut cache: Map<str,Set<str>>) -> Vec<str> needs { std.sys.Fs } {
+    let out = Vec.new<str>()
+    let current = string(m,"current")
+    if parts.is_empty() || current=="" { return out }
+    // Several marked objects can share the same model.
+    let id=string(m,"id")
+    if !cache.contains(id) {
+        let doc = try { glb_data(read_bytes("$folder/models/$id/$current.glb")?)? } catch { _ => return out }
+        let names=Set.new<str>()
+        for n in rows(doc,"nodes") { let _ = names.insert(string(n,"name")) }
+        for n in rows(doc,"meshes") { let _ = names.insert(string(n,"name")) }
+        cache.insert(id.clone(),move names)
+    }
+    let .Some(there)=cache.get_view(id) else { return out }
+    for (mark,part) in parts {
+        if !there.contains(part) { out.push("The part “$part” that $mark points at isn’t in version ${number_of(m,current)} of ${string(m,"name")}.") }
+    }
+    out
+}
+
+/// What is different now from when the person said it, a sentence for each thing.
+fn remark_changes(folder: str,p: std.json.Value,r: std.json.Value,drawn: bool) -> Vec<str> needs { std.sys.Fs } {
+    let out = Vec.new<str>()
+    if yes(r,"picture") && !drawn { out.push("The picture of this remark is gone from the disk.") }
+    let cache=Map.new<str,Set<str>>()
+    let models = rows(p,"models")
+    let view = field(r,"view")
+    let id = string(view,"id")
+    let name = string(view,"name")
+    let seen = string(view,"version")
+    if string(view,"kind")=="model" {
+        let .Some(m) = find_by(models,"id",id) else { out.push("The model $name is gone from the pack."); return out }
+        let then = number_of(m,seen)
+        if seen!="" && then==0 {
+            let now=if string(m,"current")=="" { "There is no current version." } else { "The current one is ${newest(m)}." }
+            out.push("The version of ${string(m,"name")} this remark refers to is gone. $now")
+            return out
+        }
+        if seen!="" && string(m,"current")!="" && string(m,"current")!=seen {
+            out.push("This remark is about version $then of ${string(m,"name")}. Look at the current ${newest(m)} first.")
+        }
+        let parts = Vec.new<(str,str)>()
+        for mark in rows(r,"marks") { for at in rows(mark,"pointsAt") { for part in rows(at,"parts") { parts.push(("mark ${field(mark,"mark").as_u64() ?? 0}",part.as_str() ?? "")) } } }
+        for s in lost_parts(folder,m,parts,mut cache) { out.push(s.clone()) }
+        return out
+    }
+    // what is pointed at or picked, each object once: its ID, the model's name then, and the parts of it
+    let things = Vec.new<(str,str,str,Vec<(str,str)>)>()
+    for mark in rows(r,"marks") {
+        let no = "mark ${field(mark,"mark").as_u64() ?? 0}"
+        for at in rows(mark,"pointsAt") {
+            let object = string(at,"object")
+            let n = things.find_index { x => x.0==object } ?? things.len()
+            if n==things.len() { things.push((object,"",string(at,"name"),[])) }
+            for part in rows(at,"parts") { things[n].3.push((no.clone(),part.as_str() ?? "")) }
+        }
+    }
+    for pick in rows(r,"picks") {
+        let object = string(pick,"object")
+        let model = string(pick,"model")
+        let had = things.find_index { x => object!="" && x.0==object }
+        if had is .Some(n) { things[n].1 = model } else { things.push((object,model,string(pick,"name"),[])) }
+    }
+    let scene: std.json.Value = .Null
+    if id!="" {
+        let .Some(s) = find_by(rows(p,"scenes"),"id",id) else { out.push("The scene $name is gone."); return out }
+        scene = s.to_owned()
+    }
+    let told = Set.new<str>()
+    for (object,model,called,parts) in things {
+        let which = model.clone()
+        if object!="" {
+            let .Some(o) = find_by(rows(scene,"objects"),"id",object) else { out.push("The $called ($object) is no longer in the scene."); continue }
+            which = string(o,"model")
+        }
+        if which=="" { continue }
+        let .Some(m) = find_by(models,"id",which) else { if told.insert(which) { out.push("The model $called is gone from the pack.") }; continue }
+        let current = string(m,"current")
+        let made = if find_by(rows(m,"versions"),"id",current) is .Some(v) { string(v,"createdAt") } else { "" }
+        if made.cmp(string(r,"createdAt"))==.Greater && told.insert(which) {
+            out.push("${string(m,"name")} has changed since. The current one is ${newest(m)}.")
+        }
+        for s in lost_parts(folder,m,parts,mut cache) { if told.insert(s.clone()) { out.push(s.clone()) } }
+    }
+    out
+}

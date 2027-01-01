@@ -42,7 +42,7 @@ export function misfits(value: any, schema: Schema, all: Schema, at = "result"):
 }
 
 /** What any answer may have beside the operation's own fields. */
-const beside = ["remarks", "pictures", "images", "warning", "repeat"];
+const beside = ["remarks", "pictures", "images", "imageWarnings", "warning", "repeat"];
 
 export function resultMisfits(result: any, operation: Schema, all: Schema): string[] {
   const own = Object.entries(result).filter(

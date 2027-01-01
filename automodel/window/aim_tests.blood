@@ -1,0 +1,80 @@
+namespace automodel.window
+
+test "a corner of a triangle belongs to the part it was laid for" {
+    provide { std.sys.Host } {
+    for file in ["hinged-door","jointed-critter","lantern"] {
+        let bytes = automodel.read_bytes("../fixtures/$file.glb")?
+        let parts = parts_in(bytes)?; let whole = automodel.read_mesh(bytes)?; let corners = whole.data.corners.len()/12
+        assert parts.len() > 0 && parts[parts.len()-1].0.to_u64() == corners; let last: u32 = 0; for (end,name) in parts { assert end > last && name != ""; last = end }
+    }
+    }
+}
+/// A remark on the box, with words and two marks, just sent.
+fn Yard.says(mut y: Yard) fails { automodel.Problem } {
+    y.judges(2,true)?; let at = [auto.space.Mark { shape: .Pin, at: auto.stage.v3(0.0,0.4,0.4), dir: auto.stage.v3(0.0,0.0,1.0), points: [(0.0,0.0)] },auto.space.Mark { shape: .Pin, at: auto.stage.v3(0.2,0.6,0.4), dir: auto.stage.v3(0.0,0.0,1.0), points: [(0.0,0.0)] }]
+    let marks: Vec<auto.space.Mark> = []; for m in at { marks.push(m.clone()) }; y.t.asking = .Some(Asking { cam: y.t.stage.cam, tall: y.t.stage.tall, version: y.t.version_id(), marks, text: auto.look.Text.of("Rounder") }); y.t.send(mut y.k)
+    assert y.t.asking is .None; assert y.t.posted.len() == 1; assert y.t.back.len() == 1; assert !y.t.is_yes()
+}
+/// What is open again, and what is left of what was to be sent.
+fn Yard.back(y: Yard) -> str { let a = y.t.asking.clone() ?? return "nothing"; "${a.text.text}, ${a.marks.len()} marks, held ${y.t.held.len()}, on the way ${y.t.posted.len()}, steps ${y.t.back.len()}, remarks ${y.t.pack.remarks.len()}" }
+const NOTHING_LEFT: str = "held 0, on the way 0, steps 0, remarks 0"
+test "a remark waits for its picture, and the verdict waits for the remark" {
+    let y = yard()?; y.says()?; assert y.asked("window_remark") == 0 && y.asked("window_judge") == 0
+    let key = y.t.posted[0].key.clone(); let tag = y.t.posted[0].tag; y.t.release(key); assert y.asked("window_remark") == 1 && y.asked("window_judge") == 0
+    y.t.answered(mut y.k,tag,"window_remark",automodel.object()); assert y.asked("window_judge") == 1 && y.t.posted.is_empty() && y.t.back.len() == 1
+}
+test "without its picture a remark comes back whole, and nothing was sent" {
+    let y = yard()?; y.says()?; y.t.unpictured(y.t.posted[0].key.clone()); assert y.t.returned && y.t.trouble != ""; y.t.bring_back(mut y.k)
+    assert y.back() == "Rounder, 2 marks, $NOTHING_LEFT"; assert y.asked("window_remark") == 0 && y.asked("window_judge") == 0; assert y.asked("window_pack") == 1; y.reads(); assert y.t.is_yes()
+}
+test "a remark that the engine refuses comes back whole, without its verdict" {
+    let y = yard()?; y.says()?; let tag = y.t.posted[0].tag; y.t.release(y.t.posted[0].key.clone())
+    y.t.answered(mut y.k,tag,"window_remark",automodel.parsed(r#"{"error":{"code":"full","message":"The disk is full"}}"#)?); y.t.bring_back(mut y.k)
+    assert y.back() == "Rounder, 2 marks, $NOTHING_LEFT"; assert y.asked("window_judge") == 0
+}
+test "the words come back also when what they were about is gone" {
+    let y = yard()?; y.says()?; y.t.not_sent_after_all(y.t.posted[0].key.clone(),"it is gone"); y.judges(1,false)?; y.t.bring_back(mut y.k); assert y.back() == "Rounder, 0 marks, $NOTHING_LEFT"
+    if y.t.asking is .Some(a) { assert a.version == y.t.version_id() }
+}
+test "without a graphics card a remark goes without a side and marks" {
+    let y = yard()?; y.says()?; y.t.sightless(y.t.posted[0].key.clone()); assert y.asked("window_remark") == 1
+    for c in y.t.out { if c.name == "window_remark" { let r = automodel.field(c.input,"remark"); assert automodel.rows(r,"marks").is_empty() && automodel.field(automodel.field(r,"view"),"camera").is_null() && automodel.field(c.input,"picture").is_null() && automodel.string(r,"text") == "Rounder" } }
+}
+fn on_ctrl_enter(t: Auto) -> str { let s = ""; for c in all_commands(t) { if c.key == "Ctrl Enter" { s = "$s${c.name}." } }; s }
+test "the key that approves sends the remark that is open" {
+    let y = yard()?; y.judges(2,true)?;
+    assert on_ctrl_enter(y.t) == "Approve."; y.t.asking = .Some(Asking { cam: y.t.stage.cam, tall: y.t.stage.tall, version: y.t.version_id(), marks: [], text: auto.look.Text.of("Rounder") }); assert on_ctrl_enter(y.t) == "Send."
+}
+/// A click on the model while a remark may be open.
+fn Yard.clicks(mut y: Yard, x: f32) { y.t.start_ask(mut y.k,.Some(auto.space.Mark { shape: .Pin, at: auto.stage.v3(x,0.4,0.4), dir: auto.stage.v3(0.0,0.0,1.0), points: [(0.0,0.0)], auto: true })) }
+test "a click moves the spot while there are no words, and then adds one" {
+    let y = yard()?; y.judges(2,true)?; y.t.stage.w = 960.0; y.t.stage.h = 600.0; y.t.stage.cam = auto.stage.Camera { eye: auto.stage.v3(0.0,0.5,5.0), at: auto.stage.v3(0.0,0.4,0.0) }; y.clicks(0.0); y.clicks(0.1); let a = y.t.asking.clone() ?? return; assert a.marks.len() == 1 && a.marks[0].at.x == 0.1 && !y.t.begun(a)
+    a.text = auto.look.Text.of("Rounder"); y.t.asking = .Some(a); y.clicks(0.2); y.clicks(0.3); let b = y.t.asking.clone() ?? return; assert b.marks.len() == 3 && b.marks[0].at.x == 0.1 && b.text.text == "Rounder"
+}
+/// The pack comes again with so many versions of the box, and three remarks about its first one. The first `answered` of them are answered.
+fn Yard.hears(mut y: Yard, versions: u64, answered: u64) fails { automodel.Problem } {
+    let l = ""; for i in 0..versions { if i > 0 { l.push(",") }; l.push("{'id':'${id_of(2+i)}','createdAt':'2026-01-02T03:03:0$i.000Z'}") }
+    let m = automodel.parsed("{'id':'${id_of(1)}','name':'Box','versions':[$l],'current':'${id_of(1+versions)}'}".replace("'","\""))?; let all = automodel.list(); automodel.append(mut all,m); automodel.put(mut y.truth,"models",all)
+    let r = ""; for i in 0..3u64 { if i > 0 { r.push(",") }; r.push("{'id':'${id_of(80+i)}','text':'Rounder','state':'${if i < answered { "answered" } else { "waiting" }}','view':{'kind':'model','id':'${id_of(1)}','name':'Box','version':'${id_of(2)}'},'marks':[],'answers':[]}") }
+    let v = automodel.object(); automodel.put(mut v,"id",automodel.text(id_of(9))); automodel.put(mut v,"pack",y.truth.clone()); automodel.put(mut v,"remarks",automodel.parsed("[$r]".replace("'","\""))?); y.t.asked_at = y.t.sent; y.t.take_pack(mut y.k,Pack.of(v))
+}
+fn Yard.news(y: Yard) -> str { if y.t.news is .Some(n) { n.text.clone() } else { "" } }
+test "a new version and its answers are one line, that leads from mark to mark on the new version" {
+    let y = yard()?; y.judges(1,false)?; y.hears(1,0)?; assert y.news() == ""
+    y.hears(2,0)?; assert y.news() == "Version 2 is here"; y.hears(2,1)?; assert y.news() == "Version 2 is here, with an answer"; y.hears(2,2)?; assert y.news() == "Version 2 is here, with 2 answers"; assert y.t.ver == 0
+    y.runs(NEWS); assert y.news() == "" && y.t.ver == 1 && y.t.open == id_of(80); assert y.t.on_stage().len() == 1
+    y.t.nth(mut y.k,ANSWERED,1); assert y.t.ver == 0 && y.t.open == id_of(80); assert y.t.flips_to() == 1; y.t.nth(mut y.k,ANSWERED,1); assert y.t.ver == 1
+    let .Some(q) = y.t.then(1) else { assert false; return }; assert q.no == 2; y.t.nth(mut y.k,THEN,q.no); assert y.t.ver == 1 && y.t.open == id_of(81)
+    assert y.t.answer_at() == .Some(1u64); y.runs(ANSWER_BEFORE); assert y.t.open == id_of(80); y.runs(ANSWER_BEFORE); assert y.t.open == id_of(80); y.runs(ANSWER_AFTER); assert y.t.open == id_of(81); y.runs(ANSWER_AFTER); assert y.t.open == id_of(81)
+    y.t.nth(mut y.k,DONE,2); assert y.t.open == id_of(80); y.t.nth(mut y.k,DONE,1); assert y.t.open == "" && y.t.ver == 1
+}
+test "answers without a new version are news of their own" {
+    let y = yard()?; y.judges(1,false)?; y.hears(1,0)?; y.hears(1,1)?; assert y.news() == "Remark 1 is answered"; y.hears(1,3)?; assert y.news() == "3 remarks are answered"; y.runs(NEWS); assert y.t.ver == 0 && y.t.open == id_of(80)
+}
+test "a piece is what belongs together inside its own part" {
+    // four triangles of three corners each: two of the first part, one alone and two that belong together in the second
+    let m = auto.stage.Mesh { id: 1, corners: [], order: [0,1,2, 3,4,5, 6,7,8, 9,10,11, 12,13,14], points: [], bounds: auto.stage.Bounds { lo: auto.stage.V3 {}, hi: auto.stage.V3 {} } }
+    let parts: Vec<(u32,str)> = [(6u32,"Legs"),(15u32,"Boots")]; let pieces: Vec<u32> = [1,1,2,3,3]
+    assert triangles_of(m,parts,pieces,Bit { part: 1, piece: 3 }) == [3u32,4]; assert triangles_of(m,parts,pieces,Bit { part: 1, piece: 2 }) == [2u32]
+    assert triangles_of(m,parts,pieces,Bit { part: 0, piece: 1 }) == [0u32,1]; assert triangles_of(m,parts,pieces,Bit { part: 1, piece: 0 }) == [2u32,3,4]
+}

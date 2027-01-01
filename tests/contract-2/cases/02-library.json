@@ -105,7 +105,7 @@
       {
         "run": ["pack", "list"],
         "env": {
-          "CATKIT_LIBRARY": "one"
+          "AUTOMODEL_LIBRARY": "one"
         },
         "out": {
           "total": 3,
@@ -115,7 +115,7 @@
       {
         "run": ["pack", "list", "--library", "two"],
         "env": {
-          "CATKIT_LIBRARY": "one"
+          "AUTOMODEL_LIBRARY": "one"
         },
         "out": {
           "total": 0,
@@ -161,6 +161,13 @@
             "like": "fixtures/format/packs-data"
           }
         }
+      },
+      {
+        "mcp": "agent",
+        "args": ["--library", "other"],
+        "call": "pack_list",
+        "error": "bad_input",
+        "next": "re:library convert"
       }
     ]
   },
@@ -396,10 +403,13 @@
       {
         "run": ["pack", "list"],
         "out": {
-          "total": 1,
+          "total": 2,
           "items": [
             {
               "name": "Every field"
+            },
+            {
+              "name": "A new pack (before the lid)"
             }
           ],
           "damaged": {

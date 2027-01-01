@@ -1,0 +1,52 @@
+namespace automodel
+
+// GLB, scripts and scenes already use Y up. Only old acceptance rules and
+// the measurements from the script helper come from a Z-up coordinate system.
+fn convert_acceptance(mut a: std.json.Value) {
+    for key in ["grid","pivot"] {
+        if !has(a,key) { continue }
+        let old=field(a,key)
+        let next=project(old,"x z=y y=z reason")
+        if key=="pivot" {
+            if string(old,"y")=="min" { put(mut next,"z",text("max")) }
+            if string(old,"y")=="max" { put(mut next,"z",text("min")) }
+        }
+        put(mut a,key,move next)
+    }
+    if has(a,"edges") {
+        let edges=project(field(a,"edges"),"xMin xMax yMin=zMax yMax=zMin")
+        put(mut a,"edges",move edges)
+    }
+}
+
+fn y_up(v: std.json.Value) -> std.json.Value {
+    if v is .List { items } {
+        let out=list()
+        for x in items.view_of() { append(mut out,y_up(x)) }
+        return out
+    }
+    if v is .Object { keys,values } {
+        let out=object()
+        for i in 0..keys.len() {
+            let k=keys.get(i)
+            let item=values.get(i)
+            if k=="offsets" && rows(v,k).len()==3 {
+                let offsets=list()
+                for axis in [0u64,2u64,1u64] {
+                    let column=list()
+                    if rows(v,k)[axis] is .List { items } {
+                        for n in items.view_of() { append(mut column,real((n.as_f64() ?? 0.0)*(if axis==1 { -1.0 } else { 1.0 }))) }
+                    }
+                    append(mut offsets,move column)
+                }
+                put(mut out,k,move offsets)
+            } else if rows(v,k).len()==3 && (k=="at" || k=="min" || k=="max" || k=="size" || k=="extent" || k=="position" || k=="normal") {
+                let other=match k { "min"=>"max","max"=>"min",_=>k.clone() }
+                let z=if k=="size" || k=="extent" { number_at(v,k,1) } else { -number_at(v,other,1) }
+                put(mut out,k,vector3(number_at(v,k,0),number_at(v,k,2),z))
+            } else { put(mut out,k,y_up(item)) }
+        }
+        return out
+    }
+    v.clone()
+}

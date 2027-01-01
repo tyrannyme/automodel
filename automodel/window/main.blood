@@ -1,0 +1,565 @@
+// Automodel's window. It draws, and it hears the person; the engine does all the rest.
+namespace automodel.window
+
+const HANDS: u64 = 5; const THUMBS: u64 = 3; const IMAGES: u64 = 500; const SHARP: u64 = 24; const LOADS: u64 = 8; const PROPS: u64 = 200
+
+pub fn main() -> u8 { provide { std.sys.Host, std.tasks.PoolTasks, ui.WindowHost, auto.desktop.Desktop, auto.look.Fonts, auto.stage.Card, auto.webp.Encoder, automodel.Disk, auto.update.Transfer, auto.desktop.Wake, auto.stage.Startup, auto.desktop.Launcher, auto.look.TypeBytes, Type } { let args = without_the_browsers(std.os.args()); hands_on(args); let renewal: Option<auto.update.Updates> = .None; let code = go(args,mut renewal); if renewal is .Some(u) { put_in_place(u) } else { code } } }
+
+/// CatKit 1 is a browser inside, and it opens its update with the options it was started with: `--no-sandbox` where the
+/// system allows no sandbox, and what a menu entry adds for the screen, such as `--force-device-scale-factor=2`. They mean
+/// nothing here. A command begins with a word, so options alone are all the browser's, but for the ones that ask something.
+fn without_the_browsers(args: Vec<str>) -> Vec<str> {
+    let alone = true; for a in args { if !a.starts_with("--") || a == "--help" || a == "--version" { alone = false } }; if alone { return [] }
+    let r: Vec<str> = []; for a in args { if !(a == "--no-sandbox" || a.starts_with("--ozone-") || a.starts_with("--disable-") || a.starts_with("--enable-")) { r.push(a.clone()) } }; r
+}
+
+// automodel-window [PACK] [--script FILE] [--times FILE]: PACK is a pack's name or ID. A script plays without a window: the
+// steps are those of auto.look.open, and `pause MS`, which lets that much time go by for whoever works beside it.
+// FILE of --times gets a line for each round of the window: when it ended, how long it worked, and how much of that went
+// into the pose, the stage and putting it on the screen, in microseconds.
+fn go(args: Vec<str>, mut renewal: Option<auto.update.Updates>) -> u8 needs { automodel.Host, ui.WindowHost, auto.desktop.Desktop, auto.look.Fonts, auto.update.Transfer, auto.desktop.Wake, auto.stage.Startup, auto.desktop.Launcher, auto.look.TypeBytes, Type } {
+    let wish = ""; let file = ""; let times = ""; let i: u64 = 0
+    while i < args.len() { if args[i] == "--script" && i+1 < args.len() { file = args[i+1].clone(); i += 1 } else if args[i] == "--times" && i+1 < args.len() { times = args[i+1].clone(); i += 1 } else if args[i].starts_with("--") { say_outside("There is no option ${args[i]}. Use automodel-window [PACK] [--script FILE] [--times FILE]."); return 2 } else { wish = args[i].clone() }; i += 1 }
+    let script: Vec<str> = if file == "" { [] } else { try { std.sys.Fs.read_text(file)?.lines() } catch { _ => return 3 } }
+    let root = automodel.library_path(); if root == "" { say_outside("There is no home folder to keep the library in. Name one with AUTOMODEL_LIBRARY."); return 2 }
+    let t = Auto { home: own_folder(), asked_for: root.clone(), downloads: downloads(), zone: std.sys.Clock.zone_offset(std.sys.Clock.wall()) ?? 0 }
+    let leave = false; let place = if script.len() > 0 { Option<std.os.Fd>.None } else { hold_place(t.home,wish,mut leave) }; defer let_place_go(move place); if leave { return 0 }
+    let _ = try { automodel.directory(t.home)?; true } catch { _ => false }; let _ = auto.desktop.Launcher.keeps(std.bytes.of_str("${t.home}/crashes.txt"),std.bytes.of_str("Automodel ${automodel.package_version(automodel.install_root())} started, ${std.time.format_rfc3339(std.sys.Clock.wall())}\n"))
+    let memory = automodel.read_json("${t.home}/window.json") ?? .Null; let wide = automodel.field(memory,"wide").as_u64() ?? 0; t.recall(memory); t.recall_worn(automodel.read_json("${t.home}/uses.json") ?? .Null); if t.old_one == root && (automodel.present("${t.new_one}/library.json") ?? false) { root = t.new_one.clone() }; if wish != "" { t.wish = wish; t.memory = .Null }
+    t.knobs = all_knobs(); t.ship.program = automodel.package_version(automodel.install_root())
+    let luck = try { std.sys.Random.bytes(8)? } catch { _ => [] }; t.seed = std.perf.now_ns(); for b in luck { t.seed = (t.seed << 8) ^ (t.seed >> 56) ^ b.to_u64() }; t.ask_packs()
+    let .Some(w) = auto.look.open("Automodel",1280.0,800.0,move t,script) else {
+        let blind = !std.os.windows() && (std.sys.Env.var("WAYLAND_DISPLAY") ?? "") == "" && (std.sys.Env.var("DISPLAY") ?? "") == ""
+        let text = if blind { "Automodel can’t open its window: there is no screen here. Its commands work without one: automodel --help." } else { "Automodel can’t draw on this computer. It needs a graphics driver with Vulkan, or DirectX 12 on Windows. Install the newest one for your graphics card, then start Automodel again." }
+        say_outside(text); return 2
+    }
+    let _ = w.icons(automodel.window.icon.FONT); page_type(mut w.sh)
+    if wide >= 220 && wide < 2000 { w.app.look.panel = wide.to_f32() }
+    let calls = std.sync.Channel.new<Call>(4096); let came = std.sync.Channel.new<Came>(4096); let soon = std.sync.Channel.new<Job>(64); let later = std.sync.Channel.new<Job>(64); let saves = std.sync.Channel.new<Job>(4096); let got = std.sync.Channel.new<Got>(12); let long = std.sync.Channel.new<Under>(64)
+    let host = if script.len() > 0 { 0 } else { w.sh.host_handle() }; let program = beside_me(); let usual = if automodel.env("CATKIT_LIBRARY") == "" { automodel.catkit_library() } else { "" }; let home = w.app.tool.home.clone()
+    scope {
+        let a = fork { line(root,usual,program,host,calls,came,long) }; let h = fork { follow(host,long,came) }; let b = fork { hand(host,soon,got) }; let c = fork { hand(host,later,got) }; let d = fork { hand(host,later,got) }; let e = fork { hand(host,later,got) }; let f = fork { hand(host,saves,got) }
+        let live = Live { off: script.len() > 0 }
+        let g = fork { open_card(host,got) }; let bell = fork { doorbell(home,host,calls,came) }
+        let rounds: Vec<str> = []; w.app.tool.renewal = auto.newer.open()
+        while true {
+            if live.off { live.settle(mut w,calls,long,came,soon,later,saves,got) }
+            w.app.tool.clock = std.time.format_rfc3339(std.sys.Clock.wall()); if !w.next() { break }
+            let began = if times == "" { 0 } else { std.perf.now_ns() }
+            live.posing = 0; live.staging = 0; live.round(mut w,calls,long,came,soon,later,saves,got); if live.renews(mut w) { renewal = .Some(w.app.tool.renewal.updates.clone()); break }
+            let shows = if began == 0 { 0 } else { std.perf.now_ns() }; w.show()
+            if began > 0 { let now = std.perf.now_ns(); rounds.push("${now/1000} ${(now-began)/1000} ${live.posing/1000} ${live.staging/1000} ${(now-shows)/1000}") }
+        }
+        if times != "" { try { std.sys.write_text(times,std.text.join(rounds,"\n"))? } catch { _ => () } }
+        // what was said last still gets there
+        live.leave(mut w,calls,long,came,soon,later,saves,got)
+        std.sync.Channel.close(calls); std.sync.Channel.close(soon); std.sync.Channel.close(later); std.sync.Channel.close(saves); std.sync.Channel.close(long)
+        // a hand may stand at a full channel
+        let _ = std.sync.Channel.close(got)
+        std.tasks.Task.join_ok(move bell); std.tasks.Task.join_ok(move g); std.tasks.Task.join_ok(move a); std.tasks.Task.join_ok(move b); std.tasks.Task.join_ok(move c); std.tasks.Task.join_ok(move d); std.tasks.Task.join_ok(move e); std.tasks.Task.join_ok(move f); std.tasks.Task.join_ok(move h)
+    }
+    std.sync.Channel.release(move calls); std.sync.Channel.release(move came); std.sync.Channel.release(move soon); std.sync.Channel.release(move later); std.sync.Channel.release(move saves); std.sync.Channel.release(move got); std.sync.Channel.release(move long)
+    if w.failed { 1 } else { 0 }
+}
+/// The command that comes with the window: beside it, or in `out` below it where both are installed as one program.
+fn command_of(me: str) -> str needs { std.sys.Fs } {
+    let folder = std.path.parent_in(std.path.host_flavor(),me) ?? "."; let name = "automodel${if std.os.windows() { ".exe" } else { "" }}"
+    if automodel.present("$folder/out/$name") ?? false { "$folder/out/$name" } else { "$folder/$name" }
+}
+/// The command, for what may go on after this window. The files of an AppImage are only there as long as the program that
+/// was started from it, so then it is the AppImage itself, which hands on what it is told.
+fn beside_me() -> str needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    let me = try { std.sys.Process.self_path()? } catch { _ => return "automodel" }
+    let image = std.sys.Env.var("APPIMAGE") ?? ""; let root = std.sys.Env.var("APPDIR") ?? ""; if image != "" && root != "" && me.starts_with("$root/") { return image }
+    command_of(me)
+}
+/// For when there is no window to say it in.
+fn say_outside(text: str) needs { auto.desktop.Launcher } { let name = ui.engine.shell_bytes("Automodel"); let words = ui.engine.shell_bytes(text); let _ = auto.desktop.Launcher.says(name.view_of(),words.view_of()) }
+/// Where both are installed as one program, everything but opening the window is for the command. A pack is only opened by
+/// its ID there, which is how the command asks for it.
+fn hands_on(args: Vec<str>) needs { std.sys.Process, std.sys.Fs, auto.desktop.Launcher } {
+    let me = try { std.sys.Process.self_path()? } catch { _ => return }; let name = std.path.file_name_in(std.path.host_flavor(),me) ?? ""; if name != "window" && name != "window.exe" { return }
+    if args.len() == 0 || args[0] == "--script" || args[0] == "--times" { return }; let w = args[0]; if w.len() == 36 && w.split("-").len() == 5 { return }
+    let _ = auto.desktop.hand_on(command_of(me))
+}
+
+/// What goes on between the window and the threads beside it.
+struct Live {
+    off: bool
+    card: bool = true                // false once it is known that there is none
+    ready: bool = false              // it is open. Until then the window shows what needs no drawing
+    waits: Vec<Got> = []             // models that were read before that
+    calls: u64 = 0                   // sent and not yet answered
+    soon: u64 = 0
+    later: u64 = 0
+    saves: u64 = 0
+    pause: u64 = 0                   // a script waits until then, in the step before `paused`
+    paused: u64 = 0
+    asked: Set<str> = Set.new<str>()
+    made: Map<str,str> = Map.new<str,str>()        // where each small picture that is on its way will be kept
+    files: Vec<(str,automodel.MeshFile)> = []      // read, and waiting to be drawn small
+    used: Map<str,u64> = Map.new<str,u64>()        // when each picture was last in sight
+    round_no: u64 = 0
+    posing: u64 = 0                  // nanoseconds of this round
+    staging: u64 = 0
+    kept: str = ""
+    kept_at: u64 = 0
+    painted: bool = false
+    worry: str = ""                  // the error that stands there
+    chooses: Choosing = .None        // a dialog of the system is open for this
+    wide: u64 = 0                    // how many dots the large picture has across
+    flying: Set<str> = Set.new<str>()              // models of the pack's page that are being read
+    drawn: Map<str,str> = Map.new<str,str>()       // what the page's own pictures were made for
+    counts: bool = false             // files are being looked at for their colours
+    clips: bool = false              // and for their animations
+}
+
+fn Live.send(mut l: Live, mut w: auto.look.Opened<Auto>, calls: std.sync.Channel<Call>, long: std.sync.Channel<Under>, soon: std.sync.Channel<Job>, saves: std.sync.Channel<Job>) {
+    let out = std.mem.replace(mut w.app.tool.out,[]); l.calls += out.len(); Vec.drain_with(move out) { move c => if c.name == "#stop" { let _ = long.send(Under { tag: c.tag, name: c.name.clone(), job: automodel.string(c.input,"job"), stop: true }) } else { let _ = calls.send(move c) } }
+    let jobs = std.mem.replace(mut w.app.tool.jobs,[])
+    Vec.drain_with(move jobs) { move j => if j is .Start { .. } { if !l.off { let _ = saves.send(move j) } } else if j is .Size { key: _, path: _ } { l.soon += 1; let _ = soon.send(move j) } else { if !(j is .Text { .. } || j is .Gone { .. }) { l.saves += 1 }; let _ = saves.send(move j) } }
+}
+fn Live.hear(mut l: Live, mut w: auto.look.Opened<Auto>, came: std.sync.Channel<Came>, move c: Came) {
+    match c { .Answer { tag: _, name: _, value: _ } | .Opened { tag: _, pack: _ } | .Packs { all: _, library: _ } => if l.calls > 0 { l.calls -= 1 }, _ => () }
+    let _ = came; let before = w.app.tool.pack.id.clone(); w.app.tool.take(mut w.app.look,move c); if w.app.tool.pack.id != before { w.app.tool.resume(mut w.app.look) }; w.changed()
+}
+fn Live.has_card(mut l: Live, mut w: auto.look.Opened<Auto>, found: bool) needs { auto.stage.Card } {
+    l.card = found; l.ready = true
+    if found { if auto.space.lamp_shapes() is .Some(s) { w.app.tool.lamp_meshes = .Some((s.bulb.id,s.spot.id,s.mark.id)); for m in [s.bulb,s.spot,s.mark] { w.app.tool.hold_mesh(m.clone(),true) } } }
+    w.app.tool.stage.changed(); w.app.tool.other.changed()
+}
+fn Live.holds(mut l: Live, mut w: auto.look.Opened<Auto>, move g: Got) needs { auto.stage.Card, ui.WindowHost } {
+    if !l.ready && g is .Mesh { .. } { l.waits.push(move g); return }
+    match move g {
+        .Card { found } => { l.has_card(mut w,found); let all = std.mem.replace(mut l.waits,[]); Vec.drain_with(move all) { move x => l.holds(mut w,move x) }; w.changed() }
+        .Mesh { kind, key, file, facts, reel } => {
+            if kind == .Prop { if l.later > 0 { l.later -= 1 }; let _ = l.asked.remove("p $key"); l.put_prop(mut w,key,move file,facts); return }
+            if kind == .Thumb { if l.later > 0 { l.later -= 1 }; l.files.push((key,move file)); return }
+            if l.soon > 0 { l.soon -= 1 }; let _ = l.asked.remove("m $key"); if reel is .Some(r) { w.app.tool.reels.push(r) }; l.load(mut w,key,move file,move facts)
+        }
+        .Picture { key, w: pw, h: ph, pixels } => { if l.later > 0 { l.later -= 1 }; let _ = l.asked.remove("f $key"); if key.starts_with("page ") { w.app.tool.album.size.insert(key.clone(),(pw,ph)); if on_plain(pixels,pw,ph) { let _ = w.app.tool.album.bare.insert(key[5..].clone()) } }; l.picture(mut w,key,pixels,pw,ph) }
+        .Whole { key, w: pw, h: ph, pixels, full } => { if l.later > 0 { l.later -= 1 }; l.large(mut w,key,pixels,pw,ph,full) }
+        .Leaves { key, all } => { if l.later > 0 { l.later -= 1 }; let _ = l.asked.remove("t $key"); if key == "big ${w.app.tool.large_id()}" { w.app.tool.page.leaves = move all; w.app.tool.page.leaves_of = w.app.tool.album.open.clone(); w.changed() } }
+        .Size { key, w: pw, h: ph } => { if l.soon > 0 { l.soon -= 1 }; w.app.tool.sizes.insert(key,if ph == 0 { 1.6 } else { pw.to_f32()/ph.to_f32() }); w.changed() }
+        .Actor { key, reel } => { if l.later > 0 { l.later -= 1 }; let _ = l.asked.remove("a $key"); w.app.tool.actors.push(Actor { key, reel }); w.changed() }
+        .Slots { of, all } => { if l.saves > 0 { l.saves -= 1 }; w.app.tool.has_slots(of,move all); w.changed() }
+        .Stood { q, file, ends, stains, drawn_on } => { if l.later > 0 { l.later -= 1 }; l.put_stood(mut w,q,move file,ends,stains,drawn_on) }
+        .Soil { q, soil } => { if l.later > 0 { l.later -= 1 }; let _ = l.flying.remove("ground"); let _ = q; w.app.tool.group.soil = .Some(soil.clone()); w.changed() }
+        .Clips { all } => { l.clips = false; w.app.tool.take_clips(all); w.changed() }
+        .Dyes { all } => { if l.later > 0 { l.later -= 1 }; l.counts = false; for (id,d) in all { w.app.tool.worn.insert(id.clone(),d.clone()) }; if w.app.tool.not_seen().len() == 0 { w.app.tool.jobs.push(.Text { path: "${w.app.tool.home}/uses.json", text: "${w.app.tool.worn_file()}" }) }; w.changed() }
+        .Filmed => { if l.saves > 0 { l.saves -= 1 }; w.changed() }
+        .Saved { key, path } => { if l.saves > 0 { l.saves -= 1 }; w.app.tool.saved(mut w.app.look,key,path); w.changed() }
+        .Broken { kind, key, why } => {
+            match kind {
+                .Model => { if l.soon > 0 { l.soon -= 1 }; let _ = l.asked.remove("m $key"); let _ = w.app.tool.failed.insert(key) }
+                .Prop => { if l.later > 0 { l.later -= 1 }; let _ = l.asked.remove("p $key"); let _ = w.app.tool.failed.insert(key) }
+                .Actor => { if l.later > 0 { l.later -= 1 }; let _ = l.asked.remove("a $key"); w.app.tool.actors.push(Actor { key, reel: .None }) }
+                .Thumb | .Cover => { if l.later > 0 { l.later -= 1 }; if !(kind == .Cover && key.starts_with("pack ")) && w.app.tool.failed.insert(key) { if kind == .Thumb { w.app.tool.hang() } else { w.app.tool.hang_album() } } }
+                .Stand => { if l.later > 0 { l.later -= 1 }; let p = key.split("|"); let _ = l.flying.remove(if p[1].starts_with("ground") { "ground" } else { p[0] }); let _ = w.app.tool.failed.insert(p[1].clone()) }
+                .Size => { if l.soon > 0 { l.soon -= 1 }; w.app.tool.sizes.insert(key,1.6) }
+                .Saved => { if l.saves > 0 { l.saves -= 1 }; w.app.tool.unsaved(key,why) }
+            }
+            w.changed()
+        }
+    }
+}
+fn Live.picture(mut l: Live, mut w: auto.look.Opened<Auto>, key: str, pixels: [u8], pw: u64, ph: u64) needs { ui.WindowHost } {
+    let id = w.sh.replace_image(w.app.tool.picture_of(key),pixels,pw,ph); w.app.tool.pictures.insert(key.clone(),id); l.used.insert(key.clone(),l.round_no); l.painted = true
+}
+/// The picture that is looked at. The last one goes when the next is there.
+fn Live.large(mut l: Live, mut w: auto.look.Opened<Auto>, key: str, pixels: [u8], pw: u64, ph: u64, full: (u64,u64)) needs { ui.WindowHost } {
+    let id = key[4..].clone(); if id != w.app.tool.large_id() { let _ = l.asked.remove("t $key"); return }
+    l.picture(mut w,key,pixels,pw,ph); l.wide = pw; w.app.tool.album.size.insert(id.clone(),full); w.app.tool.album.shown = id; let old: Vec<str> = []; for k in w.app.tool.pictures.keys() { if k.starts_with("big ") && k != key { old.push(k.clone()) } }
+    for k in old { w.sh.release_image(w.app.tool.picture_of(k)); let _ = w.app.tool.pictures.remove(k); let _ = l.asked.remove("t $k") }; w.changed()
+}
+fn Live.load(mut l: Live, mut w: auto.look.Opened<Auto>, key: str, move file: automodel.MeshFile, move facts: Facts) needs { auto.stage.Card } {
+    let textures: Vec<u32> = []
+    let mesh = try { automodel.upload_mesh(move file,mut textures)? } catch { _ => { for x in textures { auto.stage.Card.drop_texture(x) }; let _ = w.app.tool.failed.insert(key.clone()); return } }
+    w.app.tool.round += 1; let used = w.app.tool.round
+    w.app.tool.loads.push(Loaded { key: key.clone(), mesh: mesh.id, bounds: mesh.bounds, textures, facts, used }); w.app.tool.hold_mesh(move mesh,false)
+    while w.app.tool.loads.len() > LOADS {
+        let .Some(i) = w.app.tool.least_used(key) else { break }; drop_load(mut w.app.tool,i)
+    }
+}
+/// The clipboard, the system's own dialogs, and files that are dropped on the window.
+fn Live.outside(mut l: Live, mut w: auto.look.Opened<Auto>) needs { ui.WindowHost, auto.desktop.Desktop } {
+    if w.app.tool.clip != "" { let s = std.mem.replace(mut w.app.tool.clip,""); if !l.off && !auto.desktop.copy(w.sh,s) { w.app.tool.trouble = "The clipboard can’t be used. This is what to paste: $s" } }
+    let drag = std.mem.replace(mut w.app.tool.album.drag,[]); if drag.len() > 0 && !l.off && !auto.desktop.send_many(w.sh,drag) { w.app.look.tell("These can’t be carried out of the window here. “Save as…” does the same.","",0); w.changed() }
+    let got: Vec<str> = []; let want = w.app.tool.choosing; w.app.tool.choosing = .None; let answers = want
+    let room: Vec<u8> = Vec.filled(16384,0u8)
+    if want != .None && l.chooses == .None {
+        if (if want == .Library { auto.desktop.choose_folder() } else if want == .Copy { auto.desktop.choose(true,(w.app.tool.album.keep ?? ("","")).1) } else { auto.desktop.choose(false,"") }) { l.chooses = want } else { w.app.tool.trouble = "This computer offers no dialog to choose a file. Drop the file on this window instead." }
+    }
+    answers = .None
+    if l.chooses != .None {
+        match auto.desktop.poll(mut room) { .Waiting => w.app.look.again(60), .Path(p) => { got.push(p); answers = l.chooses; l.chooses = .None }, .Cancelled => l.chooses = .None, .Failed => { l.chooses = .None; w.app.tool.trouble = "The dialog to choose a file failed. Drop the file on this window instead." } }
+    } else {
+        got = auto.desktop.receive_many(w.sh); let n = if auto.desktop.file_over(w.sh) { std.num.max<i32>(0,auto.desktop.files_over(w.sh)).to_i64() } else { -1 }
+        if n >= 0 || w.app.tool.over >= 0 { let was = w.app.tool.over; w.app.tool.held_over(mut w.app.look,n); if n != was { w.changed() }; if n >= 0 { w.app.look.again(200) } }
+    }
+    if got.len() == 0 { return }
+    if answers == .Copy { if w.app.tool.album.keep is .Some((from,_)) { let from = from.clone(); w.app.tool.jobs.push(.Copy { key: "save as", path: from, to: got[0].clone() }) } }
+    else if answers == .Library { let q = automodel.object(); automodel.put(mut q,"from",automodel.text(got[0])); automodel.put(mut q,"chosen",.Bool(true)); let _ = w.app.tool.ask("#old",q) }
+    else { let onto = if answers != .Models && w.app.tool.place == REVIEW { w.app.tool.model.clone() } else { "" }; w.app.tool.bring(mut w.app.look,got,onto) }
+    w.changed()
+}
+/// The loaded model that was looked at longest ago, but for those that show and `key`.
+fn Auto.least_used(t: Auto, key: str) -> Option<u64> {
+    let worst: Option<u64> = .None
+    for i in 0..t.loads.len() { let x = t.loads[i]; if x.key == t.shown || x.key == t.beside || x.key == key { continue }; if worst is .Some(j) { if x.used < t.loads[j].used { worst = .Some(i) } } else { worst = .Some(i) } }
+    worst
+}
+fn drop_load(mut t: Auto, n: u64) needs { auto.stage.Card } {
+    let x = t.loads[n].clone(); auto.stage.Card.drop_mesh(x.mesh); for id in x.textures { auto.stage.Card.drop_texture(id) }
+    t.lose_mesh(x.mesh); t.loads.retain { y => y.key != x.key }; t.reels.retain { y => y.key != x.key }
+}
+fn Live.put_prop(mut l: Live, mut w: auto.look.Opened<Auto>, key: str, move file: automodel.MeshFile, facts: Facts) needs { auto.stage.Card } {
+    let like = ""; for q in w.app.tool.world.want { if q.key == key { like = q.like.clone() } }; if like == "" { for q in w.app.tool.copies.flying { if q.want.key == key { like = q.want.like.clone() } } }; w.changed(); let _ = l
+    let textures: Vec<u32> = []; if w.app.tool.prop(key) is .Some(_) { return }
+    let mesh = try { automodel.upload_mesh(move file,mut textures)? } catch { _ => { for x in textures { auto.stage.Card.drop_texture(x) }; let _ = w.app.tool.failed.insert(key.clone()); return } }
+    w.app.tool.props.push(Prop { key: key.clone(), like, mesh: mesh.id, bounds: mesh.bounds, textures, spots: facts.spots.clone(), parts: facts.parts.clone() }); w.app.tool.hold_mesh(move mesh,true); w.app.tool.world.stale = true
+}
+/// Asks for the meshes the scene still needs.
+fn Live.fetch(mut l: Live, t: Auto, later: std.sync.Channel<Job>) {
+    if !t.on_set || !l.card { return }
+    for q in t.wants_actors() { if !l.asked.insert("a ${q.key}") { continue }; l.later += 1; let _ = later.send(.Actor { key: q.key.clone(), want: q.clone() }) }
+    for q in t.world.want { if l.later+l.files.len() >= 8 { return }; if t.prop(q.key) is .Some(_) || t.failed.contains(q.key) || !l.asked.insert("p ${q.key}") { continue }; l.later += 1; let _ = later.send(.Prop { key: q.key.clone(), want: q.clone() }) }
+}
+/// Scene's own round: what arrived is put up, and what the hand did a moment ago is kept.
+fn Live.scene(mut l: Live, mut w: auto.look.Opened<Auto>, later: std.sync.Channel<Job>) needs { automodel.Host } {
+    let bright = w.app.tool.place == SCENE && w.app.tool.world.id != "" || w.app.tool.large() is .Some(_) && w.app.tool.page.leaves_of != w.app.tool.album.open; if w.app.look.on_picture != bright { w.app.look.on_picture = bright; w.changed() }
+    if !l.ready || !w.app.tool.on_set || w.app.tool.world.id == "" { return }
+    l.fetch(w.app.tool,later); let k = w.app.look.clone()
+    if w.app.tool.world.due && land(mut w.app.tool) { w.app.tool.world.stale = true; if w.app.tool.world.open { w.app.tool.light_up() }; w.changed() }
+    if l.tries(mut w.app.tool,later) { still_moving(mut w) }
+    let first = !w.app.tool.world.open
+    if w.app.tool.missing() == 0 {
+        if first || w.app.tool.world.eye is .Some(_) {
+            // Review's stage has the same place: until the panel is laid out, this rectangle is still the old one
+            let room = w.place(auto.look.work().child("stage")) ?? ui.Rect.new(0.0,0.0,0.0,0.0)
+            if std.f32.abs(room.w-k.work_wide(w.app.tool.side != 0)) > 1.0 { w.changed(); w.app.look.again(1); return }
+            w.app.tool.stage.stands(k,room); w.app.tool.show_world(k); w.changed()
+        }
+        if w.app.tool.place_added() { w.changed() }
+        prune(mut w.app.tool)
+    }
+    if w.app.tool.world.open && w.app.tool.world.stale && !w.app.tool.stage.grip.held && w.app.tool.world.loose == "" { w.app.tool.stand(); w.changed() }
+    if w.app.tool.world.loose != "" { if k.now >= w.app.tool.world.loose_until && !k.held { w.app.tool.settle_loose(); w.changed() } else { w.app.look.again(60) } }
+    if w.app.tool.copies.dye.clone() is .Some(d) { if !d.held { if k.now >= d.until { w.app.tool.keep_dye(); w.changed() } else { w.app.look.again(60) } } }
+    if w.app.tool.turning.clone() is .Some(s) { if s.typed is .Some(_) { if k.now >= s.until { w.app.tool.keep_knob(); w.changed() } else { w.app.look.again(60) } } }
+    if w.app.tool.said != "" { let s = std.mem.replace(mut w.app.tool.said,""); w.app.look.tell(s,"",0); w.changed() }
+}
+/// The floor, the terrain, the water and the sky's picture. True when they are others now.
+fn land(mut t: Auto) -> bool needs { automodel.Host } {
+    t.world.due = false; let floor = automodel.field(t.world.look,"floor"); let sky = automodel.field(t.world.look,"sky"); let there = automodel.find_by(automodel.rows(t.pack.raw,"skies"),"id",automodel.string(sky,"id")) is .Some(_); let key = "${t.world.id} $floor ${t.world.terrain} ${t.world.water} $sky $there";        // a sky that was put back comes after the scene that wants it if key == t.world.land_key { return false }
+    for id in t.grounds { auto.stage.Card.drop_mesh(id); t.lose_mesh(id) }; t.grounds.clear(); t.world.land.clear(); t.world.land_key = key
+    let l: Vec<auto.stage.Mesh> = []
+    try {
+        if !t.world.terrain.is_null() { l.push(automodel.land_mesh(t.world.terrain,false)?) }
+        let show = automodel.string(floor,"show","none"); let at = at3(t.world.camera,"target")
+        if show != "none" { l.push(automodel.draw_floor(auto.stage.Bounds { lo: at, hi: at },automodel.scene_color(floor,"color",0xdfe2e6),t.world.low)?) }
+    } catch { _ => () }
+    Vec.drain_with(move l) { move m => { t.grounds.push(m.id); t.world.land.push(auto.stage.Item { mesh: m.id, place: auto.stage.still() }); t.hold_mesh(move m,true) } }
+    if t.sky_map != 0 { auto.stage.Card.drop_sky(t.sky_map-1); t.sky_map = 0 }; t.world.around = auto.stage.Around {}; t.world.backdrop = false
+    if !sky.is_null() { let d = automodel.ViewData { look: t.world.look.clone() }; try { automodel.environment_map(mut d,t.pack.folder,t.pack.raw,sky)? } catch { _ => () }; t.sky_map = d.around.id; t.world.around = d.around; t.world.backdrop = d.backdrop }
+    true
+}
+/// Meshes that no scene in sight needs go when there are many, and old versions once the new one stands there.
+fn prune(mut t: Auto) needs { auto.stage.Card } {
+    if t.world.stale || !t.world.open || t.stage.grip.held { return }
+    let want = Set.new<str>(); let kin = Set.new<str>(); for q in t.world.want { let _ = want.insert(q.key.clone()); let _ = kin.insert(q.like.clone()) }
+    // a colour that was only tried goes, and one that was kept is like any other
+    let tried = false; for i in 0..t.props.len() { if t.props[i].like.ends_with(TRIAL) { tried = true; for q in t.world.want { if q.key == t.props[i].key { t.props[i].like = q.like.clone() } } } }
+    let worn = Set.new<str>(); if tried { for x in t.world.things { let _ = worn.insert(x.mesh.clone()) }; for q in t.copies.flying { let _ = worn.insert(q.want.key.clone()) } }
+    let many = t.props.len() > want.len()+PROPS; let gone: Vec<Prop> = []; for p in t.props { if !want.contains(p.key) && (many || kin.contains(p.like) || p.like.ends_with(TRIAL)) && !worn.contains(p.key) { gone.push(p.clone()) } }
+    if gone.len() == 0 { return }
+    let ids = Set.new<str>(); for p in gone { let _ = ids.insert(p.key.clone()); auto.stage.Card.drop_mesh(p.mesh); for x in p.textures { auto.stage.Card.drop_texture(x) }; t.lose_mesh(p.mesh) }
+    t.props.retain { p => !ids.contains(p.key) }
+}
+/// Puts one that is read on the stage of Review.
+fn Auto.put_up(mut t: Auto, i: u64) {
+    let x = t.loads[i].clone(); t.round += 1; t.loads[i].used = t.round; let light = auto.stage.studio(x.bounds)
+    t.stage.set.items = [auto.stage.Item { mesh: x.mesh, place: auto.stage.still() }]
+    if t.shown_model == t.model { t.stage.light = light; t.stage.bounds = x.bounds; t.stage.changed() } else { t.stage.aim_at(x.bounds,light,t.shown_model != "") }
+    t.shown = x.key.clone(); t.shown_model = t.model.clone()
+}
+/// Puts the version on the stage that should be there, and asks for it when it isn't read yet.
+fn Live.staged(mut l: Live, mut t: Auto, now: u64, soon: std.sync.Channel<Job>) -> bool {
+    if t.place != REVIEW || t.model == "" { return false }
+    let want = t.version_id(); let changed = false; let list = t.now().versions
+    if t.flipped && list.len() > 1 { want = list[std.num.min<u64>(t.flips_to(),list.len()-1)].id.clone() }
+    if want != "" && t.shown != want {
+        if t.loaded(want) is .Some(i) {
+            t.put_up(i); changed = true
+        } else {
+            l.need(mut t,want,soon)
+            // the old one stays until it would tell a lie
+            if t.shown != "" && t.stage.set.items.len() > 0 && (now > t.since+90000000 || t.failed.contains(want)) { t.stage.set.items = []; t.stage.changed(); changed = true }
+        }
+    }
+    if t.shown == want { if t.look_from is .Some(c) { t.stage.look_from(c); t.look_from = .None; changed = true } }
+    if t.with is .Some(n) { if n < list.len() {
+        let id = list[n].id.clone()
+        if t.beside != id { if t.loaded(id) is .Some(i) { t.round += 1; t.loads[i].used = t.round; t.other.set.items = [auto.stage.Item { mesh: t.loads[i].mesh, place: auto.stage.still() }]; t.other.changed(); t.beside = id; changed = true } else { l.need(mut t,id,soon) } }
+    } }
+    if t.shown == want { t.ahead(mut l,soon) }
+    changed
+}
+fn Live.need(mut l: Live, mut t: Auto, version: str, soon: std.sync.Channel<Job>) {
+    if t.failed.contains(version) || !l.card || !l.asked.insert("m $version") { return }
+    l.soon += 1; let model = ""; for m in t.pack.models { for v in m.versions { if v.id == version { model = m.id.clone() } } }
+    let _ = soon.send(.Model { key: version.clone(), path: t.pack.file(model,version) })
+}
+/// The ones a person will likely look at next, one at a time.
+fn Auto.ahead(mut t: Auto, mut l: Live, soon: std.sync.Channel<Job>) {
+    if l.soon > 0 { return }
+    // what just came for this model, and the other side of what is open, are there when they are asked for
+    let v = t.now().versions; let first: Vec<str> = []; if v.len() > 0 { first.push(v[v.len()-1].id.clone()) }; if t.open != "" && v.len() > 1 { first.push(v[std.num.min<u64>(t.flips_to(),v.len()-1)].id.clone()) }
+    for q in first { if t.loaded(q) is .None && !t.failed.contains(q) { l.need(mut t,q,soon); return } }
+    let .Some(i) = t.in_queue() else { return }
+    for d in [1i64,2,-1] { let j = i.to_i64()+d; if j < 0 || j >= t.queue.len().to_i64() { continue }; if t.pack.model(t.queue[j.to_u64()]) is .Some(n) { let m = t.pack.models[n].clone(); if m.versions.len() == 0 { continue }; let v = m.versions[m.current].id.clone(); if t.loaded(v) is .None && !t.failed.contains(v) { l.need(mut t,v,soon); return } } }
+}
+/// Hang what was said about this version, once its model stands there.
+fn Live.hung(mut l: Live, mut t: Auto, soon: std.sync.Channel<Job>) -> bool {
+    let changed = false; if t.on_set { if !t.world.open || t.world.eye is .Some(_) { return false } } else if t.place != REVIEW || t.shown == "" || t.shown != t.version_id() || t.stage.set.items.len() == 0 { return false }
+    for r in t.on_stage() {
+        if t.hung.contains(r.id) || !(r.camera is .Object { keys: _, values: _ }) { continue }
+        if t.sizes.get_cloned(r.id) is .Some(s) { t.rehang(r,s); changed = true }
+        else if !r.picture { t.rehang(r,1.6); changed = true }
+        else if l.asked.insert("s ${r.id}") { l.soon += 1; let _ = soon.send(.Size { key: r.id.clone(), path: "${t.pack.folder}/remarks/${r.id}.png" }) }
+    }
+    changed
+}
+/// Which small pictures are wanted: those in sight first.
+fn Live.wanted(mut l: Live, t: Auto, k: auto.look.Look, later: std.sync.Channel<Job>) {
+    let ids: Vec<(str,Job)> = []; let home = t.home.clone()
+    if t.place == PACKS {
+        let all: Vec<u64> = []; for no in t.shelf.visible(k,shelf_id(),2) { if t.pack_at(no) is .Some(i) { all.push(i) } }; for i in t.faces() { if !all.contains(i) { all.push(i) } }
+        for n in all {
+            let p = t.listed[n]; let key = "pack ${p.id}"; l.used.insert(key.clone(),l.round_no); let folder = "${t.library}/packs/${p.id}"
+            if p.cover != "" { ids.push((key.clone(),.Cover { key, path: p.picture_in(folder), made: "$home/pictures/${p.cover}-$LARGE_THUMB.png", side: LARGE_THUMB })) }
+            else if p.version != "" { ids.push((key.clone(),.Thumb { key, path: p.picture_in(folder), made: "$home/pictures/${p.version}-$LARGE_THUMB.png", side: LARGE_THUMB })) }
+        }
+    } else if t.on_album() {
+        if t.large() is .Some(n) {
+            let s = t.album.all[n]; let whole = t.large_id(); let key = "big $whole"; if !s.drawn() { if t.page.leaves_of != s.id && !t.failed.contains(key) && l.asked.insert("t $key") { l.later += 1; let _ = later.send(.Read { key, path: s.file.replace("source.md","text.json") }) }; return }; let file = s.look(t.page.leaf); let (rw,rh) = t.large_room(k); let tw = std.num.max<f32>(1.0,rw*k.scale).to_u64(); let th = std.num.max<f32>(1.0,rh*k.scale).to_u64(); l.used.insert(key.clone(),l.round_no)
+            // the window grew: the smaller one won’t do any more
+            if t.album.shown == whole && t.album.size.get_cloned(whole) is .Some((pw,ph)) { let (fw,_) = fitted_in(rw,rh,pw,ph); if l.wide < std.num.min<u64>(pw,(fw*k.scale).to_u64()) { l.wide = std.u64.MAX; let _ = l.asked.remove("t $key"); if l.asked.insert("t $key") { l.later += 1; let _ = later.send(.Whole { key: key.clone(), path: file.clone(), w: tw, h: th }) } } }
+            ids.push((key.clone(),.Whole { key, path: file, w: tw, h: th }))
+        } else if !t.hangs() {
+            if l.off || l.ready { l.hang_tiles(t,k,later) }
+            for n in t.looked_at() { let s = t.album.all[n]; let key = "page ${s.id}"; l.used.insert(key.clone(),l.round_no); ids.push((key.clone(),.Cover { key, path: s.file.clone(), made: "$home/pictures/${s.id}-whole.png", whole: true })) }
+            for n in t.leads_seen(k) { let m = t.pack.models[n]; let v = m.versions[m.current].id.clone(); l.used.insert(v.clone(),l.round_no); ids.push((v.clone(),.Thumb { key: v.clone(), path: t.pack.file(m.id,v), made: "$home/pictures/$v.png" })) }
+        } else { for n in t.album.wall.visible(k,album_id(),2) { let s = t.album.all[n]; if s.outside() || !s.drawn() { continue }; let key = "still ${s.id}"; l.used.insert(key.clone(),l.round_no); ids.push((key.clone(),.Cover { key, path: s.look(0), made: "$home/pictures/${s.id}-fit.png", fit: true })) } }
+    } else {
+        let want: Vec<(str,str)> = []
+        if t.place == SCENE { if t.side == ADD { let c: u64 = std.num.max<u64>(1,(k.panel/90.0).to_u64()); let a = std.num.max<f32>(0.0,(k.scroll_of(minis_id())/88.0).floor()-1.0).to_u64()*c; for i in a..std.num.min<u64>(t.minis.len(),a+((k.h/88.0).to_u64()+3)*c) { let m = t.pack.models[t.minis[i]]; want.push((m.id.clone(),m.versions[m.current].id.clone())) } } }
+        else if t.place == MODELS { for n in t.wall.visible(k,wall_id(),2) { let m = t.pack.models[n]; if m.versions.len() > 0 { want.push((m.id.clone(),m.versions[m.current].id.clone())) } } }
+        else if t.panel == VERSIONS || t.failed.contains(t.version_id()) { let m = t.now(); for v in m.versions { want.push((m.id.clone(),v.id.clone())) } }
+        if t.place == REVIEW && t.panel == REFS { for s in t.sheets(t.model) { let key = "still ${s.id}"; l.used.insert(key.clone(),l.round_no); ids.push((key.clone(),.Cover { key, path: s.file.clone(), made: "$home/pictures/${s.id}-fit.png", fit: true })) } }
+        if k.finding && k.text.trim() != "" { let n: u64 = 0; for f in t.find(k.text) { if f.id == SET && n < 14 { let m = t.pack.models[f.n]; n += 1; if m.versions.len() > 0 { want.push((m.id.clone(),m.versions[m.current].id.clone())) } } } }
+        for (m,v) in want { l.used.insert(v.clone(),l.round_no); ids.push((v.clone(),.Thumb { key: v.clone(), path: t.pack.file(m,v), made: "$home/pictures/$v.png" })) }
+    }
+    for (key,j) in ids {
+        if l.later+l.files.len() >= 8 { return }
+        if t.pictures.contains(key) || !l.asked.insert("t $key") { continue }
+        l.asks(j,later)
+    }
+}
+fn Live.asks(mut l: Live, j: Job, later: std.sync.Channel<Job>) { if j is .Thumb { key, made, .. } { l.made.insert(key.clone(),made.clone()) }; l.later += 1; let _ = later.send(j.clone()) }
+/// How large a small picture is made: its key says so when it is a larger one.
+fn side_in(key: str) -> u64 { let l = key.split("@"); if l.len() == 2 { if l[1] == "512" { 512 } else { 1024 } } else if key.starts_with("pack ") { LARGE_THUMB } else { THUMB } }
+/// The wall that shows hangs as its size says, and gets larger pictures where the small ones would blur.
+fn Live.walls(mut l: Live, mut w: auto.look.Opened<Auto>, later: std.sync.Channel<Job>) needs { ui.WindowHost } {
+    let want: Vec<(str,u32,Job)> = []; let seen: Vec<str> = []; let home = w.app.tool.home.clone()
+    if w.app.tool.place == MODELS {
+        let at = w.place(wall_id()); if w.app.tool.wall.tick(mut w.app.look,wall_id(),at) { w.changed() }; w.app.tool.one_size(false)
+        for n in w.app.tool.wall.visible(w.app.look,wall_id()) { let m = w.app.tool.pack.models[n]; if m.versions.len() > 0 { seen.push(m.versions[m.current].id.clone()) } }
+        for (n,wide) in w.app.tool.wall.wants(w.app.look,wall_id()) { let m = w.app.tool.pack.models[n]; if m.versions.len() == 0 { continue }; let v = m.versions[m.current].id.clone(); want.push((v.clone(),wide,.Thumb { key: v.clone(), path: w.app.tool.pack.file(m.id,v), made: "$home/pictures/$v" })) }
+    } else if w.app.tool.on_album() {
+        let at = w.place(album_id()); if w.app.tool.album.wall.tick(mut w.app.look,album_id(),at) { w.changed() }; w.app.tool.one_size(true)
+        for n in w.app.tool.album.wall.visible(w.app.look,album_id()) { seen.push("still ${w.app.tool.album.all[n].id}") }
+        for (n,wide) in w.app.tool.album.wall.wants(w.app.look,album_id()) { let s = w.app.tool.album.all[n]; if s.outside() || !s.drawn() { continue }; want.push(("still ${s.id}",wide,.Cover { key: "still ${s.id}", path: s.look(0), made: "$home/pictures/${s.id}-fit", fit: true })) }
+    } else if w.app.tool.place == PACKS {
+        let at = w.place(racks_id()); if w.app.tool.rack.list.tick(mut w.app.look,racks_id(),at) { w.changed() }
+        let at = w.place(shelf_id()); let was = (w.app.tool.shelf.w,w.app.tool.shelf.h); let news = w.app.tool.shelf.tick(mut w.app.look,shelf_id(),at)
+        // as wide as the window is now they simply stand there
+        if was != (w.app.tool.shelf.w,w.app.tool.shelf.h) { w.app.tool.fill_shelf(); w.app.tool.shelf.shown = w.app.tool.shelf.size; news = true }; if news { w.changed() }
+        for n in w.app.tool.shelf.visible(w.app.look,shelf_id()) { if w.app.tool.pack_at(n) is .Some(i) { seen.push("pack ${w.app.tool.listed[i].id}") } }
+        for (n,wide) in w.app.tool.shelf.wants(w.app.look,shelf_id()) {
+            let .Some(i) = w.app.tool.pack_at(n) else { continue }; let p = w.app.tool.listed[i]; let key = "pack ${p.id}"; let folder = "${w.app.tool.library}/packs/${p.id}"
+            if p.cover != "" { want.push((key.clone(),wide,.Cover { key, path: p.picture_in(folder), made: "$home/pictures/${p.cover}" })) }
+            else if p.version != "" { want.push((key.clone(),wide,.Thumb { key, path: p.picture_in(folder), made: "$home/pictures/${p.version}" })) }
+        }
+    } else { return }
+    for key in seen { if w.app.tool.sharp.get_cloned(key) is .Some((side,_)) { l.used.insert("$key@$side",l.round_no) } }
+    for (key,wide,j) in want {
+        if wide.to_u64() <= side_in(key) { if w.app.tool.sharp.remove(key) is .Some(_) { l.painted = true }; continue }
+        let side: u64 = if wide <= 512 { 512 } else { 1024 }; let name = "$key@$side"
+        if w.app.tool.pictures.contains(name) { w.app.tool.sharp.insert(key.clone(),(side,wide)); l.painted = true; continue }
+        if l.later+l.files.len() >= 8 { return }; if !l.asked.insert("t $name") { continue }
+        l.asks(match j { .Thumb { path, made, .. } => .Thumb { key: name, path: path.clone(), made: "$made-$side.png", side }, .Cover { path, made, fit, .. } => .Cover { key: name, path: path.clone(), made: "$made-$side.png", side, fit }, _ => return },later)
+    }
+}
+/// The pictures of the page, each in as many dots as its place has.
+fn Live.hang_tiles(mut l: Live, t: Auto, k: auto.look.Look, later: std.sync.Channel<Job>) {
+    for q in t.hung_refs(t.board(k)) {
+        let s = t.album.all[q.n]; let key = "tile ${s.id}"; l.used.insert(key.clone(),l.round_no); let w = std.f32.round(q.w*k.scale).to_u64(); let h = std.f32.round(q.h*k.scale).to_u64(); let made = "$w $h ${q.cover}"
+        if w == 0 || h == 0 || !s.drawn() || t.failed.contains(key) || t.pictures.contains(key) && l.drawn.get_cloned(key) == .Some(made.clone()) || l.later >= 8 || !l.asked.insert("f $key") { continue }
+        l.drawn.insert(key.clone(),made); l.later += 1; let _ = later.send(.Tile { key, path: s.look(0), w, h, cover: q.cover, round: if q.cover { auto.look.corner.TOOL*k.scale } else { 0.0 } })
+    }
+}
+fn whole(x: f32, by: f32) -> u64 { std.num.max<u64>(1,std.f32.round(x*by).to_u64()) }
+/// What the page paints for itself: the light behind the models, and the fields a colour is mixed in.
+fn Live.page_art(mut l: Live, mut w: auto.look.Opened<Auto>) needs { ui.WindowHost } {
+    if !w.app.tool.shows_group() { return }; let k = w.app.look.clone(); let b = w.app.tool.board(k); let all: Vec<(str,u64,u64,str)> = [("glow",whole(b.w,0.25),whole(b.h,0.25),"")]; let round = auto.look.corner.TOOL*k.scale
+    if w.app.tool.colors_now().len() == 0 { all.push(("ramp",whole(b.room,k.scale),whole(b.chip,k.scale),"")) }
+    for (key,pw,ph,of) in all {
+        l.used.insert(key.clone(),l.round_no); let made = "$pw $ph $of"; if w.app.tool.pictures.contains(key) && l.drawn.get_cloned(key) == .Some(made.clone()) { continue }; l.drawn.insert(key.clone(),made)
+        let px = match key { "glow" => glow_picture(pw,ph), _ => ramp_picture(pw,ph) }; if key != "glow" { cut_corners(mut px,pw,ph,round) }; l.picture(mut w,key,px,pw,ph); w.changed()
+    }
+}
+/// Looks which models move as soon as a pack is open: the wall says it.
+fn Live.count_clips(mut l: Live, t: Auto, soon: std.sync.Channel<Job>) { if l.clips { return }; let all = t.clips_unread(); if all.len() > 0 { l.clips = true; let _ = soon.send(.Clips { all }) } }
+/// Looks through the approved models for their colours, a few at a time and only when nothing else is to do.
+fn Live.count_dyes(mut l: Live, mut t: Auto, later: std.sync.Channel<Job>) {
+    if !t.shows_group() { return }; t.count_uses(); if l.counts || l.later > 0 { return }; let all = t.not_seen(); if all.len() == 0 { return }
+    let some: Vec<(str,str)> = []; for i in 0..std.num.min<u64>(DYES_AT_ONCE,all.len()) { some.push(all[i].clone()) }; l.counts = true; l.later += 1; let _ = later.send(.Dyes { all: some })
+}
+/// Draw small pictures while there is time left before the next one of the window.
+fn Live.draws(mut l: Live, mut w: auto.look.Opened<Auto>, saves: std.sync.Channel<Job>) needs { auto.stage.Card, ui.WindowHost } {
+    if w.app.look.held && !l.off || !l.ready { return }
+    let began = std.perf.now_ns()
+    let files = std.mem.replace(mut l.files,[]); files.reverse()
+    while files.len() > 0 {
+        if !l.off && std.perf.now_ns() > began+5000000 { files.reverse(); l.files = move files; return }
+        let (key,file) = files.pop() ?? break; let textures: Vec<u32> = []; let dots = side_in(key); let side = dots.to_f32(); let made = l.made.remove(key) ?? "${w.app.tool.home}/pictures/$key.png"
+        if !l.card { continue }
+        let mesh = try { automodel.upload_mesh(move file,mut textures)? } catch { _ => { for x in textures { auto.stage.Card.drop_texture(x) }; continue } }
+        let none = auto.stage.Pads { top: 0.0, bottom: 0.0 }; let cam = auto.stage.fit(mesh.points,mesh.bounds,auto.stage.Side.Corner.dir(),side,side,none,SMALL_ROOM); let lens = auto.stage.Lens { cam, w: side, h: side, pads: none, radius: mesh.bounds.radius() }
+        let px = auto.stage.picture(lens,auto.stage.Light { behind: .Nothing, ..auto.stage.studio(mesh.bounds) },auto.stage.Set { items: [auto.stage.Item { mesh: mesh.id, place: auto.stage.still() }] },auto.stage.Look { bare: true })
+        auto.stage.Card.drop_mesh(mesh.id); for x in textures { auto.stage.Card.drop_texture(x) }
+        w.app.tool.stage.changed() // the card's one shadow is now this picture's
+        if px is .Some(p) {
+            l.picture(mut w,key,p,dots,dots)
+            l.saves += 1; let _ = saves.send(.Picture { key: "thumb $key", path: made, w: dots, h: dots, pixels: p })
+        }
+    }
+}
+/// The pictures that go with remarks. The version may have left the stage since: it waits until it is read again.
+fn Live.prints(mut l: Live, mut t: Auto, soon: std.sync.Channel<Job>, saves: std.sync.Channel<Job>) needs { auto.stage.Card } {
+    if !l.ready { return }; let left: Vec<Print> = []
+    for p in std.mem.replace(mut t.prints,[]) {
+        if p.scene is .Some((set,light,look)) {
+            if !l.card { t.sightless(p.key); continue }
+            let px = auto.stage.picture(p.lens,light,set,look); t.stage.changed(); let .Some(q) = px else { t.unpictured(p.key); continue }
+            l.saves += 1; let _ = saves.send(.Picture { key: p.key.clone(), path: p.path.clone(), w: p.lens.w.to_u64(), h: p.lens.h.to_u64(), pixels: q, marked: .Some((p.lens,p.marks.clone())) }); continue
+        }
+        let .Some(i) = t.loaded(p.version) else { if t.failed.contains(p.version) || !l.card { t.sightless(p.key) } else { l.need(mut t,p.version,soon); left.push(p.clone()) }; continue }
+        let x = t.loads[i]; let light = auto.stage.studio(x.bounds)
+        let .Some(px) = auto.stage.picture(p.lens,light,auto.stage.Set { items: [auto.stage.Item { mesh: x.mesh, place: auto.stage.still() }] }) else { t.unpictured(p.key); continue }
+        t.stage.changed()
+        l.saves += 1; let _ = saves.send(.Picture { key: p.key.clone(), path: p.path.clone(), w: p.lens.w.to_u64(), h: p.lens.h.to_u64(), pixels: px, marked: .Some((p.lens,p.marks.clone())) })
+    }
+    for p in t.prints { left.push(p.clone()) }; t.prints = move left
+}
+/// A picture of the scene, as large as was asked for and without what only the window shows.
+fn Live.takes(mut l: Live, mut w: auto.look.Opened<Auto>) {
+    let .Some((pw,ph)) = w.app.tool.album.take else { return }; if !w.app.tool.world.open || w.app.tool.world.stale { return }; let _ = l
+    w.app.tool.album.take = .None; let s = w.app.tool.stage; let lens = s.lens(); lens.fov = s.fov; lens.tall = s.tall; lens.pads = auto.stage.Pads { top: 0.0, bottom: 0.0 }; lens.far = 500.0; if pw == 0 { lens.w = std.f32.round(s.w*s.scale); lens.h = std.f32.round(s.h*s.scale) } else { lens.w = pw.to_f32(); lens.h = ph.to_f32() }
+    let shot = ""; if w.app.tool.album.through && !w.app.tool.shot().is_null() { shot = w.app.tool.world.shot.clone(); let c = automodel.field(w.app.tool.shot(),"camera"); lens.cam = auto.stage.Camera { eye: at3(c,"position"), at: at3(c,"target") }; lens.fov = automodel.decimal(c,"fov",36.0).to_f32(); lens.tall = automodel.decimal(c,"viewHeight").to_f32() }
+    let path = "${w.app.tool.home}/taken/${w.app.tool.next_id()}.png"; let (name,id) = (w.app.tool.world.name.clone(),w.app.tool.world.id.clone())
+    w.app.tool.prints.push(Print { key: "take $path", path: path.clone(), version: "", lens, scene: .Some((w.app.tool.stage.set.clone(),w.app.tool.stage.light,w.app.tool.stage.look)) }); w.app.tool.took(path,name,id,shot)
+    w.app.tool.bare = false; w.app.tool.lamps_shown(); w.changed()
+}
+/// Pictures nobody looks at go when there are many.
+fn Live.sweep(mut l: Live, mut w: auto.look.Opened<Auto>) needs { ui.WindowHost } {
+    // the larger ones weigh much: only those that were looked at last stay
+    let large: Vec<(u64,str)> = []; for k in w.app.tool.pictures.keys() { if k.contains("@") { let u = l.used.get_cloned(k) ?? 0; if u < l.round_no { large.push((u,k.clone())) } } }
+    if large.len() > SHARP { large.sort_by { a, b => a.0.cmp(b.0) }; for i in 0..large.len()-SHARP { let k = large[i].1.clone(); w.sh.release_image(w.app.tool.picture_of(k)); let _ = w.app.tool.pictures.remove(k); let _ = l.asked.remove("t $k"); let key = k.split("@")[0].clone(); if w.app.tool.sharp.get_cloned(key) is .Some((side,_)) { if k == "$key@$side" { let _ = w.app.tool.sharp.remove(key) } } }; l.painted = true }
+    if w.app.tool.pictures.len() <= IMAGES { return }
+    let old: Vec<(u64,str)> = []; for k in w.app.tool.pictures.keys() { let u = l.used.get_cloned(k) ?? 0; if u < l.round_no { old.push((u,k.clone())) } }
+    old.sort_by { a, b => a.0.cmp(b.0) }; let many = w.app.tool.pictures.len()-IMAGES*3/4
+    for i in 0..old.len() { if i >= many { break }; let k = old[i].1.clone(); w.sh.release_image(w.app.tool.picture_of(k)); let _ = w.app.tool.pictures.remove(k); let _ = l.asked.remove("t $k"); if k == "group" { w.app.tool.group.made = "" } }
+    l.painted = true
+}
+/// Something is still moving: the next picture is wanted at once, and the screen sets the pace. Without `again` the window
+/// sleeps until something wakes it.
+fn still_moving(mut w: auto.look.Opened<Auto>) { w.changed(); w.app.look.again(1) }
+fn Live.round(mut l: Live, mut w: auto.look.Opened<Auto>, calls: std.sync.Channel<Call>, long: std.sync.Channel<Under>, came: std.sync.Channel<Came>, soon: std.sync.Channel<Job>, later: std.sync.Channel<Job>, saves: std.sync.Channel<Job>, got: std.sync.Channel<Got>) needs { automodel.Host, auto.desktop.Desktop, ui.WindowHost } {
+    l.round_no += 1; let k = w.app.look.clone(); if w.app.tool.began == 0 { w.app.tool.began = k.now; w.app.look.again(1010) }
+    while std.sync.Channel.try_recv(came) is .Ok(c) { l.hear(mut w,came,move c) }
+    let n: u64 = 0; while n < 6 { let .Ok(g) = std.sync.Channel.try_recv(got) else { break }; l.holds(mut w,move g); n += 1 }
+    l.outside(mut w); w.app.tool.facts_done(k); w.app.tool.page_done(mut w.app.look); w.app.tool.check_ship(); if w.app.tool.pays(mut w.app.look) { w.changed() }; w.app.tool.see_colors(); l.send(mut w,calls,long,soon,saves)
+    l.scene(mut w,later)
+    if l.staged(mut w.app.tool,k.now,soon) { w.changed() }
+    let from = std.perf.now_ns(); if l.ready && w.app.tool.moves(k,k.now,l.off,l.saves < 4) { still_moving(mut w) }; if l.ready && w.app.tool.film_plays(k,k.now,l.off,l.saves < 4) { still_moving(mut w) }; l.posing = std.perf.now_ns()-from
+    if w.app.tool.ghosts_back() { w.changed() }
+    if l.hung(mut w.app.tool,soon) { w.changed() }
+    if l.ready && w.app.tool.light_meant() { w.changed() }
+    l.takes(mut w); l.prints(mut w.app.tool,soon,saves); if w.app.tool.returned { w.app.tool.returned = false; if w.app.tool.asking is .None { w.app.tool.bring_back(mut w.app.look) }; w.changed() }
+    l.walls(mut w,later)
+    l.page_art(mut w); l.wanted(w.app.tool,w.app.look,later); l.group_step(mut w,later); l.count_dyes(mut w.app.tool,later); l.count_clips(w.app.tool,soon); l.draws(mut w,saves); l.sweep(mut w)
+    if w.app.tool.lit.clone() is .Some(q) { if w.app.tool.lit_goes(k.now,k.held,!w.app.tool.on_set || w.app.tool.world.open && !w.app.tool.world.stale) { w.changed() } else if q.until > k.now { w.app.look.again((q.until-k.now)/1000000+1) } else { w.app.look.again(30) } }
+    if l.painted { l.painted = false; w.app.tool.repaint(); w.changed() }
+    if l.ready && l.files.len() > 0 || std.sync.Channel.len(got) > 0 { still_moving(mut w) }
+    if l.ready && w.app.tool.on_set && w.app.tool.world.open {
+        let from = std.perf.now_ns(); let blowing = w.app.tool.blows(k.now,k.still); w.app.tool.frame_shot(); w.app.tool.stage.alive = blowing; if blowing { still_moving(mut w) }; l.posing += std.perf.now_ns()-from
+        if w.app.tool.show.save is .Some(_) { let to = downloads(); w.app.tool.show_goes(to); still_moving(mut w) }
+        let from = std.perf.now_ns(); let picks = w.app.tool.stage.picks; let lit = w.app.tool.lit_items()
+        if lit.len() > 0 { w.app.tool.stage.lay(); for x in lit { w.app.tool.stage.set.picked.push(x) }; w.app.tool.stage.picks = false }      // laid here, so that these stay
+        if w.app.tool.stage.draw(mut w.sh,k,w.place(auto.look.work().child("stage"))) { still_moving(mut w) }; w.app.tool.stage.picks = picks; l.staging = std.perf.now_ns()-from
+        if blowing && l.staging > 12000000 && !w.app.look.held { w.app.tool.air.free = k.now+std.num.max<u64>(28000000,l.staging*2) }
+        if w.app.tool.save { w.app.tool.save = false; let said = save_picture(w.app.tool); w.app.look.tell(said,"",0); w.app.tool.bare = false; w.app.tool.lamps_shown(); w.changed() }
+    }
+    // on the wall too, as long as the picture of what stood here travels back to it
+    if l.ready && w.app.tool.place == MODELS && !w.app.tool.on_set && k.near(auto.space.spot(stage_id())) is .Some(_) { if w.app.tool.stage.draw(mut w.sh,k,.None) { still_moving(mut w) } }
+    if l.ready && w.app.tool.place == REVIEW && w.app.tool.model != "" {
+        let one = auto.look.work().child("stage"); let half = auto.look.work().child("halves"); let two = w.app.tool.with is .Some(_)
+        if two { let r = w.place(half.child("a").child("stage")); w.app.tool.other.follow(w.app.tool.stage); if w.app.tool.other.draw(mut w.sh,k,r) { still_moving(mut w) } }
+        let r = w.place(if two { half.child("b").child("stage") } else { one }); w.app.tool.stage.alive = w.app.tool.motion.playing; let from = std.perf.now_ns(); if w.app.tool.stage.draw(mut w.sh,k,r) { still_moving(mut w) }; l.staging = std.perf.now_ns()-from
+        if w.app.tool.motion.film is .Some(_) { let to = downloads(); w.app.tool.film_goes(mut w.app.look,to); still_moving(mut w) }
+        if w.app.tool.shown != w.app.tool.version_id() && l.soon > 0 && k.now < w.app.tool.since+400000000 { w.app.look.again(30) }
+        if w.app.tool.save { w.app.tool.save = false; let said = save_picture(w.app.tool); w.app.look.tell(said,"",0); w.changed() }
+    }
+    if w.app.tool.trouble != l.worry { l.worry = w.app.tool.trouble.clone(); let s = l.worry.clone(); if s != "" { w.app.look.keep(s,"OK",DISMISS,"trouble") } else { w.app.look.settled("trouble") }; w.changed() }
+    // what to remember, a moment after it changed
+    if w.app.tool.dirty { if l.kept_at == 0 { l.kept_at = k.now+400000000; w.app.look.again(420) } else if k.now >= l.kept_at { l.keep(mut w,saves) } }
+}
+fn Live.keep(mut l: Live, mut w: auto.look.Opened<Auto>, saves: std.sync.Channel<Job>) {
+    l.kept_at = 0; w.app.tool.dirty = false; let now = "${w.app.tool.remembers(w.app.look.panel)}"; if now == l.kept { return }
+    l.kept = now.clone(); let _ = saves.send(.Text { path: "${w.app.tool.home}/window.json", text: now })
+}
+/// A script goes on when all that was asked for has come.
+fn Live.settle(mut l: Live, mut w: auto.look.Opened<Auto>, calls: std.sync.Channel<Call>, long: std.sync.Channel<Under>, came: std.sync.Channel<Came>, soon: std.sync.Channel<Job>, later: std.sync.Channel<Job>, saves: std.sync.Channel<Job>, got: std.sync.Channel<Got>) needs { auto.desktop.Launcher, auto.desktop.Desktop, auto.stage.Card, ui.WindowHost, std.sys.Clock } {
+    // a pause is real time, and counted once however many rounds its step takes
+    if w.step < w.steps.len() && l.paused != w.step+1 { let s = w.steps[w.step].clone(); if s.starts_with("pause ") { l.paused = w.step+1; l.pause = std.perf.now_ns()+(std.num.parse_u64(s[6..].trim()) ?? 0)*1000000 } }
+    let pause = l.pause; let until = std.num.max<u64>(pause,std.perf.now_ns())+20000000000
+    loop {
+        l.send(mut w,calls,long,soon,saves); l.fetch(w.app.tool,later); let idle = true
+        while std.sync.Channel.try_recv(came) is .Ok(c) { l.hear(mut w,came,move c); idle = false }
+        while std.sync.Channel.try_recv(got) is .Ok(g) { l.holds(mut w,move g); idle = false }
+        let now = std.perf.now_ns(); if now > until { say_outside("Step ${w.step+1}: still waiting after 20 s. Calls ${l.calls}, pictures and models ${l.soon+l.later}, saving ${l.saves}, held ${w.app.tool.held.len()}."); w.failed = true; w.quit = true; return }
+        if idle && l.ready && l.calls == 0 && l.soon == 0 && l.later == 0 && l.saves == 0 && w.app.tool.held.len() == 0 && now >= pause { return }
+        if idle && w.app.tool.prints.len() > 0 { return }
+        if idle { std.sys.Clock.sleep(std.time.millis(2)) }
+    }
+}
+/// The window closes: what was said and changed is still handed over.
+fn Live.leave(mut l: Live, mut w: auto.look.Opened<Auto>, calls: std.sync.Channel<Call>, long: std.sync.Channel<Under>, came: std.sync.Channel<Came>, soon: std.sync.Channel<Job>, later: std.sync.Channel<Job>, saves: std.sync.Channel<Job>, got: std.sync.Channel<Got>) needs { auto.stage.Card, ui.WindowHost, std.sys.Clock } {
+    if w.app.tool.on_set { w.app.tool.let_loose(mut w.app.look) }; w.app.tool.dirty = true; l.keep(mut w,saves); l.prints(mut w.app.tool,soon,saves); let until = std.perf.now_ns()+5000000000; let _ = later
+    while std.perf.now_ns() < until {
+        l.send(mut w,calls,long,soon,saves); l.prints(mut w.app.tool,soon,saves)
+        while std.sync.Channel.try_recv(came) is .Ok(c) { l.hear(mut w,came,move c) }
+        while std.sync.Channel.try_recv(got) is .Ok(g) { l.holds(mut w,move g) }
+        if w.app.tool.held.len() == 0 && w.app.tool.prints.len() == 0 && l.saves == 0 && w.app.tool.out.len() == 0 && !w.app.tool.waits_for_change() { return }
+        std.sys.Clock.sleep(std.time.millis(2))
+    }
+}
+fn downloads() -> str needs { std.sys.Env } { let home = std.sys.Env.var("HOME") ?? (std.sys.Env.var("USERPROFILE") ?? "."); "$home/Downloads" }
+fn save_picture(t: Auto) -> str needs { std.sys.Fs, std.sys.Env } {
+    let (w,h,px) = t.stage.shown(); let v: Vec<u8> = []; for b in px { v.push(b) }
+    let to = downloads(); let name = if t.on_set { t.world.name.clone() } else { "${t.now().name} v${t.ver+1}" }; for c in ["/","\\",":","*","?","\"","<",">","|"] { name = name.replace(c,"-") }
+    let png = try { image.png_encode(image.Image { w: w.to_u32(), h: h.to_u32(), pixels: move v })? } catch { _ => return "This picture is too big to save." }
+    try { std.sys.Fs.write_atomic("$to/$name.png",png)?; "Picture saved to your downloads." } catch { _ => "The picture can’t be written to your downloads." }
+}

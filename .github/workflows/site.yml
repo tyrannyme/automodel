@@ -1,6 +1,6 @@
 name: Site
 
-# Deploys https://catkit.tyranny.me when site/ changes on main. It needs the CLOUDFLARE_API_TOKEN
+# Deploys https://automodel.tyranny.me when site/ changes on main. It needs the CLOUDFLARE_API_TOKEN
 # and CLOUDFLARE_ACCOUNT_ID secrets. Without them it does nothing, and the site is deployed by
 # hand (docs/site.md).
 on:
@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
       - if: env.CLOUDFLARE_API_TOKEN != ''
         run: npm install --global wrangler@4.156.2
-      # The site's address is catkit.tyranny.me, so the log leaves the workers.dev one out.
+      # The site's address is automodel.tyranny.me, so the log leaves the workers.dev one out.
       - if: env.CLOUDFLARE_API_TOKEN != ''
         shell: bash # adds pipefail, so a failed deploy still fails the job
         working-directory: site

@@ -2,7 +2,7 @@
   {
     "name": "checked before there is anything to release",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -69,8 +69,8 @@
   {
     "name": "Godot is missing",
     "env": {
-      "CATKIT_PACK": "Market",
-      "CATKIT_GODOT": "/nowhere/godot"
+      "AUTOMODEL_PACK": "Market",
+      "AUTOMODEL_GODOT": "/nowhere/godot"
     },
     "steps": [
       {
@@ -103,7 +103,7 @@
   {
     "name": "released and changed",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "needs": ["renderer"],
     "steps": [

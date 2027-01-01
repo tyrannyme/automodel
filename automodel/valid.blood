@@ -1,0 +1,119 @@
+namespace automodel
+
+fn unique_keys(items: [std.json.Value], key: str, label: str) -> Set<str> fails { Problem } {
+    let seen = Set.new<str>()
+    for item in items {
+        let id = string(item,key)
+        if !seen.insert(id.clone()) { fail damaged("$label (duplicate $key $id)") }
+    }
+    seen
+}
+
+fn require_link(ids: Set<str>, v: std.json.Value, key: str, label: str) fails { Problem } {
+    if has(v,key) && !ids.contains(string(v,key)) { fail damaged("$label.$key") }
+}
+
+fn valid_pack(mut checks: Checks, schema: std.json.Value, p: std.json.Value) fails { Problem } {
+    if decimal(p,"format") > 2.0 { fail damaged("pack.json saved by a newer version") }
+    validate(mut checks,schema,schema,p,"pack.json")?
+    if has(p,"project") && has(p,"olderOf") { fail damaged("An older pack follows the project of its front pack") }
+    let models = unique_keys(rows(p,"models"),"id","models")?
+    let skies = unique_keys(rows(p,"skies"),"id","skies")?
+    let scenes = unique_keys(rows(p,"scenes"),"id","scenes")?
+    require_link(unique_keys(rows(p,"captures"),"id","captures")?,p,"cover","pack")?
+    require_link(scenes,field(p,"release"),"scene","release")?
+    let world = field(p,"world")
+    require_link(scenes,world,"scene","world")?
+    require_link(unique_keys(rows(p,"references"),"id","references")?,p,"leadReference","pack")?
+    let leads=Set.new<str>()
+    for item in rows(p,"leadModels") {
+        let id=item.as_str() ?? ""
+        if !models.contains(id) || !leads.insert(id.clone()) { fail damaged("pack.leadModels") }
+    }
+    for key in ["notes","palettes","films","documents"] { let _ = unique_keys(rows(p,key),"id",key)? }
+    for key in ["modules","effectSets"] { let _ = unique_keys(rows(p,key),"name",key)? }
+    let _ = unique_keys(rows(p,"releases"),"version","releases")?
+    for palette in rows(p,"palettes") {
+        let seen = Set.new<str>()
+        for color in rows(palette,"colors") {
+            if !seen.insert(std.text.lower(string(color,"name"))) { fail damaged("duplicate color in ${string(palette,"name")}") }
+        }
+    }
+    for r in rows(p,"references") { require_link(models,r,"model","reference")? }
+    for model in rows(p,"models") {
+        let label = string(model,"name")
+        let versions = Set.new<str>()
+        for v in rows(model,"versions") {
+            require_link(versions,v,"parent",label)?
+            if !versions.insert(string(v,"id")) { fail damaged("$label (duplicate version)") }
+        }
+        if (versions.len() > 0) != has(model,"current") { fail damaged("$label.current") }
+        require_link(versions,model,"current",label)?
+        for r in rows(model,"reviews") { require_link(versions,r,"version",label)? }
+    }
+    let effects = Set.new<str>()
+    for set in rows(p,"effectSets") {
+        for effect in rows(set,"effects") {
+            if !effects.insert("${string(set,"name")}/${effect.as_str() ?? ""}") { fail damaged("duplicate effect") }
+        }
+        for review in rows(set,"reviews") {
+            if (string(review,"verdict") == "ready") != rows(review,"defects").is_empty() { fail damaged("effect review") }
+        }
+    }
+    for s in rows(p,"scenes") {
+        let label = string(s,"name")
+        let groups = unique_keys(rows(s,"groups"),"id",label)?
+        let objects = unique_keys(rows(s,"objects"),"id",label)?
+        for key in ["lights","particles","effects","shots"] { let _ = unique_keys(rows(s,key),"id",label)? }
+        if string(world,"scene") == string(s,"id") && find_by(rows(s,"shots"),"id",string(world,"shot")).is_none() { fail damaged("world.shot") }
+        require_link(skies,field(field(s,"look"),"sky"),"id",label)?
+        let links = Map.new<str,str>()
+        for o in rows(s,"objects") {
+            require_link(models,o,"model",label)?
+            require_link(groups,o,"group",label)?
+            if has(o,"part") && has(o,"pose") { fail damaged("$label (part and pose)") }
+            if has(o,"attached") {
+                let a = field(o,"attached")
+                require_link(objects,a,"to",label)?
+                links.insert(string(o,"id"),string(a,"to"))
+            }
+        }
+        let done = Set.new<str>()
+        for id in links.keys_view() {
+            let current = id.clone()
+            let chain = Set.new<str>()
+            while !done.contains(current) {
+                if !chain.insert(current.clone()) { fail damaged("$label (attachment loop)") }
+                let .Some(target) = links.lookup(current) else { break }
+                current = move target
+            }
+            for k in chain.items_view() { let _ = done.insert(k.clone()) }
+        }
+        for effect in rows(s,"effects") {
+            require_link(objects,field(effect,"attached"),"to",label)?
+            if !effects.contains("${string(effect,"set")}/${string(effect,"effect")}") { fail damaged("$label (effect)") }
+        }
+        let shadows = 0u64
+        let maps = 0u64
+        for l in rows(s,"lights") {
+            if yes(l,"enabled") && yes(l,"castShadow") { shadows += 1; maps += if string(l,"type") == "point" { 6 } else { 1 } }
+        }
+        let particles = 0u64
+        for e in rows(s,"particles") { particles += index_of(e,"count") }
+        if shadows > 4 || maps > 12 || particles > 4000 { fail damaged("$label (scene limit)") }
+        for shot in rows(s,"shots") {
+            if !has(shot,"film") { continue }
+            let film = field(shot,"film")
+            if index_of(shot,"width") > 1920 || index_of(shot,"height") > 1080 || (has(film,"orbit") && has(film,"cameraKeys")) { fail damaged("$label (film)") }
+            let last = -1.0f64
+            for k in rows(film,"cameraKeys") {
+                let at = decimal(k,"at")
+                if at <= last || at > decimal(film,"seconds") { fail damaged("$label (camera keys)") }
+                last = at
+            }
+            for motion in rows(film,"objects") {
+                if yes(motion,"closed") && rows(motion,"path").len() < 3 { fail damaged("$label (closed path)") }
+            }
+        }
+    }
+}

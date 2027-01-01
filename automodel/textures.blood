@@ -1,0 +1,83 @@
+namespace automodel
+
+fn inline_image(uri: str) -> (str,Vec<u8>) fails { Problem } {
+    let split=uri.find(";base64,") ?? fail damaged("Embed the picture in the GLB")
+    if !uri.starts_with("data:image/") { fail damaged("Embed the picture in the GLB") }
+    let data=std.enc.base64_decode_vec(uri[split+8..],.Standard) ?? fail damaged("Invalid inline picture")
+    (std.text.lower(uri[5..split]),move data)
+}
+
+fn texture_source(texture: std.json.Value) -> u64 {
+    let webp=field(field(texture,"extensions"),"EXT_texture_webp")
+    field(webp,"source").as_u64() ?? index_of(texture,"source")
+}
+
+fn texture_uses(doc: std.json.Value,i: u64) -> std.json.Value {
+    let refs=rows(doc,"textures")
+    let uses=list()
+    for material in rows(doc,"materials") {
+        for key in ["baseColor","metallicRoughness","normal","occlusion","emissive"] {
+            let source=if key=="baseColor" || key=="metallicRoughness" { field(material,"pbrMetallicRoughness") } else { material.clone() }
+            let idx=index_of(field(source,"${key}Texture"),"index")
+            if idx>=refs.len() || texture_source(refs[idx])!=i { continue }
+            let label=text(if key=="baseColor" { "color" } else { key.clone() })
+            if uses is .List { items } && !among(items.view_of(),label) { append(mut uses,move label) }
+        }
+    }
+    uses
+}
+
+fn textures(folder: str,p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let models=rows(p,"models")
+    let m=models[resolve(models,string(input,"model"),"model")?]
+    let path="$folder/models/${string(m,"id")}/${built_version(m)?}.glb"
+    let bytes=read_bytes(path)?
+    let doc=glb_data(bytes)?
+    let start=28+std.bytes.load_u32_le(bytes,12).to_u64()
+    let views=rows(doc,"bufferViews")
+    let imgs=rows(doc,"images")
+    let items=list()
+    for i in 0..imgs.len() {
+        let img=imgs[i]
+        let name=string(img,"name","Texture ${i+1}")
+        if has(input,"texture") && string(input,"texture")!=name { continue }
+        let item=object()
+        put(mut item,"name",text(name))
+        put(mut item,"uses",texture_uses(doc,i))
+        let pixels=if has(img,"uri") {
+            let (_,data)=inline_image(string(img,"uri"))?
+            put(mut item,"bytes",num(data.len()))
+            image.decode(texture_data(data),image.Caps {}) ?? fail damaged("texture pixels")
+        } else {
+            let index=index_of(img,"bufferView")
+            if index>=views.len() || start>bytes.len() { fail damaged("texture buffer") }
+            let offset=field(views[index],"byteOffset").as_u64() ?? 0
+            let count=index_of(views[index],"byteLength")
+            if offset>bytes.len()-start || count>bytes.len()-start-offset { fail damaged("texture length") }
+            put(mut item,"bytes",num(count))
+            image.decode(texture_data(bytes[start+offset..start+offset+count]),image.Caps {}) ?? fail damaged("texture pixels")
+        }
+        put(mut item,"width",num(pixels.w.to_u64()))
+        put(mut item,"height",num(pixels.h.to_u64()))
+        if has(input,"to") {
+            let dest=output_file(input,"${string(m,"name")}-$name","png",true)?
+            if present(dest)? && !yes(input,"overwrite") { fail Problem { code:"conflict",message:"File already exists: $dest" } }
+            save(dest,image.png_encode(pixels) ?? fail failed("Could not encode $name"))?
+            put(mut item,"file",text(dest))
+        }
+        append(mut items,move item)
+    }
+    if has(input,"texture") && items.len()==0 { fail missing("No texture named ${string(input,"texture")}") }
+    items_result(move items)
+}
+
+// Some GLB writers count the alignment bytes at the end of a PNG view.
+// Only accept up to three zero bytes immediately after the final IEND.
+fn texture_data(bytes: [u8]) -> [u8] from { bytes } {
+    if bytes.len()<20 || std.bytes.load_u32_le(bytes,0)!=0x474e5089 { return bytes }
+    let n=bytes.len()
+    while n>bytes.len()-3 && bytes[n-1]==0 { n-=1 }
+    if std.bytes.load_u32_le(bytes,n-12)==0 && std.bytes.load_u32_le(bytes,n-8)==0x444e4549 &&
+        std.bytes.load_u32_le(bytes,n-4)==0x826042ae { return bytes[..n] }
+    bytes
+}

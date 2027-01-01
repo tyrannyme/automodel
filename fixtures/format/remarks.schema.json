@@ -1,0 +1,151 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "A remark: remarks/<id>.json",
+  "description": "What a person said about a pack, and the answers. This is format 1. A program keeps fields it doesn't know. maxLength counts UTF-16 code units.",
+  "type": "object",
+  "required": ["id", "createdAt", "updatedAt", "state", "text", "marks", "picks", "picture", "answers"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "A random UUID in lower case, as in the file's name."
+    },
+    "createdAt": { "$ref": "#/definitions/time" },
+    "updatedAt": { "$ref": "#/definitions/time" },
+    "state": { "type": "string", "enum": ["waiting", "answered", "done"] },
+    "text": { "type": "string", "maxLength": 4000, "description": "May be empty when there are marks." },
+    "view": { "$ref": "#/definitions/view" },
+    "marks": { "type": "array", "items": { "$ref": "#/definitions/mark" }, "maxItems": 60 },
+    "picks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["modelId", "model"],
+        "properties": {
+          "modelId": { "type": "string", "format": "uuid" },
+          "model": { "type": "string", "maxLength": 200, "description": "The model's name then." },
+          "objectId": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "The copy in the scene that was selected."
+          }
+        }
+      },
+      "maxItems": 60,
+      "description": "What was selected."
+    },
+    "picture": {
+      "type": "boolean",
+      "description": "Whether remarks/<id>.png holds the view with the marks drawn on it."
+    },
+    "readBy": { "type": "string", "maxLength": 200, "description": "The agent that last read it whole." },
+    "answers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["by", "at", "text"],
+        "properties": {
+          "by": { "type": "string", "maxLength": 200, "description": "person, or the agent's name." },
+          "at": { "$ref": "#/definitions/time" },
+          "text": { "type": "string", "minLength": 1, "maxLength": 4000 }
+        }
+      },
+      "maxItems": 100,
+      "description": "Oldest first."
+    }
+  },
+  "definitions": {
+    "time": {
+      "type": "string",
+      "description": "ISO 8601 in UTC with milliseconds, such as 2026-01-02T03:04:05.678Z."
+    },
+    "point": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "[across, down] in percent of the picture's width and height, from its top left."
+    },
+    "vector3": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "[x, y, z], metres."
+    },
+    "camera": {
+      "type": "object",
+      "required": ["position", "target", "projection", "fov"],
+      "properties": {
+        "position": { "$ref": "#/definitions/vector3" },
+        "target": { "$ref": "#/definitions/vector3" },
+        "projection": { "type": "string", "enum": ["perspective", "orthographic"] },
+        "fov": { "type": "number", "description": "Degrees, vertical." },
+        "viewHeight": {
+          "type": "number",
+          "description": "Metres the picture's height covers, with an orthographic camera."
+        }
+      }
+    },
+    "view": {
+      "description": "What the person looked at.",
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["scene", "model"] },
+        "sceneId": { "type": "string", "format": "uuid", "description": "With kind scene." },
+        "scene": { "type": "string", "maxLength": 200, "description": "With kind scene: its name then." },
+        "modelId": { "type": "string", "format": "uuid", "description": "With kind model." },
+        "model": { "type": "string", "maxLength": 200, "description": "With kind model: its name then." },
+        "revisionId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "With kind model: the version shown."
+        },
+        "camera": { "$ref": "#/definitions/camera" }
+      },
+      "if": { "properties": { "kind": { "const": "scene" } } },
+      "then": { "required": ["sceneId", "scene"] },
+      "else": { "required": ["modelId", "model"] }
+    },
+    "mark": {
+      "type": "object",
+      "required": ["mark", "kind", "color"],
+      "properties": {
+        "mark": { "type": "integer", "description": "The number drawn beside it, from 1." },
+        "kind": { "type": "string", "enum": ["box", "circle", "arrow", "note"] },
+        "color": { "type": "string", "maxLength": 20, "description": "red, yellow, blue or white." },
+        "text": { "type": "string", "maxLength": 1000 },
+        "from": { "$ref": "#/definitions/point", "description": "Where an arrow starts." },
+        "to": { "$ref": "#/definitions/point", "description": "Where an arrow points." },
+        "at": { "$ref": "#/definitions/point", "description": "Where a note is." },
+        "box": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "A box's or circle's bounds: [left, top, right, bottom], in percent."
+        },
+        "pointsAt": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "parts"],
+            "properties": {
+              "instanceId": { "type": "string", "maxLength": 200, "description": "The copy in the scene." },
+              "name": { "type": "string", "maxLength": 200, "description": "The model's name." },
+              "parts": {
+                "type": "array",
+                "items": { "type": "string", "maxLength": 200 },
+                "maxItems": 8,
+                "description": "The GLB nodes under it."
+              }
+            }
+          },
+          "maxItems": 8,
+          "description": "What is under it."
+        }
+      }
+    }
+  }
+}

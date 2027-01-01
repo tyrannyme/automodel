@@ -1,0 +1,206 @@
+namespace automodel
+
+fn helper_path(home: str) -> str {
+    if std.os.windows() { "$home/out/small.exe" } else { "${code_root(home)}/out/small" }
+}
+
+fn model_query(home: str,folder: str,p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let models = rows(p,"models")
+    let m = models[resolve(models,string(input,"model"),"model")?]
+    let current = built_version(m)?
+    let glb = read_bytes("$folder/models/${string(m,"id")}/$current.glb")?
+    let job = project(m,"name")
+    put(mut job,"script",text(required_string(input,"code")?))
+    script_model(mut job,glb,"model")?
+    let result = run_script(helper_path(home),job,field(input,"timeoutSeconds").as_u64() ?? 180) catch {
+        e => {
+            if e.message.contains("A question about a model cannot export") {
+                fail Problem { code:"bad_input",message:"A query prints answers. To try a model, refine it without saving.",
+                    next:"$COMMAND model refine ${model_word(m)} --code @model.ts --no-save" }
+            }
+            fail e
+        }
+    }
+    let out = project(m,"id name")
+    put(mut out,"version",version_ref(m,current))
+    put(mut out,"printed",field(result.header,"printed"))
+    put(mut out,"geometry",reported_geometry(geometry(glb)?)?)
+    out
+}
+
+struct Prepared {
+    model: str
+    original: std.json.Value
+    palette: std.json.Value
+    job: std.json.Value
+    parent: str
+    script: std.json.Value
+    code: str
+    imports: std.json.Value
+}
+
+fn prepare_model(engine: Engine,id: str,p: std.json.Value,item: std.json.Value,refine: bool) -> Prepared needs { Host } fails { Problem } {
+    let models = rows(p,"models")
+    let at = resolve(models,required_string(item,"model")?,"model")?
+    let m = models[at].clone()
+    let current = string(m,"current")
+    let folder = "${engine.library}/packs/$id"
+    let base = "$folder/models/${string(m,"id")}"
+    let job = project(m,"name")
+    let script = parsed(r#"{"type":"ts","base":"empty"}"#)?
+    let code = string(item,"code")
+    let parent = current.clone()
+    if current!="" {
+        let prior=rows(m,"versions")[find_version(m,current)?]
+        maybe(mut script,"palette",field(field(prior,"script"),"palette"))
+    }
+    if refine {
+        let _=built_version(m)?
+        let v = rows(m,"versions")[find_version(m,current)?]
+        if has(item,"expected") {
+            let expected = field(item,"expected")
+            if (find_version(m,expected.as_str() ?? expected.encode()) ?? std.u64.MAX) != find_version(m,current)? {
+                fail Problem { code:"conflict",message:"The current version has changed" }
+            }
+        }
+        if has(item,"code") {
+            if has(item,"edits") { fail bad("Give code or edits") }
+            put(mut script,"base",text("parent"))
+            maybe(mut script,"references",field(field(v,"script"),"references"))
+        } else {
+            script = field(v,"script")
+            if string(script,"type") != "ts" { fail bad("This version has no runnable script") }
+            code = edit_source(source_text("$base/$current.ts")?,item)?
+            if string(script,"base") == "parent" { parent = string(v,"parent") }
+        }
+        if string(script,"base") == "parent" {
+            script_model(mut job,read_bytes("$base/$parent.glb")?,"change")?
+        }
+    }
+    if code.trim() == "" { fail bad("Give the model script in code") }
+    put(mut job,"script",text(code))
+    prepare_script(folder,p,item,mut script,mut job)?
+    let versions = object()
+    for mod in rows(p,"modules") { put(mut versions,string(mod,"name"),field(mod,"version")) }
+    let palette=find_by(rows(p,"palettes"),"id",string(script,"palette")) ?? .Null
+    Prepared { model: string(m,"id"),original:m.clone(),palette:palette.to_owned(),job,parent,script,code,imports: move versions }
+}
+
+fn finish_model(mut engine: Engine,id: str,mut p: std.json.Value,item: std.json.Value,move prepared: Prepared,built: Built,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let single=rows(input,"models").len()==1
+    let preview=yes(input,"preview",true)
+    let persist=yes(input,"save",true)
+    let Prepared { model,original,palette,parent,script,code,imports: versions,.. } = move prepared
+    let models = rows(p,"models")
+    let stale=Problem { code:"conflict",message:"The model or its inputs changed during its build." }
+    let at = resolve(models,model,"model") ?? fail stale.clone()
+    let m = models[at].clone()
+    if m!=original || palette!=(find_by(rows(p,"palettes"),"id",string(script,"palette")) ?? .Null) { fail stale.clone() }
+    for ref in rows(script,"references") {
+        if find_by(rows(p,"references"),"id",ref.as_str() ?? "").is_none() { fail stale.clone() }
+    }
+    let base = "${engine.library}/packs/$id/models/$model"
+    let glb = built.bytes[0..built.size]
+    let g = geometry(glb)?
+    let imports = object()
+    for module in rows(built.header,"modules") {
+        let name = module.as_str() ?? ""
+        if has(versions,name) {
+            let current=find_by(rows(p,"modules"),"name",name) ?? fail stale.clone()
+            if string(current,"version")!=string(versions,name) { fail stale.clone() }
+            put(mut imports,name,field(versions,name))
+        }
+    }
+    drop_key(mut script,"modules")
+    maybe(mut script,"modules",move imports)
+    let version = new_id()?
+    let v = object()
+    put(mut v,"id",text(version))
+    put(mut v,"source",text("flesh"))
+    put(mut v,"createdAt",text(now()))
+    put(mut v,"note",text(string(item,"note")))
+    put(mut v,"script",move script)
+    maybe(mut v,"parent",text(parent))
+    if built.size < built.bytes.len() { put(mut v,"vox",.Bool(true)) }
+    let count = rows(m,"versions").len()
+    replace_row(mut m,"versions",count,move v)
+    put(mut m,"current",text(version))
+    let output = project(m,"id name")
+    if persist {
+        put(mut output,"version",version_ref(m,version))
+        put(mut output,"status",text(status_of(m)))
+    }
+    maybe(mut output,"clips",clip_names(glb)?)
+    put(mut output,"triangles",num(g.triangles))
+    put(mut output,"materials",num(g.materialCount))
+    if !single { put(mut output,"size",measured_size(g.bounds.size)) }
+    maybe(mut output,"printed",field(built.header,"printed"))
+    let checks = model_checks(p,m,g,glb,built.header)?
+    put(mut output,"checks",move checks)
+    if single { put(mut output,"geometry",reported_geometry(g)?) }
+    if preview && single {
+        if (try model_image(engine.library,m,glb,"perspective")) is .Ok(path) { images(mut output,path) }
+    }
+    if preview && !single && !persist { let _=try trial_tile(engine.library,glb,mut output) }
+    let next = p.clone()
+    replace_row(mut next,"models",at,move m)
+    put(mut next,"updatedAt",text(now()))
+    valid_pack(mut engine.checks,engine.schema,next)?
+    if preview && yes(input,"world",single) && has(next,"world") {
+        let _=try world_preview(engine.library,id,next,model,mut output,glb)
+    }
+    if !persist { return output }
+    directory(base)?
+    save("$base/$version.ts",code)?
+    save("$base/$version.glb",glb)?
+    if built.size < built.bytes.len() { save("$base/$version.vox",built.bytes[built.size..])? }
+    store_pack(mut engine,id,next)?
+    p = move next
+    output
+}
+
+fn build_models(mut engine: Engine,id: str,mut p: std.json.Value,input: std.json.Value,refine: bool) -> std.json.Value needs { Host } fails { Problem } {
+    let targets = rows(input,"models")
+    if targets.is_empty() { fail bad("Name models to build") }
+    let seconds = field(input,"timeoutSeconds").as_u64() ?? 180
+    if seconds < 1 || seconds > 600 { fail bad("Use a script timeout of 1 to 600 seconds") }
+    let answers = list()
+    let failed = 0u64
+    let rejected = 0u64
+    for item in targets {
+        let result = try {
+            let plan = prepare_model(engine,id,p,item,refine)?
+            let built = run_script(helper_path(engine.home),plan.job,seconds)?
+            finish_model(mut engine,id,mut p,item,move plan,built,input)?
+        } catch {
+            Problem { code,message,next,details } => {
+                let problem = Problem { code,message,next,details }
+                if targets.len() == 1 { fail problem }
+                failed += 1
+                let out = error_result(problem)
+                put(mut out,"name",field(item,"model"))
+                out
+            }
+        }
+        if string(field(result,"checks"),"status") == "fail" { rejected += 1 }
+        append(mut answers,move result)
+    }
+    let paths: std.json.Value = if answers is .List { items } && items.len()==1 { field(items.get(0),"images") } else { .Null }
+    let out = items_result(move answers)
+    maybe(mut out,"images",move paths)
+    if yes(input,"preview",true) { let _=try build_sheets(engine.library,id,mut out) }
+    put(mut out,"built",num(targets.len()-failed))
+    put(mut out,"failed",num(failed))
+    put(mut out,"checksFailed",num(rejected))
+    out
+}
+
+
+fn built_version(m: std.json.Value) -> str fails { Problem } {
+    let current=string(m,"current")
+    if current=="" {
+        let name=string(m,"name","This model")
+        fail Problem { code:"bad_input",message:"$name is planned but has no version yet.",next:"Build it with $COMMAND model build ${quoted(name)} --code @model.ts, or import a model file." }
+    }
+    current
+}

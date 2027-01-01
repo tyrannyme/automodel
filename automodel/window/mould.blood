@@ -1,0 +1,71 @@
+// A model made ready to be posed many times a second: what no pose changes is read once, and a pose only moves the corners.
+namespace automodel.window
+
+/// The corners that hang on one node of the model.
+struct Piece { node: u64, mesh: u64, prim: u64, first: u64, count: u64, joints: u64, at: Vec<f32> = [], normal: Vec<f32> = [], bones: Vec<u32> = [], pull: Vec<f32> = [] }
+struct Mould { pieces: Vec<Piece> = [], rest: Vec<f32> = [], order: Vec<u32> = [], parts: Vec<(u32,u64)> = [] }
+
+/// The pieces stand in the order in which `automodel.mesh_data` lays the corners.
+fn mould_of(doc: std.json.Value, bin: [u8]) -> Mould fails { automodel.Problem } {
+    let d = automodel.mesh_data(doc,bin,[],std.u64.MAX,"",.Null)?; let out = Mould { rest: d.corners.clone() }
+    for p in d.parts { for j in p.indices { out.order.push(j) }; out.parts.push((p.indices.len().to_u32(),p.material)) }
+    let nodes = automodel.rows(doc,"nodes"); let meshes = automodel.rows(doc,"meshes"); let skins = automodel.rows(doc,"skins"); let scenes = automodel.rows(doc,"scenes")
+    let wait: Vec<u64> = []; for n in automodel.rows(scenes[automodel.field(doc,"scene").as_u64() ?? 0],"nodes") { wait.push(n.as_u64() ?? 0) }
+    let first: u64 = 0
+    while wait.len() > 0 {
+        let i = wait.pop() ?? break; let node = nodes[i]; for c in automodel.rows(node,"children") { wait.push(c.as_u64() ?? 0) }
+        let mesh = automodel.index_of(node,"mesh"); if mesh >= meshes.len() { continue }
+        let skin = automodel.index_of(node,"skin"); let joints: u64 = if skin < skins.len() { automodel.rows(skins[skin],"joints").len() } else { 0 }
+        let prims = automodel.rows(meshes[mesh],"primitives")
+        for q in 0..prims.len() { let p = piece_of(doc,bin,prims[q],Piece { node: i, mesh, prim: q, first, count: 0, joints })?; first += p.count; out.pieces.push(move p) }
+    }
+    if first*12 != out.rest.len() { fail automodel.damaged("The corners of a model") }
+    out
+}
+fn piece_of(doc: std.json.Value, bin: [u8], prim: std.json.Value, move p: Piece) -> Piece fails { automodel.Problem } {
+    let a = automodel.field(prim,"attributes"); let at = automodel.stream(doc,bin,automodel.index_of(a,"POSITION"))?; let normal = automodel.stream(doc,bin,automodel.index_of(a,"NORMAL"))?
+    let ids = automodel.stream(doc,bin,automodel.index_of(a,"JOINTS_0"))?; let pull = automodel.stream(doc,bin,automodel.index_of(a,"WEIGHTS_0"))?
+    p.count = at.count; if ids.count == 0 { p.joints = 0 }
+    for i in 0..at.count {
+        for j in 0..3u64 { p.at.push(automodel.component(bin,at,i,j).to_f32()); p.normal.push(automodel.component(bin,normal,i,j,if j == 1 { 1.0 } else { 0.0 }).to_f32()) }
+        if p.joints == 0 { continue }
+        let sum = 0.0f64; for j in 0..4u64 { let w = automodel.component(bin,pull,i,j); if w > 0.0 { sum += w } }
+        for j in 0..4u64 {
+            let w = automodel.component(bin,pull,i,j); let to = automodel.unsigned_component(bin,ids,i,j)
+            // a corner that no bone pulls goes with its node, which stands after the bones
+            if sum == 0.0 { p.bones.push(p.joints.to_u32()); p.pull.push(if j == 0 { 1.0 } else { 0.0 }) } else if w <= 0.0 { p.bones.push(0); p.pull.push(0.0) }
+            else { if to >= p.joints { fail automodel.damaged("Vertex joint") }; p.bones.push(to.to_u32()); p.pull.push((w/sum).to_f32()) }
+        }
+    }
+    p
+}
+/// The corners of the model as `doc` poses it: the document that the mould was made of, with other places for its nodes.
+fn Mould.cast(m: Mould, doc: std.json.Value, bin: [u8]) -> Vec<f32> fails { automodel.Problem } {
+    let out = m.rest.clone(); let worlds = automodel.node_matrices(doc)?; let nodes = automodel.rows(doc,"nodes"); let meshes = automodel.rows(doc,"meshes")
+    let stood: Vec<f32> = []; let whose = std.u64.MAX
+    for p in m.pieces {
+        if p.node != whose { whose = p.node; stood.clear(); if p.joints > 0 { for j in automodel.joint_matrices(doc,bin,worlds,nodes[p.node])? { twelve(mut stood,j) } }; twelve(mut stood,worlds[p.node]) }
+        let prim = automodel.rows(meshes[p.mesh],"primitives")[p.prim]; let source = if automodel.has(nodes[p.node],"weights") { nodes[p.node] } else { meshes[p.mesh] }
+        let changes = automodel.morphs(doc,bin,prim,automodel.rows(source,"weights"),std.u64.MAX)?
+        let w: [f32; 12] = [0.0,0.0,0.0, 0.0,0.0,0.0, 0.0,0.0,0.0, 0.0,0.0,0.0]; let one = p.joints == 0; if one { for k in 0..12u64 { w[k] = stood[k] } }
+        for i in 0..p.count {
+            let (x,y,z) = (p.at[i*3],p.at[i*3+1],p.at[i*3+2]); let (a,b,c) = (p.normal[i*3],p.normal[i*3+1],p.normal[i*3+2])
+            for h in changes {
+                let by = h.weight.to_f32()
+                x += by*automodel.component(bin,h.position,i,0).to_f32(); y += by*automodel.component(bin,h.position,i,1).to_f32(); z += by*automodel.component(bin,h.position,i,2).to_f32()
+                a += by*automodel.component(bin,h.normal,i,0).to_f32(); b += by*automodel.component(bin,h.normal,i,1).to_f32(); c += by*automodel.component(bin,h.normal,i,2).to_f32()
+            }
+            if !one {
+                for k in 0..12u64 { w[k] = 0.0 }
+                for j in 0..4u64 { let f = p.pull[i*4+j]; if f > 0.0 { let q = p.bones[i*4+j].to_u64()*12; for k in 0..12u64 { w[k] += f*stood[q+k] } } }
+            }
+            let o = (p.first+i)*12
+            out[o] = x*w[0]+y*w[3]+z*w[6]+w[9]; out[o+1] = x*w[1]+y*w[4]+z*w[7]+w[10]; out[o+2] = x*w[2]+y*w[5]+z*w[8]+w[11]
+            let u = auto.stage.v3(w[0],w[1],w[2]); let v = auto.stage.v3(w[3],w[4],w[5]); let t = auto.stage.v3(w[6],w[7],w[8]); let s = v.cross(t)
+            let n = s.times(a).plus(t.cross(u).times(b)).plus(u.cross(v).times(c)).unit(); if u.dot(s) < 0.0 { n = n.times(-1.0) }
+            out[o+3] = n.x; out[o+4] = n.y; out[o+5] = n.z
+        }
+    }
+    out
+}
+fn twelve(mut out: Vec<f32>, m: automodel.Matrix) { for c in 0..4u64 { for r in 0..3u64 { out.push(m.m[c*4+r].to_f32()) } } }

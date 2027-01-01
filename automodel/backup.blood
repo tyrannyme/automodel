@@ -1,0 +1,155 @@
+namespace automodel
+
+fn failed(reason: str) -> Problem { Problem { code:"failed",message:reason.clone() } }
+
+fn backup_path(path: str) -> bool {
+    if !safe_path(path) || units(path)>1024 { return false }
+    for part in path.split("/") {
+        if part.starts_with(".") { return false }
+        for ch in ["?","*","<",">","|","\""] { if part.contains(ch) { return false } }
+        let stem = std.text.lower(part.split(".")[0])
+        for reserved in ["con","prn","aux","nul","com1","com2","com3","com4","com5","com6","com7","com8","com9","lpt1","lpt2","lpt3","lpt4","lpt5","lpt6","lpt7","lpt8","lpt9"] {
+            if stem==reserved { return false }
+        }
+    }
+    true
+}
+
+fn need_entry(files: Set<str>,path: str) fails { Problem } {
+    if !files.contains(path) { fail Problem { code:"missing",message:"Missing $path" } }
+}
+
+fn check_entries(files: Set<str>,mut p: std.json.Value,allow_missing: bool) -> std.json.Value fails { Problem } {
+    let left = list()
+    for model in rows(p,"models") {
+        for v in rows(model,"versions") {
+            let base = "models/${string(model,"id")}/${string(v,"id")}"
+            need_entry(files,"$base.glb")?
+            for ext in ["vox","blend"] { if yes(v,ext) { need_entry(files,"$base.$ext")? } }
+            if has(v,"script") { need_entry(files,"$base.${string(field(v,"script"),"type")}")? }
+        }
+    }
+    for m in rows(p,"modules") { need_entry(files,"modules/${string(m,"name")}/${string(m,"version")}.${string(m,"type")}")? }
+    for m in rows(p,"effectSets") { need_entry(files,"effects/${string(m,"name")}/${string(m,"version")}.fx.json")? }
+    for m in rows(p,"skies") { need_entry(files,"skies/${string(m,"id")}.${string(m,"type")}")? }
+    for d in rows(p,"documents") {
+        let dir = "documents/${string(d,"id")}"
+        need_entry(files,"$dir/source.${string(d,"type")}")?
+        if string(d,"type")=="pdf" && !has(d,"pages") { continue }
+        need_entry(files,"$dir/text.json")?
+        if string(d,"type")=="pdf" {
+            for n in 1..=index_of(d,"pages") { need_entry(files,"$dir/pages/$n.webp")? }
+        }
+    }
+    for key in ["references","captures","films"] {
+        let kept = list()
+        let cover = false
+        for item in rows(p,key) {
+            let path = "$key/${string(item,"id")}.${string(item,"type","png")}"
+            if !allow_missing { need_entry(files,path)? }
+            if files.contains(path) { append(mut kept,item.clone()) }
+            else {
+                append(mut left,text(path))
+                if string(item,"id")==string(p,"cover") { cover=true }
+            }
+        }
+        if cover { drop_key(mut p,"cover") }
+        put(mut p,key,move kept)
+    }
+    let releases = list()
+    for release in rows(p,"releases") {
+        let r = release.clone()
+        drop_key(mut r,"path")
+        append(mut releases,move r)
+    }
+    put(mut p,"releases",move releases)
+    left
+}
+
+// A removal can be undone and remarks can be answered during a backup.
+// Capture these mutable records with the file list, before serving more calls.
+fn backup_snapshot(folder: str) -> std.json.Value needs { Host } fails { Problem } {
+    let all=Set.new<str>()
+    inventory(folder,"",mut all)?
+    let files=list()
+    let records=object()
+    for key in all.items_view() {
+        append(mut files,text(key))
+        if (key.starts_with("remarks/") || key.starts_with("removed/")) && key.ends_with(".json") {
+            put(mut records,key,text(std.sys.Fs.read_text("$folder/$key") ?? fail damaged(key)))
+        }
+    }
+    let snapshot=object()
+    put(mut snapshot,"paths",move files)
+    put(mut snapshot,"records",move records)
+    snapshot
+}
+
+fn backup_pack(mut engine: Engine,id: str,pack: std.json.Value,input: std.json.Value,deleting: bool,snapshot: std.json.Value=.Null) -> std.json.Value needs { Host } fails { Problem } {
+    let p = pack.clone()
+    let root = engine.library
+    let folder = "$root/packs/$id"
+    if deleting && string(input,"confirm")!=string(p,"name") { fail bad("Confirm with the pack's exact name") }
+    let path = if deleting { "$root/deleted/pack-${new_id()?}.zip" } else { output_file(input,"${string(p,"name")}-backup","zip")? }
+    if !deleting {
+        let parent=std.path.parent_in(std.path.host_flavor(),path) ?? fail bad("Choose a backup folder")
+        let resolved=std.path.resolve(parent) ?? fail bad("Choose an existing backup folder")
+        let library=std.path.resolve(root) ?? fail damaged(root)
+        if within(resolved,library) { fail bad("Save backups outside the library") }
+    }
+    if present(path)? && !yes(input,"overwrite") { fail Problem { code:"conflict",message:"File exists at $path" } }
+    let all = Set.new<str>()
+    if snapshot.is_null() { inventory(folder,"",mut all)? }
+    else { for key in rows(snapshot,"paths") { let _=all.insert(key.as_str() ?? "") } }
+    let records=field(snapshot,"records")
+    let left = check_entries(all,mut p,true)?
+    for file in all.items_view() {
+        if file.starts_with("states/") && file.ends_with(".json") { validate_state(mut engine,read_json("$folder/$file")?,all)? }
+    }
+    let archive = zip.Archive.new()
+    let files = list()
+    let home = env(if std.os.windows() { "USERPROFILE" } else { "HOME" })
+    for key in all.items_view() {
+        checkpoint()?
+        if key.ends_with(".tmp") || key.starts_with(".") || key.contains("/.") { continue }
+        if !backup_path(key) || key=="backup.json" { fail failed("Invalid file in pack: $key") }
+        let bytes = if key=="pack.json" { std.bytes.of_str(p.encode()) }
+            else if has(records,key) { std.bytes.of_str(string(records,key)) }
+            else { read_bytes("$folder/$key")? }
+        if home!="" && (key=="pack.json" || ((key.starts_with("remarks/") || key.starts_with("removed/") || key.starts_with("states/")) && key.ends_with(".json"))) {
+            let data = std.bytes.to_str(bytes) ?? fail damaged(key)
+            let escaped = quoted(home)
+            let redacted = data.replace(escaped[1..escaped.len()-1],"~")
+            bytes = std.bytes.of_str(redacted)
+        }
+        let entry = object()
+        put(mut entry,"path",text(key))
+        put(mut entry,"bytes",num(bytes.len()))
+        put(mut entry,"sha256",text(hash(bytes)))
+        append(mut files,move entry)
+        archive.put(key,bytes,.Stored) ?? fail failed("Cannot add $key to backup")
+    }
+    let manifest = parsed(r#"{"format":"pack-backup","version":2}"#)?
+    put(mut manifest,"createdAt",text(now()))
+    put(mut manifest,"files",move files)
+    archive.put("backup.json",manifest.encode(),.Stored) ?? fail failed("Cannot add the file list")
+    let data = archive.to_bytes()
+    let result = object()
+    stage_archive(mut result,path,data,!snapshot.is_null())?
+    put(mut result,"file",text(path))
+    if deleting {
+        if hash(read_bytes(path)?)!=hash(data) { fail failed("Backup verification failed") }
+        let gone = "$root/packs/.gone-$id"
+        promote_after_delete(mut engine,id,p,mut result)?
+        std.sys.Fs.remove("$root/cache/godot/$id.json") ?? ()
+        engine.index = .None
+        note(mut engine,"pack $id")
+        discard_tree(gone)?
+        put(mut result,"id",text(id))
+        put(mut result,"name",field(p,"name"))
+    } else {
+        put(mut result,"bytes",num(data.len()))
+        maybe(mut result,"leftOut",move left)
+    }
+    result
+}

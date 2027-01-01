@@ -1,0 +1,38 @@
+// Which models move. Their files say so at their front, so that is all that is read of them.
+namespace automodel.window
+
+const CLIPS_AT_ONCE: u64 = 100; const LONGEST_FRONT: u64 = 268435456; const CLIPS_SAID: u64 = 6
+
+/// The names of the animations in a file.
+fn clips_in(path: str) -> Vec<str> needs { std.sys.Fs } fails { automodel.Problem } {
+    let bytes = try {
+        let fd = std.sys.Fs.open(path,.Read)?; defer std.sys.Fs.close_quiet(move fd)
+        let long = std.bytes.load_u32_le(std.sys.Fs.read_exact_at(fd,0,20)?,12).to_u64()
+        std.sys.Fs.read_exact_at(fd,0,20+std.num.min<u64>(long,LONGEST_FRONT))?
+    } catch { _ => fail automodel.damaged(path) }
+    clip_names(automodel.glb_data(bytes)?)
+}
+fn clip_names(doc: std.json.Value) -> Vec<str> { let l: Vec<str> = []; for a in automodel.rows(doc,"animations") { l.push(automodel.string(a,"name","Animation ${l.len()+1}")) }; l }
+
+/// The versions that count and whose files were not looked at yet, a few of them.
+fn Auto.clips_unread(t: Auto) -> Vec<(str,str)> {
+    let l: Vec<(str,str)> = []
+    for m in t.pack.models { if l.len() == CLIPS_AT_ONCE { break }; if m.versions.len() > 0 && !t.clips.contains(m.versions[m.current].id) { let id = m.versions[m.current].id.clone(); l.push((id.clone(),t.pack.file(m.id,id))) } }
+    l
+}
+fn Auto.take_clips(mut t: Auto, all: Vec<(str,Vec<str>)>) { let some = false; for (id,l) in all { if l.len() > 0 { some = true }; t.clips.insert(id.clone(),l.clone()) }; if some { t.hang() } }
+/// What a model can do, as its version that counts has it.
+fn Auto.plays(t: Auto, m: Model) -> Vec<str> { if m.versions.len() == 0 { [] } else { t.clips.get_cloned(m.versions[m.current].id) ?? [] } }
+/// A word of the search that asks for what moves, or for one of the animations by its name.
+fn Auto.plays_word(t: Auto, m: Model, word: str) -> bool {
+    let l = t.plays(m); if l.len() == 0 { return false }
+    word.len() > 3 && ("animated".starts_with(word) || "animations".starts_with(word)) || l.any({ c => small(c).contains(word) })
+}
+/// " Plays idle, walk and wave.", for the tip of a model.
+fn plays_said(l: Vec<str>) -> str {
+    if l.len() == 0 { return "" }; if l.len() == 1 { return " Plays ${l[0]}." }
+    if l.len() > CLIPS_SAID+1 { return " Plays ${std.text.join(l[0..CLIPS_SAID].to_vec(),", ")} and ${l.len()-CLIPS_SAID} more." }
+    " Plays ${std.text.join(l[0..l.len()-1].to_vec(),", ")} and ${l[l.len()-1]}."
+}
+/// The corner of its picture: how many animations, and then what is new about it.
+fn corner(clips: u64, news: str) -> str { if clips == 0 { news.clone() } else if news == "" { "$clips" } else { "$clips · $news" } }

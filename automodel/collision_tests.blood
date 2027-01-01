@@ -1,0 +1,53 @@
+namespace automodel
+
+test "held scale keys do not split a collider and a disappearing part cannot carry one" {
+    let doc=parsed(r#"{"nodes":[{},{}],"accessors":[{"componentType":5126,"type":"VEC3","count":2,"bufferView":0},{"componentType":5126,"type":"VEC3","count":2,"bufferView":1}],"bufferViews":[{"byteOffset":0,"byteLength":24},{"byteOffset":24,"byteLength":24}],"animations":[{"samplers":[{"output":0},{"output":1}],"channels":[{"sampler":0,"target":{"node":0,"path":"scale"}},{"sampler":1,"target":{"node":1,"path":"scale"}}]}]}"#)?
+    let data=std.bytes.Bytes.new()
+    for _ in 0..11 { data.push_u32_le(1.0f32.to_bits()) }
+    data.push_u32_le(0)
+    let moving=Set.new<u64>()
+    let vanished=Set.new<u64>()
+    moving_nodes(doc,data.view_of(),mut moving,mut vanished)?
+    assert moving.len()==1 && moving.contains(1) && vanished.contains(1)
+}
+
+test "a rotated carrier starts with a world-aligned collider at the fitted centre" {
+    let doc=parsed(r#"{"nodes":[{}]}"#)?
+    let carrier=parsed(r#"{"translation":[2,0,0],"rotation":[0,0,0.7071067811865476,0.7071067811865476]}"#)?
+    let g=BodyGroup { carrier:0,world:local_matrix(carrier) }
+    let shapes=object()
+    add_body(mut doc,mut shapes,g,parsed(r#"{"type":"box","center":[4,1,0]}"#)?,false)?
+    let result=compose(g.world,local_matrix(rows(doc,"nodes")[1]))
+    assert bone_column(result,12).minus(auto.stage.v3(4.0,1.0,0.0)).len()<0.00001
+    assert bone_column(result,0).minus(auto.stage.v3(1.0,0.0,0.0)).len()<0.00001
+}
+
+test "a showcase without visible models is a JSON-only GLB" {
+    let scene=parsed(r#"{"asset":{"version":"2.0"},"scenes":[{}],"scene":0}"#)?
+    let bytes=glb_bytes(scene,[])
+    assert bytes.len()==20+std.bytes.load_u32_le(bytes,12).to_u64()
+    assert bytes.len()==std.bytes.load_u32_le(bytes,8).to_u64()
+}
+
+test "a small hull keeps a shallow ridge between support directions" {
+    let mesh=MeshData {}
+    for _ in 0..9 {
+        for x in [-1.0f32,1.0f32] {
+            for y in [-1.0f32,1.0f32] {
+                for z in [-1.0f32,1.0f32] {
+                    for v in [x,y,z,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0] { mesh.corners.push(v) }
+                }
+            }
+        }
+    }
+    for v in [1.001f32,1.001,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0] { mesh.corners.push(v) }
+    assert hull_samples(mesh).len()==9
+}
+
+test "alternate hull sampling changes only ties for an extreme" {
+    let points=[auto.stage.v3(0.0,0.0,0.0),auto.stage.v3(2.0,1.0,0.0),auto.stage.v3(2.0,0.0,0.0)]
+    let x=auto.stage.v3(1.0,0.0,0.0)
+    let y=auto.stage.v3(0.0,1.0,0.0)
+    assert support(points,x)==1 && support(points,x,true)==2
+    assert support(points,y)==1 && support(points,y,true)==1
+}

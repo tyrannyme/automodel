@@ -1,0 +1,160 @@
+namespace automodel
+
+struct Transfer { source: str, dest: str, pack: str, title: str }
+
+fn transfer_file(t: Transfer,path: str,target: str="") needs { Host } fails { Problem } {
+    let to = if target=="" { path.clone() } else { target.clone() }
+    if !backup_path(path) || !backup_path(to) { fail bad("Invalid path in pack") }
+    let dest = "${t.dest}/$to"
+    let bytes = read_bytes("${t.source}/$path")?
+    if present(dest)? {
+        if hash(read_bytes(dest)?)!=hash(bytes) { fail Problem { code:"conflict",message:"Another file already exists at $to" } }
+        return
+    }
+    directory(std.path.parent_in(std.path.host_flavor(),dest) ?? ".")?
+    save(dest,bytes)?
+}
+
+fn copy_dependency(t: Transfer,src: std.json.Value,mut p: std.json.Value,mut answers: std.json.Value,key: str,query: str,version: str="") -> str needs { Host } fails { Problem } {
+    let entries = rows(src,key)
+    let entry = entries[resolve(entries,query,key)?].clone()
+    let kind = if key=="effectSets" { "effectSet" } else if key=="modules" { "module" } else { "palette" }
+    let name = string(entry,"name")
+    let previous = find_by(rows(p,key),"name",name)
+    let row = if previous is .Some(existing) { project(existing,"id name version") } else { project(entry,"id name version") }
+    put(mut row,"kind",text(kind))
+    if previous.is_some() { put(mut row,"already",.Bool(true)) }
+    else {
+        if key=="palettes" {
+            put(mut entry,"id",text(new_id()?))
+            put(mut row,"id",field(entry,"id"))
+        }
+        if key=="modules" {
+            let rev = if version!="" { version.clone() } else { string(entry,"version") }
+            transfer_file(t,"modules/$name/$rev.${string(entry,"type")}")?
+            put(mut entry,"version",text(rev))
+            put(mut row,"version",text(rev))
+        }
+        if key=="effectSets" {
+            transfer_file(t,"effects/$name/${string(entry,"version")}.fx.json")?
+            put(mut entry,"reviews",list())
+        } else { put(mut entry,"copiedFrom",text("${t.title} / $name")) }
+        let count = rows(p,key).len()
+        replace_row(mut p,key,count,move entry)
+    }
+    let id = string(row,"id")
+    if answers is .List { items } {
+        for i in 0..items.len() {
+            if string(items.get(i),"kind")==kind && string(items.get(i),"name")==name { return id }
+        }
+    }
+    append(mut answers,move row)
+    id
+}
+
+fn copy_model(t: Transfer,src: std.json.Value,mut p: std.json.Value,mut answers: std.json.Value,query: str) needs { Host } fails { Problem } {
+    let models = rows(src,"models")
+    let original = models[resolve(models,query,"model")?]
+    let old = string(original,"id")
+    let prior = find_by(rows(p,"models"),"name",string(original,"name"))
+    if prior is .Some(existing) {
+        let answer = project(existing,"id name")
+        put(mut answer,"already",.Bool(true))
+        put(mut answer,"kind",text("model"))
+        append(mut answers,move answer)
+        return
+    }
+    let model = original.clone()
+    let id = new_id()?
+    put(mut model,"id",text(id))
+    put(mut model,"reviews",list())
+    let versions = list()
+    let chain = Vec.new<std.json.Value>()
+    let current = string(original,"current")
+    let seen = Set.new<str>()
+    while current!="" {
+        if !seen.insert(current.clone()) { fail damaged("Model version cycle") }
+        let v = rows(original,"versions")[find_version(original,current)?]
+        chain.push(v.clone())
+        if string(field(v,"script"),"base")!="parent" { break }
+        current=required_string(v,"parent")?
+    }
+    let parent = ""
+    while !chain.is_empty() {
+        let v = chain.pop() ?? break
+        let rev = new_id()?
+        let from = "models/$old/${string(v,"id")}"
+        let to = "models/$id/$rev"
+        for ext in ["glb","vox","blend"] { if ext=="glb" || yes(v,ext) { transfer_file(t,"$from.$ext","$to.$ext")? } }
+        drop_key(mut v,"job")
+        drop_key(mut v,"ready")
+        drop_key(mut v,"parent")
+        maybe(mut v,"parent",text(parent))
+        if has(v,"script") {
+            let script = field(v,"script")
+            let ext = string(script,"type")
+            transfer_file(t,"$from.$ext","$to.$ext")?
+            if field(script,"modules") is .Object { keys,values } {
+                for i in 0..keys.len() {
+                    let _ = copy_dependency(t,src,mut p,mut answers,"modules",keys.get(i),values.get(i).as_str() ?? "")?
+                }
+            }
+            if has(script,"palette") && find_by(rows(src,"palettes"),"id",string(script,"palette")).is_some() {
+                let palette = copy_dependency(t,src,mut p,mut answers,"palettes",string(script,"palette"))?
+                put(mut script,"palette",text(palette))
+            }
+            let refs = list()
+            for r in rows(script,"references") {
+                let old_ref = r.as_str() ?? ""
+                let item = find_by(rows(src,"references"),"id",old_ref) ?? continue
+                let ref = made_id(t.pack,"reference","copy $old_ref")
+                if find_by(rows(p,"references"),"id",ref).is_none() {
+                    let pic = item.to_owned()
+                    if string(pic,"model")==old { put(mut pic,"model",text(id)) } else { drop_key(mut pic,"model") }
+                    put(mut pic,"id",text(ref))
+                    let suffix = string(pic,"type")
+                    transfer_file(t,"references/$old_ref.$suffix","references/$ref.$suffix")?
+                    let n = rows(p,"references").len()
+                    replace_row(mut p,"references",n,move pic)
+                }
+                append(mut refs,text(ref))
+            }
+            drop_key(mut script,"references")
+            maybe(mut script,"references",move refs)
+            put(mut v,"script",move script)
+        }
+        put(mut v,"id",text(rev))
+        append(mut versions,move v)
+        parent = move rev
+    }
+    put(mut model,"versions",move versions)
+    maybe(mut model,"current",text(parent))
+    let item = project(model,"id name")
+    put(mut item,"kind",text("model"))
+    if parent!="" { put(mut item,"version",version_ref(model,parent)) }
+    let count = rows(p,"models").len()
+    replace_row(mut p,"models",count,move model)
+    append(mut answers,move item)
+}
+
+fn copy_from_pack(mut engine: Engine,id: str,mut p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let source = pack_id(mut engine,required_string(input,"from")?)?
+    if source==id { fail bad("Choose another pack") }
+    let src = load_pack(mut engine,source)?
+    let base = "${engine.library}/packs"
+    let t = Transfer { source:"$base/$source",dest:"$base/$id",pack:id.clone(),title:string(src,"name") }
+    let items = list()
+    for key in ["modules","effectSets","palettes","models"] {
+        for q in rows(input,key) {
+            let query = q.as_str() ?? ""
+            if key=="models" { copy_model(t,src,mut p,mut items,query)? }
+            else { let _ = copy_dependency(t,src,mut p,mut items,key,query)? }
+        }
+    }
+    if items.len()==0 { fail bad("Choose something to copy") }
+    let from = project(src,"name")
+    put(mut from,"id",text(source))
+    let answer = items_result(move items)
+    put(mut answer,"from",move from)
+    answer
+}

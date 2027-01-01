@@ -1,0 +1,204 @@
+# Builds Automodel for the three systems, packs it, and starts what people would download.
+# Release calls it with the version. It also runs when what goes into a package changes, and by hand: then nothing is published.
+# Files that aren't source here come through automodel/part, by their SHA-256.
+name: Automodel
+
+on:
+  push:
+    branches: [main]
+    paths: &packages
+      - ".github/actions/**"
+      - ".github/scripts/automodel-*"
+      - ".github/scripts/install-blood.sh"
+      - ".github/workflows/automodel.yml"
+      - "automodel/**"
+      - "docs/contract-2/**"
+      - "docs/format-2/**"
+      - "guide/**"
+      - "pnpm-lock.yaml"
+      - "scripts/*.gd"
+  pull_request:
+    paths: *packages
+  workflow_call:
+    inputs:
+      version:
+        description: The version to build, such as 2.0.0
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to build, such as 2.0.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  # Without a version, one that is newer than any that is installed.
+  VERSION: ${{ inputs.version || '99.0.0' }}
+
+jobs:
+  linux:
+    name: Build for Linux, and for Windows up to the link
+    runs-on: ubuntu-24.04
+    container: fedora:44
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Get the tools
+        run: dnf -y -q install git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/automodel-tools.sh
+      - run: .github/scripts/install-blood.sh 0.0.30
+      - uses: ./.github/actions/setup
+      - run: .github/scripts/automodel-linux.sh
+      - name: Keep what the packing needs
+        run: tar --zstd -cf linux.tar.zst out/automodel out/automodel-window out/small out/libwgpu_native.so out/notices out/flesh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-linux
+          path: linux.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: for-windows
+          path: out/for-windows.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  windows:
+    name: Link for Windows
+    needs: linux
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: for-windows
+          path: work
+      - name: Link
+        run: |
+          zstd -d work/for-windows.tar.zst -o work/for-windows.tar
+          tar -xf work/for-windows.tar -C work
+          ./.github/scripts/automodel-windows.ps1 work
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-windows
+          path: work/windows
+          if-no-files-found: error
+          retention-days: 3
+
+  mac:
+    name: Build and pack for macOS
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Blood needs Apple clang 17.
+      - run: sudo xcode-select -s /Applications/Xcode_16.4.app
+      - run: .github/scripts/install-blood.sh 0.0.30
+      - uses: ./.github/actions/setup
+      - run: .github/scripts/automodel-mac.sh "${VERSION}" packages
+      - name: Use it as the command
+        run: |
+          hdiutil attach -quiet -nobrowse -mountpoint "${RUNNER_TEMP}/image" packages/*.dmg
+          cp -R "${RUNNER_TEMP}/image/Automodel.app" "${RUNNER_TEMP}/"
+          hdiutil detach -quiet "${RUNNER_TEMP}/image"
+          python3 automodel/tests/package.py "${RUNNER_TEMP}/Automodel.app/Contents/MacOS/out/automodel"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-mac
+          path: packages/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  pack:
+    name: Pack for Linux and Windows
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    container: fedora:44
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/automodel-tools.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: built-*
+          path: built
+      - name: Pack
+        run: |
+          tar --zstd -xf built/built-linux/linux.tar.zst
+          .github/scripts/automodel-pack.sh "${VERSION}" built/built-windows packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-linux-windows
+          path: packages/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  start-linux:
+    name: Start the AppImage
+    needs: pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # Runs without FUSE, which a runner may lack.
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-linux-windows
+          path: packages
+      - name: Use it as the command
+        run: |
+          chmod +x packages/*.AppImage
+          python3 automodel/tests/package.py packages/*.AppImage
+
+  start-windows:
+    name: Update an older version, start and uninstall
+    needs: pack
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-linux-windows
+          path: packages
+      - name: Get version 1.4.2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v1.4.2 --repo "$env:GITHUB_REPOSITORY" --pattern '*-Setup.exe' --dir old
+      - run: ./.github/scripts/automodel-setup.ps1 (Get-Item old/*.exe) packages/Automodel-Setup.exe

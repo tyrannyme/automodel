@@ -1,0 +1,104 @@
+// Blender's keys on the stage, and which key a command has where.
+namespace automodel.window
+
+const HIDE_REST: u32 = 562; const TO_ZERO: u32 = 563; const UNTURN: u32 = 564; const UNSIZE: u32 = 565
+const SMALLEST: f32 = 0.01
+
+fn key_to(mut l: Vec<auto.look.Command>, id: u32, key: str, also: str = "") { for i in 0..l.len() { if l[i].id == id { l[i].key = key.clone(); l[i].also = also.clone(); return } } }
+fn call_it(mut l: Vec<auto.look.Command>, id: u32, name: str, tip: str) { for i in 0..l.len() { if l[i].id == id { l[i].name = name.clone(); l[i].tip = tip.clone(); return } } }
+/// The stage's commands take the kit's keys, and F2 renames what is meant here.
+fn Auto.give_keys(t: Auto, mut l: Vec<auto.look.Command>, here: bool, scene: bool, plays: bool, still: bool) {
+    let p = t.place
+    if scene {
+        auto.space.bind(mut l,true,[(FRONT,auto.space.FRONT),(SIDE,auto.space.RIGHT),(TOP,auto.space.TOP),(FLAT,auto.space.FLAT),(FIT,auto.space.FRAME),(START,auto.space.SHOT)
+            (MOVE,auto.space.MOVE),(SPIN,auto.space.ROTATE),(SCALE,auto.space.SCALE),(ALL,auto.space.ALL),(NONE,auto.space.NONE),(DUPLICATE,auto.space.DUPLICATE),(DELETE,auto.space.DELETE)
+            (HIDE,auto.space.HIDE),(SHOW_ALL,auto.space.SHOW_ALL),(HIDE_REST,auto.space.ISOLATE),(TO_ZERO,auto.space.CLEAR_LOCATION),(UNTURN,auto.space.CLEAR_ROTATION),(UNSIZE,auto.space.CLEAR_SCALE)
+            (ADD,auto.space.ADD),(GROUP,auto.space.GROUP),(NUMBERS,auto.space.NUMBERS),(WIRE,auto.space.SHADING),(SNAP,auto.space.SNAP)])
+        key_to(mut l,CORNER,""); key_to(mut l,DUPLICATE,"Shift D","Ctrl D"); key_to(mut l,ALL,"A","Ctrl A")
+        call_it(mut l,auto.space.INVERT,"Pick the others",""); call_it(mut l,auto.space.BOX,"Pick with a box","Or drag with Shift held")
+    } else if here { auto.space.bind(mut l,false,[(FRONT,auto.space.FRONT),(SIDE,auto.space.RIGHT),(TOP,auto.space.TOP),(FLAT,auto.space.FLAT),(FIT,auto.space.FRAME),(CORNER,auto.space.SHOT)]) }
+    if scene || here {
+        // the same key for Search in every place and every tool: the stage alone would say F3
+        key_to(mut l,auto.look.SEARCH,"Ctrl K","F3"); key_to(mut l,FIT,".","F"); call_it(mut l,auto.space.HOME,"Everything in sight","")
+        // Ctrl 1 to Ctrl 4 are the places
+        key_to(mut l,auto.space.BACK,"Alt 1"); key_to(mut l,auto.space.LEFT,"Alt 3"); key_to(mut l,auto.space.BOTTOM,"Alt 7","Ctrl 7")
+        // what plays has them
+        if plays { key_to(mut l,auto.space.HOME,"") }
+    }
+    let named = if scene { if t.world.lamp != "" { RENAME_LAMP } else if t.world.picked.len() > 0 { RENAME_GROUP } else if t.side == SHOTS && !t.shot().is_null() { RENAME_SHOT } else { RENAME_SCENE } }
+        else if here || p == MODELS { RENAME_MODEL } else if still { RENAME } else { RENAME_PACK }
+    key_to(mut l,named,"F2")
+}
+/// The stage's own commands and what the hand does while the stage has the mouse and the keys. True when it was for the stage.
+fn Auto.stage_keys(mut t: Auto, mut k: auto.look.Look, d: auto.look.Do) -> bool {
+    let there = t.place == SCENE && t.on_set || t.place == REVIEW && t.model != "" && !t.on_set
+    if d is .Input { event: _ } {
+        if !there { k.capture = false; return true }
+        if t.stage.control(mut k,d) is .Some(h) { t.heard(mut k,h) }
+        return true
+    }
+    let .Run { id } = d else { return false }
+    let what = k.command(id).action; if !there || what < auto.space.FRONT || what > auto.space.BOX { return false }
+    let run = id
+    if what <= auto.space.HOME {
+        if t.on_show() { t.end_show() }
+        if what == auto.space.FRAME && t.stage.picks && t.stage.can_move().len() == 0 { run = auto.space.HOME }
+    } else {
+        if !t.world.open || t.stage.has_move() { t.let_loose(mut k) }
+        if !t.world.open { return true }
+        t.settle_loose(); if t.world.stale { t.stand() }
+        if what <= auto.space.SCALE && k.by_key {
+            let lamp = t.world.lamp != "" && t.world.picked.len() == 0; t.stage.hold = .None
+            if lamp && (what == auto.space.SCALE || what == auto.space.ROTATE && automodel.string(t.lamp_raw(),"type") != "spot") { k.tell(if what == auto.space.SCALE { "A lamp has no size. Its reach is under Light." } else { "A lantern shines all round." },"",0); return true }
+            if t.stage.can_move().len() == 0 { k.tell(if t.world.picked.len() > 0 { "This is locked." } else { "Pick something first." },"",0); return true }
+        }
+    }
+    let .Some(h) = t.stage.control(mut k,.Run { id: run }) else { return false }
+    // a lamp is picked alone, never with everything
+    if h is .Chosen { let l = t.stage.chosen.clone(); l.retain { i => i < t.world.on.len() && !t.world.on[i].contains(" ") }; t.stage.chosen = move l }
+    t.heard(mut k,h); true
+}
+
+// ---- one size
+// A pack keeps one size for a thing, the same along each axis.
+fn Auto.evenly(mut t: Auto, mut k: auto.look.Look) {
+    if t.stage.tool != .Size { return }
+    if t.stage.keys.axis != 0 { t.stage.keys.axis = 0; t.stage.keys.local = false; t.stage.keys.plane = false; t.stage.preview(k); k.tell("A size is the same in every direction.","",0) }
+    let which = t.stage.grip.which.clone(); let was = t.stage.grip.was.clone(); let by = t.even_out(which,was); if by > 0.0 { t.stage.keys.line = "Scale ${auto.space.written(by)}×" }
+}
+/// Never inside out and never nothing. Gives how many times as large they are now.
+fn Auto.even_out(mut t: Auto, which: [u64], was: [[f32; 16]]) -> f32 {
+    if which.len() == 0 || which.len() != was.len() || which[0] >= t.stage.set.items.len() { return 0.0 }
+    let a = was[0]; let b = t.stage.set.items[which[0]].place; let u = auto.stage.v3(a[0],a[1],a[2]); let v = auto.stage.v3(b[0],b[1],b[2]); let by = v.dot(u)/std.num.max<f32>(u.dot(u),0.0000001)
+    if by >= SMALLEST { return by }
+    let to = std.num.max<f32>(SMALLEST,std.f32.abs(by)); let o = auto.space.col(t.stage.grip.pivot,3)
+    for j in 0..which.len() { let m = was[j]; for i in 0..3u64 { for r in 0..3u64 { m[i*4+r] *= to } }; let p = o.plus(auto.space.col(m,3).minus(o).times(to)); m[12] = p.x; m[13] = p.y; m[14] = p.z; if which[j] < t.stage.set.items.len() { t.stage.set.items[which[j]].place = m } }
+    t.stage.changed(); to
+}
+
+// ---- copies that follow the mouse
+/// They stand where the first ones do, and go where the mouse or the numbers say. Making and placing them is one step.
+fn Auto.place_copies(mut t: Auto, mut k: auto.look.Look) {
+    let l = t.picked(); let (ids,out) = t.copy_sets(l,[auto.stage.still()],"")
+    t.world.picked = ids; t.change_world(if l.len() == 1 { "copy of ${l[0].name}" } else { "${l.len()} copies" },out); k.hush()
+    if t.world.stale { t.stand() }; t.placing = .Some(t.back.len()); t.stage.hold = .None; t.stage.begin(mut k,.Move); if !k.capture { t.placing = .None }
+}
+/// What placed the copies goes into the step that made them.
+fn Auto.one_step(mut t: Auto, before: u64) {
+    let .Some(n) = t.placing else { return }; t.placing = .None; if n != before || t.back.len() != n+1 || n == 0 { return }
+    let s = t.back[n].clone(); let first = t.back[n-1].clone(); for a in s.acts { first.acts.push(a.clone()) }; first.weight = 0
+    t.back = t.back.slice(0,n-1); t.back.push(first)
+}
+/// Back to where it began: the middle of the scene, not turned, or as large as it was made.
+fn Auto.back_to(mut t: Auto, mut k: auto.look.Look, id: u32) {
+    if !t.need_pick(mut k) { return }; let l = t.stage.can_move(); if l.len() == 0 { k.tell("This is locked.","",0); return }
+    for i in l {
+        let m = t.stage.set.items[i].place
+        if id == TO_ZERO { m[12] = 0.0; m[13] = 0.0; m[14] = 0.0 } else {
+            let big = auto.space.numbers(m).size
+            for c in 0..3u64 { let v = auto.space.col(m,c).unit(); if id == UNTURN { let e: [f32; 3] = [0.0,0.0,0.0]; e[c] = big; v = auto.stage.v3(e[0],e[1],e[2]) }; m[c*4] = v.x; m[c*4+1] = v.y; m[c*4+2] = v.z }
+        }
+        t.stage.set.items[i].place = m
+    }
+    t.stage.changed(); t.commit(match id { TO_ZERO => "move", UNTURN => "turn", _ => "size" },l); if t.world.stale { t.stand() }; k.hush()
+}

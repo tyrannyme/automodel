@@ -1,0 +1,3 @@
+#!/bin/bash
+# Blood builds its window for a test only against the libraries of this computer, and runs the test from a temporary folder.
+exec clang "-Wl,-rpath,$(cd "$(dirname "$0")" && pwd)/../out" "$@"

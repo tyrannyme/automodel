@@ -1,0 +1,105 @@
+namespace automodel
+
+fn scene_color(source: std.json.Value,key: str,fallback: u32) -> auto.stage.V3 {
+    let rgb=std.enc.hex_decode_vec(string(source,key).replace("#","")) ?? return auto.stage.tint(fallback)
+    if rgb.len()!=3 { return auto.stage.tint(fallback) }
+    auto.stage.tint(rgb[0].to_u32()*65536+rgb[1].to_u32()*256+rgb[2].to_u32())
+}
+
+// The floor receives shadows but must never change the camera fit or count
+// as an object when the caller asks about the scene.
+fn draw_floor(bounds: auto.stage.Bounds,color: auto.stage.V3,height: f32) -> auto.stage.Mesh needs { auto.stage.Card } fails { Problem } {
+    let c=bounds.middle()
+    let size=10000.0f32
+    let corners=Vec.new<f32>()
+    for x in [-1.0f32,1.0f32] {
+        for z in [-1.0f32,1.0f32] {
+            for k in [c.x+x*size,height,c.z+z*size,0.0,1.0,0.0,0.0,0.0,1.0,1.0,1.0,1.0] { corners.push(k) }
+        }
+    }
+    let mesh=auto.stage.load(move corners,[0,1,2,2,1,3]) ?? fail no_renderer()
+    if !mesh.part(0,6,auto.stage.Skin { r:color.x,g:color.y,b:color.z,metal:0.0,rough:0.95,casts:false }) {
+        auto.stage.Card.drop_mesh(mesh.id)
+        fail no_renderer()
+    }
+    mesh
+}
+
+/// The light a scene's look asks for, over the ball that has to be in the light.
+fn scene_light(look: std.json.Value,middle: auto.stage.V3,radius: f32) -> auto.stage.Light {
+    let sun=field(look,"sun")
+    let ambient=field(look,"ambient")
+    let intensity=decimal(ambient,"intensity",1.3).to_f32()
+    let light=auto.stage.outdoors(middle,radius,decimal(sun,"azimuth",-35.0).to_f32(),
+        decimal(sun,"elevation",50.0).to_f32(),decimal(sun,"intensity",2.0).to_f32(),decimal(sun,"softness",1.0).to_f32())
+    let sun_color=scene_color(sun,"color",0xffffff)
+    light.sun=sun_color.times(light.sun.x)
+    light.room=0.0
+    let fog=field(look,"fog")
+    light.thick=decimal(fog,"density").to_f32()
+    light.fog=scene_color(fog,"color",0xffffff)
+    let post=field(look,"post")
+    if yes(post,"enabled") {
+        light.finish=auto.stage.Finish { glow:decimal(post,"bloomStrength").to_f32(),above:decimal(post,"bloomThreshold",1.0).to_f32(),
+            wide:decimal(post,"bloomRadius",0.45).to_f32(),corners:decimal(post,"vignette",0.18).to_f32(),
+            color:decimal(post,"saturation",1.0).to_f32(),contrast:decimal(post,"contrast",1.0).to_f32() }
+        if yes(post,"depthOfField") {
+            light.focus=auto.stage.Focus { far:decimal(post,"focusDistance",10.0).to_f32(),open:decimal(post,"aperture",0.35).to_f32(),most:decimal(post,"maxBlur",16.0).to_f32() }
+        }
+    }
+    light.sky=scene_color(ambient,"sky",0xffffff).times(intensity)
+    light.earth=scene_color(ambient,"ground",0xc3c4c7).times(intensity)
+    light.exposure=decimal(look,"exposure",1.0).to_f32()
+    let sky=field(look,"gradient")
+    light.behind=if sky.is_null() { .Color(scene_color(look,"background",0xd9d9dc)) }
+        else { .Painted(auto.stage.Weather { top:scene_color(sky,"top",0x82b9dd),low:scene_color(sky,"horizon",0xd7e8ee),sun:sun_color,
+            clouds:decimal(sky,"clouds").to_f32(),stars:decimal(sky,"stars").to_f32(),seed:decimal(sky,"cloudSeed").to_f32() }) }
+    light
+}
+fn scene_lamps(s: std.json.Value) -> [auto.stage.Lamp;12] {
+    let lamps=[auto.stage.Lamp {};12]
+    let lamp=0u64
+    for source in rows(s,"lights") {
+        if !yes(source,"enabled",true) || lamp>=12 { continue }
+        let light=auto.stage.Lamp { place:xyz(source,"position"),reach:decimal(source,"distance").to_f32(),decay:decimal(source,"decay",2.0).to_f32(),
+            casts:yes(source,"castShadow"),power:scene_color(source,"color",0xffffff).times(decimal(source,"intensity").to_f32()) }
+        if string(source,"type")=="spot" {
+            light.dir=xyz(source,"target").minus(light.place).unit()
+            let angle=decimal(source,"angle").to_f32()
+            light.outside=angle
+            light.inside=angle*(1.0-decimal(source,"penumbra").to_f32())
+        }
+        lamps[lamp]=light
+        lamp+=1
+    }
+    lamps
+}
+
+fn draw_environment(data: ViewData,lens: auto.stage.Lens,look: std.json.Value,fine: bool=false,turns: u32=256) -> Vec<u8> needs { auto.stage.Card } fails { Problem } {
+    let lens=lens
+    lens.radius=std.f32.max(lens.radius,lens.cam.eye.minus(lens.cam.at).len()*0.15)
+    let light=scene_light(look,data.bounds.middle(),data.bounds.radius())
+    light.around=data.around
+    if data.backdrop { light.behind=.Around }
+    light.pool=data.pool
+    light.lamps=data.lamps
+    let floor=field(look,"floor")
+    let mode=string(floor,"show","none")
+    lens.far=500.0
+    let set=auto.stage.Set { effects:stage_effects(lens,data.weather,data.effects) }
+    for item in data.set.items { set.items.push(item) }
+    for land in data.land { set.items.push(auto.stage.Item { mesh:land.id,place:auto.stage.still() }) }
+    let ground_id=0u32
+    let floor_visible=mode!="none" && lens.cam.eye.y>=data.floor
+    if floor_visible {
+        light.floor=data.floor+0.0001
+        let ground=draw_floor(data.bounds,scene_color(floor,"color",0xdfe2e6),data.floor)?
+        ground_id=ground.id
+        set.items.push(auto.stage.Item { mesh:ground.id,place:auto.stage.still() })
+    }
+    defer { if floor_visible { auto.stage.Card.drop_mesh(ground_id) } }
+    checkpoint()?
+    let picture=auto.stage.picture(lens,light,set,auto.stage.Look { bare:true,grid:floor_visible && mode=="grid" },fine,turns)
+    checkpoint()?
+    picture ?? fail no_renderer()
+}

@@ -2,7 +2,7 @@
   {
     "name": "waited for, looked at and cancelled",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -30,7 +30,7 @@
           "job": "<job>",
           "state": "<text>",
           "elapsed": "<number>",
-          "next": "re:^catkit job wait job-"
+          "next": "re:^automodel job wait job-"
         },
         "save": {
           "job": "job"
@@ -136,7 +136,7 @@
   {
     "name": "a job goes on without its caller, and the engine ends after it",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "needs": ["linux"],
     "steps": [
@@ -213,7 +213,7 @@
   {
     "name": "the engine is stopped in the middle",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -298,7 +298,7 @@
   {
     "name": "the engine is killed",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "needs": ["linux"],
     "steps": [
@@ -360,7 +360,7 @@
   {
     "name": "without an engine of its own",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {

@@ -1,17 +1,15 @@
-# What CatKit connects to
+# What Automodel connects to
 
-You can make, check and export packs offline, without an account or a key. The app, engine
-and drawing page talk to each other on your computer, through local files, pipes and loopback
-connections.
+You can make, check and export packs offline, without an account or a key. The window, the command and
+the engine talk to each other on your computer only, over 127.0.0.1.
 
-- **Updates.** The installed Windows app and a writable AppImage check GitHub Releases at
-  startup and hourly. Choosing **Update** downloads the update from GitHub. ZIP installs,
-  development builds and the standalone command skip these checks.
-- **Assets.** Poly Haven searches, previews and imports use its API and file servers when
-  requested. The optional reference library installer downloads from `catkit-library.tyranny.me`.
-- **External links** open in your browser when you follow them.
-- **Your agents** are programs of your own: what they read from a pack goes wherever they send it.
-  Other programs you run can make their own connections too. A model's script [can't](flesh.md#what-a-script-can-reach).
+- **Updates.** The app looks at GitHub Releases when it starts and every hour. It downloads a new version
+  when you click, never before.
+- **Poly Haven.** Searching for its models, textures and skies, and importing them, uses its servers. Nothing is
+  sent there until you or your agent asks for it.
+- **Links** open in your browser when you follow them.
+- **Your agents** are programs of your own: what they read from a pack goes wherever they send it. A
+  model's script [can't reach the network or your files](contract-2/scripts.md#what-isnt-there).
 
-CatKit has no language model and holds no keys. An agent works with it through
-[the command](cli.md) or [MCP](mcp.md).
+Automodel has no language model and holds no keys. An agent works with it through
+[the command](cli.md) or over MCP.

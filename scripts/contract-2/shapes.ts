@@ -129,11 +129,12 @@ export const shared: Record<string, Schema> = {
   Budget: object({ triangles: int(), source: oneOf("model|pack|default") }),
   Bounds: object({ min: place, max: place }),
   Release: object({
-    "license?": text(),
-    "notes?": text(),
+    "license?": text("Its first 240 characters."),
+    "notes?": text("Its first 240 characters."),
     "keepPartNames?": yes(),
     "fbx?": bool({ const: false }),
     "scene?": thing,
+    "next?": text("The call that gives the whole licence and notes, when one was cut."),
   }),
   World: object({ scene: thing, shot: thing, at: place }),
   Profile: object({
@@ -146,28 +147,44 @@ export const shared: Record<string, Schema> = {
     problem: text(),
     "models?": int("How many it applies to."),
     "names?": list(text(), "The first 12 of them."),
-    "fix?": text(),
+    "fix?": text("The call that fixes it, with these models in it."),
   }),
+  // In the order an agent should read it: how the pack looks, then what it holds.
   Pack: object({
     id,
     name: text(),
+    "project?": object({ id: text(), name: text() }),
+    "older?": int("Older copies behind it."),
+    "olderOf?": thing,
     style: text(),
+    "leadReference?": thing,
+    "leadModels?": list(thing),
     triangleBudget: ref("Budget"),
     "noTextures?": yes(),
-    release: ref("Release"),
-    "world?": ref("World"),
-    "checkpoint?": ref("Checkpoint"),
-    palettes: list(thing),
-    modules: list(
-      object({ name: text(), summary: text(), importers: int(), "outdated?": int() }),
-      "outdated says how many models an older version of it is in.",
+    palettes: list(
+      object({ id, name: text(), colors: list(object({ name: text(), color: ref("Color") })) }),
     ),
-    effectSets: list(object({ name: text(), effects: int() })),
-    skies: list(thing),
+    "colourStarts?": list(
+      object({
+        character: text(),
+        ...Object.fromEntries(
+          ["main", "second", "dark", "light", "accent", "backdrop"].map((it) => [it, ref("Color")]),
+        ),
+      }),
+      "While it has no style.",
+    ),
+    notes: list(object({ id, title: text() }), "Their texts are in pack notes."),
     references: page(object({ id, name: text(), note: text(), "model?": thing })),
     documents: page(
-      object({ id, name: text(), note: text(), type: oneOf("md|pdf"), pages: int() }),
+      object({ id, name: text(), note: text(), type: oneOf("md|pdf"), "pages?": int() }),
     ),
+    "packRemarks?": page(
+      object({ id, text: text("Its first 500 characters.") }),
+      "What the person said about the pack as a whole and still waits for an agent.",
+    ),
+    "checkpoint?": ref("Checkpoint"),
+    "states?": int("Kept states; pack states has them."),
+    "world?": ref("World"),
     models: page(
       object({
         id,
@@ -179,19 +196,20 @@ export const shared: Record<string, Schema> = {
       }),
       "Unfinished ones first, then the last changed.",
     ),
+    modules: list(
+      object({ name: text(), summary: text(), importers: int(), "outdated?": int() }),
+      "outdated says how many models an older version of it is in.",
+    ),
+    effectSets: list(object({ name: text(), effects: int() })),
+    skies: list(thing),
     scenes: page(object({ id, name: text(), objects: int() })),
     captures: page(object({ id, "name?": text() })),
-    notes: int(),
-    "colourStarts?": list(
-      object({
-        character: text(),
-        ...Object.fromEntries(
-          ["main", "second", "dark", "light", "accent", "backdrop"].map((it) => [it, ref("Color")]),
-        ),
-      }),
-      "While it has no style.",
-    ),
     "profile?": ref("Profile"),
+    release: ref("Release"),
+    "more?": object(
+      { "palettes?": int(), "modules?": int(), "effectSets?": int(), "skies?": int() },
+      "How many of each didn't fit. query finds them by name.",
+    ),
     "next?": text("The call for the whole style, when it was cut."),
   }),
   Model: object({
@@ -232,7 +250,7 @@ export const shared: Record<string, Schema> = {
       fileBytes: int(),
       "warnings?": list(text()),
     },
-    "Metres with Z up and the front at -Y.",
+    "Metres, in a script's axes: Y up, the front at +Z.",
   ),
   Validation: object(
     {
@@ -363,6 +381,7 @@ export const shared: Record<string, Schema> = {
       name: text(),
       "version?": ref("Version"),
       "camera?": ref("Camera"),
+      "pose?": object({ clip: text(), seconds: number() }, "The moment of a clip it was held in."),
     }),
     marks: list(
       object({
@@ -374,9 +393,26 @@ export const shared: Record<string, Schema> = {
         "to?": ref("Point"),
         "at?": ref("Point"),
         "box?": list(number(), { minItems: 4, maxItems: 4 }, "Left, top, right, bottom."),
+        "place?": {
+          ...ref("Vector3"),
+          description: "The point it hangs on, in metres, in the space of what the view shows.",
+        },
         "pointsAt?": list(
-          object({ "object?": id, name: text("The model's."), parts: list(text()) }),
-          "What is under it.",
+          object({
+            "object?": id,
+            name: text("The model's."),
+            parts: list(text()),
+            "place?": {
+              ...ref("Vector3"),
+              description:
+                "In a scene: the same point in the model's own metres, as its script has it.",
+            },
+            "piece?": object(
+              { number: int(), of: int(), size, center: place },
+              "The loose piece of the first part that is under it, if the part has several. A script finds it by its number, from 1.",
+            ),
+          }),
+          "What is under it, the likeliest first.",
         ),
       }),
       "Positions are percentages of the picture, from its top left.",
@@ -384,6 +420,10 @@ export const shared: Record<string, Schema> = {
     picks: list(object({ model: thing, "object?": id }), "What was selected."),
     answers: list(object({ by: text(), at: time, text: text() })),
     "takenBy?": text(),
+    "changed?": list(
+      text(),
+      "What is different now from what the person saw, such as a newer version or a part that is gone.",
+    ),
     next: text(),
   }),
   Point: list(number(), { minItems: 2, maxItems: 2 }, "Across and down, in percent."),
@@ -426,6 +466,8 @@ export const shared: Record<string, Schema> = {
     "startedAt?": time,
     "finishedAt?": time,
     "progress?": text(),
+    "done?": int("Of total, for work that can be counted."),
+    "total?": int(),
     "saved?": list(object({ id, name: text(), version: ref("Version") })),
     "error?": ref("Error"),
   }),
@@ -451,4 +493,13 @@ export const shared: Record<string, Schema> = {
     "sun?": saved("sky").properties.sun,
   }),
   Note: saved("note"),
+  State: object({
+    id,
+    name: text(),
+    "note?": text(),
+    at: time,
+    "by?": text("Who kept it, if an agent did."),
+    "release?": text("The release that it was kept for."),
+    models: int(),
+  }),
 };

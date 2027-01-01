@@ -1,0 +1,127 @@
+namespace automodel
+
+// Compare the endpoints, allowing a travelling skeleton to carry the model
+// forward. A full revolution still counts as motion but leaves no turn gap.
+fn clip_endpoints(doc: std.json.Value,motion: Movement,start: [Matrix],end: [Matrix],mut row: std.json.Value) {
+    let travel:[f64;3]=[0.0;3]
+    let turn=0.0f64
+    let move_gap=0.0f64
+    for part in motion.parts {
+        let i=part.index
+        if string(rows(doc,"nodes")[i],"name")!="Root" { continue }
+        let joint=false
+        for skin in rows(doc,"skins") { if among(rows(skin,"joints"),num(i)) { joint=true; break } }
+        if !joint { continue }
+        let square=0.0f64
+        for j in 0..3 { travel[j]=end[i].m[12+j]-start[i].m[12+j]; square+=travel[j]*travel[j] }
+        if square>0.000001 { put(mut row,"rootTravel",real((square.sqrt()*1000.0).round()/1000.0)) }
+        break
+    }
+    if !yes(row,"loop") { return }
+    for part in motion.parts {
+        let i=part.index
+        let square=0.0f64
+        for j in 0..3 {
+            let d=end[i].m[12+j]-start[i].m[12+j]-travel[j]
+            square+=d*d
+        }
+        move_gap=std.num.max(move_gap,square.sqrt())
+        let dot=std.f64.abs(spin_dot(world_spin(start[i]),world_spin(end[i])))
+        turn=std.num.max(turn,360.0*std.f64.acos(std.num.min(1.0,dot))/std.f64.PI)
+    }
+    let gap=object()
+    put(mut gap,"move",real((move_gap*10000.0).round()/10000.0))
+    put(mut gap,"turn",real((turn*10.0).round()/10.0))
+    put(mut row,"loopGap",move gap)
+}
+
+fn clip_defects(row: std.json.Value) -> std.json.Value {
+    let defects=list()
+    let name=string(row,"name")
+    if !rows(row,"unboundTracks").is_empty() { append(mut defects,text("$name has tracks without a matching part.")) }
+    if decimal(row,"move")<0.001 && decimal(row,"turn")<0.5 && decimal(row,"expression")<0.01 {
+        append(mut defects,text("$name has no visible movement."))
+    }
+    let gap=field(row,"loopGap")
+    if decimal(gap,"move")>0.005 || decimal(gap,"turn")>2.0 {
+        append(mut defects,text("$name jumps at the loop boundary by ${decimal(gap,"move")} m and ${decimal(gap,"turn")} degrees."))
+    }
+    if decimal(row,"lowest")< -0.02 { append(mut defects,text("$name moves ${-decimal(row,"lowest")} m below the ground.")) }
+    defects
+}
+
+// Measure all clips in the same coordinate system as the playback sheet.
+// Reviews can use this without a graphics device or a second set of rules.
+fn measure_clips(doc: std.json.Value,bin: [u8],mut bounds: auto.stage.Bounds) -> std.json.Value needs { Host } fails { Problem } {
+    let result=list()
+    let ground=bounds.lo.y
+    for clip in rows(doc,"animations") {
+        let duration=clip_length(doc,clip,bin)?
+        let motion=track_motion(doc)?
+        let row=project(clip,"name")
+        put(mut row,"seconds",real(duration))
+        put(mut row,"loop",.Bool(yes(field(clip,"extras"),"loop")))
+        put(mut row,"tracks",num(rows(clip,"channels").len()))
+        let unbound=list()
+        for c in rows(clip,"channels") {
+            let target=field(c,"target")
+            if index_of(target,"node")>=rows(doc,"nodes").len() && unbound.len()<8 { append(mut unbound,field(target,"path")) }
+        }
+        put(mut row,"unboundTracks",move unbound)
+        let start=Vec.new<Matrix>()
+        let expression=0.0f64
+        for step in 0..25 {
+            checkpoint()?
+            let posed=pose_nodes(doc,clip,bin,duration*step.to_f64()/24.0,mut motion)?
+            if step==0 { start=node_matrices(posed)? }
+            if step==24 { clip_endpoints(doc,motion,start,node_matrices(posed)?,mut row) }
+            for node in rows(posed,"nodes") {
+                for weight in rows(node,"weights") { expression=std.num.max(expression,weight.as_f64() ?? 0.0) }
+            }
+            let data=mesh_data(posed,bin,[],std.u64.MAX,"",.Null)?
+            for j in 0..data.corners.len()/12 {
+                let v=auto.stage.v3(data.corners[j*12],data.corners[j*12+1],data.corners[j*12+2])
+                motion.low=std.num.min(motion.low,(v.y-ground).to_f64())
+                if step%3==0 { bounds=bounds.around(v) }
+            }
+        }
+        put(mut row,"move",real((motion.distance*10000.0).round()/10000.0))
+        put(mut row,"turn",real((motion.turn*10.0).round()/10.0))
+        put(mut row,"lowest",real((motion.low*10000.0).round()/10000.0))
+        put(mut row,"expression",real((expression*1000.0).round()/1000.0))
+        let defects=clip_defects(row)
+        put(mut row,"defects",move defects)
+        append(mut result,move row)
+    }
+    result
+}
+
+fn review_motion(mut item: std.json.Value,mut checks: std.json.Value,g: Geometry,bytes: [u8]) needs { Host } fails { Problem } {
+    let doc=glb_data(bytes)?
+    let views=parsed(r#"["review","contacts"]"#)?
+    if head_index(doc)!=std.u64.MAX { append(mut views,text("portrait")) }
+    if expression_names(doc).len()>0 { append(mut views,text("expressions")) }
+    if !rows(doc,"animations").is_empty() {
+        append(mut views,text("playback"))
+        let bin=bytes[28+std.bytes.load_u32_le(bytes,12).to_u64()..]
+        let ground=g.bounds.min[1].to_f32()
+        let bounds=auto.stage.Bounds { lo:auto.stage.v3(0.0,ground,0.0),hi:auto.stage.v3(0.0,ground,0.0) }
+        let clips=measure_clips(doc,bin,mut bounds)?
+        let errors=list()
+        let measured=list()
+        if clips is .List { items } {
+            for clip in items.view_of() {
+                for issue in rows(clip,"defects") { if errors.len()<16 { append(mut errors,issue.clone()) } }
+                if measured.len()<8 {
+                    append(mut measured,text("${string(clip,"name")} moves ${decimal(clip,"move")} m and turns ${decimal(clip,"turn")} degrees."))
+                }
+            }
+        }
+        put(mut item,"measured",move measured)
+        if errors.len()>0 {
+            put(mut checks,"status",text("fail"))
+            put(mut checks,"errors",move errors)
+        }
+    }
+    put(mut item,"views",move views)
+}

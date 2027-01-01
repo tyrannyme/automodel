@@ -1,0 +1,101 @@
+namespace automodel
+
+fn unpack_backup(mut engine: Engine,path: str,archive: zip.Archive,opts: zip.Options) -> std.json.Value needs { Host } fails { Problem } {
+    let old = archive.find("catkit-backup.json").is_some()
+    let key = if old { "catkit-backup.json" } else { "backup.json" }
+    let names = Set.new<str>()
+    let folders = Set.new<str>()
+    let need = 536870912u64
+    for entry in archive.entries() {
+        let name = entry.path
+        if !backup_path(name) || ((entry.external_attrs >> 16u32) & 61440u32)==40960u32 { fail failed("Unsafe archive entry") }
+        let folded = std.text.lower(name)
+        if !names.insert(folded.clone()) || folders.contains(folded) { fail failed("Duplicate archive path") }
+        let prefix = ""
+        for part in folded.split("/") {
+            if prefix!="" {
+                if names.contains(prefix) { fail failed("File used as a folder") }
+                let _ = folders.insert(prefix.clone())
+                prefix.push("/")
+            }
+            prefix.push(part)
+        }
+        if (name==key || name=="pack.json") && entry.uncompressed_size>268435456 { fail failed("Oversized manifest") }
+        need+=((entry.uncompressed_size+4095)/4096)*4096
+    }
+    if Disk.available(engine.library)<need { fail failed("Not enough disk space") }
+    let raw = archive.bytes(key,opts) ?? fail failed("This is not a pack backup")
+    let manifest = std.json.Value.parse_bytes(raw) ?? fail failed("Invalid backup list")
+    if string(manifest,"format")!=(if old { "catkit-project-backup" } else { "pack-backup" }) ||
+        index_of(manifest,"version")!=(if old { 1u64 } else { 2u64 }) { fail failed("Unsupported backup format") }
+    let entries = rows(manifest,"files")
+    if entries.len()+1!=archive.entries().len() { fail failed("The file list is incomplete") }
+    let files = Set.new<str>()
+    for row in entries {
+        checkpoint()?
+        let name = required_string(row,"path")?
+        let i = archive.find(name) ?? fail failed("Missing $name")
+        if name==key || !files.insert(name.clone()) || archive.entries()[i].uncompressed_size!=index_of(row,"bytes") { fail failed("Incorrect backup list") }
+    }
+    if !files.contains("pack.json") { fail failed("Missing pack.json") }
+    let p = std.json.Value.parse_bytes(archive.bytes("pack.json",opts) ?? fail failed("Missing pack")) ?? fail failed("Invalid pack")
+    if !old {
+        valid_pack(mut engine.checks,engine.schema,p)?
+        let _ = check_entries(files,mut p,false)?
+    }
+    directory(path)?
+    for row in entries {
+        checkpoint()?
+        let name = string(row,"path")
+        let bytes = archive.bytes(name,opts) ?? fail failed("Bad archive data")
+        if hash(bytes)!=string(row,"sha256") { fail failed("Hash mismatch in $name") }
+        if !old && name.starts_with("states/") && name.ends_with(".json") {
+            let state=std.json.Value.parse_bytes(bytes) ?? fail damaged(name)
+            if name!="states/${string(state,"id")}.json" { fail damaged(name) }
+            validate_state(mut engine,state,files)?
+        }
+        if name.ends_with(".glb") { let _ = geometry(bytes)? }
+        let dest = "$path/$name"
+        directory(std.path.parent_in(std.path.host_flavor(),dest) ?? path.clone())?
+        save(dest,bytes)?
+    }
+    p
+}
+
+fn restore_pack(mut engine: Engine,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let file = absolute(required_string(input,"file")?)
+    if !present(file)? { fail missing("No backup at $file") }
+    let bytes = read_bytes(file)?
+    let opts = zip.Options { max_entries:1000000,max_archive_bytes:bytes.len(),max_entry_bytes:4294967296,max_inflated_bytes:Disk.available(engine.library),max_inflate_bytes:4294967296 }
+    let archive = zip.Archive.from_bytes_with(bytes,opts) ?? fail failed("This is not a valid zip")
+    let old = archive.find("catkit-backup.json").is_some()
+    let id = new_id()?
+    let packs = "${engine.library}/packs"
+    let stage = "$packs/.new-$id"
+    let source = if old { "$packs/.new-${new_id()?}" } else { stage.clone() }
+    errdefer { if present(stage) ?? false { discard_tree(stage) ?? () } }
+    defer { if old && (present(source) ?? false) { discard_tree(source) ?? () } }
+    let p = unpack_backup(mut engine,source,archive,opts)?
+    let out = object()
+    if old {
+        let c = Conversion { id:string(p,"id"),source:source.clone(),target:stage.clone(),capture_scenes:field(p,"captureScenes") }
+        convert_one(mut c,p,engine.schema,mut engine.checks)?
+        p = read_json("$stage/pack.json")?
+        maybe(mut out,"leftOut",parsed(std.json.encode(c.left))?)
+    }
+    let _=state_index("$stage/states")?
+    let names=pack_names(engine.library)?
+    let chosen=imported_name(mut names,string(p,"name"))
+    put(mut p,"name",text(chosen))
+    drop_key(mut p,"olderOf")
+    save_json("$stage/pack.json",p)?
+    publish(stage,"$packs/$id")?
+    engine.index = .None
+    let arrived=Set.new<str>()
+    let _=arrived.insert(id.clone())
+    initial_sort(engine.library,arrived,mut out,id)?
+    note(mut engine,"pack $id")
+    put(mut out,"id",text(id))
+    put(mut out,"name",field(p,"name"))
+    out
+}

@@ -1,0 +1,76 @@
+namespace automodel.window
+// All packs without an engine: what hangs where, and what is sent.
+
+fn row(n: u64, name: str, rest: str) -> str { "{'id':'${id_of(n)}','name':'$name','models':3,'updatedAt':'2026-01-0${n}T00:00:00.000Z','worked':'2026-01-0${n}T00:00:00.000Z','window':{}$rest}" }
+/// Seven packs: two in Harbour with two older copies, one in Garden, three in no project.
+fn shelf_of(more: str = "") -> Auto {
+    let harbour = ",'project':{'id':'h','name':'Harbour'}"
+    let l: Vec<str> = [row(1,"Harbour • Boats",",'release':'1.10'$harbour"),row(2,"Harbour • Boats (1.9)",",'release':'1.9','olderOf':'${id_of(1)}'$harbour"),row(3,"Harbour • Boats (1.2)",",'release':'1.2','olderOf':'${id_of(1)}'$harbour"),row(4,"Garden",",'project':{'id':'g','name':'Garden'}"),row(5,"Lanterns",""),row(6,"Harbour Lights • Extra",harbour),row(7,"Lamp posts",",'project':'none'")]
+    let v = automodel.parsed("{'items':[${std.text.join(l,",")}$more]}".replace("'","\"")) ?? .Null; let all: Vec<Listed> = []; for r in automodel.rows(v,"items") { all.push(Listed.of(r)) }
+    let t = Auto {}; let _ = t.take_packs(1,move all); t.listed_yet = true; t.out.clear(); t.shelve(); move t
+}
+fn hangs(t: Auto) -> str { let l: Vec<str> = []; for g in t.shelf.groups { let n: Vec<str> = []; for x in g.tiles { n.push(if x.above == "" { x.name.clone() } else { "${x.above}/${x.name}" }) }; l.push("${g.name}: ${std.text.join(n,", ")}") }; std.text.join(l," | ") }
+fn no_of(n: u64) -> u64 { number_of_id(id_of(n)) }
+fn sent(t: Auto) -> str { let l: Vec<str> = []; for c in t.out { l.push("${automodel.string(c.input,"name")} ${std.json.encode(automodel.field(c.input,"input"))}") }; std.text.join(l,"\n") }
+fn says_back(mut t: Auto, mut k: auto.look.Look, s: str) { let tag = t.tag; let v = automodel.parsed(s.replace("'","\"")) ?? .Null; t.out.clear(); t.answered(mut k,tag,"window_call",v) }
+
+test "the project stands over a name once, and older copies stand behind" {
+    let t = shelf_of(); assert hangs(t) == "All packs: Lamp posts, Harbour/Harbour Lights • Extra, Lanterns, Garden, Harbour/Boats"
+    assert t.rack.list.total == 5 && t.rack.list.loose == 2 && t.rack.list.all.len() == 2
+    let k = auto.look.Look { w: 960.0, h: 600.0 }; t.to_project(mut k,"h"); assert hangs(t) == "Harbour: Harbour Lights • Extra, Boats"
+    t.shelf.chosen = [no_of(1)]; assert t.run_shelf(mut k,SHOW_OLDER); assert hangs(t) == "Harbour • Boats: In front · Release 1.10/Boats, Release 1.9/Boats (1.9), Release 1.2/Boats (1.2)"
+    t.shelf_back(mut k); assert hangs(t).starts_with("Harbour: "); t.shelf_back(mut k); assert hangs(t).starts_with("All packs: ")
+    t.pack_find = "boats"; t.shelve(); assert hangs(t) == "Results in all projects: Harbour/Boats | Older versions: Harbour/Boats (1.2), Harbour/Boats (1.9)"
+    t.pack_find = "nothing"; t.shelve(); assert t.shelf.groups.len() == 0
+}
+test "a project's name goes only when it is all there is before the mark" {
+    for (name,project,is) in [("Harbour • Boats","Harbour","Boats"),("harbour - Boats","Harbour","Boats"),("Harbour Boats","Harbour","Boats"),("Harbour Lights • Extra","Harbour","Harbour Lights • Extra"),("Harbour","Harbour","Harbour"),("Harbour 2","Harbour","Harbour 2"),("Harbour (old)","Harbour","Harbour (old)"),("Harbours","Harbour","Harbours"),("Night Market • Stalls","Night Market","Stalls"),("Boats","","Boats")] { assert without_project(name,project) == is }
+    assert later_release("1.10","1.9") && !later_release("1.9","1.10") && !later_release("1.2","1.2") && later_release("1.2.1","1.2"); assert when("2026-01-02T03:04:05.678Z") == 20260102030405678 && when("") == 0
+}
+test "what is picked stays picked through a search, and moves in one step that one Undo takes back" {
+    let t = shelf_of(); let k = auto.look.Look { w: 960.0, h: 600.0 }
+    t.pack_find = "lanterns"; t.shelve(); t.shelf.choose_all(); t.pack_find = "garden"; t.shelve(); assert t.picked_packs() == [no_of(5)] && t.shelf.picking; t.shelf.choose(no_of(4),false,true); t.pack_find = ""; t.shelve()
+    assert t.picked_packs().len() == 2 && t.rack.aside.len() == 0; t.shelf.choose(no_of(1),false,true); let was = hangs(t)
+    let all = t.picked_packs(); t.wish_done(mut k,.Move { all, to: .Some(number_of_id("g")) })
+    assert sent(t) == "pack_sort {\"packs\":[\"${id_of(5)}\",\"${id_of(4)}\",\"${id_of(1)}\"],\"project\":\"g\"}"
+    assert t.picked_packs().len() == 0; assert hangs(t) == "All packs: Lamp posts, Harbour/Harbour Lights • Extra, Garden/Lanterns, Garden, Garden/Harbour • Boats"; for p in t.listed { if p.front == no_of(1) { assert p.project == "g" } }
+    // before the answer there is nothing to take back yet
+    t.out.clear(); t.unsort(mut k,true); assert t.out.len() == 0 && t.rack.back.len() == 1; says_back(mut t,mut k,"{'changed':5,'sort':'s1'}"); assert t.out.len() == 1 && t.out[0].name == "window_packs"
+    t.out.clear(); t.unsort(mut k,true); assert hangs(t) == was; assert sent(t) == "pack_unsort {\"sort\":\"s1\"}"; says_back(mut t,mut k,"{'changed':5}")
+    t.out.clear(); t.unsort(mut k,false); assert hangs(t) != was; assert sent(t) == "pack_unsort {\"sort\":\"s1\",\"again\":true}"
+}
+test "a list from before a move is not taken, and a move that fails leaves nothing to undo" {
+    let t = shelf_of(); let k = auto.look.Look { w: 960.0, h: 600.0 }; t.wish_done(mut k,.Move { all: [no_of(5)], to: .Some(number_of_id("h")) }); let old = shelf_of(); assert !t.take_packs(t.tag+1,old.listed.clone()); assert t.listed[4].project == "h"
+    says_back(mut t,mut k,"{'error':{'code':'not_found','message':'No such project.'}}"); assert t.rack.back.len() == 0 && t.trouble != ""; let tag = t.rack.asked; assert t.take_packs(tag,old.listed.clone()); assert t.listed[4].project == ""
+}
+test "a new project, a merged one and one that is taken apart" {
+    let t = shelf_of(); let k = auto.look.Look { w: 960.0, h: 600.0 }; t.wish_done(mut k,.New { name: "Station", all: [] }); assert sent(t) == "project_set {\"name\":\"Station\",\"folder\":null}"
+    says_back(mut t,mut k,"{'id':'st','name':'Station','packs':0}"); assert t.rack.list.at == (auto.wall.At.In { n: number_of_id("st") }); assert hangs(t) == "Station: "; assert t.rack.back.len() == 1
+    t.unsort(mut k,true); assert t.rack.list.at == .All && t.rack.made.len() == 0; for q in t.rack.list.all { if q.name == "Station" { assert q.elsewhere } }; t.out.clear()
+    t.wish_done(mut k,.New { name: "Park", all: [no_of(5),no_of(7)] }); assert sent(t).ends_with("\"project\":\"Park\",\"newProject\":true}"); says_back(mut t,mut k,"{'changed':2,'sort':'s2','project':{'id':'pk','name':'Park'}}"); assert t.rack.made == ["pk"]; t.out.clear()
+    t.wish_done(mut k,.Merge { from: number_of_id("g"), into: number_of_id("h") }); assert sent(t) == "pack_sort {\"packs\":[\"${id_of(4)}\"],\"project\":\"h\"}"; says_back(mut t,mut k,"{'changed':1,'sort':'s3'}"); t.out.clear()
+    t.wish_done(mut k,.Apart { n: number_of_id("h") }); assert sent(t).ends_with("\"project\":null}"); for p in t.listed { assert p.project == "" }; t.out.clear()
+    says_back(mut t,mut k,"{'changed':6,'sort':'s4'}"); t.wish_done(mut k,.Rename { n: number_of_id("g"), name: "Orchard" }); assert t.project_name("g") == "Orchard"; says_back(mut t,mut k,"{'id':'g','name':'Orchard','packs':0}"); t.unsort(mut k,true); assert t.project_name("g") == "Garden"
+}
+test "in front, behind, and by itself again" {
+    let t = shelf_of(); let k = auto.look.Look { w: 960.0, h: 600.0 }; t.rack.family = no_of(1); t.shelve(); t.shelf.chosen = [no_of(3)]; t.to_front(mut k); assert sent(t) == "pack_sort {\"packs\":[\"${id_of(3)}\"],\"front\":true}"; assert t.rack.family == no_of(3) && hangs(t).contains("In front · Release 1.2/Boats (1.2)")
+    says_back(mut t,mut k,"{'changed':3,'sort':'a'}"); t.unsort(mut k,true); assert t.rack.family == no_of(1); says_back(mut t,mut k,"{'changed':3}"); t.rack.family = 0; t.shelve(); t.out.clear()
+    t.shelf.chosen = [no_of(5),no_of(1)]; t.behind(mut k,no_of(4)); assert sent(t) == "pack_sort {\"packs\":[\"${id_of(5)}\",\"${id_of(1)}\"],\"olderOf\":\"${id_of(4)}\"}"; assert t.older_ones(no_of(4)) == 4 && t.rack.list.total == 3
+    says_back(mut t,mut k,"{'changed':4,'sort':'b'}"); t.rack.family = no_of(4); t.shelve(); t.shelf.chosen = [no_of(5)]; t.out.clear(); t.by_itself(mut k); assert sent(t) == "pack_sort {\"packs\":[\"${id_of(5)}\"],\"olderOf\":null}"; assert t.older_ones(no_of(4)) == 3 && t.project_name(t.listed[4].project) == "Garden"
+}
+/// A pack of a fish that swims and jumps, one that came new, and a rock.
+fn ponds() -> Auto {
+    let l: Vec<str> = []; for (id,name) in [("a","Fish"),("b","Bird"),("c","Rock")] { l.push("{'id':'$id','name':'$name','current':'v$id','versions':[{'id':'v$id','createdAt':'2026-01-01T00:00:00.000Z'}]}") }
+    let t = Auto {}; t.pack = Pack.of(automodel.parsed("{'id':'p','pack':{'id':'p','name':'Yard','models':[${std.text.join(l,",")}]}}".replace("'","\"")) ?? .Null); t.hang(); move t
+}
+fn corners(t: Auto) -> str { let l: Vec<str> = []; for g in t.wall.groups { for x in g.tiles { l.push("${x.name} ${if x.kind.ink != 0 { ">" } else { "" }}${x.news}") } }; std.text.join(l,", ") }
+test "the wall says which models move, and the search and the panel find them" {
+    let t = ponds(); let k = auto.look.Look { w: 960.0, h: 600.0 }; assert corners(t) == "Fish , Bird , Rock " && t.clips_unread().len() == 3
+    t.take_clips([("va",["swim","jump"]),("vb",["fly"]),("vc",[])]); assert corners(t) == "Fish >2, Bird >1, Rock " && t.clips_unread().len() == 0
+    assert t.wall.groups[0].tiles[0].about.ends_with(" Plays swim and jump.") && !t.wall.groups[0].tiles[2].about.contains("Plays")
+    for (word,is) in [("animated","Fish >2, Bird >1"),("anim","Fish >2, Bird >1"),("Fly","Bird >1"),("rock",  "Rock "),("ani","")] { t.find = word.clone(); t.hang(); assert corners(t) == is }
+    t.find = ""; t.show_only(mut k,MOVING_ROW); assert corners(t) == "Fish >2, Bird >1" && t.count(.None,false,true) == 2; t.show_only(mut k,MOVING_ROW); assert corners(t) == "Fish >2, Bird >1, Rock "
+    t.show_only(mut k,MOVING_ROW); t.show_only(mut k,NEW_ROW); assert !t.only_moving && t.only_new; t.show_only(mut k,ALL_ROW); assert corners(t) == "Fish >2, Bird >1, Rock "
+    let _ = t.failed.insert("va"); t.hang(); assert corners(t) == "Fish Broken, Bird >1, Rock "
+    assert corner(6,"V2 new") == "6 · V2 new" && corner(0,"V2 new") == "V2 new" && plays_said(["a","b","c","d","e","f","g"]) == " Plays a, b, c, d, e, f and g." && plays_said(["a","b","c","d","e","f","g","h"]) == " Plays a, b, c, d, e, f and 2 more."
+}

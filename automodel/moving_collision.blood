@@ -1,0 +1,95 @@
+namespace automodel
+
+// A constant channel is common when an author bakes the whole rig. It
+// must not split a static mesh into a separate body for every node.
+fn moving_nodes(doc: std.json.Value,bin: [u8],mut moving: Set<u64>,mut vanished: Set<u64>) fails { Problem } {
+    let nodes=rows(doc,"nodes")
+    for clip in rows(doc,"animations") {
+        let samplers=rows(clip,"samplers")
+        for channel in rows(clip,"channels") {
+            let target=field(channel,"target")
+            let path=string(target,"path")
+            let i=index_of(target,"node")
+            if i>=nodes.len() || (path!="translation" && path!="rotation" && path!="scale") { continue }
+            let j=index_of(channel,"sampler")
+            if j>=samplers.len() || has(nodes[i],"matrix") { let _=moving.insert(i); continue }
+            let sampler=samplers[j]
+            let values=stream(doc,bin,index_of(sampler,"output"))?
+            let rotation=path=="rotation"
+            if values.lanes!= (if rotation { 4u64 } else { 3u64 }) { let _=moving.insert(i); continue }
+            let cubic=string(sampler,"interpolation")=="CUBICSPLINE"
+            let key=if cubic { 1u64 } else { 0u64 }
+            while key<values.count {
+                let dot=0.0f64
+                for k in 0..values.lanes {
+                    let rest=number_at(nodes[i],path,k,if path=="scale" || k==3 { 1.0 } else { 0.0 })
+                    let v=component(bin,values,key,k)
+                    if path=="scale" && std.f64.abs(v)<0.01 { let _=vanished.insert(i) }
+                    if !rotation && std.f64.abs(v-rest)>0.0001 { let _=moving.insert(i) }
+                    dot+=v*rest
+                }
+                if rotation && 1.0-std.f64.abs(dot)>0.000001 { let _=moving.insert(i) }
+                if path!="scale" && moving.contains(i) { break }
+                key+=if cubic { 3 } else { 1 }
+            }
+        }
+    }
+}
+
+struct BodyGroup {
+    carrier: u64=std.u64.MAX, world: Matrix=Matrix {}, name: str="Collision", mesh: MeshData=MeshData {}
+}
+
+@derive(Copy)
+struct Ride { index: u64, group: u64=0 }
+
+// Gather world-space triangles once. The nearest animated ancestor owns
+// every rigid child. A skin moves as one body, even across several meshes.
+fn body_groups(doc: std.json.Value,bin: [u8],automatic: bool) -> Vec<BodyGroup> fails { Problem } {
+    let moving=Set.new<u64>()
+    let vanished=Set.new<u64>()
+    if !skinned(doc) { moving_nodes(doc,bin,mut moving,mut vanished)? }
+    let worlds=node_matrices(doc)?
+    let nodes=rows(doc,"nodes")
+    let meshes=rows(doc,"meshes")
+    let materials=rows(doc,"materials")
+    let scene=field(doc,"scene").as_u64() ?? 0
+    if scene>=rows(doc,"scenes").len() { fail damaged("Collision scene") }
+    let pending=Vec.new<Ride>()
+    let roots=rows(rows(doc,"scenes")[scene],"nodes")
+    for k in 0..roots.len() { pending.push(Ride { index:roots[roots.len()-1-k].as_u64() ?? nodes.len() }) }
+    let groups: Vec<BodyGroup>=[BodyGroup {}]
+    while !pending.is_empty() {
+        let visit=pending.pop() ?? break
+        let i=visit.index
+        if i>=nodes.len() { fail damaged("Collision hierarchy") }
+        let node=nodes[i]
+        if vanished.contains(i) { continue }
+        let children=rows(node,"children")
+        let group=visit.group
+        if moving.contains(i) {
+            group=groups.len()
+            let name=string(node,"name","Node $i")
+            if !has(node,"mesh") {
+                for child in children {
+                    let j=child.as_u64() ?? nodes.len()
+                    if j<nodes.len() && !moving.contains(j) && has(nodes[j],"mesh") { name=string(nodes[j],"name",name); break }
+                }
+            }
+            groups.push(BodyGroup { carrier:i,world:worlds[i],name:"$name collision" })
+        }
+        for k in 0..children.len() { pending.push(Ride { index:children[children.len()-1-k].as_u64() ?? nodes.len(),group }) }
+        if !has(node,"mesh") { continue }
+        let j=index_of(node,"mesh")
+        if j>=meshes.len() { fail damaged("Collision mesh") }
+        let joints=joint_matrices(doc,bin,worlds,node)?
+        for prim in rows(meshes[j],"primitives") {
+            let mat=index_of(prim,"material")
+            let paint=if mat<materials.len() { string(materials[mat],"name") } else { "" }
+            if automatic && (paint.starts_with("Flesh cards") || paint.starts_with("CatKit cards")) { continue }
+            groups[group].mesh.precise=automatic
+            add_primitive(mut groups[group].mesh,doc,bin,worlds[i],prim,0,auto.stage.Skin {},joints,[])?
+        }
+    }
+    groups
+}

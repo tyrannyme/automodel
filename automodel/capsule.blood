@@ -1,0 +1,79 @@
+namespace automodel
+
+fn skinned(doc: std.json.Value) -> bool {
+    for n in rows(doc,"nodes") { if has(n,"mesh") && has(n,"skin") { return true } }
+    false
+}
+
+struct Slice {
+    low_x: f32=1e30,high_x: f32=-1e30
+    low_z: f32=1e30,high_z: f32=-1e30
+    reach: f32=0.0
+}
+
+fn median(mut values: Vec<f32>) -> f32 {
+    values.sort_by { a,b => a.cmp(b) }
+    values[values.len()/2]
+}
+
+fn slice_index(y: f32,lo: f32,height: f32) -> u64 {
+    std.num.min(15u64,((y-lo)*16.0/height).to_u64())
+}
+
+// The median over occupied slices keeps outstretched arms from defining
+// the whole character's radius. A long, low body needs a box instead.
+fn fit_character(mesh: MeshData,automatic: bool) -> std.json.Value fails { Problem } {
+    let count=mesh.corners.len()/12
+    if count==0 { fail damaged("Empty character") }
+    let first=collision_point(mesh.corners,0)
+    let bounds=auto.stage.Bounds { lo:first,hi:first }
+    for i in 0..count { bounds=bounds.around(collision_point(mesh.corners,i.to_u32())) }
+    let size=bounds.hi.minus(bounds.lo)
+    let height=std.f32.max(0.01,size.y)
+    let slices=Vec.new<Slice>()
+    for _ in 0..16 { slices.push(Slice {}) }
+    for i in 0..count {
+        let v=collision_point(mesh.corners,i.to_u32())
+        let k=slice_index(v.y,bounds.lo.y,height)
+        slices[k].low_x=std.f32.min(slices[k].low_x,v.x)
+        slices[k].high_x=std.f32.max(slices[k].high_x,v.x)
+        slices[k].low_z=std.f32.min(slices[k].low_z,v.z)
+        slices[k].high_z=std.f32.max(slices[k].high_z,v.z)
+    }
+    let xs=Vec.new<f32>()
+    let zs=Vec.new<f32>()
+    for s in slices {
+        if s.low_x>s.high_x { continue }
+        xs.push((s.low_x+s.high_x)*0.5)
+        zs.push((s.low_z+s.high_z)*0.5)
+    }
+    let x=median(mut xs)
+    let z=median(mut zs)
+    for i in 0..count {
+        let v=collision_point(mesh.corners,i.to_u32())
+        let k=slice_index(v.y,bounds.lo.y,height)
+        let d=auto.stage.v3(v.x-x,0.0,v.z-z).len()
+        slices[k].reach=std.f32.max(slices[k].reach,d)
+    }
+    let radii=Vec.new<f32>()
+    for s in slices { if s.low_x<=s.high_x { radii.push(s.reach) } }
+    let r=std.f32.max(0.005,median(mut radii))
+    let center=bounds.middle()
+    let shape=object()
+    if automatic && r*2.0<=height {
+        center.x=x
+        center.z=z
+        let spec=object()
+        put(mut spec,"radius",real(r.to_f64()))
+        put(mut spec,"height",real(height.to_f64()))
+        put(mut shape,"type",text("capsule"))
+        put(mut shape,"capsule",move spec)
+    } else {
+        let spec=object()
+        put(mut spec,"size",coordinates(auto.stage.v3(std.f32.max(0.01,size.x),height,std.f32.max(0.01,size.z))))
+        put(mut shape,"type",text("box"))
+        put(mut shape,"box",move spec)
+    }
+    put(mut shape,"center",coordinates(center))
+    shape
+}

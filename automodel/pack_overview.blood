@@ -1,0 +1,111 @@
+namespace automodel
+
+// Count characters, not the bytes of an accented letter or a pictograph.
+fn first_chars(s: str,limit: u64) -> str {
+    if s.len()<=limit { return s.clone() }
+    let end=0u64
+    let count=0u64
+    for c in s.chars() {
+        if count==limit { break }
+        end+=if c<128 { 1 } else if c<2048 { 2 } else if c<65536 { 3 } else { 4 }
+        count+=1
+    }
+    s[0..end].clone()
+}
+
+fn pack_identity(id: str,p: std.json.Value,full: bool) -> std.json.Value {
+    let out=object()
+    put(mut out,"id",text(id))
+    put(mut out,"name",field(p,"name"))
+    let style=string(p,"style")
+    put(mut out,"style",text(if full { style.clone() } else { first_chars(style,4000) }))
+    if has(p,"leadReference") { put(mut out,"leadReference",named(p,"references",string(p,"leadReference"))) }
+    let leads=list()
+    for item in rows(p,"leadModels") { append(mut leads,named(p,"models",item.as_str() ?? "")) }
+    maybe(mut out,"leadModels",move leads)
+    put(mut out,"triangleBudget",budget(p,object()))
+    maybe(mut out,"noTextures",field(p,"noTextures"))
+    out
+}
+
+fn add_world(mut out: std.json.Value,p: std.json.Value) {
+    if p.get_view("world") is .Some(w) {
+        let world=project(w,"at")
+        if find_by(rows(p,"scenes"),"id",string(w,"scene")) is .Some(s) {
+            put(mut world,"scene",project(s,"id name"))
+            put(mut world,"shot",named(s,"shots",string(w,"shot")))
+        }
+        put(mut out,"world",move world)
+    }
+}
+
+fn release_overview(id: str,p: std.json.Value,mcp: bool=false) -> std.json.Value {
+    let settings=field(p,"release")
+    let release=project(settings,"license notes keepPartNames fbx")
+    if has(settings,"scene") { put(mut release,"scene",named(p,"scenes",string(settings,"scene"))) }
+    for key in ["license","notes"] {
+        let value=string(settings,key)
+        let short=first_chars(value,240)
+        if short.len()==value.len() { continue }
+        put(mut release,key,text(short))
+        put(mut release,"next",text(check_again(id,mcp)))
+    }
+    release
+}
+
+fn pack_palettes(p: std.json.Value,query: str) -> std.json.Value {
+    let palettes=list()
+    for palette in rows(p,"palettes") {
+        if !name_match(palette,query) { continue }
+        let item=project(palette,"id name")
+        let colors=list()
+        for c in rows(palette,"colors") { append(mut colors,project(c,"name color")) }
+        put(mut item,"colors",move colors)
+        append(mut palettes,move item)
+    }
+    palettes
+}
+
+fn pack_show(id: str,p: std.json.Value,input: std.json.Value,remarks: [std.json.Value]=[],mcp: bool=false) -> std.json.Value fails { Problem } {
+    let out=pack_identity(id,p,yes(input,"fullStyle"))
+    let query=std.text.lower(string(input,"query"))
+    put(mut out,"palettes",pack_palettes(p,query))
+    let notes=list()
+    for note in rows(p,"notes") {
+        if query=="" || std.text.lower(string(note,"title")).contains(query) { append(mut notes,project(note,"id title")) }
+    }
+    put(mut out,"notes",move notes)
+    for key in ["references","documents"] {
+        let items=Vec.new<std.json.Value>()
+        for entry in rows(p,key) {
+            if !name_match(entry,query) { continue }
+            let item=project(entry,"id name note")
+            if key=="documents" { merge(mut item,project(entry,"type pages")) }
+            else if has(entry,"model") { put(mut item,"model",named(p,"models",string(entry,"model"))) }
+            items.push(move item)
+        }
+        put(mut out,key,page(items,0,"",40,7500))
+    }
+    let waiting=false
+    let open=Vec.new<std.json.Value>()
+    for r in remarks {
+        if string(r,"state")!="waiting" { continue }
+        waiting=true
+        if has(r,"view") { continue }
+        let item=project(r,"id")
+        put(mut item,"text",text(first_chars(string(r,"text"),500)))
+        open.push(move item)
+    }
+    if !open.is_empty() { put(mut out,"packRemarks",page(open,0,"",40,7500)) }
+    if waiting { put(mut out,"remarks",text(list_more("remark",id,0,mcp))) }
+    maybe(mut out,"checkpoint",field(p,"checkpoint"))
+    add_world(mut out,p)
+    add_inventory(mut out,p,query)
+    put(mut out,"release",release_overview(id,p,mcp))
+    if string(out,"style")!=string(p,"style") {
+        let step=if mcp { "pack_show { pack: ${quoted(id)}, fullStyle: true }" } else { "$COMMAND pack show $id --full-style" }
+        put(mut out,"next",text(step))
+    }
+    fit_overview(mut out,p,remarks,id,mcp)?
+    out
+}

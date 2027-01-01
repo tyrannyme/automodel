@@ -1,0 +1,202 @@
+namespace automodel
+
+fn edit_pack(mut p: std.json.Value,input: std.json.Value,id: str) -> std.json.Value fails { Problem } {
+    if has(input,"license") { check_license(string(input,"license"))? }
+    merge(mut p,project(input,"name style"))
+    if input.get_view("leadReference").is_some() {
+        if has(input,"leadReference") {
+            let refs=rows(p,"references")
+            let at=resolve(refs,string(input,"leadReference"),"reference")?
+            let ref=field(refs[at],"id")
+            put(mut p,"leadReference",move ref)
+        } else { drop_key(mut p,"leadReference") }
+    }
+    if input.get_view("leadModels").is_some() {
+        let chosen=list()
+        for query in rows(input,"leadModels") {
+            let models=rows(p,"models")
+            let at=resolve(models,query.as_str() ?? "","model")?
+            let model=field(models[at],"id")
+            if chosen is .List { items } && among(items.view_of(),model) { fail bad("Choose each lead model once.") }
+            append(mut chosen,move model)
+        }
+        drop_key(mut p,"leadModels")
+        maybe(mut p,"leadModels",move chosen)
+    }
+    adjust(mut p,input,"triangleBudget","triangleBudget")
+    for flag in ["noTextures","favorite"] {
+        if has(input,flag) {
+            if yes(input,flag) { put(mut p,flag,.Bool(true)) } else { drop_key(mut p,flag) }
+        }
+    }
+    let release = if has(p,"release") { field(p,"release") } else { object() }
+    adjust(mut release,input,"license","license")
+    adjust(mut release,input,"releaseNotes","notes")
+    if has(input,"keepPartNames") {
+        if yes(input,"keepPartNames") { put(mut release,"keepPartNames",.Bool(true)) } else { drop_key(mut release,"keepPartNames") }
+    }
+    if has(input,"releaseFbx") {
+        if yes(input,"releaseFbx") { drop_key(mut release,"fbx") } else { put(mut release,"fbx",.Bool(false)) }
+    }
+    if input.get_view("releaseScene").is_some() {
+        if has(input,"releaseScene") {
+            let scenes = rows(p,"scenes")
+            let index = resolve(scenes,string(input,"releaseScene"),"scene",string(p,"name"))?
+            put(mut release,"scene",field(scenes[index],"id"))
+        } else { drop_key(mut release,"scene") }
+    }
+    if release.len() == 0 { drop_key(mut p,"release") } else { put(mut p,"release",move release) }
+    let result=pack_identity(id,p,false)
+    add_world(mut result,p)
+    put(mut result,"release",release_overview(id,p))
+    maybe(mut result,"favorite",field(p,"favorite"))
+    result
+}
+
+fn save_note(mut p: std.json.Value, input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let note = project(input,"title text")
+    let id = string(input,"note")
+    let notes = rows(p,"notes")
+    let index = notes.len()
+    if id != "" {
+        for i in 0..notes.len() {
+            if string(notes[i],"id") == id || std.text.lower(string(notes[i],"title")) == std.text.lower(id) { index = i; break }
+        }
+        if index == notes.len() { fail missing("No note $id") }
+    }
+    let key = if id == "" { new_id()? } else { string(notes[index],"id") }
+    put(mut note,"id",text(key))
+    put(mut note,"updatedAt",text(now()))
+    replace_row(mut p,"notes",index,note.clone())
+    note
+}
+
+fn plan_models(mut p: std.json.Value, input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let models = field(p,"models")
+    let answer = list()
+    for m in rows(input,"models") {
+        let name = required_string(m,"name")?
+        let model = parsed(r#"{"brief":"","tags":[],"versions":[],"reviews":[]}"#)?
+        put(mut model,"id",text(new_id()?))
+        put(mut model,"name",text(name))
+        merge(mut model,project(m,"brief tags triangleBudget acceptance"))
+        pivot_defaults(mut model)?
+        if has(m,"folder") && !safe_path(string(m,"folder")) { fail bad("Invalid model folder") }
+        maybe(mut model,"folder",field(m,"folder"))
+        if string(m,"role") == "scene-support" { put(mut model,"role",text("scene-support")) }
+        append(mut answer,project(model,"id name folder"))
+        append(mut models,move model)
+    }
+    if answer.len() == 0 { fail bad("Name at least one model") }
+    put(mut p,"models",move models)
+    items_result(move answer)
+}
+
+fn find_version(model: std.json.Value, id: str) -> u64 fails { Problem } {
+    let versions = rows(model,"versions")
+    let number = std.num.parse_u64(id) ?? 0
+    for i in 0..versions.len() {
+        if string(versions[i],"id") == id || number == i+1 { return i }
+    }
+    fail missing("No version $id")
+}
+
+fn edit_models(mut p: std.json.Value,input: std.json.Value) -> std.json.Value fails { Problem } {
+    let changes = list()
+    let total = 0u64
+    let .List { items } = field(p,"models") else { fail damaged("pack models") }
+    let ids=Map.new<str,u64>()
+    let names=Map.new<str,u64>()
+    let edits=rows(input,"edits")
+    if edits.len()>1 || (edits.len()==1 && rows(edits[0],"models").len()>1) {
+        for i in 0..items.len() {
+            let model=items.get(i)
+            ids.insert(string(model,"id"),i)
+            let name=std.text.lower(string(model,"name"))
+            let at=if names.contains(name) { std.u64.MAX } else { i }
+            names.insert(name,at)
+        }
+    }
+    for edit in edits {
+        let targets = rows(edit,"models")
+        if targets.len() > 1 && (has(edit,"name") || has(edit,"brief") || has(edit,"acceptance") || has(edit,"current")) { fail bad("This change needs a single model") }
+        let seen_models = Set.new<str>()
+        for target in targets {
+            let query=target.as_str() ?? ""
+            let i=ids.lookup(query) ?? names.lookup(std.text.lower(query)) ?? std.u64.MAX
+            if i==std.u64.MAX { i=resolve(items.view_of(),query,"model")? }
+            if !seen_models.insert(string(items.get(i),"id")) { continue }
+            let m = items.get(i).clone()
+            // Later edits may address a renamed model or a newly ambiguous name.
+            if has(edit,"name") {
+                let _=names.remove(std.text.lower(string(m,"name")))
+                let _=names.remove(std.text.lower(string(edit,"name")))
+            }
+            merge(mut m,project(edit,"name brief tags role collision"))
+            for key in ["folder","triangleBudget","acceptance","provenance"] { adjust(mut m,edit,key,key) }
+            pivot_defaults(mut m)?
+            if has(m,"folder") && !safe_path(string(m,"folder")) { fail bad("Invalid model folder") }
+            if string(m,"role") == "deliverable" { drop_key(mut m,"role") }
+            if string(m,"collision") == "auto" { drop_key(mut m,"collision") }
+            if has(edit,"current") {
+                let value = field(edit,"current")
+                let idx = find_version(m,value.as_str() ?? value.encode())?
+                let current = field(rows(m,"versions")[idx],"id")
+                put(mut m,"current",move current)
+            }
+            if has(edit,"ready") {
+                let idx = find_version(m,string(m,"current"))?
+                let v = rows(m,"versions")[idx].clone()
+                if yes(edit,"ready") { put(mut v,"ready",.Bool(true)) } else { drop_key(mut v,"ready") }
+                replace_row(mut m,"versions",idx,move v)
+            }
+            if has(edit,"addTags") || has(edit,"removeTags") {
+                let tags = list()
+                let seen = Set.new<str>()
+                for t in rows(edit,"removeTags") { let _ = seen.insert(t.as_str() ?? "") }
+                for t in rows(m,"tags") { if seen.insert(t.as_str() ?? "") { append(mut tags,t.clone()) } }
+                for t in rows(edit,"addTags") { if seen.insert(t.as_str() ?? "") { append(mut tags,t.clone()) } }
+                put(mut m,"tags",move tags)
+            }
+            let item = model_row(m)
+            for key in ["tags","brief","collision","current","provenance","acceptance","triangleBudget"] {
+                if has(edit,key) { maybe(mut item,key,field(m,key)) }
+            }
+            if has(edit,"addTags") || has(edit,"removeTags") { put(mut item,"tags",field(m,"tags")) }
+            if has(edit,"current") { put(mut item,"current",version_ref(m,string(m,"current"))) }
+            if edit.get_view("triangleBudget").is_some() { put(mut item,"triangleBudget",budget(p,m)) }
+            if changes.len() < 50 { append(mut changes,move item) }
+            total += 1
+            items.set(i,move m)
+        }
+    }
+    if total == 0 { fail bad("Which models should change?") }
+    put(mut p,"models",.List { items })
+    let result = items_result(move changes)
+    put(mut result,"total",num(total))
+    result
+}
+
+fn change(mut p: std.json.Value,id: str,name: str,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    if name=="scene_create" || name=="scene_edit" { return manage_scene(mut p,input,name=="scene_create")? }
+    if name == "pack_edit" { return edit_pack(mut p,input,id)? }
+    if name == "pack_note" { return save_note(mut p,input)? }
+    if name == "pack_checkpoint" {
+        let checkpoint = project(input,"objective completed next issues")
+        put(mut checkpoint,"updatedAt",text(now()))
+        put(mut p,"checkpoint",checkpoint.clone())
+        return checkpoint
+    }
+    if name == "model_plan" { return plan_models(mut p,input)? }
+    if name == "model_edit" { return edit_models(mut p,input)? }
+    fail bad("Unknown tool $name")
+}
+
+fn pivot_defaults(mut m: std.json.Value) fails { Problem } {
+    let a=field(m,"acceptance")
+    if !has(a,"pivot") { return }
+    let pivot=parsed(r#"{"x":"center","y":"min","z":"center"}"#)?
+    merge(mut pivot,field(a,"pivot"))
+    put(mut a,"pivot",move pivot)
+    put(mut m,"acceptance",move a)
+}

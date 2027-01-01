@@ -1,0 +1,114 @@
+namespace automodel
+
+fn xyz(data: std.json.Value,key: str) -> auto.stage.V3 {
+    auto.stage.v3(number_at(data,key,0).to_f32(),number_at(data,key,1).to_f32(),number_at(data,key,2).to_f32())
+}
+
+fn coordinates(v: auto.stage.V3) -> std.json.Value { vector3(v.x.to_f64(),v.y.to_f64(),v.z.to_f64()) }
+
+struct ViewData {
+    ids: Vec<str> = []
+    meshes: Vec<auto.stage.Mesh> = []
+    textures: Vec<u32> = []
+    set: auto.stage.Set = auto.stage.Set {}
+    bounds: auto.stage.Bounds = auto.stage.Bounds { lo:auto.stage.V3 {},hi:auto.stage.V3 {} }
+    hidden: u64 = 0
+    floor: f32 = -0.02
+    look: std.json.Value = .Null
+    lamps: [auto.stage.Lamp;12] = [auto.stage.Lamp {};12]
+    around: auto.stage.Around = auto.stage.Around {}
+    backdrop: bool = false
+    pool: auto.stage.Pool = auto.stage.Pool {}
+    land: Vec<auto.stage.Mesh> = []
+    weather: Vec<WeatherDot> = []
+    effects: Vec<Fleck> = []
+}
+
+fn release_view(data: ViewData) needs { auto.stage.Card } {
+    for mesh in data.meshes { auto.stage.Card.drop_mesh(mesh.id) }
+    for mesh in data.land { auto.stage.Card.drop_mesh(mesh.id) }
+    if data.around.id>0 { auto.stage.Card.drop_sky(data.around.id-1) }
+    release_textures(data.textures)
+}
+
+fn load_view(mut data: ViewData,folder: str,p: std.json.Value,s: std.json.Value,seconds: f64=0.0,subject: str="",trial: [u8]=[]) needs { Host } fails { Problem } {
+    if auto.stage.Card.open(0)<1 { fail no_renderer() }
+    weather_frame(mut data.weather,s,seconds.to_f32())
+    data.effects=scene_effects(folder,p,s,seconds)?
+    data.look=field(s,"look")
+    if has(data.look,"sky") { environment_map(mut data,folder,p,field(field(s,"look"),"sky"))? }
+    data.lamps=scene_lamps(s)
+    if has(s,"terrain") {
+        let t=field(s,"terrain")
+        data.floor-=decimal(t,"thickness").to_f32()
+        data.land.push(land_mesh(t,false)?)
+    }
+    if has(s,"water") {
+        let t=field(s,"water")
+        data.pool=auto.stage.Pool { x:number_at(t,"center",0).to_f32(),z:number_at(t,"center",1).to_f32(),
+            half_x:decimal(t,"width").to_f32()*0.5,half_z:decimal(t,"depth").to_f32()*0.5,
+            round:string(t,"shape")=="disc",height:decimal(t,"level").to_f32(),
+            color:scene_color(t,"color",0x3377aa),strength:decimal(t,"opacity",0.7).to_f32() }
+    }
+    place_objects(mut data,folder,p,s,subject,trial)?
+}
+
+fn place_objects(mut data: ViewData,folder: str,p: std.json.Value,s: std.json.Value,subject: str="",trial: [u8]=[]) needs { Host } fails { Problem } {
+    for o in rows(s,"objects") {
+        checkpoint()?
+        if yes(o,"hidden") { data.hidden+=1; continue }
+        let model = string(o,"model")
+        let pose=field(o,"pose")
+        let colors=field(o,"colors")
+        let key="$model/${string(o,"part")}/$pose/$colors"
+        let at = data.ids.len()
+        for i in 0..data.ids.len() { if data.ids[i]==key { at=i; break } }
+        if at==data.ids.len() {
+            let m = find_by(rows(p,"models"),"id",model) ?? fail missing("No model $model")
+            if !has(m,"current") { continue }
+            let glb = if model==subject && !trial.is_empty() { trial.to_vec() }
+                else { read_bytes("$folder/models/$model/${string(m,"current")}.glb")? }
+            if has(pose,"clip") { let motion=Movement {}; glb=sample_pose(glb,string(pose,"clip"),decimal(pose,"seconds"),mut motion)? }
+            if has(o,"part") { glb=placed_part(glb,string(o,"part"))? }
+            let mesh = stage_mesh(glb,mut data.textures,std.u64.MAX,"",.Null,colors,rows(p,"palettes"),revision_palette(m))?
+            data.meshes.push(move mesh)
+            data.ids.push(key.clone())
+        }
+        let place=scene_place(o)
+        let bounds = data.meshes[at].bounds.moved(place)
+        data.bounds=if data.set.items.is_empty() { bounds } else { data.bounds.join(bounds) }
+        data.set.items.push(auto.stage.Item { mesh:data.meshes[at].id,place })
+    }
+}
+
+fn frame_camera(mut camera: std.json.Value,input: std.json.Value,data: ViewData,w: u64,h: u64) fails { Problem } {
+    if has(input,"position") && (has(input,"frame") || has(input,"view")) { fail bad("Choose a position or a frame") }
+    if has(input,"frame") || has(input,"view") {
+        let side: auto.stage.Side = match string(input,"view") {
+            "front"=>.Front,"back"=>.Back,"top"=>.Top,"bottom"=>.Bottom,"left"=>.Left,"right"=>.Right,_=>.Corner
+        }
+        let b = data.bounds
+        let fit = auto.stage.fit([b.lo,b.hi,auto.stage.v3(b.lo.x,b.lo.y,b.hi.z),auto.stage.v3(b.lo.x,b.hi.y,b.lo.z),auto.stage.v3(b.hi.x,b.lo.y,b.lo.z),auto.stage.v3(b.hi.x,b.hi.y,b.lo.z),auto.stage.v3(b.hi.x,b.lo.y,b.hi.z),auto.stage.v3(b.lo.x,b.hi.y,b.hi.z)],b,side.dir(),w.to_f32(),h.to_f32(),auto.stage.Pads { top:0.0,bottom:0.0 })
+        put(mut camera,"position",coordinates(fit.eye))
+        put(mut camera,"target",coordinates(fit.at))
+        if has(input,"view") {
+            put(mut camera,"projection",text("orthographic"))
+            put(mut camera,"viewHeight",real(b.radius().to_f64()*2.2*std.num.max(1.0f64,h.to_f64()/w.to_f64())))
+        }
+    }
+    merge(mut camera,project(input,"position target projection fov viewHeight"))
+    if string(camera,"projection")!="orthographic" { drop_key(mut camera,"viewHeight") }
+    if xyz(camera,"target").minus(xyz(camera,"position")).len()<0.000001 { fail bad("The camera needs a different target") }
+}
+
+fn scene_pixels(data: ViewData,camera: std.json.Value,look: std.json.Value,w: u64,h: u64,fine: bool=true,turns: u32=256) -> Vec<u8> needs { auto.stage.Card } fails { Problem } {
+    let cam = auto.stage.Camera { eye:xyz(camera,"position"),at:xyz(camera,"target") }
+    let lens = auto.stage.Lens { pads:auto.stage.Pads { top:0.0,bottom:0.0 },cam,w:w.to_f32(),h:h.to_f32(),radius:data.bounds.radius(),
+        fov:decimal(camera,"fov",36.0).to_f32(),tall:decimal(camera,"viewHeight").to_f32() }
+    draw_environment(data,lens,look,fine,turns)?
+}
+
+fn draw_png(data: ViewData,camera: std.json.Value,look: std.json.Value,w: u64,h: u64,turns: u32=256) -> Vec<u8> needs { auto.stage.Card } fails { Problem } {
+    let pixels = scene_pixels(data,camera,look,w,h,true,turns)?
+    image.png_encode(image.Image { w:w.to_u32(),h:h.to_u32(),pixels }) ?? fail no_renderer()
+}

@@ -1,0 +1,176 @@
+namespace automodel
+
+fn job_record(root: str,job: std.json.Value) needs { std.sys.Fs } fails { Problem } {
+    let dir = "$root/work/jobs"
+    directory(dir)?
+    let record = job.clone()
+    // Recovery needs the outstanding model names and errors, never the source scripts.
+    if !has(job,"finishedAt") && is_script_job(job) && !rows(job,"answers").is_empty() {
+        put(mut record,"unsaved",unfinished_models(job))
+    } else { drop_key(mut record,"unsaved") }
+    drop_key(mut record,"input")
+    drop_key(mut record,"mcp")
+    drop_key(mut record,"answers")
+    save_json("$dir/${string(job,"id")}.json",record)?
+}
+
+fn running(job: std.json.Value) -> std.json.Value {
+    let out = project(job,"id=job state progress done total ahead")
+    put(mut out,"elapsed",num(0))
+    put(mut out,"next",text("$COMMAND job wait ${string(job,"id")}"))
+    out
+}
+
+fn job_summary(job: std.json.Value) -> std.json.Value {
+    let summary=project(job,"id operation label owner state createdAt startedAt finishedAt progress done total saved error")
+    if has(field(field(summary,"error"),"details"),"unsaved") {
+        put(mut summary,"error",project(field(job,"error"),"code message next"))
+    }
+    summary
+}
+
+fn enqueue(mut engine: Engine,id: str,name: str,input: std.json.Value,owner: str,mcp: bool=false) -> std.json.Value needs { Host } fails { Problem } {
+    let job = object()
+    let random = hash(new_id()?)
+    let key = "job-${random[0..12]}"
+    let items = rows(input,"models")
+    let build=name=="model_build" || name=="model_refine"
+    if build && items.is_empty() { fail bad("Name models to build") }
+    let seconds = field(input,"timeoutSeconds").as_u64() ?? 180
+    if seconds==0 || seconds>600 { fail bad("Use a script timeout of 1 to 600 seconds") }
+    put(mut job,"id",text(key))
+    put(mut job,"pack",text(id))
+    put(mut job,"operation",text(name.replace("_"," ")))
+    put(mut job,"label",text(if build { string(items[0],"model") } else { string(input,"model",string(input,"scene",name.replace("_"," "))) }))
+    put(mut job,"owner",text(owner))
+    put(mut job,"state",text("queued"))
+    put(mut job,"createdAt",text(now()))
+    put(mut job,"input",input.clone())
+    put(mut job,"answers",list())
+    if !engine.queue.is_empty() { put(mut job,"ahead",num(engine.queue.len())) }
+    job_record(engine.library,job)?
+    let reply = running(job)
+    if mcp { put(mut job,"mcp",.Bool(true)) }
+    engine.queue.push(move job)
+    reply
+}
+
+fn end_job(mut job: std.json.Value,state: str,move result: std.json.Value) needs { std.sys.Clock } {
+    put(mut job,"state",text(state))
+    put(mut job,"finishedAt",text(now()))
+    maybe(mut job,"error",field(result,"error"))
+    put(mut job,"result",move result)
+}
+
+fn unfinished_models(job: std.json.Value) -> std.json.Value {
+    if has(job,"unsaved") { return field(job,"unsaved") }
+    let items=rows(field(job,"input"),"models")
+    let answers=rows(job,"answers")
+    let out=list()
+    for i in 0..items.len() {
+        if i>=answers.len() { append(mut out,project(items[i],"model=name")) }
+        else if has(answers[i],"error") { append(mut out,project(answers[i],"id name error")) }
+    }
+    out
+}
+
+fn terminate_job(mut job: std.json.Value,code: str) needs { std.sys.Clock } {
+    let details = project(job,"saved")
+    let problem = Problem { code:code.clone(),message:"Job $code" }
+    if is_script_job(job) && (has(job,"unsaved") || !rows(job,"answers").is_empty() || has(job,"saved")) {
+        maybe(mut details,"unsaved",unfinished_models(job))
+        problem.next="Send only the unsaved models in a new request with a new requestId."
+        problem.details=.Some(move details)
+    }
+    end_job(mut job,code,error_result(problem))
+}
+
+fn historical_job(root: str,id: str) -> std.json.Value needs { Host } fails { Problem } {
+    let path = "$root/work/jobs/$id.json"
+    if id.len()!=16 || !id.starts_with("job-") || !safe_path(id) || id.contains("/") || !present(path)? { fail missing("No job $id") }
+    let job = read_json(path)?
+    if !has(job,"finishedAt") {
+        terminate_job(mut job,"interrupted")
+        job_record(root,job)?
+    }
+    job
+}
+
+fn recent_jobs(engine: Engine,pack: str,input: std.json.Value,overview: bool=false) -> std.json.Value needs { Host } fails { Problem } {
+    let yesterday=deadline(-86400)
+    let jobs = Vec.new<std.json.Value>()
+    for e in entries("${engine.library}/work/jobs")? {
+        if !e.name.ends_with(".json") || e.name.len()!=21 || !e.name.starts_with("job-") { continue }
+        let key = e.name[0..16].clone()
+        let job = if find_by(engine.queue,"id",key) is .Some(j) { j.to_owned() } else { historical_job(engine.library,key)? }
+        if pack!="" && pack!=string(job,"pack") { continue }
+        if has(input,"owner") && string(input,"owner")!=string(job,"owner") { continue }
+        if has(input,"state") && string(input,"state")!=string(job,"state") { continue }
+        if has(job,"finishedAt") && string(job,"finishedAt")<yesterday { continue }
+        jobs.push(job_summary(job))
+    }
+    jobs.sort_by { a,b => string(b,"createdAt").cmp(string(a,"createdAt")) }
+    if overview { return field(page(jobs,0,"job list",10,18000),"items") }
+    let command="job list"
+    for key in ["pack","owner","state"] {
+        if has(input,key) { command.push(" --$key ${quoted(string(input,key))}") }
+    }
+    page(jobs,offset(input),command)
+}
+
+fn job_op(mut engine: Engine,name: str,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    if name=="job_list" {
+        let pack = if has(input,"pack") { pack_id(mut engine,string(input,"pack"))? } else { "" }
+        return recent_jobs(engine,pack,input)?
+    }
+    let id=required_string(input,"job")?
+    if find_by(engine.queue,"id",id).is_some() { return queued_reply(mut engine.queue,engine.library,name,input)? }
+    let job = historical_job(engine.library,id)?
+    if name=="job_cancel" { return job_summary(job) }
+    field(job,"result")
+}
+
+fn record_item(mut job: std.json.Value,move result: std.json.Value) needs { std.sys.Clock } {
+    let count = rows(field(job,"input"),"models").len()
+    let index = rows(job,"answers").len()
+    if has(result,"error") && count==1 { end_job(mut job,"failed",project(result,"error")); return }
+    if has(result,"version") {
+        let saved = rows(job,"saved").len()
+        replace_row(mut job,"saved",saved,project(result,"id name version"))
+    }
+    replace_row(mut job,"answers",index,move result)
+    if index+1<count { return }
+    let failed = 0u64
+    let rejected = 0u64
+    for answer in rows(job,"answers") {
+        if has(answer,"error") { failed += 1 }
+        if string(field(answer,"checks"),"status")=="fail" { rejected += 1 }
+    }
+    let output = items_result(field(job,"answers"))
+    if count==1 { maybe(mut output,"images",field(rows(job,"answers")[0],"images")) }
+    put(mut output,"built",num(count-failed))
+    put(mut output,"failed",num(failed))
+    put(mut output,"checksFailed",num(rejected))
+    end_job(mut job,"done",move output)
+}
+
+fn queued_reply(mut queue: Vec<std.json.Value>,root: str,name: str,input: std.json.Value) -> std.json.Value needs { std.sys.Clock,std.sys.Fs } fails { Problem } {
+    let id = required_string(input,"job")?
+    for i in 0..queue.len() {
+        if string(queue[i],"id")!=id { continue }
+        if name=="job_cancel" && !has(queue[i],"finishedAt") {
+            if is_pack_task(queue[i]) && has(queue[i],"startedAt") {
+                put(mut queue[i],"cancelling",.Bool(true))
+                let result=job_summary(queue[i])
+                put(mut result,"state",text("cancelled"))
+                return result
+            }
+            terminate_job(mut queue[i],"cancelled")
+            job_record(root,queue[i])?
+        }
+        if name=="job_cancel" { let result = job_summary(queue[i]); drop_key(mut result,"error"); return result }
+        if has(queue[i],"result") { return field(queue[i],"result") }
+        return running(queue[i])
+    }
+    fail missing("No job $id")
+}

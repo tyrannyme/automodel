@@ -1,0 +1,56 @@
+namespace automodel
+
+fn pack_status(engine: Engine,id: str,p: std.json.Value,owner: str) -> std.json.Value needs { Host } fails { Problem } {
+    let root=engine.library
+    let result = project(p,"name")
+    put(mut result,"id",text(id))
+    let counts = summary(id,p)
+    let models = project(counts,"models=total planned ready")
+    put(mut models,"inProgress",num(index_of(counts,"models")-index_of(counts,"ready")-index_of(counts,"planned")))
+    put(mut result,"models",move models)
+    put(mut result,"claims",field(claims(root,id,p,"claim_list",object(),owner)?,"items"))
+    let outdated = list()
+    for m in rows(p,"modules") {
+        let names = list()
+        if module_users(p,m) is .List { items } {
+            for user in items.view_of() { if yes(user,"outdated") { append(mut names,field(user,"name")) } }
+        }
+        if names.len()>0 {
+            let entry = project(m,"name=module")
+            put(mut entry,"models",num(names.len()))
+            put(mut entry,"names",move names)
+            append(mut outdated,move entry)
+        }
+    }
+    put(mut result,"outdated",move outdated)
+    let check=pack_check(engine,id,p,object(),false)?
+    let release=project(check,"version")
+    let blockers=list()
+    for issue in rows(check,"blockers") {
+        if blockers.len()==20 { break }
+        append(mut blockers,project(issue,"problem models"))
+    }
+    if blockers.len()>0 { put(mut release,"next",text("$COMMAND pack check --pack $id")) }
+    put(mut release,"blockers",move blockers)
+    put(mut result,"release",move release)
+    let reviews = list()
+    let waiting = waiting_reviews(root,id)?
+    for review in rows(waiting,"items") {
+        let item = project(review,"id by createdAt")
+        put(mut item,"models",num(rows(review,"items").len()))
+        append(mut reviews,move item)
+    }
+    put(mut result,"reviews",move reviews)
+    put(mut result,"jobs",recent_jobs(engine,id,object(),true)?)
+    result
+}
+
+fn available_name(mut engine: Engine,name: str,except: str = "") needs { Host } fails { Problem } {
+    let broken = list()
+    let packs = pack_index(mut engine,name,mut broken)?
+    for pack in packs {
+        if string(pack,"id") != except && std.text.lower(string(pack,"name")) == std.text.lower(name) {
+            fail Problem { code:"conflict",message:"A pack named $name already exists" }
+        }
+    }
+}

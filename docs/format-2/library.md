@@ -1,11 +1,10 @@
 # Library format 2
 
-The next format of [the library on disk](../format/library.md). CatKit doesn't read or write it yet: it uses format 1.
-This page has the folders, who may write, and how. [The pack](pack.md), [remarks](remarks.md),
-[backups](backup.md) and [the conversion](conversion.md) from format 1 have pages of their own.
+How Automodel keeps a library on disk. This page has the folders, who may write, and how. [The pack](pack.md), [remarks](remarks.md)
+and [backups](backup.md) have pages of their own, and so has [the conversion](conversion.md) of a library in the older format 1.
 
 [`fixtures/format-2/`](../../fixtures/format-2) is a library in this format. Two of its packs are what the
-conversion makes of [the example of format 1](../../fixtures/format), and the third has the fields that only new packs have.
+conversion makes of [an example of format 1](../../fixtures/format), the third has the fields that only new packs have, and the fourth is an older copy of the third.
 
 In all of these files:
 
@@ -19,7 +18,7 @@ In all of these files:
 - A colour is `#` and six hex digits in lower case, sRGB.
 - A hash is SHA-256 of a file's bytes, in lower-case hex. `<version>` of a module or an effect set is its first 16 digits.
 - Limits on text count Unicode characters. "MB" is 1,048,576 bytes.
-- Lengths are metres and angles are degrees, everywhere but in [`acceptance`](pack.md#acceptance), which has other axes, and in effect files.
+- Lengths are metres and angles are degrees, everywhere but in effect files.
 
 ## The folder
 
@@ -30,14 +29,15 @@ In all of these files:
 | `packs/<pack id>/` | [A pack](pack.md) | data |
 | `deleted/<slug>-<uuid>.zip` | [A backup](backup.md) of each deleted pack | data |
 | `converted.json` | [What a conversion left out](conversion.md#the-report) | data |
+| `coming.json` | [The packs of an older library that are still to come](conversion.md#pack-by-pack), while there are some | data |
 | `cache/` | What can be made again from the packs, such as pictures for lists, turnarounds, and FBX copies | the engine's own |
-| `work/` | Work that isn't finished: jobs, claims, and reviews that wait for a verdict | the engine's own |
+| `work/` | Work that isn't finished: jobs, claims, and reviews that wait for a verdict. Also what is needed to take back what agents did, how packs were sorted, and which projects were removed | the engine's own |
 | `engine.lock` | [The engine's lock](#one-writer). Always empty | |
 | `engine.json`, `engine.log` | How to reach the engine, while it runs, and what it printed | the engine's own |
 
 "The engine's own" means that its contents aren't part of this format, and may change with any version. `cache/` can be
 deleted at any time, also while the engine runs. `work/` can be deleted while it doesn't run, and only
-unfinished work is lost.
+unfinished work is lost, and the way back from what agents did.
 
 ### library.json
 
@@ -128,7 +128,7 @@ a dot, and all others. There is no list of packs: read the folders.
 
 A folder without a `pack.json` that can be read is a damaged pack, or one of a [newer format](pack.md#reading). Show it with the reason and leave it as it is.
 
-Packs are listed with `favorite` first, then by `updatedAt`, latest first.
+Packs are listed with `favorite` first, then by `updatedAt`, latest first, without those that stand [behind another](pack.md#projects-and-older-copies).
 
 ## Fields nobody knows
 

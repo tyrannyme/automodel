@@ -8,15 +8,15 @@ preserved together in the snapshot. These are third-party reference assets.
 
 Setup on another machine (Python 3.11+, no Python packages required):
 
-  pnpm assets
+  python3 scripts/reference_library.py install
 
-The script uses python3. On Windows, if the interpreter is named python, run
-`python scripts/reference_library.py install` directly.
+On Windows the interpreter may be called python.
 The snapshot is public and needs no credentials.
 
-Default shared store: ~/.local/share/catkit/reference-library
-XDG_DATA_HOME changes the default data location. CATKIT_REFERENCE_HOME overrides
-the whole store; set it to the same path when installing and launching CatKit.
+Shared store: ~/.local/share/automodel/reference-library, or
+%LOCALAPPDATA%\automodel\reference-library on Windows. XDG_DATA_HOME changes the
+data location; set it to the same path when installing and when starting Automodel.
+`automodel study search` then finds its models.
 All worktrees share this store. Each manifest selects a SHA-256-named directory,
 so worktrees on different library versions can coexist. Existing snapshots are
 never overwritten or automatically deleted. Repeat setup is a no-op for an
@@ -26,7 +26,7 @@ space for both the compressed download and extracted files during installation.
 The downloader verifies every part and the complete archive before extraction.
 It rejects unsafe archive paths/links, stages installation, and publishes the
 completed directory atomically. Failed installations do not replace working
-snapshots. CatKit reports the setup command when the pinned snapshot is missing.
+snapshots.
 The URLs in the lock file can move to another host without changing hashes.
 
 Maintainer workflow

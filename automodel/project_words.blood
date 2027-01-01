@@ -1,0 +1,71 @@
+namespace automodel
+
+fn project_words(name: str) -> str {
+    let words=Vec.new<str>()
+    for word in std.text.lower(name).replace("-"," ").split(" ") {
+        if word!="" { words.push(word.clone()) }
+    }
+    std.text.join(words," ")
+}
+
+fn capitalized(word: str) -> str {
+    let first=first_chars(word,1)
+    "${std.text.upper(first)}${word[first.len()..]}"
+}
+
+// Explicit prefixes have already claimed their packs. Match whole project
+// names before counting the remaining families, using only fronts.
+fn word_projects(all: [std.json.Value],added: Set<str>,mut places: Map<str,std.json.Value>,mut totals: Map<str,u64>) needs { Host } fails { Problem } {
+    let book=project_book()?
+    let projects=Map.new<str,str>()
+    for p in book.list() {
+        let words=project_words(p.name)
+        if words.contains(" ") { projects.insert(words,p.id.clone()) }
+    }
+    let counts=Map.new<str,u64>()
+    let joined=Set.new<str>()
+    let spelling=Map.new<str,str>()
+    let families=Map.new<str,str>()
+    for item in all {
+        let id=string(item,"id")
+        if !added.contains(id) || places.contains(id) || has(item,"project") { continue }
+        let name=string(item,"name")
+        let words=project_words(name).split(" ")
+        if words.len()<2 { continue }
+        let pair="${words[0]} ${words[1]}"
+        let prefix=pair.clone()
+        let group=projects.get_cloned(pair) ?? ""
+        for i in 2..words.len() {
+            prefix.push(" ${words[i]}")
+            if projects.lookup(prefix) is .Some(key) { group=key.clone() }
+        }
+        if group!="" {
+            let place=object()
+            put(mut place,"project",text(group))
+            places.insert(id,move place)
+            group_count(mut totals,group)
+            continue
+        }
+        let lower=std.text.lower(name.trim())
+        if lower==pair { spelling.insert(pair.clone(),name.trim().clone()) }
+        if lower.starts_with("${words[0]}-${words[1]}") { let _=joined.insert(pair.clone()) }
+        group_count(mut counts,pair)
+        families.insert(id,pair)
+    }
+    for pair in joined.items_view() {
+        if (counts.lookup(pair) ?? 0)<3 { continue }
+        let words=pair.split(" ")
+        let name=spelling.get_cloned(pair) ?? "${capitalized(words[0])} ${capitalized(words[1])}"
+        let p=auto.projects.set(auto.projects.path(),name,"","initial") ?? fail failed("Could not make project $name")
+        projects.insert(pair.clone(),p.id.clone())
+    }
+    for item in all {
+        let id=string(item,"id")
+        let pair=families.lookup(id) ?? continue
+        let group=projects.lookup(pair) ?? continue
+        let place=object()
+        put(mut place,"project",text(group))
+        places.insert(id,move place)
+        group_count(mut totals,group)
+    }
+}

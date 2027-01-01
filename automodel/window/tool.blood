@@ -1,0 +1,804 @@
+// The window: all it remembers, what a person can do in it, and what comes of that.
+namespace automodel.window
+
+// Commands. The base keeps 1 to 9 for itself.
+const MODELS: u32 = 10; const REVIEW: u32 = 11; const SCENE: u32 = 12; const PACKS: u32 = 13; const FIND: u32 = 14; const JUDGE: u32 = 15; const BEFORE: u32 = 16; const AFTER: u32 = 17
+const OPEN: u32 = 20; const ALL: u32 = 21; const NONE: u32 = 22; const TO_SCENE: u32 = 23; const LEFT: u32 = 24; const RIGHT: u32 = 25; const UP: u32 = 26; const DOWN: u32 = 27; const CLEAR: u32 = 28; const FAVORITE: u32 = 29
+const APPROVE: u32 = 30; const NEXT: u32 = 31; const TURN: u32 = 32; const DRAW: u32 = 33; const ARROW: u32 = 34; const PIN: u32 = 35; const WRITE: u32 = 36
+const NEWER: u32 = 40; const OLDER: u32 = 41; const COMPARE: u32 = 42; const FLIP: u32 = 43
+const CORNER: u32 = 50; const FRONT: u32 = 51; const SIDE: u32 = 52; const TOP: u32 = 53; const FIT: u32 = 54; const WIRE: u32 = 55; const GRID: u32 = 56
+const TOOLS: u32 = 57; const PANEL: u32 = 58; const VERSIONS: u32 = 59; const REMARKS: u32 = 60; const FACTS: u32 = 61; const VIEW: u32 = 62; const FOLDERS: u32 = 63
+const UNDO: u32 = 70; const REDO: u32 = 71; const SAVE: u32 = 72; const NEWS: u32 = 73; const UNTHROW: u32 = 75; const DISMISS: u32 = 74
+const CONNECT: u32 = 281; const CONNECT_TO: u32 = 282; const CONNECT_TO_1: u32 = 283; const CONNECT_TO_2: u32 = 284; const CONNECT_STOP: u32 = 285; const IMPORT: u32 = 286; const BRING: u32 = 287; const BRING_OTHER: u32 = 288; const BRING_LOOK: u32 = 289; const BRING_NOT: u32 = 290; const LEFT_OK: u32 = 291; const LEFT_SHOW: u32 = 329; const NEW_PACK: u32 = 292
+const ANIMATION: u32 = 293; const PLAY: u32 = 294; const FRAME_ON: u32 = 295; const FRAME_BACK: u32 = 296; const TO_START: u32 = 297; const TO_END: u32 = 298; const LOOPS: u32 = 299; const BONES: u32 = 300; const GHOSTS: u32 = 301; const SAVE_VIDEO: u32 = 302
+const MOTION_AT: u32 = 303; const CLIP: u32 = 304; const SHAPE: u32 = 305; const SPEED: u32 = 306; const INTO: u32 = 307; const FADE: u32 = 308; const FADE_FROM: u32 = 309
+const PICTURES: u32 = 310; const TAKE: u32 = 311; const TAKE_AS: u32 = 312; const SMALLER: u32 = 313; const STILL_BEFORE: u32 = 314; const STILL_AFTER: u32 = 315; const THROW: u32 = 316; const COVER: u32 = 317; const AS_REFERENCE: u32 = 318; const RENAME: u32 = 319
+const COPY_PATH: u32 = 320; const KEEP: u32 = 321; const REVEAL: u32 = 322; const ITS_SCENE: u32 = 323; const ALBUM: u32 = 324; const FIND_PICTURE: u32 = 325; const LARGE: u32 = 326
+// What only this window's own parts send.
+const STAGE: u32 = 100; const OTHER: u32 = 101; const CUBE: u32 = 102; const WORDS: u32 = 103; const SEND: u32 = 104; const CANCEL: u32 = 105
+const AS_SPOT: u32 = 106; const AS_RING: u32 = 107; const AS_ARROW: u32 = 108; const SHOW: u32 = 109; const DONE: u32 = 110; const REMOVE: u32 = 111; const LEAVE: u32 = 112
+const BUDGET: u32 = 113; const BRIEF: u32 = 114; const MOVE_TO: u32 = 115; const GO: u32 = 116; const OPEN_REMARK: u32 = 117; const SET: u32 = 118
+const OLD_A: u32 = 119; const NEW_A: u32 = 120; const OLD_B: u32 = 121; const NEW_B: u32 = 122; const USE: u32 = 123; const STOP: u32 = 124; const WITH: u32 = 125
+const BOTH: u32 = 134; const ANSWERED: u32 = 573; const THEN: u32 = 574; const ANSWER_BEFORE: u32 = 575; const ANSWER_AFTER: u32 = 576; const GO_ON: u32 = 135; const HUNG: u32 = 126; const FIND_WORDS: u32 = 127; const BIG: u32 = 128; const FOLDER: u32 = 129; const STATUS: u32 = 130; const SHELF: u32 = 131; const PACK_WORDS: u32 = 132; const OPEN_PACK: u32 = 133
+// Scene.
+const PICK: u32 = 140; const MOVE: u32 = 141; const SPIN: u32 = 142; const SCALE: u32 = 143; const SNAP: u32 = 144; const AXES: u32 = 145; const DUPLICATE: u32 = 146; const HIDE: u32 = 147; const SHOW_ALL: u32 = 148; const LOCK: u32 = 149
+const PICK_GROUP: u32 = 150; const DELETE: u32 = 151; const START: u32 = 152; const OBJECTS: u32 = 153; const ADD: u32 = 154; const LIGHT: u32 = 155; const PREV_SCENE: u32 = 156; const NEXT_SCENE: u32 = 157; const LINE_UP: u32 = 158; const MARK: u32 = 159
+const LINED: u32 = 160; const SPREAD_X: u32 = 169; const SPREAD_Z: u32 = 170; const NUMBERS: u32 = 171; const TO_MODEL: u32 = 172; const NEW_SCENE: u32 = 173; const RENAME_SCENE: u32 = 174; const COPY_SCENE: u32 = 175; const DELETE_SCENE: u32 = 176; const SETTLE: u32 = 177; const GROUP: u32 = 178; const UNGROUP: u32 = 179; const RENAME_GROUP: u32 = 190; const FLAT: u32 = 191; const NAME: u32 = 196; const NAME_OK: u32 = 197; const NAME_STOP: u32 = 198      // nine from LINED: X, Y and Z, at the least, the middle and the most
+const OPEN_SCENE: u32 = 180; const PICK_ONE: u32 = 181; const SUN: u32 = 195; const FOLD: u32 = 182; const LOCK_ONE: u32 = 183; const HIDE_ONE: u32 = 184; const STEP: u32 = 185; const MOOD: u32 = 186; const MINIS: u32 = 187; const FIND_OBJECT: u32 = 188; const FIND_ADD: u32 = 189
+const EXACT: u32 = 240
+const WORLD: u32 = 260; const ADD_LANTERN: u32 = 261; const ADD_SPOT: u32 = 262; const LAND_ROUND: u32 = 263; const LAND_SQUARE: u32 = 264; const WATER_ROUND: u32 = 265; const WATER_SQUARE: u32 = 266; const FINISH: u32 = 267; const FINER: u32 = 270; const SWITCH: u32 = 271      // three from FINISH
+const REPLAY: u32 = 348; const SEAT: u32 = 349
+const SHOTS: u32 = 350; const KEEP_VIEW: u32 = 351; const SHOT_ROW: u32 = 352; const THROUGH: u32 = 353; const TO_VIEW: u32 = 354; const RENAME_SHOT: u32 = 355; const DROP_SHOT: u32 = 356; const PLAY_FILM: u32 = 357; const CLOSE_FILM: u32 = 358; const SOLE: u32 = 359
+const LAMP_ROW: u32 = 272; const DRIFT_ROW: u32 = 273; const EFFECT_ROW: u32 = 274; const ADD_DRIFT: u32 = 275; const ADD_EFFECT: u32 = 276; const SKY_AS: u32 = 277; const DROP_DRIFT: u32 = 278; const DROP_EFFECT: u32 = 279; const RENAME_LAMP: u32 = 280
+const SW_SKY: u32 = 0; const SW_FLOOR: u32 = 1; const SW_LINES: u32 = 2; const SW_LAND: u32 = 3; const SW_WATER: u32 = 4; const SW_FOG: u32 = 5; const SW_FINISH: u32 = 6; const SW_BLUR: u32 = 7; const SW_SEEN: u32 = 8; const SW_MODELS: u32 = 9; const SW_LAMP: u32 = 10; const SW_CASTS: u32 = 11; const SW_BUILDS: u32 = 12
+const FOLD_FACT: u32 = 360; const RENAME_MODEL: u32 = 361; const SUPPORT: u32 = 362; const DROP_MODEL: u32 = 363; const PLAN: u32 = 364; const F_TAGS: u32 = 365; const F_AUTHOR: u32 = 366; const F_LICENSE: u32 = 367; const F_SOURCE: u32 = 368; const COLLIDE: u32 = 369; const NEW_FOLDER: u32 = 370; const SAY_THESE: u32 = 371; const TEXTURE: u32 = 372
+// Menus.
+const M_GO: u32 = 240; const M_COLLIDE: u32 = 237; const M_SIDES: u32 = 245
+const M_STILLS: u32 = 233; const M_ALBUM: u32 = 234; const M_SIZES: u32 = 235
+const M_LAMPS: u32 = 221; const M_DRIFTS: u32 = 222; const M_EFFECTS: u32 = 223; const M_SKY: u32 = 224; const M_ONE_LAMP: u32 = 225; const M_MOTION: u32 = 226; const M_CLIPS: u32 = 227; const M_SHAPES: u32 = 228; const M_SPEED: u32 = 229; const M_INTO: u32 = 230; const M_FADE: u32 = 231; const M_FADE_FROM: u32 = 232
+const M_FILE: u32 = 200; const M_EDIT: u32 = 201; const M_VIEW: u32 = 202; const M_MODEL: u32 = 203; const M_HELP: u32 = 204; const M_REMARK: u32 = 205; const M_STAGE: u32 = 206; const M_FOLDERS: u32 = 207; const M_VIEWS: u32 = 208
+const M_SEATS: u32 = 239; const M_FILM: u32 = 238; const M_ONES: u32 = 209; const M_WHERE: u32 = 210; const M_WALL: u32 = 211; const M_PACK: u32 = 212
+const M_SCENE: u32 = 213; const M_SCENES: u32 = 214; const M_ALIGN: u32 = 215; const M_THING: u32 = 216; const M_NOTHING: u32 = 217; const M_SNAP: u32 = 218; const M_MARKS: u32 = 219; const M_SCENE_VIEWS: u32 = 220
+
+const STEPS_KEPT: u64 = 500; const STEPS_WEIGH: u64 = 33554432
+/// One call of a step, and the call that takes it back, once the engine has answered.
+struct Act { tag: u64 = 0, name: str, input: std.json.Value, back: Option<(str,std.json.Value)> = .None }
+/// What undo takes back.
+struct Step { what: str, acts: Vec<Act>, locks: Option<(Vec<str>,bool)> = .None, change: str = "", weight: u64 = 0 }
+/// A remark on its way to the engine. Until that has it, the words are kept here.
+struct Posted { key: str, tag: u64, ask: Asking }
+/// A picture of a version to make for a remark, with what was drawn.
+struct Print { key: str, path: str, version: str, lens: auto.stage.Lens, marks: Vec<auto.space.Mark> = [], scene: Option<(auto.stage.Set,auto.stage.Light,auto.stage.Look)> = .None }
+/// A call that waits for a file to be written.
+struct Held { key: str, call: Call }
+/// A model on the card. Its mesh is in `stage.meshes`.
+struct Loaded { key: str, mesh: u32, bounds: auto.stage.Bounds, textures: Vec<u32>, facts: Facts, used: u64 = 0 }
+struct Asking { text: auto.look.Text = auto.look.Text {}, marks: Vec<auto.space.Mark> = [], cam: auto.stage.Camera, fov: f32 = auto.stage.FOV, tall: f32 = 0.0, scene: str = "", whole: bool = false, of: Vec<(str,str)> = [], warned: bool = false, version: str, arrived: u64 = 0 }
+/// A model that is being pulled into the scene.
+struct Pulled { key: str, over: bool, at: auto.stage.V3, shown: bool = false }
+struct News { text: str, model: str, version: str = "", change: str = "", answers: Vec<str> = [] }       // `answers` are remarks
+
+struct Auto {
+    place: u32 = PACKS
+    placing: Option<u64> = .None         // copies follow the mouse: how many steps there were with the one that made them
+    home: str = ""                       // the window's own folder
+    library: str = ""
+    trouble: str = ""                    // what went wrong: it stays until someone has read it
+    lost: str = ""                       // why there is no library to show
+    // the first start
+    alone: bool = false                  // an old library was looked for
+    old: Option<Old> = .None
+    coming: Option<Coming> = .None
+    bringing: bool = false               // the old library was chosen, and its packs aren't listed yet
+    left: Option<Left> = .None
+    setup: Option<Setup> = .None
+    asked_for: str = ""                  // the library this window was started on
+    old_one: str = ""                    // the library of the old format it was started on
+    new_one: str = ""                    // and the one that stands for it
+    choosing: Choosing = .None
+    waiting: Vec<str> = []               // files that wait for the first pack
+    clip: str = ""                       // on its way to the clipboard
+    listed: Vec<Listed> = []
+    listed_yet: bool = false
+    began: u64 = 0                       // when the window opened
+    shelf: auto.wall.Wall = auto.wall.Wall {}
+    pack_find: str = ""
+    rack: Rack = Rack {}                 // projects, and older copies
+    wish: str = ""                       // the pack to open once the packs are known
+    opening: str = ""
+    expects: str = ""                // the one that opens as soon as it has come from the old library
+    pack: Pack = Pack {}
+    // the wall
+    wall: auto.wall.Wall = auto.wall.Wall {}
+    find: str = ""
+    folder: str = ""
+    only: Option<Stands> = .None
+    only_new: bool = false
+    only_moving: bool = false
+    only_support: bool = false
+    folders: bool = false
+    lent: bool = false                   // the panel is only open while something is carried
+    sharp: Map<str,(u64,u32)> = Map.new<str,(u64,u32)>()     // which of them are here larger too: how large, and for what size of the wall
+    pictures: Map<str,ui.ImageId> = Map.new<str,ui.ImageId>()
+    failed: Set<str> = Set.new<str>()    // versions that can't be read
+    album: Album = Album {}
+    page: Page = Page {}
+    detail: Detail = Detail {}
+    ship: Ship = Ship {}
+    copies: Copies = Copies {}
+    over: i64 = -1                       // files that are held over the window
+    zone: i64 = 0                        // seconds east of UTC here
+    clock: str = ""                      // the time of day, as of the last thing that happened
+    report: Vec<str> = []                // what came of packs that were brought, in lines
+    owes: Option<(str,str)> = .None      // the line that tells of it and its word, until it has stood there
+    seeks: bool = false                  // the engine looks whether this computer has packs in an older library
+    downloads: str = ""                  // where what is made for the person goes
+    gone: Set<str> = Set.new<str>()      // models that were deleted here: they are no news when they come back
+    // one model
+    model: str = ""
+    ver: u64 = 0
+    queue: Vec<str> = []
+    only_these: bool = false             // the queue was picked by hand: nothing else follows
+    through: bool = false        // Alt is held: what is pulled goes through the ground
+    with: Option<u64> = .None            // the version it is compared with
+    thrown: Option<Asking> = .None       // the remark that was thrown away last, or couldn't be sent
+    posted: Vec<Posted> = []             // remarks on their way
+    returned: bool = false               // one of them couldn't be sent: it opens again
+    asking: Option<Asking> = .None
+    meant: Meant = Meant {}              // what lights up on the model meanwhile
+    open: str = ""                       // the remark that is open
+    tools: bool = false
+    panel: u32 = 0
+    last: u32 = VERSIONS
+    learnt: bool = false
+    sole: bool = false                   // nothing stands round the model or the scene
+    flipped: bool = false
+    save: bool = false                   // a picture is asked for
+    stage: auto.space.Space = auto.space.Space { cube: true, room: SMALL_ROOM }
+    other: auto.space.Space = auto.space.Space {}
+    shown: str = ""                      // the version on the stage
+    shown_model: str = ""
+    beside: str = ""                     // the one it is compared with there
+    look_from: Option<auto.stage.Camera> = .None    // where to look once the model is there
+    since: u64 = 0                       // when the model was asked for
+    loads: Vec<Loaded> = []
+    reels: Vec<Reel> = []                // what moves in those that move
+    motion: Motion = Motion {}
+    round: u64 = 0
+    hung: Map<str,Vec<auto.space.Mark>> = Map.new<str,Vec<auto.space.Mark>>()
+    sizes: Map<str,f32> = Map.new<str,f32>()       // width by height of the remarks' pictures
+    pending: Vec<Remark> = []            // said, and not yet in the pack
+    brief: auto.look.Text = auto.look.Text {}
+    brief_of: str = ""
+    brief_wrote: bool = false            // the hand has changed it since it was read
+    prints: Vec<Print> = []
+    budget: Option<str> = .None          // as it is being typed
+    // the scene
+    world: World = World {}
+    parked: auto.space.Space = auto.space.Space { picks: true, cube: true, far: 500.0, points_at: false, tool: .Move, look: auto.stage.Look { bare: true }, pads: auto.stage.Pads { top: 0.0, bottom: 0.0 } }       // the stage that isn't in sight: Scene's, or Review's while Scene is
+    on_set: bool = false                 // `stage` is Scene's
+    props: Vec<Prop> = []
+    sky_map: u32 = 0                     // the card’s sky photo, and one: 0 is none
+    air: Air = Air {}
+    show: Showing = Showing {}
+    show_gone: Vec<u32> = []             // poses of a film that was closed
+    actors: Vec<Actor> = []
+    grounds: Vec<u32> = []               // the meshes of its floor, terrain and water
+    locked: Set<str> = Set.new<str>()    // objects
+    side: u32 = 0                        // its panel
+    side_last: u32 = OBJECTS
+    eyes: Map<str,Eye> = Map.new<str,Eye>()        // where each scene was looked at from
+    last_scene: str = ""
+    fresh_scene: bool = false            // the wanted scene is a new one: it gets the light of Studio
+    wanted_scene: str = ""               // to be opened once the pack has it
+    naming: Option<Naming> = .None
+    knobs: Vec<Knob> = []                // every value of a scene that can be set, from the start on
+    turning: Option<Turning> = .None
+    put_by: Map<str,std.json.Value> = Map.new<str,std.json.Value>()     // what a switch turned off
+    lamp_meshes: Option<(u32,u32,u32)> = .None      // a bulb, a spot and the mark it is aimed at
+    finer: bool = false
+    bare: bool = false                   // the picture that is being saved shows no lamps' shapes
+    moved_once: bool = false
+    said: str = ""                       // to be told in the next round
+    seed: u64 = 0                        // for the IDs of new objects
+    exact: auto.space.Exact = auto.space.Exact {}
+    object_find: str = ""
+    open_groups: Set<str> = Set.new<str>()
+    minis: Vec<u64> = []                 // the models that can be added, as they hang
+    pulled: Option<Pulled> = .None
+    let_fall: bool = false                 // Esc took it back; the hand hasn’t let go of the list yet
+    add_find: str = ""
+    // the talk with the engine
+    tag: u64 = 0
+    out: Vec<Call> = []
+    held: Vec<Held> = []
+    jobs: Vec<Job> = []
+    made: u64 = 0
+    sent: u64 = 0                        // changes so far
+    asked_at: u64 = 0                    // the count of them when the pack was last asked for
+    whole: Map<str,std.json.Value> = Map.new<str,std.json.Value>()      // remarks as the engine last said them
+    back: Vec<Step> = []
+    forth: Vec<Step> = []
+    news: Option<News> = .None
+    lit: Option<Lit> = .None             // what an agent changed just now
+    relight: str = ""                    // the change to light up once the pack is read again
+    told_of: str = ""                    // the change that was shown last
+    renewal: auto.newer.Controller = auto.newer.Controller {}   // a newer Automodel
+    seen_from: Map<str,str> = Map.new<str,str>()   // for each pack, the time after which versions are new
+    seen: Set<str> = Set.new<str>()
+    group: Group = Group {}              // the models in the middle of the pack's page
+    aliases: Vec<Alias> = []
+    worn: Map<str,Dyes> = Map.new<str,Dyes>()      // what each approved version is painted with
+    clips: Map<str,Vec<str>> = Map.new<str,Vec<str>>()      // the animations of each version whose file was looked at
+    uses: Map<str,Vec<(str,str)>> = Map.new<str,Vec<(str,str)>>()      // which models use each colour of the palette
+    uses_of: str = ""
+    dye_ask: Option<Dyed> = .None
+    dyed_last: Vec<std.json.Value> = []
+    stood: std.json.Value = .Null        // where each pack was left: its place, model, version and scene
+    dirty: bool = false
+    unsent: Map<str,std.json.Value> = Map.new<str,std.json.Value>()     // for each pack, words that only this window has
+    memory: std.json.Value = .Null       // what the window was when it closed
+}
+
+// ---- small helpers
+fn there(on: bool, s: str) -> str { if on { "" } else { s.clone() } }
+fn last_of(l: Vec<str>) -> str { if l.len() == 0 { "" } else { l[l.len()-1].clone() } }
+fn state_of(s: Stands) -> auto.look.State { match s { .Waits => .Waits, .Changes => .Remark, .Yes => .Done, .Planned => .New } }
+fn waits(s: Stands) -> str { match s { .Waits => "Waiting for you", .Changes => "Changes asked", .Yes => "Approved", .Planned => "Not made yet" } }
+fn Auto.in_review(t: Auto) -> bool { t.place == REVIEW && t.model != "" }
+fn Auto.at(t: Auto) -> Option<u64> { t.pack.model(t.model) }
+fn Auto.now(t: Auto) -> Model { if t.at() is .Some(i) { t.pack.models[i].clone() } else { Model { id: "", name: "", folder: "", words: "", stands: .Planned } } }
+fn Auto.version_id(t: Auto) -> str { let .Some(i) = t.at() else { return "" }; let l = t.pack.models[i].versions; if t.ver < l.len() { l[t.ver].id.clone() } else { "" } }
+fn Auto.in_queue(t: Auto) -> Option<u64> { t.queue.find_index { q => q == t.model } }
+fn Auto.is_yes(t: Auto) -> bool { let .Some(i) = t.at() else { return false }; let m = t.pack.models[i]; m.stands == .Yes && m.current == t.ver }
+fn Auto.is_new(t: Auto, v: Version) -> bool { let from = t.seen_from.get_cloned(t.pack.id) ?? ""; from != "" && v.at.cmp(from) is .Greater && !t.seen.contains(v.id) }
+fn Auto.fresh(t: Auto, m: Model) -> bool { m.versions.len() > 0 && t.is_new(m.versions[m.versions.len()-1]) }
+fn Auto.picture_of(t: Auto, version: str) -> ui.ImageId { t.pictures.get_cloned(version) ?? ui.ImageId.none() }
+/// The largest picture of it that is here, and how wide the wall may take it to be.
+fn Auto.best(t: Auto, key: str) -> (ui.ImageId,u32) {
+    if t.sharp.get_cloned(key) is .Some((side,wide)) { let p = t.picture_of("$key@$side"); if !p.is_none() { return (p,wide) } }
+    (t.picture_of(key),(if key.starts_with("pack ") { LARGE_THUMB } else { THUMB }).to_u32())
+}
+fn Auto.face_of(t: Auto, m: Model) -> ui.ImageId { if m.versions.len() == 0 { ui.ImageId.none() } else { t.picture_of(m.versions[m.current].id) } }
+fn Auto.loaded(t: Auto, key: str) -> Option<u64> { for i in 0..t.loads.len() { if t.loads[i].key == key { return .Some(i) } }; .None }
+/// Every model in the order they hang when nothing is left out, and after them those that are only for scenes.
+fn Auto.all_ids(t: Auto) -> Vec<str> {
+    let by = Map.new<str,Vec<u64>>(); for i in 0..t.pack.models.len() { let f = t.pack.models[i].folder.clone(); let l = by.get_cloned(f) ?? []; l.push(i); by.insert(f,move l) }
+    let out: Vec<str> = []; let folders = t.pack.folders.clone(); folders.push("")
+    for s in [Stands.Waits,Stands.Changes,Stands.Yes,Stands.Planned] { for f in folders { for i in (by.get_cloned(f) ?? []) { let m = t.pack.models[i]; if m.stands == s && !m.support { out.push(m.id.clone()) } } } }
+    for m in t.pack.models { if m.support { out.push(m.id.clone()) } }; out
+}
+
+// ---- the talk with the engine
+fn Auto.ask(mut t: Auto, name: str, input: std.json.Value) -> u64 { t.tag += 1; t.out.push(Call { tag: t.tag, name: name.clone(), input: input.clone() }); t.tag }
+/// A pack that is still on its way comes first then, and opens when it is here. Nothing else waits for it.
+fn Auto.ask_pack(mut t: Auto, id: str) { let q = automodel.object(); automodel.put(mut q,"pack",automodel.text(id)); for p in t.listed { if p.id == id && p.coming { automodel.put(mut q,"wait",.Bool(false)) } }; t.expects = ""; t.asked_at = t.sent; let _ = t.ask("window_pack",q) }
+fn Auto.hold(mut t: Auto, key: str, name: str, input: std.json.Value) -> u64 { t.tag += 1; t.held.push(Held { key: key.clone(), call: Call { tag: t.tag, name: name.clone(), input: input.clone() } }); t.tag }
+fn Auto.kept(t: Auto, remark: str) -> str { "${t.home}/kept/$remark.png" }
+/// Send one call that changes something. A remark's picture is kept before the remark goes.
+fn Auto.act(mut t: Auto, name: str, input: std.json.Value) -> Act {
+    t.sent += 1; let act = automodel.string(input,"act"); let id = automodel.string(input,"remark")
+    let tag = if name == "window_remark" && act == "delete" && automodel.yes(t.whole.get_cloned(id) ?? .Null,"picture") {
+        let key = "copy $id ${t.sent}"; t.jobs.push(.Copy { key: key.clone(), path: "${t.pack.folder}/remarks/$id.png", to: t.kept(id) }); t.hold(key,name,input)
+    } else { t.ask(name,input) }
+    Act { tag, name: name.clone(), input: input.clone() }
+}
+fn Auto.did(mut t: Auto, what: str, move acts: Vec<Act>) { t.push_step(Step { what: what.clone(), acts: move acts }); t.forth.clear() }
+/// There is a limit to what is kept, in steps and in memory. The last step always stays.
+fn Auto.push_step(mut t: Auto, move s: Step) { t.back.push(move s); t.trim_steps() }
+fn Auto.trim_steps(mut t: Auto) {
+    let n = t.back.len(); let all: u64 = 0; let from: u64 = 0
+    for i in 0..n { let j = n-1-i; if t.back[j].weight == 0 { t.back[j].weight = t.back[j].weighs() }; all += t.back[j].weight; if i > 0 && (i >= STEPS_KEPT || all > STEPS_WEIGH) { from = j+1; break } }
+    if from > 0 { t.back = t.back.slice(from,n) }
+}
+fn Step.weighs(s: Step) -> u64 { let n: u64 = 200; for a in s.acts { n += weight(a.input); if a.back is .Some((_,v)) { n += weight(v) } }; n }
+/// About how much memory a value takes, without writing it out.
+fn weight(v: std.json.Value) -> u64 {
+    let n: u64 = 24
+    if v is .Object { keys, values } { for i in 0..keys.len() { n += 24+keys.get(i).len()+weight(values.get(i)) } } else if v is .List { items } { for x in items.view_of() { n += weight(x) } } else if v.as_str() is .Some(s) { n += s.len() }
+    n
+}
+/// Of the files that were brought in, only those that came.
+fn came_words(what: str, v: std.json.Value) -> str {
+    let l = automodel.rows(v,"items"); let n: u64 = 0; for x in l { if automodel.has(x,"error") { n += 1 } }; if n == 0 || n >= l.len() { return what.clone() }
+    let ok = l.len()-n; what.replace("${thousands(l.len())} new models",if ok == 1 { "new model" } else { "${thousands(ok)} new models" })
+}
+/// None of the files came in, or the pack had them already.
+fn Auto.nothing_new(t: Auto, a: Act, v: std.json.Value) -> bool {
+    let what = automodel.string(a.input,"name"); if a.name != "window_call" || what != "model_import" && what != "reference_add" && what != "sky_add" { return false }
+    if what == "sky_add" { return automodel.find_by(automodel.rows(t.pack.raw,"skies"),"id",automodel.string(v,"id")) is .Some(_) }
+    if automodel.has(v,"id") { return false }; for x in automodel.rows(v,"items") { if automodel.has(x,"id") { return false } }; true
+}
+/// What takes a call back, from its own answer.
+fn Auto.taking_back(t: Auto, a: Act, v: std.json.Value) -> (str,std.json.Value) {
+    let q = automodel.object(); automodel.put(mut q,"pack",automodel.field(a.input,"pack"))
+    if a.name == "window_call" {
+        // a new scene is removed again, and a removal is put back
+        let i = automodel.object(); automodel.put(mut i,"pack",automodel.field(automodel.field(a.input,"input"),"pack")); let op = "pack_remove"
+        if automodel.string(a.input,"name") == "pack_remove" { op = "pack_put_back"; automodel.put(mut i,"removal",automodel.field(v,"id")) }
+        else if automodel.string(a.input,"name") == "reference_add" {
+            for kind in ["references","documents"] { let l = automodel.list(); for x in automodel.rows(v,"items") { if automodel.has(x,"id") && sort_of(automodel.string(x,"type")) == kind { automodel.append(mut l,automodel.field(x,"id")) } }; if l.len() > 0 { automodel.put(mut i,kind,l) } }
+        }
+        else { let l = automodel.list(); if automodel.has(v,"id") { automodel.append(mut l,automodel.field(v,"id")) } else { for x in automodel.rows(v,"items") { if automodel.has(x,"id") { automodel.append(mut l,automodel.field(x,"id")) } } }; automodel.put(mut i,match automodel.string(a.input,"name") { "model_import" | "model_plan" => "models", "pack_note" => "notes", "palette_save" => "palettes", "sky_add" => "skies", _ => "scenes" },l) }
+        let c = automodel.object(); automodel.put(mut c,"name",automodel.text(op)); automodel.put(mut c,"input",i); return ("window_call",c)
+    }
+    if a.name == "window_capture" {
+        let l = automodel.list(); automodel.append(mut l,automodel.field(automodel.field(v,"capture"),"id")); automodel.put(mut q,"captures",l); let c = automodel.object(); automodel.put(mut c,"name",automodel.text("pack_remove")); automodel.put(mut c,"input",q); return ("window_call",c)
+    }
+    // a new shot is removed as the pack's other things are
+    if a.name == "window_change" { let l = automodel.rows(a.input,"changes"); if l.len() == 1 && !automodel.has(l[0],"was") { let at = automodel.rows(l[0],"at"); if at.len() == 4 && at[2].as_str() == .Some("shots") {
+        let c = automodel.object(); automodel.put(mut c,"name",automodel.text("pack_remove")); automodel.put(mut c,"input",without_shot(automodel.string(a.input,"pack"),at[1].as_str() ?? "",at[3].as_str() ?? "")); return ("window_call",c)
+    } } }
+    if a.name == "window_undo" { automodel.put(mut q,"change",automodel.field(a.input,"change")); if !automodel.yes(a.input,"again") { automodel.put(mut q,"again",.Bool(true)) }; return ("window_undo",q) }
+    if a.name != "window_remark" { automodel.put(mut q,"changes",automodel.field(v,"undo")); return ("window_change",q) }
+    let act = automodel.string(a.input,"act"); let now = automodel.field(v,"remark")
+    let id = if automodel.has(now,"id") { automodel.string(now,"id") } else { automodel.string(a.input,"remark") }; let was = t.whole.get_cloned(id) ?? .Null
+    if act == "make" || act == "put back" { automodel.put(mut q,"act",automodel.text("delete")); automodel.put(mut q,"remark",automodel.text(id)) }
+    else if act == "delete" { automodel.put(mut q,"act",automodel.text("put back")); automodel.put(mut q,"remark",was.clone()); if automodel.yes(was,"picture") { automodel.put(mut q,"picture",automodel.text(t.kept(id))) } }
+    else { automodel.put(mut q,"act",automodel.text("restore")); automodel.put(mut q,"remark",automodel.text(id)); automodel.put(mut q,"to",was); automodel.put(mut q,"was",automodel.field(now,"updatedAt")) }
+    ("window_remark",q)
+}
+fn Auto.answered(mut t: Auto, mut k: auto.look.Look, tag: u64, name: str, v: std.json.Value) {
+    if t.rack_told(mut k,tag,v) || t.ship_told(mut k,tag,v) { return }; t.copies_told(tag,v)
+    let bad = automodel.has(v,"error")
+    for forward in [false,true] {
+        let n = if forward { t.forth.len() } else { t.back.len() }
+        for i in 0..n {
+            let s = if forward { t.forth[i].clone() } else { t.back[i].clone() }
+            for j in 0..s.acts.len() {
+                if s.acts[j].tag != tag { continue }; let files = automodel.rows(automodel.field(s.acts[j].input,"input"),"files")
+                if name == "window_capture" { t.jobs.push(.Gone { path: automodel.string(s.acts[j].input,"picture") }); if !bad { k.tell("This picture is with the pack now.","Show",PICTURES) } }
+                let sent = t.posted.find_index { p => p.tag == tag }; if sent is .Some(q) {
+                    let key = t.posted[q].key.clone(); if bad { let e = automodel.field(v,"error"); if name != "window_pack" { t.not_sent_after_all(key,in_words(automodel.string(e,"message"))); return } }
+                    t.posted.retain { p => p.key != key }; t.release("after $key")
+                }
+                if bad || t.nothing_new(s.acts[j],v) || name == "window_undo" && !t.undid(mut k,s.acts[j],v) {
+                    // it wasn't done: there is nothing to take back, and the window shows what is there
+                    s.acts = without(s.acts,j); let gone = s.acts.len() == 0
+                    if forward { if gone { t.forth = drop_step(t.forth,i) } else { t.forth[i] = s } } else if gone { t.back = drop_step(t.back,i) } else { t.back[i] = s }
+                } else {
+                    let b = t.taking_back(s.acts[j],v); s.acts[j].back = .Some(b); s.weight = 0; if !forward { s.what = came_words(s.what,v) }
+                    if forward { t.forth[i] = s } else { t.back[i] = s; t.trim_steps() }
+                }
+                t.told(mut k,name,v); if bad && files.len() == 1 && t.trouble.starts_with("This ") { let f = files[0].as_str() ?? ""; t.trouble = not_in(std.path.file_name_in(std.path.host_flavor(),f) ?? f,t.trouble) }; return
+            }
+        }
+    }
+    t.told(mut k,name,v)
+}
+fn without(l: Vec<Act>, n: u64) -> Vec<Act> { let o: Vec<Act> = []; for i in 0..l.len() { if i != n { o.push(l[i].clone()) } }; o }
+fn drop_step(l: Vec<Step>, n: u64) -> Vec<Step> { let o: Vec<Step> = []; for i in 0..l.len() { if i != n { o.push(l[i].clone()) } }; o }
+fn Auto.told(mut t: Auto, mut k: auto.look.Look, name: str, v: std.json.Value) {
+    if (name.starts_with("#") || name == "window_convert") && t.first_told(mut k,name,v) { return }
+    if automodel.has(v,"error") {
+        if t.lost != "" { return }; t.page.sent = false; k.hush()        // what was said to be done wasn’t
+        let e = automodel.field(v,"error"); let code = automodel.string(e,"code")
+        t.trouble = if code == "conflict" { "Something else changed this in the meantime. Look again, then try once more." } else { in_words(automodel.string(e,"message")) }
+        if t.pack.id != "" && name != "window_pack" { t.pending.clear(); t.ask_pack(t.pack.id.clone()) }
+        if name == "window_pack" { t.opening = "" }
+        return
+    }
+    if name == "window_pack" { t.expects = t.opening.clone(); return }
+    if name == "window_call" && automodel.has(v,"objects") && automodel.has(v,"name") { t.wanted_scene = automodel.string(v,"id") }
+    // a new pack is opened, and what waited for it comes in
+    if name == "window_call" && automodel.has(v,"triangleBudget") { t.opening = automodel.string(v,"id"); t.ask_pack(t.opening.clone()); t.ask_packs() }
+    if name == "window_call" && t.detail_told(v) { return }
+    if name == "window_call" { t.page_told(v); t.brought(mut k,v) }
+    let r = automodel.field(v,"remark"); let id = automodel.string(r,"id")
+    if id != "" {
+        t.whole.insert(id.clone(),r.clone())
+        // what was just drawn hangs where the hand put it
+        if t.pending.len() > 0 && automodel.string(r,"text") == t.pending[0].text { let p = t.pending[0].clone(); if t.hung.get_cloned(p.id) is .Some(m) { t.hung.insert(id,m) }; let l: Vec<Remark> = []; for i in 1..t.pending.len() { l.push(t.pending[i].clone()) }; t.pending = l }
+    }
+    let _ = k
+}
+/// Do the last step over again, backwards or forwards.
+fn Auto.unstep(mut t: Auto, mut k: auto.look.Look, backwards: bool, n: u64 = std.u64.MAX) {
+    let l = if backwards { t.back.clone() } else { t.forth.clone() }
+    if l.len() == 0 { return }; let at = std.num.min<u64>(n,l.len()-1)
+    let s = l[at].clone(); let acts: Vec<Act> = []; let locks: Option<(Vec<str>,bool)> = .None
+    if s.locks is .Some((ids,on)) { t.set_locks(ids,on); locks = .Some((ids.clone(),!on)) }
+    for a in s.acts { if a.back is .None { k.tell("One moment: the last change is still being saved.","",0); return } }
+    let i = s.acts.len(); while i > 0 { i -= 1; if s.acts[i].back is .Some((name,input)) { if name == "window_change" { t.take_steps(automodel.rows(input,"changes")) }; acts.push(t.act(name,input)) } }
+    if t.album.open != "" && acts.len() > 0 && automodel.string(acts[0].input,"name") == "pack_put_back" { t.album.again = t.thrown(s) }
+    let kept = drop_step(l,at); let next = Step { what: s.what.clone(), acts, locks, change: s.change.clone(), weight: s.weight }
+    if backwards { t.back = kept; t.forth.push(move next) } else { t.forth = kept; t.back.push(move next) }
+    t.open = ""; k.tell("${if backwards { "Undone" } else { "Redone" }}: ${s.what}.","",0)
+}
+
+// ---- changing the pack: here at once, and by the engine after it
+fn Auto.reach(mut t: Auto, at: Vec<str>, now: std.json.Value) -> std.json.Value { let i = std.u64.MAX; let was: std.json.Value = .Null; let _ = automodel.reach(mut t.pack.raw,at,0,now,mut i,mut was); was }
+/// Steps the engine will do, done here first, so that nobody waits to see them.
+fn Auto.take_steps(mut t: Auto, l: [std.json.Value]) {
+    let models: Vec<str> = []; let scenes = false
+    for s in l {
+        let at: Vec<str> = []; for a in automodel.rows(s,"at") { at.push(a.as_str() ?? "") }; if at.len() == 0 { continue }
+        if at[0] == "remarks" && at.len() == 2 { t.set_remark(at[1],automodel.field(s,"now")); continue }
+        let i = automodel.field(s,"index").as_u64() ?? std.u64.MAX; let was: std.json.Value = .Null; let _ = automodel.reach(mut t.pack.raw,at,0,automodel.field(s,"now"),mut i,mut was)
+        if at[0] == "models" && at.len() > 1 && !models.contains(at[1]) { models.push(at[1].clone()) }; if at[0] == "scenes" { scenes = true }
+    }
+    for m in models { t.reread(m) }; if models.len() > 0 { t.pack.settle(); t.hang() }
+    if scenes { t.pack.count_scenes(); t.reread_world() }; t.hang_album()
+}
+/// How a remark stands, from a step.
+fn Auto.set_remark(mut t: Auto, id: str, now: std.json.Value) {
+    let r = t.whole.get_cloned(id) ?? .Null; if r.is_null() { return }
+    for key in ["state","takenBy","takenAt","updatedAt"] { if automodel.has(now,key) { automodel.put(mut r,key,automodel.field(now,key)) } else { automodel.drop_key(mut r,key) } }
+    t.whole.insert(id.clone(),r.clone()); for i in 0..t.pack.remarks.len() { if t.pack.remarks[i].id == id { t.pack.remarks[i].state = said(automodel.string(r,"state")); t.pack.remarks[i].taken = automodel.string(r,"takenBy") } }; t.pack.settle(); t.hang()
+}
+fn Auto.reread(mut t: Auto, model: str) {
+    let .Some(i) = t.pack.model(model) else { return }
+    if automodel.find_by(automodel.rows(t.pack.raw,"models"),"id",model) is .Some(m) { t.pack.models[i] = Model.of(m) }
+}
+fn Auto.change(mut t: Auto, what: str, model: Vec<str>, key: str, now: Vec<std.json.Value>) {
+    let steps = automodel.list()
+    for i in 0..model.len() {
+        let at: Vec<str> = ["models",model[i].clone(),key.clone()]; let was = t.reach(at,now[i]); if was == now[i] { continue }
+        let s = automodel.object(); let path = automodel.list(); for a in at { automodel.append(mut path,automodel.text(a)) }
+        automodel.put(mut s,"at",move path); if !was.is_null() { automodel.put(mut s,"was",was) }; if !now[i].is_null() { automodel.put(mut s,"now",now[i].clone()) }
+        automodel.append(mut steps,move s); t.reread(model[i])
+    }
+    if steps.len() == 0 { return }
+    t.pack.settle(); if t.world.id != "" { t.reread_world() }; let q = automodel.object(); automodel.put(mut q,"pack",automodel.text(t.pack.id)); automodel.put(mut q,"changes",move steps)
+    let a = t.act("window_change",q); t.did(what,[a]); t.hang()
+}
+/// The person's verdict on models: which, and which version of each.
+/// A verdict on these versions. With an approval all that was said about the models is done: how many remarks that closed.
+fn Auto.judge(mut t: Auto, what: str, which: Vec<(str,str)>, yes: bool) -> u64 {
+    let all = automodel.list(); let acts: Vec<Act> = []; let shut: u64 = 0
+    for (m,v) in which {
+        let o = automodel.object(); automodel.put(mut o,"model",automodel.text(m)); automodel.put(mut o,"version",automodel.text(v)); automodel.append(mut all,move o)
+        if yes { let _ = t.reach(["models",m.clone(),"current"],automodel.text(v)); let _ = t.reach(["models",m.clone(),"versions",v.clone(),"ready"],.Bool(true)) } else { let _ = t.reach(["models",m.clone(),"versions",v.clone(),"ready"],.Null) }
+        t.reread(m)
+    }
+    let q = automodel.object(); automodel.put(mut q,"pack",automodel.text(t.pack.id)); automodel.put(mut q,"models",move all); automodel.put(mut q,"verdict",automodel.text(if yes { "ready" } else { "none" }))
+    acts.push(t.act("window_judge",q))
+    if yes { for i in 0..t.pack.remarks.len() { let r = t.pack.remarks[i].clone(); if r.state == .Done { continue }; for (m,_) in which { if r.model == m { shut += 1; t.pack.remarks[i].state = .Done } } } }      // the engine closes them with the approval, and its undo opens them
+    t.pack.settle(); t.did(what,move acts); t.hang(); shut
+}
+fn closed(n: u64) -> str { if n == 0 { "" } else if n == 1 { "Your remark is closed. " } else { "Your $n remarks are closed. " } }
+fn Auto.remark_act(mut t: Auto, id: str, act: str) -> Act { let q = automodel.object(); automodel.put(mut q,"pack",automodel.text(t.pack.id)); automodel.put(mut q,"act",automodel.text(act)); automodel.put(mut q,"remark",automodel.text(id)); t.act("window_remark",q) }
+
+// ---- packs and what is in them
+fn Auto.open_pack(mut t: Auto, mut k: auto.look.Look, id: str) {
+    if !t.drop_ask(mut k) { return }
+    for p in t.listed { if p.id == id && p.broken != "" { k.tell("${p.broken}.","",0); return } }
+    if id == t.pack.id { t.opening = ""; t.expects = ""; let q = automodel.field(t.stood,id); let to = among(q,"place",[PAGE,MODELS,REVIEW,SCENE],MODELS); t.place = MODELS; t.dirty = true; if to != MODELS && t.page.asked == "" { t.run(mut k,to) }; return }
+    t.opening = id.clone(); t.ask_pack(id)
+}
+fn Auto.take_pack(mut t: Auto, mut k: auto.look.Look, move p: Pack) {
+    let other = p.id != t.pack.id
+    if other && p.id != t.opening { return }
+    if !other && t.sent > t.asked_at { return }       // it is older than what was done here since
+    if other && t.pack.id != "" { t.tint_keep(mut k,false); t.keep_page(); t.keep_brief(); let left = t.not_sent(); if !empty_object(left) { t.unsent.insert(t.pack.id.clone(),left) }; t.asking = .None; t.stage.hold = .None }; if other { t.keep_place(); t.page = Page { side: t.page.side, asked: t.page.asked.clone() }; t.brief_of = "" }
+    let was = std.mem.replace(mut t.pack,p); t.whole.clear(); let id = t.pack.id.clone()
+    for r in t.pack.remarks { t.whole.insert(r.id.clone(),r.raw.clone()) }
+    for r in t.pending { let q = r.clone(); q.no = t.pack.remarks.len()+1; t.pack.remarks.push(q) }
+    t.pack.settle()
+    if other {
+        t.opening = ""; t.back.clear(); t.forth.clear(); t.pending.clear(); t.hung.clear(); t.news = .None; t.lit = .None; t.relight = ""; t.told_of = ""; t.find = ""; t.folder = ""; t.only = .None; t.only_new = false; t.only_moving = false; t.only_support = false; t.wall.choose_none(); t.wall.last = .None
+        let files = std.mem.replace(mut t.waiting,[]); if files.len() > 0 { t.bring(mut k,files,"") }; t.model = ""; t.queue.clear(); t.open = ""; t.with = .None; t.shown = ""; t.shown_model = ""; t.to_set(false); t.world = World {}; t.last_scene = ""; t.eyes.clear(); t.open_groups.clear(); t.place = MODELS; t.dirty = true
+        if t.seen_from.get_cloned(id) is .None { let newest = ""; for m in t.pack.models { for v in m.versions { if v.at.cmp(newest) is .Greater { newest = v.at.clone() } } }; t.seen_from.insert(id,if newest == "" { "0" } else { newest }) }
+    } else {
+        // places in the list may have moved
+        let l: Vec<u64> = []; for n in t.wall.chosen { if n < was.models.len() { if t.pack.model(was.models[n].id) is .Some(i) { l.push(i) } } }; t.wall.chosen = move l
+        if t.wall.last is .Some(n) { t.wall.last = if n < was.models.len() { t.pack.model(was.models[n].id) } else { .None } }
+        let news = std.mem.replace(mut t.news,.None); let fresh: Option<News> = .None; let said: Vec<Remark> = []
+        for m in t.pack.models {
+            let n = m.versions.len(); let had: u64 = if was.model(m.id) is .Some(i) { was.models[i].versions.len() } else { 0 }
+            if n > had && !(had == 0 && t.gone.contains(m.id)) { let v = m.versions[n-1].id.clone(); fresh = .Some(News { text: if had == 0 { "${m.name} is here" } else if m.id == t.model && t.place == REVIEW { "Version $n is here" } else { "${m.name}: version $n is here" }, model: m.id.clone(), version: v.clone() })
+                if m.id == t.model { if t.asking is .Some(a) { t.asking = .Some(Asking { arrived: n, ..a.clone() }) } } }
+        }
+        for r in t.pack.remarks { if r.state == .Answered { for q in was.remarks { if q.id == r.id && q.state == .Waiting { said.push(r.clone()) } } } }
+        t.news = t.gathered(news,fresh,said)
+        if fresh is .Some(_) || said.len() > 0 { k.hush() }; if t.news is .Some(n) { if n.answers.len() == 0 && n.change == "" && t.pack.model(n.model) is .None { t.news = .None } }
+        if t.model != "" && t.at() is .None { t.model = ""; if t.place == REVIEW { t.place = MODELS } }
+        // and so may the versions of the model that is looked at: what is approved has to be what is seen
+        if was.model(t.model) is .Some(i) { if t.at() is .Some(j) {
+            let old = was.models[i].versions; let l = t.pack.models[j].versions; let with = t.with
+            if t.ver < old.len() { let here = l.find_index { v => v.id == old[t.ver].id }; if here is .Some(n) { t.ver = n } else { t.ver = t.pack.models[j].current; with = .None; if l.len() > 0 { k.tell("The version you looked at is gone. This is the one that counts.","",0) } } }
+            if with is .Some(o) { with = if o < old.len() { l.find_index { v => v.id == old[o].id } } else { .None } }
+            if with is .None && t.with is .Some(_) { t.compare(.None) } else { t.with = with }
+        } }
+        t.reread_world(); t.agents_did(mut k,was.changes)
+    }
+    if t.wanted_scene != "" { let id = std.mem.replace(mut t.wanted_scene,""); for s in t.pack.scenes.clone() { if s.id == id {
+        let there = t.open_scene(mut k,id); if t.fresh_scene && there { t.set_mood(moods()[0].clone()); t.back = drop_step(t.back,t.back.len()-1) }      // part of making it, so not a step of its own
+        t.fresh_scene = false
+    } } }
+    t.hang(); t.hang_album(); t.page_settle(); t.land_these()
+}
+fn Auto.take(mut t: Auto, mut k: auto.look.Look, move c: Came) {
+    match move c {
+        .Answer { tag, name, value } => t.answered(mut k,tag,name,value)
+        .Goes { tag, job, done, total, name } => t.goes_told(tag,job,done,total,name)
+        .Opened { tag: _, pack } => t.take_pack(mut k,move pack)
+        .Packs { tag, all, library } => {
+            if !t.take_packs(tag,move all) { return }; t.library = library; if !t.listed_yet && !t.bringing { t.word("window_convert",[]) }; t.listed_yet = true; t.lost = ""; t.shelve()
+            if t.expects != "" { let id = t.expects.clone(); let here = true; for p in t.listed { if p.id == id && p.coming { here = false } }; if here { t.ask_pack(id) } }
+            if !t.alone && t.coming is .None { t.alone = true; t.seeks = t.listed.len() == 0; t.word("#old",[]) }
+            if t.wish != "" { let w = t.wish.clone(); t.wish = ""; let q = small(w); for p in t.listed { if p.broken == "" && (p.id == w || small(p.name) == q) { t.opening = p.id.clone() } }; if t.opening != "" { t.ask_pack(t.opening.clone()) } else if !(w.len() == 36 && w.split("-").len() == 5) { t.trouble = "There is no pack called “$w”." } }
+        }
+        .Changed { value } => {
+            let all = automodel.yes(value,"all"); let mine = t.pack.id != "" && all; let packs = all
+            for p in automodel.rows(value,"packs") { packs = true; let id = p.as_str() ?? ""; if id == t.pack.id { mine = true }; if t.expects != "" && id == t.expects { t.ask_pack(id) } }
+            for p in automodel.rows(value,"remarks") { if (p.as_str() ?? "") == t.pack.id { mine = true } }
+            if automodel.yes(value,"projects") { t.ask_names(0); packs = true }; if packs { t.ask_packs() }
+            if mine && !t.does_chore(.Delete) { t.ask_pack(t.pack.id.clone()) }; t.comes(value)
+        }
+        .Open { pack } => if pack != "" { if t.on_set { t.let_loose(mut k) }; t.wish = pack; t.ask_packs() }
+        .Old => { t.lost = OLD_FORMAT; t.place = PACKS; if !t.alone { t.alone = true; t.seeks = true; t.word("#old",[("from",t.asked_for.clone())]) } }
+        .Lost { code, message } => { if code == "engine_unreachable" && !t.listed_yet { t.lost = "Automodel can’t start its engine, the part that keeps your library. It goes on trying. If this stays, install Automodel again."; t.place = PACKS } else if code == "engine_unreachable" { t.trouble = "The engine that keeps your library has stopped. Trying again…" } else { t.lost = message; t.place = PACKS } }
+        .Back => { t.trouble = ""; t.lost = "" }
+    }
+}
+/// One line for all that came since it was last looked at: a version and the answers that belong to it, or the newest of anything else.
+fn Auto.gathered(t: Auto, news: Option<News>, fresh: Option<News>, said: Vec<Remark>) -> Option<News> {
+    if said.len() == 0 && fresh is .None { return news.clone() }
+    let out = News { text: "", model: "" }; if news is .Some(n) { out = n.clone() }; if fresh is .Some(n) { out = n.clone() }
+    if fresh is .Some(_) { if news is .Some(n) { if n.model == out.model { out.answers = n.answers.clone() } } }
+    for r in said {
+        if out.model != r.model || out.model == "" || out.change != "" && out.version == "" { if fresh is .Some(_) { continue }; out = News { text: "", model: r.model.clone() } }
+        if !out.answers.contains(r.id) { out.answers.push(r.id.clone()) }
+    }
+    let n = out.answers.len(); if n == 0 { return .Some(out) }
+    let which = ""; for r in t.pack.remarks { if out.answers.contains(r.id) { which = "Remark ${r.no}" } }; let here = out.model == t.model && t.place == REVIEW
+    if out.version == "" { out.text = if n == 1 { "$which is answered" } else { "$n remarks are answered" }; return .Some(out) }
+    let .Some(i) = t.pack.model(out.model) else { return .Some(out) }; let m = t.pack.models[i]; let v = (m.versions.find_index { v => v.id == out.version } ?? 0)+1
+    out.text = "${if here { "Version $v" } else { "${m.name}: version $v" }} is here, with ${if n == 1 { "an answer" } else { "$n answers" }}"; .Some(out)
+}
+fn Auto.see(mut t: Auto, m: Model) {
+    if m.versions.len() == 0 { return }
+    let v = m.versions[m.versions.len()-1].clone(); if t.is_new(v) { let _ = t.seen.insert(v.id.clone()); t.dirty = true }
+    if t.news is .Some(n) { if n.model == m.id { t.news = .None } }
+}
+
+impl auto.look.Tool for Auto {
+    fn commands(t: Auto) -> Vec<auto.look.Command> { all_commands(t) }
+    fn bar(t: Auto, k: auto.look.Look) -> auto.look.Bar {
+        let b = auto.look.Bar { things: "Models", mark: auto.look.icon.MARK_AUTOMODEL, color: auto.look.color.tool("automodel"), home: PACKS, back: if t.place == PACKS || t.place == MODELS { 0 } else { MODELS }, places: [PAGE,MODELS,REVIEW,SCENE], undo: UNDO, redo: REDO }
+        t.renewal.bar(RENEWAL,mut b)
+        if t.naming is .Some(_) { b.asks = NAME_STOP } else if t.setup is .Some(_) { b.asks = CONNECT_STOP } else if t.left is .Some(_) { b.asks = LEFT_OK } else if t.ship.dropping is .Some(_) { b.asks = DELETE_NOT } else if t.ship.form is .Some(_) { b.asks = SETTINGS_NOT } else if t.ship.about { b.asks = ABOUT_OK } else if t.on_sheet() { b.asks = SHEET_DONE }
+        if t.lies_over() { b.fold = STEP_BACK }
+        if t.news is .Some(n) { b.news = n.text.clone(); b.show = NEWS }
+        if t.opening != "" || t.is_working() || (t.place == REVIEW && !t.flipped && t.shown != t.version_id() && t.version_id() != "" && !t.failed.contains(t.version_id()) && t.since != 0 && k.now > t.since+300000000) { b.done = t.how_far() }
+        match t.place {
+            PACKS => { t.shelf_bar(mut b); if t.coming is .Some(c) { if c.waits == "" && !c.shares { b.done = std.num.max<f32>(0.03,1.0-c.left.to_f32()/std.num.max<u64>(1,c.most).to_f32()) } } }
+            MODELS => { b.reopen = REOPEN; b.item = .Some(number_of_id(t.pack.id)); b.name = t.pack.name.clone(); if t.wall.chosen.len() == 0 { b.types = auto.wall.strip_words(auto.look.work().child("all").child("strip")); b.types_in = FIND_WORDS } }
+            PICTURES | PAGE => if t.large() is .Some(n) { b.name = t.album.all[n].name.clone(); b.detail = if b.name.starts_with(t.album.all[n].of_name) { "" } else { t.album.all[n].of_name.clone() }; if t.leaves() > 1 { b.detail = "Page ${t.page.leaf+1} of ${t.leaves()}" }; b.before = STILL_BEFORE; b.after = STILL_AFTER } else { b.name = t.pack.name.clone() }
+            SCENE => {
+                b.name = t.world.name.clone(); if t.pack.scenes.len() > 1 { b.before = PREV_SCENE; b.after = NEXT_SCENE }
+                let n = t.missing(); if n > 0 && t.world.want.len() > 0 { b.done = std.num.max<f32>(0.03,1.0-n.to_f32()/t.world.want.len().to_f32()) }
+            }
+            _ => {
+                let m = t.now(); let n = m.versions.len(); b.name = m.name.clone(); b.before = BEFORE; b.after = AFTER
+                let at = if t.flipped { std.num.min<u64>(t.flips_to()+1,n) } else { t.ver+1 }; b.detail = if n == 0 { "Not made yet" } else if at < n { "Version $at of $n" } else { "Version $at" }
+            }
+        }
+        b
+    }
+    fn draw(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+        match t.place {
+            PACKS => t.packs(k,mut v)
+            MODELS => auto.look.beside(mut v,k,t.folders,FOLDERS,|mut v| t.models(k,mut v),|mut v, w| t.folder_panel(k,mut v,w),true)
+            PICTURES => auto.look.beside(mut v,k,t.folders,FOLDERS,|mut v| t.album_work(k,mut v),|mut v, w| t.folder_panel(k,mut v,w),true)
+            PAGE => auto.look.beside(mut v,k,t.page_side(),PANEL,|mut v| t.album_work(k,mut v),|mut v, w| t.page_panel(k,mut v,w))
+            SCENE => auto.look.beside(mut v,k,t.side != 0 && !t.alone_here(),PANEL,|mut v| t.scene(k,mut v),|mut v, w| t.scene_panel(k,mut v,w),true)
+            _ => auto.look.beside(mut v,k,t.panel != 0 && !t.alone_here(),PANEL,|mut v| t.review(k,mut v),|mut v, w| t.review_panel(k,mut v,w),true)
+        }
+    }
+    fn ask(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) { t.ask_sheet(k,mut v); if t.place == PACKS { t.rack.list.ask(k,PROJ,mut v) }; t.ask_name(k,mut v); t.ask_first(k,mut v); t.ask_ship(k,mut v); t.renewal.ask(k,RENEWAL,mut v) }
+    fn on(mut t: Auto, mut k: auto.look.Look, move d: auto.look.Do) { let was = t.around(); t.hears(mut k,move d); if t.sole && t.around() != was { t.sole = false } }
+    fn menu(t: Auto, k: auto.look.Look, which: u32) -> Vec<auto.look.Item> { menus(t,k,which) }
+    fn find(t: Auto, words: str) -> Vec<auto.look.Found> {
+        let all = small(words.trim()); let q = all.split(" ")
+        // each kind stands together: what begins with the words before what only has them in it
+        let models: Vec<(bool,auto.look.Found)> = []; let scenes: Vec<(bool,auto.look.Found)> = []; let lights: Vec<(bool,auto.look.Found)> = []; let packs: Vec<(bool,auto.look.Found)> = []; let projects: Vec<(bool,auto.look.Found)> = []
+        for i in 0..t.pack.models.len() {
+            let m = t.pack.models[i]; let has = true; for w in q { if !m.words.contains(w) { has = false } }; if !has { continue }
+            models.push((small(m.name).starts_with(q[0]),auto.look.Found { id: SET, n: i, name: m.name.clone(), detail: leaf(m.folder), picture: t.face_of(m), group: "Models" }))
+        }
+        for i in 0..t.pack.scenes.len() { let s = t.pack.scenes[i]; let name = small(s.name); if name.contains(all) { scenes.push((name.starts_with(all),auto.look.Found { id: OPEN_SCENE, n: i, name: s.name.clone(), group: "Scenes" })) } }
+        if t.place == SCENE && t.world.id != "" && all != "" { let l = moods(); for i in 0..l.len() { if small(l[i].name).starts_with(all) || l[i].also.split(" ").any({ w => w.starts_with(all) }) { lights.push((true,auto.look.Found { id: MOOD, n: i, name: l[i].name.clone(), group: "Light" })) } } }
+        for i in 0..t.listed.len() { let p = t.listed[i]; let name = small(p.name); if p.id != t.pack.id && name.contains(all) { packs.push((name.starts_with(all),auto.look.Found { id: OPEN_PACK, n: p.no, name: without_project(p.name,t.project_name(p.project)), detail: if p.front != p.no { "Older version" } else { t.project_name(p.project) }, picture: t.picture_of("pack ${p.id}"), group: "Packs" })) } }
+        for p in t.rack.list.all { let name = small(p.name); if all != "" && name.contains(all) { projects.push((name.starts_with(all),auto.look.Found { id: SHOW_PROJECT, n: p.n, name: p.name.clone(), detail: if p.count == 1 { "1 pack" } else { "${thousands(p.count)} packs" }, picture: p.cover, group: "Projects" })) } }
+        // a scene or a light called just that comes before the models
+        let whole: Vec<auto.look.Found> = []; let kinds = [move lights,move scenes,move models,move projects,move packs]; let done: [bool; 5] = [false,false,false,false,false]
+        for exact in [true,false] { for j in 0..5u64 {
+            if done[j] || exact && !kinds[j].any({ x => small(x.1.name) == all }) { continue }; done[j] = true
+            for begins in [true,false] { for (b,f) in kinds[j] { if b == begins { whole.push(f.clone()) } } }
+        } }
+        whole
+    }
+}
+/// Nothing but the work is to be seen.
+fn Auto.alone_here(t: Auto) -> bool { t.sole && (t.place == SCENE && t.world.id != "" || t.place == REVIEW && t.with is .None) }
+/// What stands round the work. When someone calls for one of these, they all come back.
+fn Auto.around(t: Auto) -> str { "${t.panel} ${t.side} ${t.tools} ${t.asking is .Some(_)} ${t.with is .Some(_)} ${t.open} ${t.stage.hold is .Some(_)}" }
+fn Auto.hears(mut t: Auto, mut k: auto.look.Look, move d: auto.look.Do) {
+    if t.place == PACKS { let l = t.picked_packs(); if t.rack.list.hears(mut k,PROJ,l,d) is .Some(w) { t.wish_done(mut k,w); return } }
+    if t.renewal.hears(RENEWAL,d) { k.hush(); return }
+    if t.stage_keys(mut k,d) { return }
+    if t.on_set && t.on_numbers(mut k,d) { return }
+    if t.on_settings(mut k,d) || t.on_page_do(mut k,d) || t.on_detail(mut k,d) { return }
+    if t.on_dye(mut k,d) { return }
+    match d { .Write { id, text: _ } => if is_knob(id) { t.on_knob(mut k,d); return }, .Touch { id, touch: _ } => if is_knob(id) { t.on_knob(mut k,d); return }, .Enter { id } => if is_knob(id) { t.on_knob(mut k,d); return }, _ => () }
+    match move d {
+        .Run { id } => t.run(mut k,id)
+        .Let { id: _ } => { t.flipped = false; t.shown = "" }
+        .Nth { id, n } => t.nth(mut k,id,n)
+        .Write { id, text } => {
+            if id == FIND_WORDS { t.find = text.clone(); t.hang() }
+            if id == FIND_PICTURE { t.album.find = text.clone(); t.hang_album() }
+            if id == PACK_WORDS { t.pack_find = text.clone(); t.shelve() }
+            if id == FIND_OBJECT { t.object_find = text.clone(); k.scroll_to(auto.look.list_in("objects"),0.0) }
+            if id == FIND_ADD { t.add_find = text.clone(); t.lay_minis(); k.scroll_to(minis_id(),0.0) }
+            if id == NAME { if t.naming.clone() is .Some(n) { t.naming = .Some(Naming { text: text.clone(), wrong: "", ..n }) } }
+            if id == BUDGET { t.budget = .Some(text.clone()) }
+        }
+        .Enter { id } => if id == NAME { t.give_name(mut k) } else { t.first_hit(mut k,id) }
+        .Edit { id, edit } => {
+            if id == BRIEF { if t.brief.edit(mut k,id,edit) { t.brief_wrote = true; t.dirty = true }; return }
+            if edit is .Enter { t.send(mut k); return }
+            if t.asking is .Some(a) { let x = a.clone(); if x.text.edit(mut k,id,edit) { x.warned = false; t.dirty = true }; t.asking = .Some(x) }
+        }
+        .Row { id, n, touch } => if id == PICK_ONE { t.on_row(mut k,n,touch) } else if id == MINIS { t.on_mini(mut k,n,touch) }
+        .Touch { id, touch } => match id {
+            HUNG => t.on_wall(mut k,touch)
+            ALBUM => t.on_album_wall(mut k,touch)
+            LARGE => if touch.hand is .Down && touch.right { k.open_at(M_STILLS,touch.left+touch.x,touch.top+touch.y) }
+            SHELF => t.on_shelf(mut k,touch)
+            SUN => t.on_sun(touch)
+            MOTION_AT => if t.on_show() { t.on_film_time(mut k,touch) } else { t.on_time(mut k,touch) }
+            BIG => if touch.hand is .Down || touch.hand is .Drag { t.wall.size = auto.wall.sized_at(touch.share()); t.album.wall.size = t.wall.size; t.dirty = true }
+            _ => t.touched(mut k,id,touch)
+        }
+        .Back => t.back_out(mut k)
+        _ => ()
+    }
+}
+/// Something is open over the place, so the way back closes that first.
+fn Auto.lies_over(t: Auto) -> bool { t.alone_here() || t.large() is .Some(_) || t.place == SCENE && t.on_show() || t.place == REVIEW && t.with is .Some(_) || t.on_page() && (t.page.refs || t.page.part != .All) }
+/// The same number for the same pack in every list, for the way forward.
+fn number_of_id(id: str) -> u64 { let n: u64 = 14695981039346656037; for i in 0..id.len() { n = (n^id.byte(i).to_u64()).wrapping_mul(1099511628211) }; n }
+fn Auto.back_out(mut t: Auto, mut k: auto.look.Look) {
+    if t.trouble != "" { t.trouble = ""; return }; if t.alone_here() { t.sole = false; return }
+    match t.place {
+        PACKS => if t.expects != "" { t.expects = ""; t.opening = "" } else { t.shelf_back(mut k) }
+        PAGE => t.page_back(mut k)
+        PICTURES => if t.album.open != "" { t.lessen(mut k) } else if t.album.wall.chosen.len() > 0 { t.album.wall.choose_none() } else if t.album.find != "" { t.run(mut k,CLEAR) } else { t.run(mut k,MODELS) }
+        MODELS => if t.wall.chosen.len() > 0 { t.wall.choose_none() } else if t.find != "" || t.folder != "" || !(t.only is .None) || t.only_new || t.only_moving || t.only_support { t.run(mut k,CLEAR) } else { t.run(mut k,PACKS) }
+        _ => {
+            if t.asking is .Some(a) { if t.begun(a) && !a.warned { t.asking = .Some(Asking { warned: true, ..a.clone() }); k.tell("**Esc** again throws this remark away.","",0); return }; t.throw_ask(mut k) }
+            else if t.stage.hold is .Some(_) { t.stage.hold = .None }
+            else if t.open != "" { t.open = "" }
+            else if t.place == SCENE && t.on_show() { t.end_show() }
+            else if t.place == SCENE { if t.pulled is .Some(_) { t.unpull(); t.pulled = .None; t.let_fall = true; let _ = k.drop(); t.stage.changed() } else if t.stage.grip.held { t.put_down(); k.hush() } else if t.world.picked.len() > 0 || t.world.lamp != "" { t.pick([]) } }
+            else if t.with is .Some(_) { t.compare(.None) }
+            else if t.moving() is .Some(_) { t.run(mut k,ANIMATION) }
+            else { t.run(mut k,MODELS) }
+        }
+    }
+}
+fn Auto.nth(mut t: Auto, mut k: auto.look.Look, id: u32, n: u64) {
+    if t.detail_nth(id,n) || t.ship_nth(mut k,id,n) || t.overview_nth(mut k,id,n) || t.page_nth(mut k,id,n) || t.place == SCENE && t.world_nth(mut k,id,n) || t.place == REVIEW && t.motion_nth(id,n) { return }
+    if t.place == PICTURES && (id == FOLDER || id == STATUS) { t.album.open = ""; t.place = MODELS; t.dirty = true }
+    match id {
+        TAKE_AS => if n <= SIZES.len() && t.on_set { t.album.through = n == SIZES.len(); if t.album.through { t.end_show() }; let s = t.shot(); t.album.take = .Some(if n < SIZES.len() { SIZES[n] } else { (automodel.field(s,"width").as_u64() ?? 1280,automodel.field(s,"height").as_u64() ?? 720) }); t.bare = true; t.lamps_shown() }
+        SET => if n < t.pack.models.len() { let id = t.pack.models[n].id.clone(); let l = t.row_of(id); t.open_model(mut k,id,l) }
+        REOPEN => for p in t.listed.clone() { if number_of_id(p.id) == n { t.open_pack(mut k,p.id.clone()); break } }
+        OPEN_PACK => if t.pack_at(n) is .Some(i) { t.open_pack(mut k,t.listed[i].id.clone()) }
+        BEHIND => t.behind(mut k,n)
+        SHOW_PROJECT => { if t.place != PACKS { t.run(mut k,PACKS) }; if t.place == PACKS { t.to_project(mut k,t.project_id(n)) } }
+        GO => t.see_version(mut k,n)
+        WITH => if t.drop_ask(mut k) { t.compare(.Some(n)) }
+        SHOW_CHANGE => if n < t.pack.changes.len() { t.show_change(mut k,t.pack.changes[n].id.clone()) }
+        SHOW | OPEN_REMARK => t.open_remark(mut k,n,id == OPEN_REMARK)
+        BOTH => if t.remark(n) is .Some(r) { if t.answer_to(r) is .Some((a,b)) { t.open = ""; t.ver = b; t.since = k.now; t.compare(.Some(a)) } }
+        DONE => t.finish_remark(mut k,n)
+        THEN => t.open_remark(mut k,n,false)
+        ANSWERED => t.other_side(k,n)
+        REMOVE => t.remove_remark(mut k,n)
+        MOVE_TO => { let f = if n < t.pack.folders.len() { t.pack.folders[n].clone() } else { "" }; if t.place == MODELS { let l = t.wall.all_chosen(); t.move_to(mut k,l,f) } else if t.at() is .Some(i) { t.move_to(mut k,[i],f) } }
+        FOLDER => { let f = t.shown_folders()[n].clone(); t.folder = if t.folder == f { "" } else { f }; t.hang() }
+        STATUS => t.show_only(mut k,n)
+        OPEN_SCENE => if n < t.pack.scenes.len() { let _ = t.open_scene(mut k,t.pack.scenes[n].id.clone()) }
+        FOLD => t.run_fold(if n >= GROUPS { n-GROUPS } else { n })
+        LOCK_ONE => { let l = t.row_things(n); t.let_loose(mut k); t.lock(l) }
+        HIDE_ONE => { let l = t.row_things(n); t.let_loose(mut k); t.hide(l) }
+        STEP => { t.stage.step = STEPS[n]; t.stage.snap = true; t.dirty = true }
+        MOOD => { t.let_loose(mut k); let m = moods()[n].clone(); t.set_mood(m) }
+        _ => ()
+    }
+}
+fn Auto.run(mut t: Auto, mut k: auto.look.Look, id: u32) {
+    if t.run_shelf(mut k,id) || t.run_first(mut k,id) || t.run_model(mut k,id) || t.run_ship(mut k,id) || t.run_page(mut k,id) || t.run_album(mut k,id) || t.run_scene(mut k,id) || t.run_motion(mut k,id) || t.run_review(mut k,id) { return }
+    if t.place == PACKS { if t.shelf.run(PIC,id) { return } } else if t.on_album() { if t.album.wall.run(PIC,id) { return } } else if t.wall.run(PIC,id) { return }
+    match id {
+        STEP_BACK => t.back_out(mut k)
+        PACKS => { if t.drop_ask(mut k) { k.hush(); t.keep_place(); t.leave_set(mut k); t.place = PACKS; t.ask_packs() } }
+        MODELS => { if t.pack.id == "" { t.run(mut k,PACKS); return }; if !t.drop_ask(mut k) { return }; k.hush(); let from = t.place == REVIEW; t.leave_set(mut k); t.compare(.None); t.stage.hold = .None; t.place = MODELS; t.dirty = true; if t.wall.last is .Some(n) { t.wall.show(mut k,wall_id(),n); if from && t.model != "" { t.stage.leave(mut k,stage_id(),t.picture_of(t.version_id()),t.wall.spot(wall_id(),n)) } } }
+        REVIEW => {
+            if t.model != "" { if !t.drop_ask(mut k) { return }; k.hush(); t.leave_set(mut k); if t.place != REVIEW { t.tools = false }; t.place = REVIEW; t.dirty = true; return }
+            if t.pack.models.len() == 0 { return }
+            let first = t.all_ids()[0].clone(); if t.wall.chosen.len() > 0 { first = t.pack.models[t.wall.all_chosen()[0]].id.clone() }
+            let l = t.row_of(first); t.open_model(mut k,first,l)
+        }
+        SCENE => {
+            let id = t.main_scene()
+            if t.pack.id != "" { let _ = t.open_scene(mut k,id) }
+        }
+        NEW_SCENE => t.new_scene(mut k)
+        NAME_OK => t.give_name(mut k)
+        NAME_STOP => { t.naming = .None; k.let_go() }
+        FIND => { t.run(mut k,MODELS); if t.place == MODELS { k.focus_on(auto.wall.strip_words(auto.look.work().child("all").child("strip"))) } }
+        JUDGE => {
+            let l: Vec<str> = []; let of = if t.place == MODELS { t.wall.order() } else { t.wall_order() }
+            for n in of { if t.pack.models[n].stands == .Waits { l.push(t.pack.models[n].id.clone()) } }
+            if l.len() == 0 { k.tell(if t.all_waiting().len() == 0 { "Nothing waits for you." } else { "Nothing waits for you here." },"",0) } else { t.open_model(mut k,l[0].clone(),l); t.only_these = t.find != "" || t.folder != "" }
+        }
+        OPEN => {
+            if t.place == PACKS { let l = t.picked_packs(); if l.len() > 0 { if t.pack_at(l[0]) is .Some(i) { t.open_pack(mut k,t.listed[i].id.clone()) } }; return }
+            let l = t.wall.all_chosen(); if l.len() == 0 { return }
+            let ids: Vec<str> = []; for n in (if l.len() > 1 { l } else { t.wall.order() }) { ids.push(t.pack.models[n].id.clone()) }
+            if l.len() == 1 { ids = t.with_it(t.pack.models[l[0]].id,ids) }; t.open_model(mut k,t.pack.models[l[0]].id.clone(),ids); t.only_these = l.len() > 1
+        }
+        ALL => t.wall.choose_all()
+        NONE => t.wall.choose_none()
+        CLEAR => if t.place == PACKS { t.pack_find = ""; t.shelve() } else { t.find = ""; t.folder = ""; t.only = .None; t.only_new = false; t.only_moving = false; t.only_support = false; t.hang() }
+        LEFT | RIGHT | UP | DOWN => { let (x,y): (i64,i64) = match id { LEFT => (-1,0), RIGHT => (1,0), UP => (0,-1), _ => (0,1) }; if t.place == PACKS { t.rack.aside.clear(); t.shelf.step(mut k,shelf_id(),x,y) } else { t.wall.step(mut k,wall_id(),x,y) } }
+        FOLDERS => t.folders = !t.folders
+        PANEL => if t.place == MODELS { t.folders = !t.folders }
+        FAVORITE => t.favor(mut k)
+        TO_SCENE => { let l: Vec<str> = []; for n in t.meant() { l.push(t.pack.models[n].id.clone()) }; t.to_scene(mut k,l) }
+        APPROVE => t.approve_chosen(mut k)
+        TAKE_BACK => t.take_back(mut k)
+        UNDO => t.unstep(mut k,true)
+        REDO => t.unstep(mut k,false)
+        NEWS => {
+            let .Some(n) = t.news.clone() else { return }
+            t.news = .None; if n.change != "" && n.version == "" && n.answers.len() == 0 { t.show_change(mut k,n.change); return }
+            for r in t.pack.remarks { if n.answers.contains(r.id) { t.open_remark(mut k,r.no,false); return } }; let .Some(i) = t.pack.model(n.model) else { return }
+            if t.model == n.model && t.place == REVIEW { let last = t.pack.models[i].versions.len()-1; t.see(t.pack.models[i].clone()); t.see_version(mut k,last) }
+            else { let l = if t.queue.contains(n.model) { t.queue.clone() } else { t.row_of(n.model) }; t.open_model(mut k,n.model.clone(),l); let last = t.pack.models[i].versions.len(); if last > 0 && t.model == n.model { t.ver = last-1 } }
+        }
+        SOLE => { t.sole = !t.sole; if t.sole { k.tell("**Esc** brings the rest back.","",0) } else { k.hush() } }
+        DISMISS => t.trouble = ""
+        UNTHROW => if t.asking is .None { t.bring_back(mut k) }
+        _ => ()
+    }
+}
+/// A file is there: what waited for it goes on.
+fn Auto.saved(mut t: Auto, mut k: auto.look.Look, key: str, path: str) {
+    if key == "save as" { k.tell("Saved as ${std.path.file_name_in(std.path.host_flavor(),path) ?? path}.","",0); return }
+    let left: Vec<Held> = []; if key.starts_with("film ") { k.tell("Video saved to your downloads.","",0); return }
+    for h in t.held { if h.key == key { t.out.push(h.call.clone()) } else { left.push(h.clone()) } }
+    t.held = move left
+}
+/// The picture of a remark can't be made. The words and what they are about go together or not at all, so the remark comes back.
+fn Auto.unpictured(mut t: Auto, key: str) {
+    if key.starts_with("take ") { t.not_taken(key); return }
+    if key.starts_with("new ") { t.not_sent_after_all(key,"its picture can’t be made"); return }
+    for i in 0..t.held.len() { if t.held[i].key == key { let q = t.held[i].call.input.clone(); automodel.drop_key(mut q,"picture"); t.held[i].call.input = q } }
+    t.release(key)
+}
+/// There was nothing to see but a small picture, without a graphics card or with a broken file: the remark is about the version, from no side.
+fn Auto.sightless(mut t: Auto, key: str) {
+    for i in 0..t.held.len() { if t.held[i].key == key && t.held[i].call.name == "window_remark" {
+        let q = t.held[i].call.input.clone(); automodel.drop_key(mut q,"picture"); let r = automodel.field(q,"remark"); let v = automodel.field(r,"view"); automodel.drop_key(mut v,"camera"); automodel.drop_key(mut v,"pose"); automodel.put(mut r,"view",v); automodel.put(mut r,"marks",automodel.list()); automodel.put(mut q,"remark",r); t.held[i].call.input = q
+    } }
+    t.release(key)
+}
+fn Auto.release(mut t: Auto, key: str) { let left: Vec<Held> = []; for h in t.held { if h.key == key { t.out.push(h.call.clone()) } else { left.push(h.clone()) } }; t.held = move left }
+/// A remark that couldn't go opens again, with its words and marks.
+fn Auto.not_sent_after_all(mut t: Auto, key: str, why: str) {
+    let mine: Vec<u64> = []; let left: Vec<Held> = []; for h in t.held { if h.key == key || h.key == "after $key" { mine.push(h.call.tag) } else { left.push(h.clone()) } }; t.held = move left
+    for p in t.posted { if p.key == key { mine.push(p.tag) } }; let steps: Vec<Step> = []; for s in t.back { let q = s.clone(); q.acts.retain { a => !mine.contains(a.tag) }; if q.acts.len() > 0 || s.acts.len() == 0 { steps.push(move q) } }; t.back = move steps
+    t.pending.retain { r => r.id != key }; t.pack.remarks.retain { r => r.id != key }; let _ = t.hung.remove(key); t.pack.settle(); t.hang()
+    let .Some(i) = t.posted.find_index { p => p.key == key } else { return }; let a = t.posted[i].ask.clone(); t.posted.retain { p => p.key != key }
+    let busy = t.asking is .Some(_); t.thrown = .Some(a); t.returned = true; t.ask_pack(t.pack.id.clone()) // the verdict is what it was
+    t.trouble = "Your remark wasn’t sent: $why. ${if busy { "“Bring it back” in the search opens it again." } else { "It’s open again, with everything you wrote." }}"
+}
+/// What a remark was about is gone: its words open where the person is now.
+fn Auto.only_words(mut t: Auto, mut k: auto.look.Look, move text: auto.look.Text, what: str) {
+    let here = Asking { text, version: "", cam: t.stage.cam, tall: t.stage.tall }; if t.on_set { here.scene = t.world.id.clone() } else if t.place == REVIEW { here.version = t.version_id() } else { if !t.on_page() { t.to_page(mut k) }; here.whole = true }
+    t.asking = .Some(here); k.focus_on(words_id()); t.dirty = true; k.tell("The $what it was about is gone. Your words are here, without the marks.","",0)
+}
+fn Auto.bring_back(mut t: Auto, mut k: auto.look.Look) {
+    let .Some(a) = std.mem.replace(mut t.thrown,.None) else { return }
+    if a.whole { if !t.on_page() { t.to_page(mut k) } }
+    else if a.scene != "" { if !t.on_set || t.world.id != a.scene { if !t.open_scene(mut k,a.scene) { t.only_words(mut k,a.text,"scene"); return } } }
+    else if a.version != t.version_id() || t.place != REVIEW {
+        for m in t.pack.models.clone() { let had = m.versions.find_index { v => v.id == a.version }; if had is .Some(n) { if t.model != m.id || t.place != REVIEW { let l = t.row_of(m.id); t.open_model(mut k,m.id,l) }; t.ver = n; t.compare(.None); t.since = k.now } }
+        if a.version != t.version_id() { t.only_words(mut k,a.text,"version"); return }
+    }
+    t.asking = .Some(Asking { warned: false, ..a }); k.hush(); k.focus_on(words_id()); t.dirty = true
+}
+fn Auto.unsaved(mut t: Auto, key: str, why: str) {
+    if key.starts_with("thumb ") { return }; if key.starts_with("take ") { t.not_taken(key); return }
+    if key.starts_with("new ") { t.not_sent_after_all(key,in_words(why)); return }; if key.starts_with("copy ") { t.unpictured(key); return }
+    if key.starts_with("film ") { t.motion.film = .None; if t.show.save is .Some(_) { t.show.save = .None; t.show.posed = ""; t.bare = false; t.lamps_shown() }; t.trouble = if why.contains("FFmpeg") { "Videos are made with FFmpeg, a free program that this computer doesn’t have. Install it, then save the video again." } else { "The video can’t be written to your downloads." }; return }
+    t.trouble = why.clone()
+}
+/// A change is on its way to the engine.
+fn Auto.waits_for_change(t: Auto) -> bool { for x in t.back { for a in x.acts { if a.back is .None { return true } } }; for x in t.forth { for a in x.acts { if a.back is .None { return true } } }; false }

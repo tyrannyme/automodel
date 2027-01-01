@@ -1,0 +1,39 @@
+namespace automodel
+
+test "flicker needs distinct colours and at least three samples" {
+    let facts=parsed(r#"{"overlaps":[{"parts":["One","Two"],"samples":3},{"parts":["Three","Four"],"samples":2},{"parts":["Five","Six"],"samples":9,"sameColor":true}]}"#)?
+    let errors=list()
+    let notes=list()
+    measured_findings(mut errors,mut notes,facts,object())
+    assert errors.len()==1 && notes.len()==2
+    assert errors.encode().contains("Two")
+}
+
+test "a sunken base is advice until the brief declares a pivot" {
+    let facts=parsed(r#"{"bounds":{"min":[-1,-0.05,-2],"max":[1,1,2]},"touch":0.01}"#)?
+    let errors=list()
+    let notes=list()
+    dimension_rules(mut errors,mut notes,object(),facts)
+    assert errors.len()==0 && notes.len()==1
+    let a=parsed(r#"{"pivot":{"x":"center","y":"min","z":"center"},"size":{"depth":4,"height":1}}"#)?
+    dimension_rules(mut errors,mut notes,a,facts)
+    assert errors.len()==1 && notes.len()==1
+}
+
+test "acceptance uses part names, not case or a copy number" {
+    assert part_matches("Hinge.012","HINGE")
+    assert part_matches("Hinge Upper","hinge*")
+    assert !part_matches("Hinge Upper","hinge")
+    assert !part_matches("Hinge.Big","Hinge")
+}
+
+test "helper bounds, nested contact locations and legacy edge directions use the script axes" {
+    let facts=y_up(parsed(r#"{"min":[1,2,3],"max":[4,5,6],"places":[{"at":[7,8,9]}]}"#)?)
+    assert field(facts,"min")==vector3(1.0,3.0,-5.0)
+    assert field(facts,"max")==vector3(4.0,6.0,-2.0)
+    assert field(rows(facts,"places")[0],"at")==vector3(7.0,9.0,-8.0)
+    let a=parsed(r#"{"pivot":{"y":"min","z":"center"},"edges":{"yMin":"grass","yMax":"road"}}"#)?
+    convert_acceptance(mut a)
+    assert string(field(a,"pivot"),"z")=="max"
+    assert string(field(a,"edges"),"zMin")=="road"
+}

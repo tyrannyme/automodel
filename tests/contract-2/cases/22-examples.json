@@ -1,0 +1,413 @@
+[
+  {
+    "name": "packs, modules and models",
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nconst width = 0.6;\nexport default { Body: box(width, 0.5, 0.6).stand() };\n",
+          "barrel.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.8, 0.5).stand() };\n",
+          "market_parts.ts": "// Parts that everything at the market shares.\nimport { box } from \"flesh\";\nexport const plank = (width: number) => box(width, 0.03, 0.12);\n",
+          "lantern.glb": { "copy": "fixtures/lantern.glb" },
+          "harbour/notes.txt": "Boats and nets.\n"
+        }
+      },
+      { "run": ["pack", "create", "Harbour"] },
+      { "run": ["model", "import", "lantern.glb", "--name", "Lantern", "--pack", "Harbour"] },
+      { "example": "pack create", "out": { "name": "Market" } },
+      { "example": "pack list", "out": { "total": 1 } },
+      { "example": "pack sort", "out": { "changed": 1, "project": { "name": "Harbour" } } },
+      { "example": "pack unsort", "out": { "changed": 1 } },
+      { "example": "project set", "out": { "name": "Harbour", "folders": { "$count": 1 } } },
+      { "example": "project list", "out": { "total": 1 } },
+      { "example": "project rename", "out": { "name": "Old harbour" } },
+      { "example": "project remove", "out": { "project": { "name": "Old harbour" } } },
+      { "example": "project put-back", "out": { "name": "Old harbour" } },
+      { "example": "pack edit", "out": { "release": { "license": "CC0-1.0" } } },
+      {
+        "example": "pack copy",
+        "out": { "items": { "$has": [{ "kind": "model", "name": "Lantern" }] } }
+      },
+      { "example": "pack show", "out": { "models": { "total": 1 } } },
+      { "example": "module save", "out": { "name": "market_parts" } },
+      { "example": "module show", "out": { "name": "market_parts" } },
+      { "example": "palette save", "out": { "name": "Market" } },
+      { "example": "palette list", "out": { "total": 1 } },
+      { "example": "model plan", "out": { "items": [{ "name": "Crate", "folder": "Props" }] } },
+      { "example": "model list", "out": { "total": 1 } },
+      { "example": "model build", "out": { "built": 1 } },
+      { "run": ["model", "plan", "Barrel", "--pack", "Market"] },
+      { "run": ["model", "build", "Barrel", "--code", "@barrel.ts", "--pack", "Market"] },
+      { "example": "model refine", "out": { "items": [{ "version": { "number": 2 } }] } },
+      { "example": "model edit", "out": { "total": 2 } },
+      {
+        "example": "model show",
+        "out": {
+          "items": [
+            { "name": "Crate", "folder": "Props/Storage", "tags": ["wood", "iron"] },
+            { "name": "Barrel" }
+          ]
+        }
+      },
+      { "example": "model complexity", "out": { "name": "Crate" } },
+      { "example": "model query", "out": { "printed": "re:Body" } },
+      { "example": "model textures", "out": { "items": "<any>" } },
+      {
+        "example": "model export",
+        "out": { "items": [{ "name": "Crate" }, { "name": "Barrel" }] },
+        "files": { "models": { "names": ["barrel.fbx", "crate.fbx"] } }
+      },
+      { "example": "pack keep", "out": { "name": "Before the rebuild", "models": 3 } },
+      { "example": "pack states", "out": { "total": 1 } },
+      { "example": "pack compare", "out": { "changes": { "total": 0 } } },
+      { "example": "pack return", "out": { "changed": 0 } },
+      { "example": "pack note", "out": { "title": "Wood grain" } },
+      { "example": "pack notes", "out": { "total": 1 } },
+      { "example": "pack checkpoint", "out": { "next": ["Build the Stall."] } },
+      { "example": "pack status", "out": { "name": "Market" } },
+      { "example": "pack check", "exit": [0, 8], "out": { "ready": false } },
+      { "run": ["scene", "create", "Draft", "--pack", "Market"] },
+      { "example": "pack remove", "out": { "items": { "$count": 2 } } },
+      { "example": "pack put-back", "out": { "items": { "$count": 2 } } },
+      { "example": "scene edit", "out": { "name": "The old square" } },
+      { "run": ["pack", "backup", "market.zip", "--pack", "Market"] },
+      { "example": "pack restore", "out": { "name": "<text>" } },
+      { "example": "pack delete", "out": { "name": "Harbour" } }
+    ]
+  },
+  {
+    "name": "a draft and a backup in a folder",
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nconst width = 0.6;\nexport default { Body: box(width, 0.5, 0.6).stand() };\n",
+          "barrel.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.8, 0.5).stand() };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Crate\"},{\"name\":\"Barrel\"}]",
+          "--pack",
+          "Market"
+        ]
+      },
+      { "run": ["model", "build", "Crate", "--code", "@crate.ts", "--pack", "Market"] },
+      { "run": ["model", "build", "Barrel", "--code", "@barrel.ts", "--pack", "Market"] },
+      {
+        "example": "pack backup",
+        "out": { "file": "re:backups" },
+        "files": { "backups": { "names": ["market-backup.zip"] } }
+      },
+      {
+        "example": "pack release",
+        "out": { "wip": true },
+        "files": { "releases": { "names": ["Market_v1.0-wip.zip"] } }
+      }
+    ],
+    "needs": ["renderer"]
+  },
+  {
+    "name": "what comes from outside",
+    "steps": [
+      {
+        "write": {
+          "lantern.glb": { "copy": "fixtures/lantern.glb" },
+          "clear.hdr": { "copy": "tests/contract/files/sky.hdr" },
+          "iron-bands.png": { "copy": "fixtures/texture-paint-panel-annotated.png" },
+          "rules.md": "# Rules\n\nA stall is 2 m wide.\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      {
+        "example": "model import",
+        "out": { "items": [{ "file": "re:lantern.glb$", "version": { "number": 1 } }] }
+      },
+      { "run": ["model", "plan", "Crate", "--pack", "Market"] },
+      { "example": "sky add", "out": { "name": "Clear sky" } },
+      { "example": "sky list", "out": { "total": 1 } },
+      {
+        "example": "reference add",
+        "out": { "items": [{ "file": "re:iron-bands.png$", "name": "iron-bands" }] }
+      },
+      { "example": "reference list", "out": { "total": 1 } },
+      { "example": "reference show", "out": { "note": "How the bands bend at the corners." } },
+      { "run": ["reference", "add", "rules.md", "--pack", "Market"] },
+      { "example": "reference read", "out": { "items": [{ "page": 1, "text": "re:2 m wide" }] } },
+      { "example": "reference edit", "out": { "name": "The rules of the market" } },
+      { "example": "study show", "out": { "topic": "cart" } },
+      { "example": "polyhaven search" },
+      {
+        "example": "polyhaven download",
+        "out": {
+          "maps": { "diffuse": "diffuse.jpg", "normal": "normal.jpg", "arm": "arm.jpg" },
+          "normalFormat": "gl"
+        }
+      },
+      {
+        "run": ["polyhaven", "download", "grey_stone", "--type", "textures"],
+        "out": {
+          "maps": {
+            "diffuse": "diffuse.png",
+            "normal": "normal.png",
+            "rough": "rough.png",
+            "ao": "ao.png"
+          },
+          "normalFormat": "dx"
+        }
+      },
+      { "example": "polyhaven import", "exit": [0, 8], "out": { "name": "<text>" } }
+    ]
+  },
+  {
+    "name": "scenes and captures",
+    "needs": ["renderer"],
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nconst width = 0.6;\nexport default { Body: box(width, 0.5, 0.6).stand() };\n",
+          "barrel.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.8, 0.5).stand() };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Crate\"},{\"name\":\"Barrel\"}]",
+          "--pack",
+          "Market"
+        ]
+      },
+      { "run": ["model", "build", "Crate", "--code", "@crate.ts", "--pack", "Market"] },
+      { "run": ["model", "build", "Barrel", "--code", "@barrel.ts", "--pack", "Market"] },
+      { "example": "scene create", "out": { "name": "Square" } },
+      { "example": "scene list", "out": { "total": 1 } },
+      { "example": "scene arrange", "out": { "objects": 1 } },
+      { "example": "scene show", "out": { "look": { "sun": "<any>" } }, "pictures": 1 },
+      { "example": "scene camera", "out": { "camera": { "fov": 40 } } },
+      { "example": "scene shot", "out": { "name": "Game", "width": 640 } },
+      {
+        "example": "scene capture",
+        "out": { "shot": { "name": "Game" } },
+        "save": { "capture": "id" },
+        "files": { "pictures": { "names": ["square-game.png"] } }
+      },
+      {
+        "example": "pack pictures",
+        "out": { "folder": "path:store/Market_itch" },
+        "pictures": 2
+      },
+      { "example": "scene ground", "pictures": 1 },
+      { "example": "capture list", "out": { "total": 1 } },
+      { "example": "capture show", "with": { "CAPTURE": "${capture}" }, "pictures": 1 },
+      {
+        "example": "capture edit",
+        "with": { "CAPTURE": "${capture}" },
+        "out": { "name": "The square at noon", "cover": true }
+      }
+    ]
+  },
+  {
+    "name": "pictures of models and effects",
+    "needs": ["renderer"],
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nconst width = 0.6;\nexport default { Body: box(width, 0.5, 0.6).stand() };\n",
+          "barrel.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.8, 0.5).stand() };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Crate\"},{\"name\":\"Barrel\"}]",
+          "--pack",
+          "Market"
+        ]
+      },
+      { "run": ["model", "build", "Crate", "--code", "@crate.ts", "--pack", "Market"] },
+      { "run": ["model", "build", "Barrel", "--code", "@barrel.ts", "--pack", "Market"] },
+      { "write": { "door.glb": { "copy": "fixtures/hinged-door.glb" } } },
+      {
+        "run": ["model", "import", "door.glb", "--name", "Windmill", "--pack", "Market"],
+        "exit": [0, 8]
+      },
+      {
+        "example": "model inspect",
+        "out": { "view": "review" },
+        "pictures": 1,
+        "files": { "pictures": { "names": ["crate-review.png"] } }
+      },
+      { "example": "model play", "exit": [0, 8], "pictures": 1 },
+      { "example": "model game-camera", "pictures": 1 },
+      { "example": "effects save", "out": { "name": "fires" } },
+      { "example": "effects show", "out": { "name": "fires" } },
+      {
+        "example": "effects preview",
+        "out": {
+          "items": [
+            { "effect": "torch", "light": false },
+            { "effect": "torch", "light": true }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "reviews",
+    "needs": ["renderer"],
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nconst width = 0.6;\nexport default { Body: box(width, 0.5, 0.6).stand() };\n",
+          "barrel.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.8, 0.5).stand() };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\":\"Crate\"},{\"name\":\"Barrel\"}]",
+          "--pack",
+          "Market"
+        ]
+      },
+      { "run": ["model", "build", "Crate", "--code", "@crate.ts", "--pack", "Market"] },
+      { "run": ["model", "build", "Barrel", "--code", "@barrel.ts", "--pack", "Market"] },
+      {
+        "example": "review start",
+        "save": { "review": "id" },
+        "out": { "items": { "$count": 2 } }
+      },
+      { "example": "review list", "out": { "total": 1 } },
+      { "example": "review view", "with": { "REVIEW": "${review}" }, "pictures": 1 },
+      {
+        "example": "review submit",
+        "with": { "REVIEW": "${review}" },
+        "exit": [0, 8],
+        "out": { "items": { "$count": 2 } }
+      },
+      { "run": ["settings", "set", "review-by", "person"] },
+      { "run": ["model", "build", "Crate", "--code", "@barrel.ts", "--pack", "Market"] },
+      { "run": ["review", "start", "Crate", "--pack", "Market"], "save": { "other": "id" } },
+      {
+        "example": "review approve",
+        "with": { "REVIEW": "${other}" },
+        "out": { "items": [{ "name": "Crate", "verdict": "ready" }] }
+      }
+    ]
+  },
+  {
+    "name": "remarks, claims and jobs",
+    "steps": [
+      {
+        "write": {
+          "${library}": { "copy": "fixtures/format-2" },
+          "endless.ts": "import { box } from \"flesh\";\nwhile (true);\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n"
+        }
+      },
+      { "run": ["pack", "edit", "Every field", "--name", "Market"] },
+      { "run": ["model", "plan", "Crate", "--pack", "Market"] },
+      { "example": "remark list", "out": { "total": "<number>" } },
+      { "example": "remark wait", "out": { "remark": "<any>" }, "save": { "remark": "remark.id" } },
+      {
+        "example": "remark show",
+        "with": { "REMARK": "${remark}" },
+        "out": { "remark": { "id": "${remark}" } }
+      },
+      {
+        "example": "remark view",
+        "with": { "REMARK": "${remark}" },
+        "exit": [0, 5],
+        "out": "<any>"
+      },
+      { "example": "remark answer", "with": { "REMARK": "${remark}" }, "out": { "state": "done" } },
+      {
+        "example": "claim take",
+        "out": { "items": [{ "name": "Crate", "note": "Reworking its lid" }] }
+      },
+      { "example": "claim list", "out": { "total": 1 } },
+      { "example": "claim release", "out": { "released": 1 } },
+      {
+        "run": [
+          "model",
+          "build",
+          "Crate",
+          "--code",
+          "@endless.ts",
+          "--no-wait",
+          "--pack",
+          "Market"
+        ],
+        "save": { "job": "job" }
+      },
+      { "example": "job show", "with": { "JOB": "${job}" }, "out": { "job": "${job}" } },
+      { "example": "job cancel", "with": { "JOB": "${job}" }, "out": { "id": "${job}" } },
+      { "example": "job wait", "with": { "JOB": "${job}" }, "error": "cancelled" },
+      { "example": "job list", "out": { "total": 0 } }
+    ]
+  },
+  {
+    "name": "the command itself",
+    "steps": [
+      { "write": { "old-library": { "copy": "fixtures/format/packs-data" } } },
+      { "example": "settings" },
+      { "example": "settings set", "out": { "profile": { "license": "CC0-1.0" } } },
+      { "example": "tools", "out": { "commands": "<any>" } },
+      { "example": "setup", "out": { "add": "<any>" } },
+      { "example": "status", "out": { "running": false } },
+      { "example": "version", "text": "re:^\\S+\\n$" },
+      { "example": "guide", "text": "re:What to read for the job" },
+      { "example": "doctor", "exit": [0, 5], "out": { "ok": "<any>" } },
+      { "example": "stop", "out": { "stopped": false } },
+      { "example": "library convert", "exit": [0, 8], "out": { "library": "<path>" } }
+    ]
+  },
+  {
+    "name": "the reference library",
+    "steps": [
+      {
+        "write": {
+          "../data/automodel/reference-library/8ccc5cd845de2ee299708ca00ff3eb89dd761ea215fe1ac4e40eaa49ccc4b809/catalog.json": {
+            "json": {
+              "packs": [
+                {
+                  "id": "harbour",
+                  "title": "Harbour",
+                  "creator": "Mia",
+                  "description": "",
+                  "catalog": "harbour/catalog.json",
+                  "source_url": "https://example.com"
+                }
+              ]
+            }
+          },
+          "../data/automodel/reference-library/8ccc5cd845de2ee299708ca00ff3eb89dd761ea215fe1ac4e40eaa49ccc4b809/harbour/catalog.json": {
+            "json": {
+              "assets": [
+                {
+                  "id": "barrel",
+                  "title": "Barrel",
+                  "description": "",
+                  "tags": [],
+                  "models": ["barrel.glb"],
+                  "metadata": {}
+                }
+              ]
+            }
+          }
+        }
+      },
+      { "example": "study search", "out": { "total": 1 } }
+    ]
+  }
+]

@@ -1,0 +1,38 @@
+namespace automodel
+
+fn open_window(inv: Invocation,home: str) -> std.json.Value needs { Host } fails { Problem } {
+    let exe=std.sys.Process.self_path() ?? fail damaged("command")
+    let bin=std.path.parent_in(std.path.host_flavor(),exe) ?? "."
+    let path=if std.os.windows() { "$bin/automodel-window.exe" } else { "$bin/automodel-window" }
+    let image=appimage()
+    let packaged=if std.os.windows() { "$home/window.exe" } else { "${code_root(home)}/window" }
+    if !present(path)? && present(packaged)? { path=if image!="" { image } else { packaged } }
+    if !present(path)? { fail Problem { code:"missing",message:"The Automodel window is not installed beside the command" } }
+    let args: Vec<str>=[path.clone()]
+    let opened=PRODUCT.clone()
+    if has(inv.input,"pack") {
+        // A name can start with dashes. Give the window an unambiguous ID.
+        let request=request_of(inv)
+        put(mut request,"name",text("pack_show"))
+        let pack=if inv.standalone { standalone(inv.library,home,request)? } else { call_once(inv.library,request)? }
+        if has(pack,"error") { return pack }
+        args.push(required_string(pack,"id")?)
+        opened=required_string(pack,"name")?
+    }
+    let command=std.sys.argv_command(args)
+    if inv.library!=library_path() {
+        let entries=Vec.new<str>()
+        for pair in std.sys.Env.vars_bytes() {
+            let key=std.bytes.to_str(pair.key) ?? continue
+            if key=="" || std.text.lower(key)=="automodel_library" { continue }
+            let value=std.bytes.to_str(pair.value) ?? continue
+            entries.push("$key=$value")
+        }
+        entries.push("AUTOMODEL_LIBRARY=${inv.library}")
+        command.env=.Some(move entries)
+    }
+    detached(command,path)?
+    let result=object()
+    put(mut result,"opened",text(opened))
+    result
+}

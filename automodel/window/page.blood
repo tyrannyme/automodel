@@ -1,0 +1,319 @@
+// What a pack says about all its models, how it is written down, and the panel beside its page: the remarks, a release.
+// The page itself is in `overview.blood`, its sheets are in `leaf.blood`, and its colours in `tint.blood`.
+namespace automodel.window
+
+const PAGE: u32 = 327; const NOTE_ROW: u32 = 328; const REFS: u32 = 330; const WHOLE_PAGE: u32 = 331; const NEW_NOTE: u32 = 332; const NEW_PALETTE: u32 = 333; const SHEET: u32 = 334
+const F_TITLE: u32 = 335; const F_BUDGET: u32 = 336; const F_NAME: u32 = 337; const DROP_NOTE: u32 = 339; const DROP_PALETTE: u32 = 340; const ADD_COLOR: u32 = 341; const DROP_COLOR: u32 = 342; const SAID_ROW: u32 = 343; const REF_ROW: u32 = 344; const ADD_SHEETS: u32 = 345
+const LEAF_BEFORE: u32 = 346; const LEAF_AFTER: u32 = 347; const M_STARTERS: u32 = 236
+const NOTE_HOLDS: u64 = 1200; const MOST_COLORS: u64 = 32; const MOST_PALETTES: u64 = 16; const MOST_NOTES: u64 = 24
+const SHEETS: [str; 6] = [".png",".jpg",".jpeg",".webp",".md",".pdf"]
+
+/// What of the page is open: words that are written where they stand, a sheet over the page, or the panel beside it.
+@derive(Copy, Eq) enum Part { All, Lead, Desc, Style, Notes, Note, Documents, Palettes, Leads, Said, Release, Past }
+/// Words of one line on their way, and where they belong.
+struct Typed { id: u32, text: str, at: Vec<str> }
+struct Page {
+    part: Part = .All
+    id: str = ""                         // the note that is open; none is a new note
+    listed: bool = false                 // it was opened from the list of all notes
+    palette: str = ""                    // the one in use
+    tint: Option<Tint> = .None           // the colour that is being mixed
+    ramp: Option<u32> = .None            // the first colour a pack could get, under the mouse
+    near: Option<u64> = .None            // the picture the right button is on
+    near_color: u64 = 0
+    find: str = ""                       // among the models that can stand in the middle
+    began: bool = false                  // the keyboard has been in the words that are written on the page
+    side: bool = true                    // the panel beside a large picture is open
+    refs: bool = false                   // all references hang on their wall
+    asked: str = ""                      // the pack whose page is wanted as soon as it is there
+    sheet: auto.look.Text = auto.look.Text {}
+    sheet_at: str = ""                   // where its words belong, like "notes ID text"
+    wrote: bool = false                  // the hand has changed them since they were read
+    title: str = ""                      // of the note that isn't kept yet, and its words
+    words: str = ""
+    sent: bool = false
+    typed: Option<Typed> = .None
+    leaves: Vec<str> = []                // the pages of the document that is open
+    leaves_of: str = ""
+    leaf: u64 = 0
+}
+const STARTERS: [str; 7] = [
+    "Riverside;Reed,7fa650,3a7330,afc572;Moss,3f6b45,0f482e,698960;River,3e8fb0,1d5c82,65b2ca;Shallows,a5d6d9,658f98,c0edea;Pebble,98a29f,626b69,bbc4c2;Mud,63564a,42362b,82766a;Dragonfly,1fb5a8,037779,6cd7bf;Daisy,f1f3e6,a1a397,f7f9ed"
+    "Toy box;Red,e32636,990837,fe674c;Blue,1f5fe0,2d29ab,1f8bf8;Yellow,ffd21f,b78513,feeb76;Green,1fa84a,076e47,76c662;Orange,ff7a1a,bd3800,feb782;White,fafafa,a7a7a7,fcfcfc;Black,24262b,14161a,404247;Grey,a7abb3,6d7178,caced5"
+    "Icing;Pink,f7b8cc,a97691,fed7de;Mint,b6e8d0,6b9e90,cff7dc;Lilac,cdbdf2,817ead,ead7fe;Butter,fff0b0,b69c66,fff8cd;Sky,b5dbf7,7791ae,ceeeff;Sugar,fffafc,aba7a9,fffcfd;Cocoa,7a5560,523443,9a767b;Cherry,e5577b,a22460,fe8a92"
+    "Deep sea;Abyss,12203a,0b0f28,2a3d55;Trench,1d3b5c,122142,385b77;Kelp,1e5a52,023a3a,49796b;Silt,4a5a6b,2f3849,687a88;Hull,2e4046,17282e,4d5e63;Glow,7df2d0,17a698,abffd8;Anemone,b0478a,77216d,d56d9d;Bone,c9d4cf,848e89,dee8e4"
+    "Quarry;Chalk,e4e5e3,989997,f0f1ef;Limestone,b9bab5,7b7b77,dcddd9;Concrete,8c8f8f,5b5e5e,aeb1b1;Slate,5c6368,394044,7c8388;Basalt,34383c,1e2226,515559;Dust,a39e95,6d6860,c5c1b8;Steel,a8b2ba,6d767e,ccd5dc;Hazard,f2c200,ad7a06,fae25c"
+    "Canyon;Red rock,b5472f,831922,d27149;Clay,d9794a,9e422d,f5a36b;Sand,e8b980,a7744a,fad89f;Bleached,f3dfc0,aa927a,fbeed0;Deep rock,5b2b33,3e1424,7a4b4b;Juniper,5e6f4e,344a31,848e6d;Dry grass,b99a4b,885f16,d2c179;Cactus flower,d43e7c,940664,f86c8c"
+    "Arcade;Night,1b1033,0b0625,392b4c;Cabinet,3a2868,1f144f,5d4680;Violet,6b35d6,4000a9,975ce8;Magenta,ff2e9a,ab017d,fd91ac;Cyan,1cd8f0,148eac,65f5fd;Lime,b4ff39,38b512,e3ff89;Amber,ffb000,b56d0b,ffd885;Chrome,bfc4e0,81819a,d5dff8"
+]
+
+// ---- what the pack says
+fn Auto.on_page(t: Auto) -> bool { t.place == PAGE }
+fn Auto.raw_in(t: Auto, list: str, id: str) -> std.json.Value { if automodel.find_by(automodel.rows(t.pack.raw,list),"id",id) is .Some(s) { s.to_owned() } else { .Null } }
+/// The words that stand at a place of the pack.
+fn Auto.words_at(t: Auto, at: Vec<str>) -> str { if at.len() == 3 { automodel.string(t.raw_in(at[0],at[1]),at[2]) } else if at.len() == 2 { automodel.string(automodel.field(t.pack.raw,at[0]),at[1]) } else if at.len() == 1 { automodel.string(t.pack.raw,at[0]) } else { "" } }
+/// References and documents. The references of one model, when `model` names it.
+fn Auto.sheets(t: Auto, model: str) -> Vec<Still> {
+    let out: Vec<Still> = []
+    for r in automodel.rows(t.pack.raw,"references") {
+        let of = automodel.string(r,"model"); if model != "" && of != model { continue }; let id = automodel.string(r,"id"); let of_name = ""; if of != "" { if t.pack.model(of) is .Some(i) { of_name = t.pack.models[i].name.clone() } else { of = "" } }
+        let name = automodel.string(r,"name").trim().clone(); if name == "" || name == id { name = "Reference ${day(automodel.string(r,"createdAt"))}".trim().clone() }
+        out.push(Still { sort: .Reference, name, note: automodel.string(r,"note"), file: "${t.pack.folder}/references/$id.${automodel.string(r,"type","png")}", of, of_name, id })
+    }
+    if model == "" { for d in automodel.rows(t.pack.raw,"documents") { let id = automodel.string(d,"id"); out.push(Still { sort: .Document, name: automodel.string(d,"name"), note: automodel.string(d,"note"), file: "${t.pack.folder}/documents/$id/source.${automodel.string(d,"type","md")}", pages: automodel.field(d,"pages").as_u64() ?? 0, id }) } }
+    out
+}
+/// A PDF is looked at as pictures of its pages, and other documents as their words.
+fn Still.drawn(s: Still) -> bool { s.sort != .Document || s.file.ends_with(".pdf") }
+/// It is looked at with a program of its own: a video, or a PDF that is kept as a file alone.
+fn Still.outside(s: Still) -> bool { s.sort == .Film || s.sort == .Document && s.drawn() && s.pages == 0 }
+/// The picture that stands for it, at a page.
+fn Still.look(s: Still, page: u64) -> str { if s.sort == .Document { s.file.replace("source.pdf","pages/${page+1}.webp") } else { s.file.clone() } }
+/// What the large picture is called: a document has one for each page.
+fn Auto.large_id(t: Auto) -> str { let .Some(n) = t.large() else { return "" }; let s = t.album.all[n]; if s.sort == .Document { "${s.id} ${t.page.leaf}" } else { s.id.clone() } }
+fn Auto.sheet_groups(t: Auto, all: Vec<Still>, q: str) -> Vec<auto.wall.Group> {
+    let keys: Vec<str> = [""]; for m in t.pack.models { for s in all { if s.of == m.id { keys.push(m.id.clone()); break } } }; let out: Vec<auto.wall.Group> = []
+    for docs in [false,true] { for key in keys {
+        if docs && key != "" { continue }; let tiles: Vec<auto.wall.Tile> = []; let name = if docs { "Documents" } else { "For everything" }; let i = all.len()
+        while i > 0 { i -= 1; let s = all[i]; if (s.sort == .Document) == docs && s.of == key { if key != "" { name = "For ${s.of_name}" }; if q == "" || small("${s.name} ${s.of_name} ${s.note}").contains(q) { tiles.push(t.tile_of(i,s)) } } }
+        if tiles.len() > 0 { out.push(auto.wall.Group { name, dot: false, tiles }) }
+    } }
+    out
+}
+
+// ---- coming and going
+fn Auto.to_page(mut t: Auto, mut k: auto.look.Look, part: Part = .All, id: str = "") {
+    if t.pack.id == "" || !t.drop_ask(mut k) { return }
+    k.hush(); t.leave_set(mut k); t.compare(.None); t.stage.hold = .None; if !t.on_page() { t.place = PAGE; t.page.refs = false; t.album.from = 0; t.album.open = ""; t.album.find = ""; t.album.wall.choose_none() }; t.open = ""; t.turn_to_part(mut k,part,id); t.dirty = true; t.hang_album()
+}
+fn Auto.turn_to_part(mut t: Auto, mut k: auto.look.Look, part: Part, id: str) {
+    auto.look.untip(mut k); t.tint_keep(mut k,false); t.keep_page(); if k.is_writing() { k.let_go() }
+    if t.page.part == .Note && t.page.id == "" && (part != .Note || id != "") { t.keep_note(true) }
+    t.page.listed = part == .Note && t.page.part == .Notes; t.page.part = part; t.page.id = id.clone(); t.page.began = false; k.scroll_to(auto.look.list_in("page"),0.0)
+}
+/// A model's reference, large, with the way back to the model.
+fn Auto.see_reference(mut t: Auto, mut k: auto.look.Look, id: str) {
+    if !t.drop_ask(mut k) { return }
+    t.to_page(mut k); if !t.on_page() { return }; t.album.from = REVIEW; for i in 0..t.album.all.len() { if t.album.all[i].id == id { t.enlarge(mut k,i) } }
+}
+/// What was open may have gone with an undo, or by another hand.
+fn Auto.page_settle(mut t: Auto) {
+    if t.page.tint.clone() is .Some(q) { let l = t.kept_colors(q.palette); if q.palette != "" && t.raw_in("palettes",q.palette) is .Null { t.page.tint = .None } else if !q.fresh { let n = l.find_index { c => automodel.string(c,"name") == q.was }; if n is .Some(i) { q.n = i } else { q.n = l.len(); q.fresh = true }; t.page.tint = .Some(q) } else { q.n = l.len(); t.page.tint = .Some(q) } }
+    if t.page.part != .Note || t.page.id == "" { return }; if t.raw_in("notes",t.page.id) is .Null { t.page.part = .All; t.page.id = "" }
+}
+
+// ---- words and colours on their way to the pack
+/// Where the words of the panel's paper belong.
+fn Auto.sheet_key(t: Auto) -> str {
+    if !t.on_page() { return "" }; if t.large() is .Some(n) { let s = t.album.all[n]; return "${s.sort.list()} ${s.id} note" }
+    match t.page.part { .Lead => "style lead", .Desc => "style desc", .Style => "style", .Note => if t.page.id == "" { "new note" } else { "notes ${t.page.id} text" }, .Release => "release notes", _ => "" }
+}
+fn Auto.keep_sheet(mut t: Auto) {
+    if !t.page.wrote { return }; t.page.wrote = false; let now = t.page.sheet.text.trim().clone(); let at: Vec<str> = []; for x in t.page.sheet_at.split(" ") { at.push(x.clone()) }
+    if t.page.sheet_at == "new note" { t.page.words = now; return }
+    if at.len() == 2 && at[0] == "style" { let s = automodel.string(t.pack.raw,"style"); let (a,b,c,d) = openings(s); let (from,to) = if at[1] == "lead" { (a,b) } else { (c,d) }; if said_in(s,from,to) != now { t.change_pack("the pack’s style",[(["style"],automodel.text(restyled(s,from,to,now)))]) }; return }
+    if t.page.sheet_at == "release notes" { if t.words_at(at).trim() != now { t.set_ship("words of the README","notes",if now == "" { .Null } else { automodel.text(now) }) }; return }
+    if at.len() == 3 && (t.raw_in(at[0],at[1]) is .Null || at[0] == "notes" && now == "") || t.words_at(at).trim() == now { return }
+    t.change_pack(match at[0] { "style" => "the pack’s style", "notes" => "a note", _ => "what a picture is for" },[(at,automodel.text(now))])
+}
+fn Auto.keep_typed(mut t: Auto) {
+    let .Some(x) = t.page.typed.clone() else { return }; t.page.typed = .None; if x.id == F_VERSION || x.id == F_LICENSED { t.keep_ship(x.id,short(x.text.trim(),120)); return }; let now = short(x.text.trim(),if x.id == F_NAME { 100 } else { 120 })
+    match x.id {
+        F_BUDGET => { let n = number_in(now); t.change_pack("triangle budget of the pack",[(x.at,if n == 0 { .Null } else { automodel.num(std.num.min<u64>(n,1000000)) })]) }
+        F_TITLE => if x.at[0] == "new" { t.page.title = now } else if now != "" { t.change_pack("title of a note",[(x.at,automodel.text(now))]) }
+        _ => if now != "" { t.change_pack("name",[(x.at,automodel.text(now))]) }
+    }
+}
+fn letters(s: str) -> u64 { let n: u64 = 0; for _c in s.chars() { n += 1 }; n }
+fn short(s: str, most: u64) -> str { let o = ""; let n: u64 = 0; for c in s.chars() { if n >= most { break }; o.push_char(c); n += 1 }; o }
+fn number_in(s: str) -> u64 { let digits = ""; for c in s.chars() { let u: u32 = c; if u >= 48 && u < 58 && digits.len() < 9 { digits.push("${u-48}") } }; std.num.parse_u64(digits) ?? 0 }
+fn Auto.keep_page(mut t: Auto) { t.keep_typed(); t.keep_sheet() }
+/// A new note is kept once it has a title and words. Without a title, on leaving, its first words are one.
+fn Auto.keep_note(mut t: Auto, leaving: bool) {
+    if t.page.sent || t.page.words == "" { return }; let title = t.page.title.clone()
+    if title == "" { if !leaving { return }; let l = t.page.words.split("\n")[0].clone(); title = if l.len() > 60 { let s = ""; for w in l.split(" ") { if s.len()+w.len() > 56 { break }; s.push(if s == "" { w } else { " $w" }) }; if s == "" { "Note" } else { "$s…" } } else { l } }
+    let i = automodel.object(); automodel.put(mut i,"pack",automodel.text(t.pack.id)); automodel.put(mut i,"title",automodel.text(title)); automodel.put(mut i,"text",automodel.text(t.page.words)); let a = t.call("pack_note",i); t.did("new note",[a]); t.page.sent = true
+}
+/// The rounds of the page: what was typed goes to the pack once the keyboard has left it.
+fn Auto.page_done(mut t: Auto, mut k: auto.look.Look) {
+    if t.page.asked != "" && t.page.asked == t.pack.id { t.page.asked = ""; t.to_page(mut k) }
+    let busy = k.is_writing(); if t.page.typed is .Some(_) { if !busy { t.keep_typed() } }
+    if t.page.tint is .Some(_) { if !t.on_page() || t.page.refs || t.album.open != "" { t.tint_keep(mut k,false) } }; if t.page.tint is .Some(_) { k.painting = .None }
+    if t.page.near is .Some(_) { if !k.menu_open() && t.naming is .None { t.page.near = .None } }
+    // words that stand on the page are done once the keyboard has left them
+    if t.page.part == .Lead || t.page.part == .Desc { if k.has_focus(style_words(t.page.part == .Desc)) { t.page.began = true } else if t.page.began { t.turn_to_part(mut k,.All,"") } }
+    let key = t.sheet_key()
+    if key != t.page.sheet_at { t.keep_sheet(); t.page.sheet_at = key.clone(); t.page.sheet = auto.look.Text.of(t.sheet_now(key)); if key == "style lead" || key == "style desc" { t.page.sheet.at = t.page.sheet.text.len() } }
+    else if !busy && key != "" { t.keep_sheet(); let now = t.sheet_now(key); if t.page.sheet.text.trim() != now.trim() { t.page.sheet = auto.look.Text.of(now) } }
+    if key == "new note" && !busy { t.keep_note(false) }
+}
+fn Auto.sheet_now(t: Auto, key: str) -> str { if key == "new note" { return t.page.words.clone() }; if key.starts_with("style ") { let s = automodel.string(t.pack.raw,"style"); let (a,b,c,d) = openings(s); return if key == "style lead" { said_in(s,a,b) } else { said_in(s,c,d) } }; let at: Vec<str> = []; for x in key.split(" ") { at.push(x.clone()) }; t.words_at(at) }
+/// Words that were being written when the window closed.
+fn Auto.unkept(t: Auto) -> std.json.Value {
+    let o = automodel.object(); if t.page.wrote { automodel.put(mut o,"at",automodel.text(t.page.sheet_at)); automodel.put(mut o,"text",automodel.text(t.page.sheet.text)) }
+    if t.page.tint is .Some(q) { let c = automodel.object(); automodel.put(mut c,"palette",automodel.text(q.palette)); automodel.put(mut c,"was",automodel.text(q.was)); automodel.put(mut c,"color",q.color.clone()); automodel.put(mut c,"first",q.first.clone()); automodel.put(mut o,"colour",c) }
+    if t.brief_wrote { automodel.put(mut o,"model",automodel.text(t.brief_of)); automodel.put(mut o,"brief",automodel.text(t.brief.text)) }
+    if t.page.title != "" { automodel.put(mut o,"title",automodel.text(t.page.title)) }; if t.page.words != "" { automodel.put(mut o,"words",automodel.text(t.page.words)) }; o
+}
+fn Auto.take_up(mut t: Auto, v: std.json.Value) {
+    t.page.title = automodel.string(v,"title"); t.page.words = automodel.string(v,"words"); if automodel.has(v,"brief") && t.pack.model(automodel.string(v,"model")) is .Some(_) { t.brief_of = automodel.string(v,"model"); t.brief = auto.look.Text.of(automodel.string(v,"brief")); t.brief_wrote = true; t.keep_brief() }
+    if automodel.has(v,"colour") { let q = automodel.field(v,"colour"); let id = automodel.string(q,"palette"); let c = automodel.field(q,"color"); if id == "" || !(t.raw_in("palettes",id) is .Null) { let was = automodel.string(q,"was"); t.page.palette = id.clone(); t.page.tint = .Some(Tint { palette: id, n: 0, fresh: was == "", was, color: c.clone(), first: automodel.field(q,"first").clone() }); t.page_settle() } }
+    if !automodel.has(v,"at") { return }
+    t.page.sheet_at = automodel.string(v,"at"); t.page.sheet = auto.look.Text.of(automodel.string(v,"text")); t.page.wrote = true; t.keep_sheet(); t.page.sheet_at = ""
+}
+/// An answer of the engine that the page waits for.
+fn Auto.page_told(mut t: Auto, v: std.json.Value) {
+    if automodel.has(v,"updatedAt") && automodel.has(v,"text") && automodel.has(v,"title") && t.page.sent { t.page.sent = false; t.page.title = ""; t.page.words = ""; if t.page.part == .Note && t.page.id == "" { t.page.id = automodel.string(v,"id"); t.page.sheet_at = "notes ${t.page.id} text" } }
+    if automodel.has(v,"colors") && automodel.has(v,"name") && t.on_page() { t.page.palette = automodel.string(v,"id"); t.dirty = true; if t.page.part == .Palettes { t.page.part = .All } }
+}
+
+// ---- what a person does here
+/// True when it was something of the page's.
+fn Auto.on_page_do(mut t: Auto, mut k: auto.look.Look, d: auto.look.Do) -> bool {
+    if t.on_tint(mut k,d) || t.on_group(mut k,d) { return true }
+    match d {
+        .Write { id, text } => {
+            if id == F_LEADS { t.page.find = text.clone(); k.scroll_to(leads_list(),0.0); return true }
+            if (id < F_TITLE || id > F_NAME) && id != F_VERSION && id != F_LICENSED { return false }
+            if t.page.typed is .Some(x) { if x.id != id { t.keep_typed() } }
+            let at: Vec<str> = match id { F_BUDGET => ["triangleBudget"], F_VERSION | F_LICENSED => [], F_TITLE => if t.page.id == "" { ["new"] } else { ["notes",t.page.id.clone(),"title"] }, _ => if t.large() is .Some(n) { [t.album.all[n].sort.list(),t.album.all[n].id.clone(),"name"] } else { return true } }
+            let was = if t.page.typed is .Some(x) { x.at.clone() } else { at }; t.page.typed = .Some(Typed { id, text: text.clone(), at: was }); true
+        }
+        .Enter { id } => {
+            if id == F_LEADS { let l = t.leads_found(); if t.page.find.trim() != "" && l.len() > 0 { t.lead_with(mut k,t.pack.models[l[0]].id.clone()) }; return true }
+            if (id < F_TITLE || id > F_NAME) && id != F_VERSION && id != F_LICENSED { return false }; t.keep_typed(); if id == F_TITLE && t.on_sheet() { k.focus_on(sheet_words(.Note)) } else { k.let_go() }; true
+        }
+        .Touch { id, touch } => t.right_touch(mut k,id,touch)
+        .Edit { id, edit } => {
+            if id != SHEET { return false }; if edit is .Enter { t.turn_to_part(mut k,.All,""); return true }
+            let was = t.page.sheet.clone(); if !t.page.sheet.edit(mut k,id,edit) { return true }
+            if (t.page.sheet_at == "new note" || t.page.sheet_at.starts_with("notes")) && letters(t.page.sheet.text) > NOTE_HOLDS && t.page.sheet.text.len() > was.text.len() { t.page.sheet = was; k.tell("A note holds ${thousands(NOTE_HOLDS)} letters. Put the rest in another one, or in a document.","",0); return true }
+            t.page.wrote = true; t.dirty = true; true
+        }
+        _ => false
+    }
+}
+fn color_of(s: str) -> std.json.Value { let l = s.split(","); let o = automodel.object(); automodel.put(mut o,"name",automodel.text(l[0])); let keys = ["color","shadow","highlight"]; for i in 1..l.len() { automodel.put(mut o,keys[i-1],automodel.text("#${l[i]}")) }; o }
+fn Auto.new_palette(mut t: Auto, n: u64) {
+    let l = (if n < STARTERS.len() { STARTERS[n].clone() } else { "Palette;Color 1,606060;Color 2,b0b0b0" }).split(";"); let colors = automodel.list(); for i in 1..l.len() { automodel.append(mut colors,color_of(l[i])) }
+    let name = l[0].clone(); let i: u64 = 1; loop { let used = false; for p in automodel.rows(t.pack.raw,"palettes") { if small(automodel.string(p,"name")) == small(name) { used = true } }; if !used { break }; i += 1; name = "${l[0]} $i" }
+    let q = automodel.object(); automodel.put(mut q,"pack",automodel.text(t.pack.id)); automodel.put(mut q,"name",automodel.text(name)); automodel.put(mut q,"colors",colors); let a = t.call("palette_save",q); t.did("new palette",[a])
+}
+fn Auto.drop_from(mut t: Auto, mut k: auto.look.Look, list: str, what: str) {
+    let id = t.page.id.clone(); let l = automodel.list(); automodel.append(mut l,automodel.text(id)); let i = automodel.object(); automodel.put(mut i,"pack",automodel.text(t.pack.id)); automodel.put(mut i,list,l)
+    t.page.typed = .None; t.page.tint = .None; t.page.wrote = false; let a = t.call("pack_remove",i); t.did("removal of $what",[a]); let _ = t.reach([list.clone(),id],.Null); t.page.part = .All; t.page.id = ""; k.let_go(); k.tell("Removed $what.","Undo",UNDO)
+}
+fn is_sheet(file: str) -> bool { let s = small(file); for x in SHEETS { if s.ends_with(x) { return true } }; false }
+/// True when the command was one of the page's. It comes before the album's.
+fn Auto.run_page(mut t: Auto, mut k: auto.look.Look, id: u32) -> bool {
+    match id {
+        PAGE => {
+            if t.place == PACKS { if t.pack_meant() is .Some(p) { if p.id != t.pack.id { t.page.asked = p.id.clone(); t.open_pack(mut k,p.id); return true } } }
+            if t.on_page() { t.album.open = ""; t.page.refs = false }; t.to_page(mut k); return true
+        }
+        ADD_SHEETS => { t.choosing = .Sheets; return true }
+        NEW_NOTE => { t.show_page(mut k,.Note); if t.on_sheet() { k.focus_on(note_title()) }; return true }
+        WRITE_STYLE | LEADS => return t.sheet_run(mut k,id)
+        _ => ()
+    }
+    if !t.on_page() { return false }; if t.sheet_run(mut k,id) || t.tint_run(mut k,id) { return true }
+    match id {
+        EDIT_LEAD | EDIT_DESC => { t.show_page(mut k,if id == EDIT_LEAD { .Lead } else { .Desc }); k.focus_on(style_words(id == EDIT_DESC)) }
+        SHOW_FIRST => { let l = t.those(); if l.len() == 1 && l[0].sort == .Reference { let on = automodel.string(t.pack.raw,"leadReference") == l[0].id; t.change_pack("reference that leads",[(["leadReference"],if on { .Null } else { automodel.text(l[0].id) })]); k.tell(if on { "The page chooses its large picture again." } else { "“${l[0].name}” is the large one on the pack’s page now." },"Undo",UNDO) } }
+        PANEL => if t.large() is .Some(_) { t.page.side = !t.page.side; if !t.page.side { t.keep_page(); if k.is_writing() { k.let_go() } } } else { t.open = ""; t.turn_to_part(mut k,.All,"") }
+        SEE_REFS => { t.turn_to_part(mut k,.All,""); t.page.refs = !t.page.refs; t.hang_album() }
+        WHOLE_PAGE => { t.open = ""; t.turn_to_part(mut k,.All,"") }
+        SAID_ROW => t.turn_to_part(mut k,.Said,"")
+        DROP_NOTE => if t.page.id == "" { t.page.title = ""; t.page.words = ""; t.page.typed = .None; t.page.wrote = false; t.page.sheet_at = ""; t.page.part = .All; k.let_go() } else { t.drop_from(mut k,"notes","“${t.words_at(["notes",t.page.id.clone(),"title"])}”") }
+        WRITE => { t.stage.hold = .None; t.start_ask(mut k,.None) }
+        SEND => t.send(mut k)
+        CANCEL => t.throw_ask(mut k)
+        LEAF_BEFORE | LEAF_AFTER => t.turn_leaf(mut k,id == LEAF_AFTER)
+        _ => return false
+    }
+    true
+}
+fn Auto.leaves(t: Auto) -> u64 { let .Some(n) = t.large() else { return 0 }; let s = t.album.all[n]; if s.sort != .Document { 0 } else if s.drawn() { s.pages } else { t.page.leaves.len() } }
+fn Auto.turn_leaf(mut t: Auto, mut k: auto.look.Look, on: bool) {
+    let n = t.leaves(); if on { if t.page.leaf+1 >= n { k.tell("This is the last page.","",0); return }; t.page.leaf += 1 } else { if t.page.leaf == 0 { k.tell("This is the first page.","",0); return }; t.page.leaf -= 1 }
+    k.hush(); k.scroll_to(auto.look.work().child("text").child("list"),0.0)
+}
+fn Auto.page_nth(mut t: Auto, mut k: auto.look.Look, id: u32, n: u64) -> bool {
+    match id {
+        NOTE_ROW => { let l = automodel.rows(t.pack.raw,"notes"); if n < l.len() { let i = automodel.string(l[n],"id"); t.turn_to_part(mut k,.Note,i) } }
+        NEW_PALETTE => t.new_palette(n)
+        REF_ROW => { let l = t.sheets(t.model); if n < l.len() { t.see_reference(mut k,l[n].id.clone()) } }
+        TONE => t.tint_tone(n)
+        _ => return t.sheet_nth(mut k,id,n)
+    }
+    true
+}
+fn Auto.page_back(mut t: Auto, mut k: auto.look.Look) {
+    if t.asking is .Some(a) { if t.begun(a) && !a.warned { t.asking = .Some(Asking { warned: true, ..a.clone() }); k.tell("**Esc** again throws this remark away.","",0); return }; t.throw_ask(mut k); return }
+    if t.page.tint is .Some(_) && t.album.open == "" && !t.page.refs { t.tint_cancel(mut k); return }
+    if t.album.open != "" { t.lessen(mut k) } else if t.album.wall.chosen.len() > 0 { t.album.wall.choose_none() } else if t.open != "" { t.open = "" } else if t.page.part == .Past { t.turn_to_part(mut k,.Release,"") } else if t.page.part != .All { t.turn_to_part(mut k,.All,"") } else if t.album.find != "" { t.run(mut k,CLEAR) } else if t.page.refs { t.page.refs = false } else { t.run(mut k,PACKS) }
+}
+
+// ---- drawing
+fn Auto.typed_or(t: Auto, id: u32, now: str) -> str { if t.page.typed is .Some(x) { if x.id == id { return x.text.clone() } }; now.clone() }
+fn Auto.page_panel(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, w: f32) {
+    if t.large() is .Some(n) { t.sheet_panel(k,mut v,w,t.album.all[n]); return }
+    let title = match t.page.part { .Said => "Remarks", .Release => "Release", .Past => "Release ${t.page.id}", _ => "" }
+    auto.look.head(mut v,k,title,t.pack.name,w,PANEL); let part = t.page.part
+    let w = k.list_wide(auto.look.list_in("page"),w); auto.look.list(mut v,k,"page") { mut v =>
+        if part == .Past { auto.look.section(mut v,"back","",false) { mut v => auto.look.row(mut v,k,"b",auto.look.icon.LEFT,"Release","",false,w,auto.look.does_as(k,RELEASE,"Back to the next one")) } }
+        match part { .Said => t.remark_rows(k,mut v,w), .Release => t.release_part(k,mut v,w), .Past => t.past_part(k,mut v,w), _ => () }
+    }
+}
+/// What a picture or a document is for, while it is large.
+fn Auto.sheet_panel(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, w: f32, s: Still) {
+    let rows = std.num.max<f32>(6.0,std.num.min<f32>(24.0,(k.h-330.0)/17.0)).to_u64(); let doc = s.sort == .Document; auto.look.head(mut v,k,if doc { "Document" } else { "Reference" },t.pack.name,w,PANEL)
+    let w = k.list_wide(auto.look.list_in("page"),w); auto.look.list(mut v,k,"page") { mut v =>
+        auto.look.section(mut v,"a","",false) { mut v =>
+            auto.look.fact(mut v,"name","Name") { mut v => auto.look.field(mut v,k,"f",F_NAME,"Name",t.typed_or(F_NAME,s.name),w-102.0) }
+            if !doc { auto.look.told(mut v,"of","For",if s.of_name == "" { "Everything here" } else { s.of_name.clone() }) } else if t.leaves() > 1 { auto.look.told(mut v,"pages","Pages","${t.leaves()}") }
+        }
+        auto.look.section(mut v,"b",if doc { "What it’s for" } else { "What to match" },true) { mut v => auto.look.paper(mut v,k,"paper",SHEET,t.page.sheet,if doc { "Which part of it counts" } else { "Its shape, colours or mood" },w,rows) }
+    }
+}
+/// The references of the model in Review.
+fn Auto.reference_rows(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, w: f32) {
+    let l = t.sheets(t.model); for i in 0..l.len() { auto.look.shot(mut v,k,"r$i",t.picture_of("still ${l[i].id}"),l[i].name,"",l[i].note,.None,false,w,auto.look.Does { what: .Nth { id: REF_ROW, n: i } }) }
+    if l.len() == 0 { v.row("none",ui.Box { h: .Hug, pad: ui.Insets { left: 10.0, right: 10.0, top: 12.0, bottom: 6.0 } }) { mut v => let _ = auto.look.lines(mut v,"t","No references yet. Drop a picture on the window, and agents build this model from it.",auto.look.type.BODY,auto.look.color.soft(),w-20.0,0) } }
+    auto.look.section(mut v,"add","",true) { mut v => auto.look.row(mut v,k,"a",auto.look.icon.ADD,"Add a picture…","",false,w,auto.look.does_as(k,ADD_SHEETS,"Add a picture")) }
+}
+/// The words of a document: a heading stands out, and lines that belong together are one paragraph.
+fn Auto.document(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    let st = v.style(ui.Style { bg: .Some(auto.look.color.work()) }); let room = k.work_wide(t.page.side); let w = std.num.min<f32>(640.0,room-60.0); let id = t.large_id(); if t.failed.contains("big $id") { v.col("bad",ui.Box { h: .Fill, align: .Center, justify: .Center, style: st }) { mut v => auto.look.words(mut v,"t","This document can’t be read.",auto.look.type.BODY,auto.look.color.soft()) }; return }
+    v.stack("text",ui.Box { h: .Fill, style: st }) { mut v =>
+        v.scroll("list",ui.Box { h: .Fill }) { mut v =>
+            if t.page.leaf >= t.page.leaves.len() || t.page.leaves_of != t.album.open { return }
+            v.col("page",ui.Box { h: .Hug, pad: ui.Insets { left: std.f32.floor((room-w)*0.5), top: 58.0, bottom: 120.0 } }) { mut v =>
+                let n: u64 = 0; for x in blocks(t.page.leaves[t.page.leaf]) {
+                    let (kind,s) = x; n += 1; let bullet = kind == 2; let left: f32 = if bullet { 16.0 } else { 0.0 }
+                    v.row("b$n",ui.Box { h: .Hug, pad: ui.Insets { top: if kind == 1 { 16.0 } else if bullet { 2.0 } else { 8.0 }, left } }) { mut v =>
+                        let _ = auto.look.lines(mut v,"t",s,if kind == 1 { auto.look.type.ANSWER } else { auto.look.type.TOLD },auto.look.color.text(),w-left,0)
+                    }
+                }
+            }
+        }
+        auto.look.thumb(mut v,k,auto.look.color.work())
+    }
+}
+/// 1 is a heading, 2 a point of a list, 0 a paragraph.
+fn blocks(s: str) -> Vec<(u64,str)> {
+    let out: Vec<(u64,str)> = []; let open = false
+    for line in s.replace("\r","").split("\n") {
+        let x = line.trim().replace("**","").clone(); if x == "" { open = false; continue }
+        if x.starts_with("#") { while x.starts_with("#") { x = x[1..].clone() }; out.push((1,x.trim().clone())); open = false; continue }
+        if x.starts_with("- ") || x.starts_with("* ") { out.push((2,"•  ${x[2..].trim()}")); open = true; continue }
+        if x.starts_with("|") || x.starts_with("```") || starts_number(x) { if !x.starts_with("```") && !x.starts_with("|--") && !x.starts_with("| --") { out.push((0,x)) }; open = false; continue }
+        if open { let l = out[out.len()-1].clone(); out[out.len()-1] = (l.0,"${l.1} $x") } else { out.push((0,x)); open = true }
+    }
+    out
+}
+fn starts_number(s: str) -> bool { let i: u64 = 0; while i < s.len() && s.byte(i) >= 48 && s.byte(i) < 58 { i += 1 }; i > 0 && i+1 < s.len() && s.byte(i) == 46 && s.byte(i+1) == 32 }
+/// Pages that are longer than a screen or two are cut again, at a line's end.
+fn leaves_in(l: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []; for p in l { let now = ""; for line in p.split("\n") { if now.len()+line.len() > 9000 && now.len() > 0 { out.push(now); now = "" }; now = "$now$line\n" }; if now.trim() != "" || out.len() == 0 { out.push(now) } }; out
+}

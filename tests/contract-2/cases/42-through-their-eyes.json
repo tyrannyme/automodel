@@ -1,0 +1,673 @@
+[
+  {
+    "name": "any version, from where the person stood",
+    "needs": ["renderer"],
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "write": {
+          "${library}/packs/00000001-0000-4000-8000-000000000001/remarks/00000001-0015-4000-8000-000000000021.json": "{\"id\": \"00000001-0015-4000-8000-000000000021\", \"createdAt\": \"2026-01-02T03:30:00.000Z\", \"updatedAt\": \"2026-01-02T03:30:00.000Z\", \"state\": \"waiting\", \"text\": \"Look here.\", \"marks\": [{\"mark\": 1, \"kind\": \"circle\", \"color\": \"red\", \"box\": [40, 40, 50, 60]}, {\"mark\": 2, \"kind\": \"circle\", \"color\": \"red\", \"box\": [60, 20, 70, 30]}], \"picks\": [], \"answers\": [], \"view\": {\"kind\": \"model\", \"id\": \"00000001-0001-4000-8000-000000000001\", \"name\": \"Door\", \"version\": \"00000001-0002-4000-8000-000000000001\", \"camera\": {\"position\": [3, 2, 4], \"target\": [0, 1, 0], \"projection\": \"perspective\", \"fov\": 36}}}",
+          "${library}/packs/00000001-0000-4000-8000-000000000001/remarks/00000001-0015-4000-8000-000000000022.json": "{\"id\": \"00000001-0015-4000-8000-000000000022\", \"createdAt\": \"2026-01-02T03:30:00.000Z\", \"updatedAt\": \"2026-01-02T03:30:00.000Z\", \"state\": \"waiting\", \"text\": \"Look here.\", \"marks\": [], \"picks\": [], \"answers\": [], \"view\": {\"kind\": \"model\", \"id\": \"00000001-0001-4000-8000-000000000001\", \"name\": \"Door\", \"version\": \"00000001-0002-4000-8000-000000000001\", \"camera\": {\"position\": [3, 2, 4], \"target\": [0, 1, 0], \"projection\": \"perspective\", \"fov\": 36}, \"pose\": {\"clip\": \"gone\", \"seconds\": 0.5}}}",
+          "${library}/packs/00000001-0000-4000-8000-000000000001/remarks/00000001-0015-4000-8000-000000000023.json": "{\"id\": \"00000001-0015-4000-8000-000000000023\", \"createdAt\": \"2026-01-02T03:30:00.000Z\", \"updatedAt\": \"2026-01-02T03:30:00.000Z\", \"state\": \"waiting\", \"text\": \"Look here.\", \"marks\": [], \"picks\": [], \"answers\": []}",
+          "${library}/packs/00000001-0000-4000-8000-000000000001/remarks/00000001-0015-4000-8000-000000000024.json": "{\"id\": \"00000001-0015-4000-8000-000000000024\", \"createdAt\": \"2026-01-02T03:30:00.000Z\", \"updatedAt\": \"2026-01-02T03:30:00.000Z\", \"state\": \"waiting\", \"text\": \"Look here.\", \"marks\": [], \"picks\": [], \"answers\": [], \"view\": {\"kind\": \"model\", \"id\": \"00000001-0001-4000-8000-000000000001\", \"name\": \"Door\", \"version\": \"00000001-0002-4000-8000-000000000001\"}}"
+        }
+      },
+      {
+        "run": ["remark", "view", "00000001-0015-4000-8000-000000000021"],
+        "out": {
+          "remark": "00000001-0015-4000-8000-000000000021",
+          "model": {
+            "id": "00000001-0001-4000-8000-000000000001"
+          },
+          "version": {
+            "number": 2
+          },
+          "scene": "<none>",
+          "close": "<none>",
+          "width": 1280,
+          "height": 720,
+          "camera": {
+            "position": [3, 2, 4],
+            "target": [0, 1, 0],
+            "projection": "perspective",
+            "fov": 36
+          }
+        },
+        "pictures": [
+          {
+            "type": "png",
+            "width": 1280,
+            "height": 720
+          }
+        ],
+        "files": {
+          "${library}/packs/00000001-0000-4000-8000-000000000001/pack.json": {
+            "like": "fixtures/format-2/packs/00000001-0000-4000-8000-000000000001/pack.json"
+          }
+        }
+      },
+      {
+        "run": ["remark", "view", "00000001-0015-4000-8000-000000000021", "--version", "1"],
+        "out": {
+          "version": {
+            "number": 1
+          }
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["remark", "view", "00000001-0015-4000-8000-000000000021", "--close"],
+        "out": {
+          "close": {
+            "box": "<any>"
+          },
+          "width": 1280,
+          "height": 720
+        },
+        "pictures": [
+          {
+            "type": "png",
+            "width": 1280,
+            "height": 720
+          }
+        ]
+      },
+      {
+        "run": [
+          "remark",
+          "view",
+          "00000001-0015-4000-8000-000000000021",
+          "--mark",
+          "2",
+          "--version",
+          "1"
+        ],
+        "out": {
+          "version": {
+            "number": 1
+          },
+          "close": {
+            "box": [52.5, 12.5, 77.5, 37.5]
+          }
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["remark", "view", "00000001-0015-4000-8000-000000000021", "--mark", "3"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["remark", "view", "00000001-0015-4000-8000-000000000021", "--version", "9"],
+        "error": "not_found"
+      },
+      {
+        "run": ["remark", "view", "00000001-0015-4000-8000-000000000022"],
+        "out": {
+          "pose": "<none>",
+          "notes": ["re:gone"]
+        },
+        "pictures": 1
+      },
+      {
+        "run": ["remark", "view", "00000001-0015-4000-8000-000000000022", "--close"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["remark", "view", "00000001-0015-4000-8000-000000000023"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["remark", "view", "00000001-0015-4000-8000-000000000024"],
+        "error": "bad_input",
+        "next": "re:model inspect"
+      },
+      {
+        "run": ["remark", "list", "Every field"],
+        "out": {
+          "items": {
+            "$has": [
+              {
+                "id": "00000001-0015-4000-8000-000000000021",
+                "takenBy": "<none>"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["remark", "view", "00000001-0015-4000-8000-000000000001", "--to", "then.png"],
+        "out": {
+          "scene": {
+            "id": "00000001-0003-4000-8000-000000000001"
+          },
+          "model": "<none>",
+          "version": "<none>",
+          "width": 1280,
+          "height": 640,
+          "file": "path:then.png"
+        },
+        "pictures": 1,
+        "files": {
+          "then.png": {
+            "type": "png",
+            "width": 1280,
+            "height": 640
+          }
+        }
+      },
+      {
+        "run": ["remark", "view", "00000001-0015-4000-8000-000000000001", "--version", "1"],
+        "error": "bad_input"
+      }
+    ]
+  },
+  {
+    "name": "the loose piece under a mark",
+    "env": {
+      "AUTOMODEL_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"],
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "write": {
+          "two.ts": "import { box, join } from \"flesh\";\nexport default { Body: join(box(1, 1, 1).stand(), box(0.2, 0.2, 0.2).at(0.8, 0.5, 0)) };\n",
+          "list.ts": "import model from \"model\";\nfor (const { number, size, center } of model.Body.pieces()) console.log(number, size[0].toFixed(1), center[0].toFixed(1));\n",
+          "less.ts": "import model from \"model\";\nimport { moving } from \"flesh\";\nexport default moving(model, { parts: { Body: model.Body.withoutPiece(2) } });\n",
+          "open.ts": "import model from \"model\";\nimport { moving } from \"flesh\";\nexport default moving(model, { parts: { Body: model.Body.cutFaces(([, y]) => y > 0.99) } });\n"
+        }
+      },
+      {
+        "run": ["model", "plan", "Crate"]
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@two.ts", "--no-preview"],
+        "save": {
+          "crate": "items.0.id",
+          "version": "items.0.version.id"
+        },
+        "out": {
+          "items": [
+            {
+              "triangles": 24
+            }
+          ]
+        },
+        "exit": [0, 8]
+      },
+      {
+        "write": {
+          "${library}/packs/${pack}/remarks/00000001-0015-4000-8000-000000000031.json": "{\"id\": \"00000001-0015-4000-8000-000000000031\", \"createdAt\": \"2099-01-02T03:30:00.000Z\", \"updatedAt\": \"2099-01-02T03:30:00.000Z\", \"state\": \"waiting\", \"text\": \"Extra knob.\", \"view\": {\"kind\": \"model\", \"id\": \"${crate}\", \"name\": \"Crate\", \"version\": \"${version}\"}, \"marks\": [{\"mark\": 1, \"kind\": \"arrow\", \"color\": \"red\", \"from\": [1, 1], \"to\": [50, 50], \"place\": [0.9, 0.5, 0], \"pointsAt\": [{\"name\": \"Crate\", \"parts\": [\"Body\"]}]}], \"picks\": [], \"answers\": []}"
+        }
+      },
+      {
+        "run": ["remark", "show", "00000001-0015-4000-8000-000000000031"],
+        "out": {
+          "remark": {
+            "marks": [
+              {
+                "pointsAt": [
+                  {
+                    "parts": ["Body"],
+                    "piece": {
+                      "number": 2,
+                      "of": 2,
+                      "size": [
+                        {
+                          "$about": 0.2,
+                          "$within": 0.001
+                        },
+                        {
+                          "$about": 0.2,
+                          "$within": 0.001
+                        },
+                        {
+                          "$about": 0.2,
+                          "$within": 0.001
+                        }
+                      ],
+                      "center": [
+                        {
+                          "$about": 0.8,
+                          "$within": 0.001
+                        },
+                        {
+                          "$about": 0.5,
+                          "$within": 0.2
+                        },
+                        {
+                          "$about": 0,
+                          "$within": 0.001
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["model", "query", "Crate", "--code", "@list.ts"],
+        "out": {
+          "printed": "re:1 1.0 -?0.0\\s+2 0.2 0.8"
+        }
+      },
+      {
+        "run": ["model", "refine", "Crate", "--code", "@less.ts", "--no-preview"],
+        "out": {
+          "items": [
+            {
+              "version": {
+                "number": 2
+              },
+              "triangles": 12
+            }
+          ]
+        },
+        "exit": [0, 8]
+      },
+      {
+        "run": ["model", "refine", "Crate", "--code", "@open.ts", "--no-preview"],
+        "exit": [0, 8],
+        "out": {
+          "items": [
+            {
+              "version": {
+                "number": 3
+              },
+              "triangles": 10
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "an imported version keeps its note and its script",
+    "env": {
+      "AUTOMODEL_PACK": "Market"
+    },
+    "steps": [
+      {
+        "write": {
+          "crate.glb": {
+            "copy": "fixtures/format-2/packs/00000001-0000-4000-8000-000000000001/models/00000001-0001-4000-8000-000000000001/00000001-0002-4000-8000-000000000001.glb"
+          },
+          "new.glb": {
+            "copy": "fixtures/format-2/packs/00000001-0000-4000-8000-000000000001/models/00000001-0001-4000-8000-000000000001/00000001-0002-4000-8000-000000000002.glb"
+          },
+          "fix.ts": "import { readFileSync } from \"node:fs\";\n// made elsewhere\n"
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"],
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "import", "crate.glb", "--name", "Crate", "--note", "As it came"],
+        "exit": [0, 8],
+        "save": {
+          "crate": "items.0.id"
+        }
+      },
+      {
+        "run": [
+          "model",
+          "import",
+          "new.glb",
+          "--model",
+          "Crate",
+          "--note",
+          "Rounder lid",
+          "--code",
+          "@fix.ts"
+        ],
+        "exit": [0, 8],
+        "out": {
+          "items": [
+            {
+              "version": {
+                "number": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "show", "Crate", "--history"],
+        "out": {
+          "items": [
+            {
+              "script": {
+                "version": {
+                  "number": 2
+                },
+                "base": "parent",
+                "type": "ts",
+                "code": "re:made elsewhere"
+              },
+              "history": {
+                "items": [
+                  {
+                    "number": 2,
+                    "note": "Rounder lid",
+                    "source": "import",
+                    "parent": 1
+                  },
+                  {
+                    "number": 1,
+                    "note": "As it came",
+                    "source": "import"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "import", "new.glb", "--code", "@fix.ts"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "import", "new.glb", "crate.glb", "--note", "Both"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["model", "import", "new.glb", "--model", "Crate"],
+        "exit": [0, 8]
+      },
+      {
+        "run": ["model", "show", "Crate", "--history"],
+        "out": {
+          "items": [
+            {
+              "script": "<none>",
+              "history": {
+                "items": [
+                  {
+                    "number": 3,
+                    "note": "Imported New"
+                  },
+                  "<any>",
+                  "<any>"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "true and false after a switch",
+    "env": {
+      "AUTOMODEL_PACK": "Market"
+    },
+    "steps": [
+      {
+        "run": ["pack", "create", "Market"]
+      },
+      {
+        "run": ["pack", "edit", "Market", "--favorite", "true"]
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "items": [
+            {
+              "name": "Market",
+              "favorite": true
+            }
+          ]
+        }
+      },
+      {
+        "run": ["pack", "edit", "--favorite", "false", "Market"]
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "items": [
+            {
+              "name": "Market",
+              "favorite": "<none>"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["scene", "camera", "--help"],
+        "text": "re:--no-save"
+      }
+    ]
+  },
+  {
+    "name": "a build that is only tried",
+    "env": {
+      "AUTOMODEL_PACK": "Market"
+    },
+    "steps": [
+      {
+        "write": {
+          "box.ts": "import { box } from \"flesh\";\nexport default { Body: box(1, 1, 1).stand() };\n",
+          "up.ts": "import model from \"model\";\nimport { moving } from \"flesh\";\nconst Body = model.Body.up(1);\nconsole.log(\"low\", Body.bounds.low[1]);\nexport default moving(model, { parts: { Body } });\n"
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"],
+        "save": {
+          "pack": "id"
+        }
+      },
+      {
+        "run": ["model", "plan", "Crate"],
+        "save": {
+          "crate": "items.0.id"
+        }
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@box.ts", "--no-save", "--no-preview"],
+        "exit": [0, 8],
+        "out": {
+          "built": 1,
+          "failed": 0,
+          "items": [
+            {
+              "name": "Crate",
+              "triangles": 12,
+              "checks": "<any>",
+              "version": "<none>",
+              "status": "<none>"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "list"],
+        "out": {
+          "items": [
+            {
+              "name": "Crate",
+              "status": "planned"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "build", "Crate", "--code", "@box.ts", "--no-preview"],
+        "exit": [0, 8],
+        "out": {
+          "items": [
+            {
+              "version": {
+                "number": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "refine", "Crate", "--code", "@up.ts", "--no-save", "--no-preview"],
+        "exit": [0, 8],
+        "out": {
+          "items": [
+            {
+              "printed": "re:low 1",
+              "version": "<none>",
+              "triangles": 12
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "show", "Crate", "--history"],
+        "out": {
+          "items": [
+            {
+              "current": {
+                "number": 1
+              },
+              "history": {
+                "total": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "query", "Crate", "--code", "@up.ts"],
+        "error": "bad_input",
+        "next": "re:^automodel model refine Crate .*--no-save"
+      },
+      {
+        "run": ["model", "refine", "Crate", "--code", "@up.ts", "--no-preview"],
+        "exit": [0, 8],
+        "out": {
+          "items": [
+            {
+              "version": {
+                "number": 2
+              },
+              "printed": "re:low 1"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "half a model on both sides, and an arm cut off",
+    "env": {
+      "AUTOMODEL_PACK": "Market"
+    },
+    "steps": [
+      {
+        "write": {
+          "ball.ts": "import { ball, box } from \"flesh\";\nexport default { Ball: ball(1).stand().paint(([x, y]) => (y > 1 ? \"#d04030\" : \"#3050d0\"), 256), Arm: box(2, 0.3, 0.3).at(0, 3, 0) };\n",
+          "half.ts": "import model from \"model\";\nimport { moving } from \"flesh\";\nconst Ball = model.Ball.trim([0, 0, 0], [1, 0, 0]).mirror(\"x\").weld();\nconst { rest, part } = model.Arm.section([0.5, 3, 0], [1, 0, 0], 0.3);\nfor (const shape of [Ball, rest, part]) {\n  const { pieces, openEdges } = shape.measure();\n  console.log(pieces, openEdges, shape.bounds.low[0].toFixed(1), shape.bounds.high[0].toFixed(1));\n}\nexport default moving(model, { parts: { Ball, Arm: rest } });\n"
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"]
+      },
+      {
+        "run": ["model", "plan", "Ball"]
+      },
+      {
+        "run": ["model", "build", "Ball", "--code", "@ball.ts", "--no-preview"],
+        "exit": [0, 8]
+      },
+      {
+        "run": ["model", "refine", "Ball", "--code", "@half.ts", "--no-preview"],
+        "exit": [0, 8],
+        "out": {
+          "items": [
+            {
+              "version": {
+                "number": 2
+              },
+              "printed": "re:1 0 -1.0 1.0\\s+1 0 -1.0 0.5\\s+1 0 0.5 1.0",
+              "geometry": {
+                "imageCount": 1,
+                "bounds": {
+                  "min": [-1, "<number>", "<number>"],
+                  "max": ["<number>", "<number>", "<number>"]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a spot painted over in the texture",
+    "steps": [
+      {
+        "write": {
+          "belt.ts": "import { box } from \"flesh\";\nexport default {\n  Belt: box(1, 0.2, 0.3)\n    .stand()\n    .paint(([x, , z]) => (Math.abs(x) < 0.1 && z > 0.14 ? \"#e02020\" : \"#806040\"), 128),\n};\n",
+          "clean.ts": "import model from \"model\";\nimport { moving } from \"flesh\";\nconst spots = (shape) => {\n  let n = 0;\n  shape.retouch((_, { color }) => {\n    if (color[0] > 0.5 && color[1] < 0.2) n++;\n  });\n  return n;\n};\nlet clean;\nmodel.Belt.retouch(([u, v], { color }) => {\n  if (color[0] < 0.5) clean ??= [u, v];\n});\nconst Belt = model.Belt.retouch(([u, v], { color, at }) => (color[0] > 0.5 ? at(...clean) : undefined));\nconsole.log(\"before\", spots(model.Belt) > 0, \"after\", spots(Belt));\nexport default moving(model, { parts: { Belt } });\n",
+          "look.ts": "import model from \"model\";\nconst spots = (shape) => {\n  let n = 0;\n  shape.retouch((_, { color }) => {\n    if (color[0] > 0.5 && color[1] < 0.2) n++;\n  });\n  return n;\n};\nconsole.log(\"spots\", spots(model.Belt));\n"
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"]
+      },
+      {
+        "run": ["model", "plan", "Belt", "--pack", "Market"]
+      },
+      {
+        "run": ["model", "build", "Belt", "--code", "@belt.ts", "--no-preview", "--pack", "Market"],
+        "exit": [0, 8]
+      },
+      {
+        "run": [
+          "model",
+          "refine",
+          "Belt",
+          "--code",
+          "@clean.ts",
+          "--no-preview",
+          "--pack",
+          "Market"
+        ],
+        "exit": [0, 8],
+        "out": {
+          "items": [
+            {
+              "version": {
+                "number": 2
+              },
+              "printed": "re:before true after 0",
+              "triangles": 12,
+              "geometry": {
+                "imageCount": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "query", "Belt", "--code", "@look.ts", "--pack", "Market"],
+        "out": {
+          "printed": "re:^spots 0"
+        }
+      }
+    ]
+  }
+]

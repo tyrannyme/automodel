@@ -1,0 +1,93 @@
+// What the window remembers when it is closed, or killed: where you were, and words that aren't sent yet.
+namespace automodel.window
+
+fn own_folder() -> str needs { automodel.Host } {
+    let folder = automodel.env("CATKIT_USER_DATA"); if folder != "" { return automodel.absolute("$folder/window") }
+    "${std.path.parent_in(std.path.host_flavor(),automodel.library_path()) ?? "."}/window"
+}
+fn truth(b: bool) -> std.json.Value { if b { .Bool(true) } else { .Null } }
+fn Auto.remembers(t: Auto, panel: f32) -> std.json.Value {
+    let o = automodel.object()
+    if t.pack.id != "" { automodel.put(mut o,"pack",automodel.text(t.pack.id)) }
+    if t.model != "" { automodel.put(mut o,"model",automodel.text(t.model)); automodel.put(mut o,"version",automodel.text(t.version_id())) }
+    automodel.put(mut o,"place",automodel.num(t.place.to_u64())); automodel.put(mut o,"panel",automodel.num(t.panel.to_u64())); automodel.put(mut o,"last",automodel.num(t.last.to_u64())); automodel.put(mut o,"wide",automodel.num(panel.to_u64())); automodel.put(mut o,"tile",automodel.num(t.wall.size.to_u64()))
+    if t.old_one != "" { let m = automodel.object(); automodel.put(mut m,"was",automodel.text(t.old_one)); automodel.put(mut m,"now",automodel.text(t.new_one)); automodel.put(mut o,"moved to",m) }
+    if t.folders && !t.lent { automodel.put(mut o,"folders",.Bool(true)) }; if t.learnt { automodel.put(mut o,"learnt",.Bool(true)) }
+    let (snap,own,step) = if t.on_set { (t.stage.snap,t.stage.own,t.stage.step) } else { (t.parked.snap,t.parked.own,t.parked.step) }; if t.last_scene != "" { automodel.put(mut o,"scene",automodel.text(t.last_scene)) }; automodel.put(mut o,"side",automodel.num(t.side.to_u64())); automodel.put(mut o,"sideLast",automodel.num(t.side_last.to_u64())); automodel.put(mut o,"step",automodel.real(step.to_f64()))
+    if snap { automodel.put(mut o,"snap",.Bool(true)) }; if own { automodel.put(mut o,"own",.Bool(true)) }; if t.moved_once { automodel.put(mut o,"moved",.Bool(true)) }
+    if !t.rack.list.open { automodel.put(mut o,"projectsShut",.Bool(true)) }; if t.rack.list.by_name { automodel.put(mut o,"projectsByName",.Bool(true)) }; if t.rack.by_name { automodel.put(mut o,"packsByName",.Bool(true)) }
+    let shut = automodel.list(); for id in t.locked.items() { automodel.append(mut shut,automodel.text(id)) }; automodel.put(mut o,"locked",shut)
+    let from = automodel.object(); for k in t.seen_from.keys() { automodel.put(mut from,k,automodel.text(t.seen_from.get_cloned(k) ?? "")) }; automodel.put(mut o,"from",from)
+    let seen = automodel.list(); for id in t.seen.items() { automodel.append(mut seen,automodel.text(id)) }; automodel.put(mut o,"seen",seen)
+    let left = automodel.object(); for k in t.unsent.keys() { if k != t.pack.id { automodel.put(mut left,k,t.unsent.get_cloned(k) ?? .Null) } }; let now = t.not_sent(); if t.pack.id != "" && !empty_object(now) { automodel.put(mut left,t.pack.id,now) } else if t.unsent.get_cloned(t.pack.id) is .Some(v) { automodel.put(mut left,t.pack.id,v) }; automodel.put(mut o,"unsent",left)
+    let walls = automodel.object(); for (key,at) in [("models",t.wall.left_at()),("packs",t.shelf.left_at()),("pictures",t.album.wall.left_at())] { if at != "" { automodel.put(mut walls,key,automodel.text(at)) } }; automodel.put(mut o,"walls",walls)
+    t.put_dyes(mut o); t.put_place(mut o); o
+}
+/// Where the open pack stands now, for the next time it opens.
+fn Auto.place_now(t: Auto) -> std.json.Value {
+    let q = automodel.object(); automodel.put(mut q,"place",automodel.num(t.place.to_u64())); if t.model != "" { automodel.put(mut q,"model",automodel.text(t.model)); automodel.put(mut q,"version",automodel.text(t.version_id())) }; if t.last_scene != "" { automodel.put(mut q,"scene",automodel.text(t.last_scene)) }; if t.page.palette != "" { automodel.put(mut q,"palette",automodel.text(t.page.palette)) }; q
+}
+fn Auto.keep_place(mut t: Auto) { if t.pack.id != "" && t.place != PACKS { if t.stood.is_null() { t.stood = automodel.object() }; automodel.put(mut t.stood,t.pack.id,t.place_now()) } }
+fn Auto.put_place(t: Auto, mut o: std.json.Value) { let l = if t.stood.is_null() { automodel.object() } else { t.stood.clone() }; if t.pack.id != "" && t.place != PACKS { automodel.put(mut l,t.pack.id,t.place_now()) }; automodel.put(mut o,"stood",l) }
+fn empty_object(v: std.json.Value) -> bool { if v is .Object { keys, values: _ } { return keys.len() == 0 }; true }
+/// Words in the open pack that nobody but this window has: a remark, a note, a brief.
+fn Auto.not_sent(t: Auto) -> std.json.Value {
+    let o = automodel.object(); let page = t.unkept(); if !empty_object(page) { automodel.put(mut o,"page",page) }
+    if t.asking is .Some(a) { if !a.text.is_empty() {
+        let q = automodel.object(); if a.whole { automodel.put(mut q,"whole",.Bool(true)); let of = automodel.list(); for x in a.of { automodel.append(mut of,automodel.text(x.0)) }; automodel.put(mut q,"of",of) } else if a.scene != "" { automodel.put(mut q,"scene",automodel.text(a.scene)); automodel.put(mut q,"fov",automodel.real(a.fov.to_f64())); automodel.put(mut q,"tall",automodel.real(a.tall.to_f64())) } else { automodel.put(mut q,"model",automodel.text(t.model)); automodel.put(mut q,"version",automodel.text(a.version)) }; automodel.put(mut q,"text",automodel.text(a.text.text)); automodel.put(mut q,"eye",spot3(a.cam.eye)); automodel.put(mut q,"at",spot3(a.cam.at))
+        let l = automodel.list()
+        for m in a.marks {
+            let x = automodel.object(); let p = automodel.list(); for (a,b) in m.points { automodel.append(mut p,automodel.real(a.to_f64())); automodel.append(mut p,automodel.real(b.to_f64())) }
+            automodel.put(mut x,"shape",automodel.num(match m.shape { .Pin => 0, .Ring => 1, .Line => 2, .Arrow => 3 })); automodel.put(mut x,"at",spot3(m.at)); automodel.put(mut x,"dir",spot3(m.dir)); automodel.put(mut x,"points",p); if m.auto { automodel.put(mut x,"auto",.Bool(true)) }
+            automodel.append(mut l,x)
+        }
+        automodel.put(mut q,"marks",l); automodel.put(mut o,"asking",q)
+    } }
+    o
+}
+fn among(v: std.json.Value, key: str, all: Vec<u32>, or: u32) -> u32 { let n = (automodel.field(v,key).as_u64() ?? 0).to_u32(); if all.contains(n) { n } else { or } }
+/// What it was when it closed. The pack itself arrives later: `resume` goes on from there.
+fn Auto.recall(mut t: Auto, v: std.json.Value) {
+    t.memory = v.clone(); if automodel.has(v,"stood") { t.stood = automodel.field(v,"stood") }; t.wish = automodel.string(v,"pack"); t.panel = among(v,"panel",[VERSIONS,REMARKS,FACTS,REFS],0); t.last = among(v,"last",[VERSIONS,REMARKS,FACTS,REFS],VERSIONS)
+    t.recall_dyes(v); t.folders = automodel.yes(v,"folders"); t.learnt = automodel.yes(v,"learnt"); t.rack.list.open = !automodel.yes(v,"projectsShut"); t.rack.list.by_name = automodel.yes(v,"projectsByName"); t.rack.by_name = automodel.yes(v,"packsByName")
+    t.last_scene = automodel.string(v,"scene"); t.side = among(v,"side",[OBJECTS,ADD,LIGHT,WORLD,SHOTS,REMARKS],0); t.side_last = among(v,"sideLast",[OBJECTS,ADD,LIGHT,WORLD,SHOTS,REMARKS],OBJECTS); t.moved_once = automodel.yes(v,"moved")
+    t.parked.snap = automodel.yes(v,"snap"); t.parked.own = automodel.yes(v,"own"); let step = automodel.decimal(v,"step",0.25).to_f32(); for s in STEPS { if std.f32.abs(s-step) < 0.001 { t.parked.step = s } }
+    let m = automodel.field(v,"moved to"); t.old_one = automodel.string(m,"was"); t.new_one = automodel.string(m,"now")
+    for id in automodel.rows(v,"locked") { let _ = t.locked.insert(id.as_str() ?? "") }
+    let tile = automodel.field(v,"tile").as_u64() ?? 0; if tile.to_f32() >= auto.wall.LEAST && tile.to_f32() <= auto.wall.MOST { t.wall.size = tile.to_f32() }
+    let walls = automodel.field(v,"walls"); t.wall.comes_back(automodel.string(walls,"models")); t.shelf.comes_back(automodel.string(walls,"packs")); t.album.wall.comes_back(automodel.string(walls,"pictures"))
+    if automodel.field(v,"from") is .Object { keys, values } { for i in 0..keys.len() { t.seen_from.insert(keys[i].clone(),values[i].as_str() ?? "") } }
+    if automodel.field(v,"unsent") is .Object { keys, values } { for i in 0..keys.len() { t.unsent.insert(keys[i].clone(),values[i].clone()) } }
+    for id in automodel.rows(v,"seen") { let _ = t.seen.insert(id.as_str() ?? "") }
+}
+fn marks_in(q: std.json.Value) -> Vec<auto.space.Mark> {
+    let marks: Vec<auto.space.Mark> = []
+    for m in automodel.rows(q,"marks") {
+        let p: Vec<(f32,f32)> = []; let n = automodel.rows(m,"points").len(); for j in 0..n/2 { p.push((automodel.number_at(m,"points",j*2).to_f32(),automodel.number_at(m,"points",j*2+1).to_f32())) }
+        let shape: auto.space.Shape = match automodel.field(m,"shape").as_u64() ?? 0 { 1 => .Ring, 2 => .Line, 3 => .Arrow, _ => .Pin }; if p.len() == 0 || shape == .Arrow && p.len() < 2 { continue }
+        marks.push(auto.space.Mark { shape, at: at3(m,"at"), dir: at3(m,"dir"), points: p, auto: automodel.yes(m,"auto") })
+    }
+    marks
+}
+/// A pack has opened: words in it that weren't sent come back. When it's the one that was open last, so does the place.
+fn Auto.resume(mut t: Auto, mut k: auto.look.Look) {
+    let v = std.mem.replace(mut t.memory,.Null); if automodel.string(v,"pack") != t.pack.id || automodel.field(v,"place").as_u64() == .Some(PACKS.to_u64()) { v = automodel.field(t.stood,t.pack.id) }; let first = v.is_null(); t.page.palette = automodel.string(automodel.field(t.stood,t.pack.id),"palette"); let u = t.unsent.get_cloned(t.pack.id) ?? .Null; let _ = t.unsent.remove(t.pack.id); t.take_up(automodel.field(u,"page"))
+    let q = automodel.field(u,"asking"); if automodel.yes(q,"whole") { t.to_page(mut k); let words = auto.look.Text.of(automodel.string(q,"text")); words.at = words.text.len(); words.other = words.at; let of: Vec<(str,str)> = []; for x in automodel.rows(q,"of") { if t.pack.model(x.as_str() ?? "") is .Some(i) { of.push((t.pack.models[i].id.clone(),t.pack.models[i].name.clone())) } }; t.asking = .Some(Asking { text: words, cam: t.stage.cam, whole: true, of, version: "" }); return }
+    if automodel.field(v,"place").as_u64() == .Some(PAGE.to_u64()) && !automodel.has(q,"model") && !automodel.has(q,"scene") || first && q.is_null() && t.pack.models.len() == 0 && t.unguided() { t.to_page(mut k); return }
+    let on = automodel.string(q,"scene"); let last = automodel.string(v,"scene")
+    let seen_last = t.pack.has_scene(last); let seen_on = on != "" && t.pack.has_scene(on); if seen_last { t.last_scene = last.clone() }
+    if t.pack.model(automodel.string(v,"model")) is .Some(i) { t.wall.last = .Some(i) }
+    if seen_on || automodel.field(v,"place").as_u64() == .Some(SCENE.to_u64()) && !automodel.has(q,"model") {
+        if !seen_on && !seen_last { return }; if !t.open_scene(mut k,if seen_on { on } else { last }) || !seen_on { return }
+        let cam = auto.stage.Camera { eye: at3(q,"eye"), at: at3(q,"at") }; let words = auto.look.Text.of(automodel.string(q,"text")); words.at = words.text.len(); words.other = words.at; let fov = automodel.decimal(q,"fov",36.0).to_f32(); let tall = automodel.decimal(q,"tall").to_f32()
+        t.asking = .Some(Asking { text: words, marks: marks_in(q), cam, fov, tall, scene: on, version: "" }); t.world.eye = .Some(Eye { cam, fov, tall }); return
+    }
+    let model = if automodel.has(q,"model") { automodel.string(q,"model") } else { automodel.string(v,"model") }
+    let .Some(i) = t.pack.model(model) else { return }
+    if automodel.field(v,"place").as_u64() != .Some(REVIEW.to_u64()) && !automodel.has(q,"model") { t.wall.last = .Some(i); return }
+    let l = t.row_of(model); t.open_model(mut k,model,l); let version = automodel.string(if automodel.has(q,"model") { q } else { v },"version"); let there_ = false
+    for j in 0..t.pack.models[i].versions.len() { if t.pack.models[i].versions[j].id == version { t.ver = j; there_ = true } }
+    if !automodel.has(q,"model") || !there_ { return }
+    let marks = marks_in(q)
+    let cam = auto.stage.Camera { eye: at3(q,"eye"), at: at3(q,"at") }; let words = auto.look.Text.of(automodel.string(q,"text")); words.at = words.text.len(); words.other = words.at; t.asking = .Some(Asking { text: words, marks, cam, version }); t.look_from = .Some(cam)
+}

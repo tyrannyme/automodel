@@ -1,0 +1,64 @@
+namespace automodel
+
+fn picture_conflict(path: str) -> Problem {
+    Problem { code:"conflict",message:"$path already exists. Overwrite only a folder containing just the earlier store pictures." }
+}
+
+// Only the earlier manifest can claim a file. Do not follow links or remove
+// unlisted files, even deep inside the pieces tree.
+fn store_contents(root: str,prefix: str,files: Set<str>,folders: Set<str>) needs { std.sys.Fs } fails { Problem } {
+    for e in entries("$root/$prefix")? {
+        let key="$prefix${e.name}"
+        if e.kind==.File && files.contains(key) { continue }
+        if e.kind!=.Dir || !folders.contains(key) { fail picture_conflict("$root/$key") }
+        store_contents(root,"$key/",files,folders)?
+    }
+}
+
+fn check_store(path: str,overwrite: bool) -> bool needs { std.sys.Fs } fails { Problem } {
+    if !present(path)? { return false }
+    let error=picture_conflict(path)
+    if !overwrite || (std.sys.Fs.lstat(path) ?? fail error).kind!=.Dir { fail error }
+    let manifest=read_json("$path/itch-images.json") ?? fail picture_conflict(path)
+    let format=string(manifest,"format")
+    // Folders made before 2.0 have the first name.
+    if (format!="automodel-itch-images" && format!="catkit-itch-images") || index_of(manifest,"version")!=1 { fail picture_conflict(path) }
+    let files=Set.new<str>()
+    let folders=Set.new<str>()
+    for name in ["cover.png","grid.png","spin.gif","itch-images.json"] { let _=files.insert(name.clone()) }
+    for piece in rows(manifest,"pieces") {
+        let image=string(piece,"image")
+        if !image.starts_with("pieces/") || !image.ends_with(".png") || !backup_path(image) { fail picture_conflict(path) }
+        let _=files.insert(image.clone())
+        let parts=image.split("/")
+        let key=""
+        for i in 0..parts.len()-1 {
+            if i!=0 { key.push("/") }
+            key.push(parts[i])
+            let _=folders.insert(key.clone())
+        }
+    }
+    store_contents(path,"",files,folders)?
+    true
+}
+
+fn store_path(input: std.json.Value,p: std.json.Value) -> str needs { Host } fails { Problem } {
+    let to=string(input,"to",".")
+    let path=absolute(to)
+    let exists=present(path)?
+    if exists && (std.sys.Fs.lstat(path) ?? fail picture_conflict(path)).kind!=.Dir { fail picture_conflict(path) }
+    if (exists || to.ends_with("/") || (std.os.windows() && to.ends_with("\\"))) && !present("$path/itch-images.json")? {
+        let name="${string(p,"name").replace(" ","")}_itch"
+        if !backup_path(name) || name.contains("/") { fail bad("Choose a folder name with --to") }
+        path=std.path.join_in(std.path.host_flavor(),path,name)
+    }
+    path
+}
+
+fn store_publish(stage: str,path: str,replace: bool) needs { Host } fails { Problem } {
+    if check_store(path,replace)?!=replace { fail picture_conflict(path) }
+    checkpoint()?
+    let result=Disk.put_folder(stage,path,if replace { 1 } else { 0 })
+    if result==0 { fail failed("Cannot publish the whole folder at $path. Check the file system and write access.") }
+    if !std.os.windows() { std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(std.path.parent(path) ?? ".")) ?? fail failed("Cannot sync $path") }
+}

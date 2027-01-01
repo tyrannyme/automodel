@@ -127,7 +127,7 @@
   {
     "name": "notes and the checkpoint",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -195,7 +195,7 @@
       {
         "run": ["pack", "show"],
         "out": {
-          "notes": 1,
+          "notes": [{ "id": "${note}", "title": "Scale" }],
           "checkpoint": {
             "objective": "Ten stalls"
           }
@@ -343,7 +343,7 @@
   {
     "name": "a request sent again",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {

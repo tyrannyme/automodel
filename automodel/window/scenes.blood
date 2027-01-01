@@ -1,0 +1,124 @@
+// What is done to a scene as a whole, and to its groups. Names are asked for in a dialog.
+namespace automodel.window
+
+const NAMED: u64 = 80                    // the most letters a scene or a group can have
+/// A name that is being typed: the scene's, or that of something in it, `at` its place there.
+struct Naming { at: Vec<str> = [], title: str = "Rename scene", text: str, wrong: str = "", ok: str = "Rename" }
+
+/// A button at the foot of a dialog, or what stands above it under `at`: Enter presses what the keyboard is on.
+fn in_dialog(at: str, key: str) -> ui.Id { ui.key("window").child("dialog").child("box").child("in").child("all").child(at).child(key) }
+fn name_id() -> ui.Id { auto.look.dialog_words("name") }
+fn Auto.raw_scene(t: Auto, id: str) -> std.json.Value { if automodel.find_by(automodel.rows(t.pack.raw,"scenes"),"id",id) is .Some(s) { s.to_owned() } else { .Null } }
+fn Auto.scene_called(t: Auto, name: str, but: str) -> bool { for s in automodel.rows(t.pack.raw,"scenes") { if automodel.string(s,"id") != but && small(automodel.string(s,"name")) == small(name) { return true } }; false }
+fn Auto.free_name(t: Auto, name: str) -> str { let n: u64 = 1; let out = name.clone(); while t.scene_called(out,"") { n += 1; out = "$name $n" }; out }
+fn Auto.no_group(mut k: auto.look.Look) { k.tell("This isn’t in a group.","",0) }
+
+fn Auto.name_scene(mut t: Auto, mut k: auto.look.Look) { if t.world.id == "" { return }; t.naming = .Some(Naming { text: t.world.name.clone() }); k.focus_on(name_id()) }
+fn Auto.name_group(mut t: Auto, mut k: auto.look.Look) {
+    let id = ""; for x in t.picked() { if x.group != "" { if id != "" && id != x.group { k.tell("These are in more than one group.","",0); return }; id = x.group.clone() } }
+    if id == "" { Auto.no_group(mut k); return }
+    for g in t.world.groups { if g.0 == id { t.naming = .Some(Naming { at: ["groups",id.clone(),"name"], title: "Rename group", text: g.1.clone() }) } }; k.focus_on(name_id())
+}
+/// The name is as it should be.
+fn Auto.give_name(mut t: Auto, mut k: auto.look.Look) {
+    let .Some(n) = t.naming.clone() else { return }; let s = n.text.trim(); if s == "" { return }
+    if s.len() > NAMED { t.naming = .Some(Naming { wrong: "That is too long.", ..n }); return }
+    if n.at.len() > 0 && t.name_given(mut k,n,s) { return }
+    if n.at.len() == 1 && n.at[0] == "pack" { t.naming = .None; k.let_go(); let q = automodel.object(); automodel.put(mut q,"name",automodel.text(s)); t.new_pack(q); return }
+    if n.at.len() > 0 && n.at[0] == "pack value" { t.naming = .None; k.let_go(); let at: Vec<str> = []; for i in 1..n.at.len() { at.push(n.at[i].clone()) }; t.change_pack("name",[(at,automodel.text(s))]); return }
+    if n.at.len() == 3 && n.at[0] == "shots" && t.shot_called(s,n.at[1]) { t.naming = .Some(Naming { wrong: "Another shot has this name.", ..n }); return }
+    if n.at.len() > 0 { t.naming = .None; k.let_go(); t.change_world("name",[(n.at.clone(),automodel.text(s))]); return }
+    // the pack's name stays in front, for whoever put it there
+    let was = automodel.string(t.raw_scene(t.world.id),"name"); let front = was[0..was.len()-t.world.name.len()].clone(); let whole = "$front$s"
+    if t.scene_called(whole,t.world.id) { t.naming = .Some(Naming { wrong: "Another scene has this name.", ..n }); return }
+    t.naming = .None; k.let_go(); t.change_world("name of the scene",[(["name"],automodel.text(whole))])
+}
+fn Auto.ask_name(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    let .Some(n) = t.naming else { return }
+    auto.look.dialog(mut v,k,n.title,NAME_STOP) { mut v =>
+        let w = auto.look.size.DIALOG-32.0; auto.look.field(mut v,k,"name",NAME,"Name",n.text,w)
+        if n.wrong != "" { let _ = auto.look.lines(mut v,"wrong",n.wrong,auto.look.type.BODY,auto.look.color.soft(),w,0) }
+        auto.look.dialog_foot(mut v,k,[("Cancel",auto.look.does(k,NAME_STOP)),(n.ok.clone(),auto.look.does(k,NAME_OK))])
+    }
+}
+fn Auto.copy_scene(mut t: Auto, mut k: auto.look.Look) {
+    if t.world.id == "" || !t.drop_ask(mut k) { return }
+    let name = t.free_name("${automodel.string(t.raw_scene(t.world.id),"name")} copy")
+    let i = automodel.object(); automodel.put(mut i,"pack",automodel.text(t.pack.id)); automodel.put(mut i,"name",automodel.text(name)); automodel.put(mut i,"from",automodel.text(t.world.id)); let a = t.call("scene_create",i); t.did("copy of ${t.world.name}",[a])
+}
+fn Auto.delete_scene(mut t: Auto, mut k: auto.look.Look) {
+    if t.world.id == "" || !t.drop_ask(mut k) { return }
+    let id = t.world.id.clone(); let name = t.world.name.clone(); let next = ""
+    for i in 0..t.pack.scenes.len() { if t.pack.scenes[i].id == id { if i+1 < t.pack.scenes.len() { next = t.pack.scenes[i+1].id.clone() } else if i > 0 { next = t.pack.scenes[i-1].id.clone() } } }
+    let l = automodel.list(); automodel.append(mut l,automodel.text(id)); let i = automodel.object(); automodel.put(mut i,"pack",automodel.text(t.pack.id)); automodel.put(mut i,"scenes",l)
+    let a = t.call("pack_remove",i); t.did("removal of the scene $name",[a])
+    if next != "" { let _ = t.open_scene(mut k,next) } else { t.stage.let_go(); t.stage.chosen.clear(); t.stage.set.items.clear(); t.world = World {}; t.last_scene = "" }
+    k.tell("Deleted the scene $name.","Undo",UNDO)
+}
+
+// ---- groups
+/// The groups that nothing is left in, once these are gone from them.
+fn Auto.left_empty(t: Auto, gone: Vec<Thing>) -> Vec<str> {
+    let ids = Set.new<str>(); for x in gone { let _ = ids.insert(x.id.clone()) }; let full = Set.new<str>(); for x in t.world.things { if x.group != "" && !ids.contains(x.id) { let _ = full.insert(x.group.clone()) } }
+    let l: Vec<str> = []; for g in t.world.groups { if !full.contains(g.0) { l.push(g.0.clone()) } }; l
+}
+fn Auto.group(mut t: Auto, mut k: auto.look.Look) {
+    let l = t.picked(); if l.len() < 2 { k.tell("Pick two or more first.","",0); return }
+    let n: u64 = 1; loop { let taken = false; for g in t.world.groups { if g.1 == "Group $n" { taken = true } }; if !taken { break }; n += 1 }
+    let id = t.next_id(); let g = automodel.object(); automodel.put(mut g,"id",automodel.text(id)); automodel.put(mut g,"name",automodel.text("Group $n"))
+    let out: Vec<(Vec<str>,std.json.Value)> = [(["groups",id.clone()],g)]; for x in l { out.push((["objects",x.id.clone(),"group"],automodel.text(id))) }
+    for q in t.left_empty(l) { out.push((["groups",q.clone()],.Null)) }
+    t.change_world("Group $n",out); k.tell("They are Group $n now.","Rename",RENAME_GROUP)
+}
+fn Auto.ungroup(mut t: Auto, mut k: auto.look.Look) {
+    let g = Set.new<str>(); for x in t.picked() { if x.group != "" { let _ = g.insert(x.group.clone()) } }; if g.len() == 0 { Auto.no_group(mut k); return }
+    let out: Vec<(Vec<str>,std.json.Value)> = []; for x in t.world.things { if g.contains(x.group) { out.push((["objects",x.id.clone(),"group"],.Null)) } }
+    for q in t.world.groups { if g.contains(q.0) { out.push((["groups",q.0.clone()],.Null)) } }
+    t.change_world("ungrouping",out); k.hush()
+}
+
+// ---- down on what is there
+/// How high the terrain or the floor is there.
+fn Auto.ground_at(t: Auto, x: f32, z: f32) -> f32 {
+    let y = if auto.stage.under(t.world.land,t.stage.meshes,auto.stage.Ray { from: auto.stage.v3(x,1000.0,z), dir: auto.stage.v3(0.0,-1.0,0.0) }) is .Some((_,h)) { h.at.y } else { t.world.low }
+    if y < 0.0 && y >= t.world.low-0.001 { 0.0 } else { y }        // the floor lies a little under the ground, so that nothing flickers
+}
+/// What is pulled down stops on the ground, or on the thing it was over, unless Alt is held. What was deeper before may stay so.
+fn Auto.hold_up(mut t: Auto) {
+    if t.stage.tool != .Move || t.stage.grip.slides || t.stage.grip.part&2 == 0 { return }
+    let l = t.stage.grip.which.clone(); let all: Vec<Vec<u64>> = if l.len() > 20 { [l.clone()] } else { l.map { i => [i] } }; let up: f32 = 0.0; if l.len() == 0 { return }
+    let sunk = t.stage.grip.now[13]-t.stage.grip.pivot[13]; if sunk >= 0.0 { return }
+    let mine = Set.new<u64>(); for i in l { let _ = mine.insert(i) }; for (i,_) in t.carried(l) { let _ = mine.insert(i) }
+    let rest: Vec<auto.stage.Item> = []; for i in 0..t.stage.set.items.len() { if !mine.contains(i) && t.world.on[i] != "" && !t.world.on[i].contains(" ") { rest.push(t.stage.set.items[i]) } }
+    for g in all {
+        let b = t.stage.box_of(g); let c = b.middle(); let was = b.lo.y-sunk; let y = t.ground_at(c.x,c.z)
+        if auto.stage.under(rest,t.stage.meshes,auto.stage.Ray { from: auto.stage.v3(c.x,was+0.01,c.z), dir: auto.stage.v3(0.0,-1.0,0.0) }) is .Some((_,h)) { y = std.num.max<f32>(y,h.at.y) }
+        up = std.num.max<f32>(up,std.num.min<f32>(y,was)-b.lo.y)
+    }
+    if up <= 0.0 { return }; for i in l { t.stage.set.items[i].place[13] += up }; t.stage.grip.now[13] += up; t.stage.changed()
+}
+/// Each of them comes to stand on what is under its middle: a thing, the terrain or the floor. One that is sunk comes up.
+fn Auto.set_down(mut t: Auto, mut k: auto.look.Look) {
+    let l = t.stage.can_move(); if l.len() == 0 { k.tell(if t.world.picked.len() > 0 { "This is locked." } else { "Pick something first." },"",0); return }
+    let mine = Set.new<u64>(); for i in l { let _ = mine.insert(i) }; for (i,_) in t.carried(l) { let _ = mine.insert(i) }
+    let rest: Vec<auto.stage.Item> = []; for i in 0..t.stage.set.items.len() { if !mine.contains(i) && t.world.on[i] != "" { rest.push(t.stage.set.items[i]) } }
+    // from the lowest up, so that what stood on another still does
+    let order = l.clone(); order.sort_by { a, b => if t.stage.box_of([a]).lo.y < t.stage.box_of([b]).lo.y { std.Ordering.Less } else if t.stage.box_of([a]).lo.y > t.stage.box_of([b]).lo.y { std.Ordering.Greater } else { std.Ordering.Equal } }
+    for i in order {
+        let b = t.stage.box_of([i]); let c = b.middle(); let down = auto.stage.v3(0.0,-1.0,0.0); let y = t.ground_at(c.x,c.z)
+        if auto.stage.under(rest,t.stage.meshes,auto.stage.Ray { from: auto.stage.v3(c.x,b.hi.y,c.z), dir: down }) is .Some((_,h)) { y = std.num.max<f32>(y,h.at.y) }
+        t.stage.set.items[i].place[13] += y-b.lo.y; rest.push(t.stage.set.items[i])
+    }
+    t.commit("setting down",l); if t.world.stale { t.stand() }; k.hush()
+}
+/// What hangs from these items of the stage.
+fn Auto.carried(t: Auto, l: Vec<u64>) -> Vec<(u64,str)> {
+    let now = Map.new<str,[f32; 16]>(); for i in l { now.insert(t.world.on[i].clone(),t.stage.set.items[i].place) }; let ids = Set.new<str>(); for (n,_) in t.followers(t.index(),now) { let _ = ids.insert(t.world.things[n].id.clone()) }
+    let out: Vec<(u64,str)> = []; for i in 0..t.world.on.len() { if ids.contains(t.world.on[i]) { out.push((i,t.world.on[i].clone())) } }; out
+}
+/// With perspective or without, and what is looked at stays as large.
+fn Auto.flatten(mut t: Auto) {
+    let c = t.stage.cam; let half = std.f32.tan(t.stage.fov*std.f32.PI/360.0); let d = c.eye.minus(c.at)
+    if t.stage.tall > 0.0 { t.stage.cam = auto.stage.Camera { eye: c.at.plus(d.unit().times(t.stage.tall*0.5/half)), at: c.at }; t.stage.tall = 0.0 } else { t.stage.tall = 2.0*d.len()*half }
+    let to = t.stage.cam; t.stage.look_from(to); t.stage.changed()
+}

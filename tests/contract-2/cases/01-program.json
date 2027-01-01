@@ -31,7 +31,7 @@
     "steps": [
       {
         "run": ["help"],
-        "text": "re:catkit"
+        "text": "re:automodel"
       },
       {
         "run": ["model"],
@@ -52,7 +52,7 @@
     "steps": [
       {
         "run": ["guide"],
-        "text": "re:catkit"
+        "text": "re:automodel"
       },
       {
         "run": ["guide", "kits"],
@@ -68,7 +68,7 @@
           "commands": {
             "$has": [
               {
-                "command": "catkit model build"
+                "command": "automodel model build"
               }
             ]
           }
@@ -114,7 +114,7 @@
           "checks": {
             "$has": [
               {
-                "name": "CatKit"
+                "name": "Automodel"
               },
               {
                 "name": "Library"
@@ -151,7 +151,7 @@
         "run": ["setup", "codex"],
         "out": {
           "file": "~/.codex/config.toml",
-          "add": "re:mcp_servers.catkit"
+          "add": "re:mcp_servers.automodel"
         }
       },
       {

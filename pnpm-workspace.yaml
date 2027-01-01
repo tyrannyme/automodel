@@ -1,15 +1,1 @@
-publicHoistPattern:
-  - "*electron*"
-  - "@electron-forge/*"
-allowBuilds:
-  electron: true
-  electron-winstaller: false
-  esbuild: true
-  sharp: false
-
-overrides:
-  "@electron/rebuild": "4.2.0"
 savePrefix: ""
-patchedDependencies:
-  app-builder-lib@26.18.0: patches/app-builder-lib@26.18.0.patch
-  three-gpu-pathtracer@0.0.27: patches/three-gpu-pathtracer@0.0.27.patch

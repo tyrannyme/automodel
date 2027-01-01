@@ -1,6 +1,6 @@
 # Barrel: one profiled shell, color where it only changes color
 
-A small prop built in CatKit in two revisions, as a model for minimal props. Measured export: 196 triangles, 380 glTF position
+A small prop built in Automodel in two versions, as a model for minimal props. Measured export: 196 triangles, 380 glTF position
 entries, one palette material. Bounds 0.88 × 0.92 × 1.30 m, standing on Z=0.
 
 Recognition comes from the bulged profile and two dark hoops. Both live in one
@@ -9,7 +9,7 @@ each hoop so its band has its own faces. The hoops are palette faces, not extra
 objects, because at game distance they only change color, not contour. There
 are no staves, nails or lid planks; the Oak ramp and flat facets carry the wood.
 
-The first revision read as a barrel but the hoops were blurred into wide gray
+The first version read as a barrel but the hoops were blurred into wide gray
 zones. The one refinement added two narrow rings per hoop and reassigned only
 those faces. It did not rebuild the design or add detail elsewhere.
 

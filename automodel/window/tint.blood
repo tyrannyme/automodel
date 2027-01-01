@@ -1,0 +1,139 @@
+// The colours of the pack: which palette is in use, and the box in the style's place where one of them is mixed. What is
+// mixed shows at once in the strip and on the models in the middle. It goes to the pack when it is done, as one step.
+namespace automodel.window
+
+const F_TINT: u32 = 536; const F_HEX: u32 = 537; const MIX: u32 = 538; const TONE: u32 = 539; const COLOR_DONE: u32 = 540; const COLOR_CANCEL: u32 = 541
+const EDIT_COLOR: u32 = 556
+const FIRST_COLOR: str = "#8ea3a9"
+const TONES: [str; 3] = ["shadow","color","highlight"]
+
+/// The colour that is being mixed. `n` is its place in the palette, `tone` which of its three is in the box, and `first` how
+/// the box opened, unless the person chose that colour too.
+struct Tint { palette: str, n: u64, fresh: bool, was: str = "", color: std.json.Value, first: std.json.Value = .Null, tone: u64 = 1, hex: str = "" }
+
+fn tint_box() -> ui.Id { page_board().child("style").child("col") }
+fn tint_name() -> ui.Id { tint_box().child("naming").child("name").child("words") }
+fn tint_hex() -> ui.Id { tint_box().child("naming").child("hex").child("words") }
+
+// ---- the palette in use
+fn Auto.palette_on(t: Auto) -> str { let l = automodel.rows(t.pack.raw,"palettes"); for p in l { if automodel.string(p,"id") == t.page.palette { return t.page.palette.clone() } }; if l.len() > 0 { automodel.string(l[0],"id") } else { "" } }
+/// Its name, without the pack's in front.
+fn Auto.palette_name(t: Auto) -> str { let s = automodel.string(t.raw_in("palettes",t.palette_on()),"name"); for x in [" — "," – "," - ",": "] { let q = "${t.pack.name}$x"; if s.starts_with(q) && s.len() > q.len() { return s[q.len()..s.len()].clone() } }; s }
+/// The colours as they are in the pack.
+fn Auto.kept_colors(t: Auto, id: str) -> Vec<std.json.Value> { let l: Vec<std.json.Value> = []; for c in automodel.rows(t.raw_in("palettes",id),"colors") { l.push(c.clone()) }; l }
+/// The colours as they show, with the one that is being mixed.
+fn Auto.colors_now(t: Auto) -> Vec<std.json.Value> {
+    let id = t.palette_on(); let l = t.kept_colors(id); let .Some(q) = t.page.tint else { return l }; if q.palette != id { return l }
+    if q.n < l.len() { l[q.n] = q.color.clone() } else { l.push(q.color.clone()) }; l
+}
+/// A colour, its shade and its light.
+fn tones_of(c: std.json.Value) -> (u32,u32,u32) { let base = auto.look.rgb(automodel.string(c,"color")) ?? 0x808080; (base,auto.look.rgb(automodel.string(c,"shadow")) ?? darker(base),auto.look.rgb(automodel.string(c,"highlight")) ?? lighter(base)) }
+fn tone_in(c: std.json.Value, n: u64) -> u32 { let (base,shade,light) = tones_of(c); [shade,base,light][n] }
+fn mixed(c: u32, to: u32, by: u32) -> u32 { let o: u32 = 0; for s in [0u32,8,16] { let a = c >> s & 255; let b = to >> s & 255; o = o | (a*(100-by)+b*by+50)/100 << s }; o }
+fn darker(c: u32) -> u32 { mixed(c,0,34) }
+fn lighter(c: u32) -> u32 { mixed(c,0xffffff,36) }
+
+// ---- mixing
+fn Auto.tint_open(mut t: Auto, mut k: auto.look.Look, n: u64) {
+    if t.page.tint is .Some(q) { if q.n == n { return } }; if t.page.part != .All { t.turn_to_part(mut k,.All,"") }; t.tint_keep(mut k,false); let l = t.kept_colors(t.palette_on()); if n > l.len() || n >= MOST_COLORS { return }; let fresh = n == l.len()
+    let chosen = fresh && t.page.ramp is .Some(_); let c = if fresh { let o = automodel.object(); automodel.put(mut o,"name",automodel.text("")); automodel.put(mut o,"color",automodel.text(if t.page.ramp is .Some(q) { auto.look.hexed(q) } else { FIRST_COLOR })); o } else { l[n].clone() }
+    if k.is_writing() { k.let_go() }; k.hush(); k.painting = .None; t.page.ramp = .None; t.page.tint = .Some(Tint { palette: t.palette_on(), n, fresh, was: if fresh { "" } else { automodel.string(c,"name") }, color: c.clone(), first: if chosen { .Null } else { c.clone() } }); t.dirty = true
+    k.focus_on(tint_name()); k.scroll_to(page_list(),0.0)
+}
+fn Auto.tint_set(mut t: Auto, c: u32) { if t.page.tint.clone() is .Some(q) { automodel.put(mut q.color,TONES[q.tone],automodel.text(auto.look.hexed(c))); t.page.tint = .Some(q); t.dirty = true } }
+/// What was mixed goes to the pack. `asked`: with the button, or Enter; then a name that is taken is asked about.
+/// A box that nobody touched is left as with Cancel.
+fn Auto.tint_keep(mut t: Auto, mut k: auto.look.Look, asked: bool) {
+    let .Some(q) = t.page.tint.clone() else { return }; if q.color == q.first && !(asked && q.fresh) { t.tint_cancel(mut k); return }; let l = t.kept_colors(q.palette); let c = q.color.clone(); let hex = std.text.ascii_upper_str(automodel.string(c,"color")); let name = automodel.string(c,"name").trim().clone(); if name == "" { name = hex.clone() }
+    let taken = Set.new<str>(); for i in 0..l.len() { if i != q.n { let _ = taken.insert(small(automodel.string(l[i],"name"))) } }
+    if taken.contains(small(name)) { if asked { k.tell("Another colour here is called “$name”.","",0); k.focus_on(tint_name()); return }; let i: u64 = 2; while taken.contains(small("$name $i")) { i += 1 }; name = "$name $i" }
+    automodel.put(mut c,"name",automodel.text(name)); t.page.tint = .None; k.painting = .None; k.let_go(); t.dirty = true
+    if !q.fresh && q.n < l.len() { if l[q.n] == c { return }; let paint = l[q.n].clone(); let other = tones_of(paint).0 != tones_of(c).0 || tones_of(paint).1 != tones_of(c).1 || tones_of(paint).2 != tones_of(c).2; l[q.n] = c.clone(); t.renamed(paint,c,q.palette); t.set_colors(q.palette,l,if other { "colour $name" } else { "name of a colour" }); if other { t.say_uses(mut k,name) } }
+    else if q.palette == "" { let i = automodel.object(); automodel.put(mut i,"pack",automodel.text(t.pack.id)); automodel.put(mut i,"name",automodel.text(t.pack.name)); let o = automodel.list(); automodel.append(mut o,c); automodel.put(mut i,"colors",o); let a = t.call("palette_save",i); t.did("first colour",[a]) }
+    else { l.push(c); t.set_colors(q.palette,l,"colour $name") }
+}
+fn Auto.tint_cancel(mut t: Auto, mut k: auto.look.Look) { t.page.tint = .None; k.painting = .None; k.let_go(); t.dirty = true }
+fn Auto.set_colors(mut t: Auto, id: str, l: Vec<std.json.Value>, what: str) { let o = automodel.list(); for c in l { automodel.append(mut o,c.clone()) }; t.change_pack(what,[(["palettes",id.clone(),"colors"],o)]) }
+/// The colour the right button is on goes, and the palette with its last one.
+fn Auto.drop_color(mut t: Auto, mut k: auto.look.Look) {
+    let n = if t.page.tint is .Some(q) { q.n } else { t.page.near_color }; let own = t.page.tint is .Some(_); if own { t.tint_cancel(mut k) }; let id = t.palette_on(); let l = t.kept_colors(id); if n >= l.len() { return }
+    let name = automodel.string(l[n],"name"); let kept: Vec<std.json.Value> = []; for i in 0..l.len() { if i != n { kept.push(l[i].clone()) } }; if kept.len() == 0 { let l = automodel.list(); automodel.append(mut l,automodel.text(id)); let i = automodel.object(); automodel.put(mut i,"pack",automodel.text(t.pack.id)); automodel.put(mut i,"palettes",l); let a = t.call("pack_remove",i); t.did("removal of $name",[a]) } else { t.set_colors(id,kept,"removal of $name") }; k.tell("Removed “$name”.","Undo",UNDO)
+}
+fn Auto.on_tint(mut t: Auto, mut k: auto.look.Look, d: auto.look.Do) -> bool {
+    match d {
+        .Touch { id, touch } => {
+            if id == RAMP { let was = t.page.ramp; t.page.ramp = if touch.hand is .Leave || touch.w < 2.0 { .None } else { .Some(ramp_at(touch.x/touch.w,touch.y/std.num.max<f32>(1.0,touch.h))) }; let _ = was; return true }
+            if id != MIX { return false }; return true
+        }
+        .Write { id, text } => {
+            let .Some(q) = t.page.tint.clone() else { return id == F_TINT || id == F_HEX || id == MIX }
+            if id == F_TINT { automodel.put(mut q.color,"name",automodel.text(short(text,60))); t.page.tint = .Some(q); t.dirty = true; return true }
+            if id == F_HEX { q.hex = short(text,9); if auto.look.rgb(text) is .Some(c) { if text.trim().len() >= 6 { t.page.tint = .Some(q); t.tint_set(c); return true } }; t.page.tint = .Some(q); return true }
+            if id == MIX { let c = auto.look.rgb(text) ?? return true; q.hex = ""; t.page.tint = .Some(q); t.tint_set(c); return true }
+            false
+        }
+        .Enter { id } => if id == F_TINT || id == F_HEX { t.tint_keep(mut k,true); true } else { false }
+        _ => false
+    }
+}
+fn Auto.tint_run(mut t: Auto, mut k: auto.look.Look, id: u32) -> bool {
+    match id {
+        COLOR_DONE => t.tint_keep(mut k,true)
+        COLOR_CANCEL => t.tint_cancel(mut k)
+        ADD_COLOR => { t.tint_keep(mut k,false); t.tint_open(mut k,t.kept_colors(t.palette_on()).len()) }
+        EDIT_COLOR => t.tint_open(mut k,t.page.near_color)
+        DROP_COLOR => t.drop_color(mut k)
+        VIEW_BACK => t.view_back()
+        ASK_DYE => t.ask_dye(mut k)
+        _ => return false
+    }
+    true
+}
+fn Auto.tint_tone(mut t: Auto, n: u64) { if t.page.tint.clone() is .Some(q) { q.tone = std.num.min<u64>(2,n); q.hex = ""; t.page.tint = .Some(q) } }
+
+// ---- drawing it
+/// How high the box is where a colour is mixed.
+fn mix_tall(b: Board) -> f32 { let (gap,field,hue,tone) = mix_parts(b); std.f32.floor(b.style.h-b.z.head-b.z.after-field-hue-tone-gap*3.0) }
+fn mix_parts(b: Board) -> (f32,f32,f32,f32) { let vh = (b.h+auto.look.size.BAR)/100.0; (std.f32.round(std.f32.clamp(vh*1.6,9.0,16.0)),if b.z.small { 27.0 } else { 34.0 },if b.z.small { 12.0 } else { 16.0 },std.f32.round(std.f32.clamp(vh*5.0,32.0,54.0))) }
+fn Auto.tint_shown(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, b: Board, q: Tint) {
+    let z = b.z; let w = b.style.w; let (gap,field,hue,tone) = mix_parts(b); let high = mix_tall(b); let side = ui.Insets { left: 4.0 }; let now = tone_in(q.color,q.tone)
+    v.col("col",ui.Box { w: .Fixed(w+4.0), h: .Fixed(b.style.h) }) { mut v =>
+        v.row("top",ui.Box { h: .Hug, pad: side }) { mut v => auto.look.heading(mut v,k,"head",if q.fresh { "Add colour" } else { "Edit colour" },"",w,.None) { mut v =>
+            auto.look.link(mut v,k,"not","Cancel",letter(16,if z.small { 11.0 } else { 13.0 },18.0),auto.look.does_as(k,COLOR_CANCEL,""),plain(0xcccccc),24.0,false); v.spacer("g",.Fixed(if z.small { 7.0 } else { 15.0 }),.Fixed(1.0)); auto.look.page_button(mut v,k,"ok",if q.fresh { "Add" } else { "Done" },true,auto.look.does_as(k,COLOR_DONE,""))
+        } }
+        v.spacer("g0",.Fixed(1.0),.Fixed(z.after))
+        v.row("naming",ui.Box { h: .Fixed(field), gap: 8.0, pad: side }) { mut v =>
+            let hw: f32 = if z.small { 70.0 } else { 92.0 }; let inside: f32 = if z.small { 6.0 } else { 10.0 }; let T = letter(17,if z.small { 12.0 } else { 15.0 },20.0); let H = letter(16,if z.small { 12.0 } else { 14.0 },20.0)
+            boxed(mut v,k,"name",F_TINT,"Colour name",automodel.string(q.color,"name"),w-hw-8.0,field,inside,T)
+            let hex = std.text.ascii_upper_str(auto.look.hexed(now)); let write = v.scope_id().child("hex").child("words"); let s = if q.hex != "" && k.has_focus(write) { q.hex.clone() } else { hex }; boxed(mut v,k,"hex",F_HEX,"#",s,hw,field,std.num.max<f32>(4.0,std.f32.round((hw-wide_of(mut v,s,H))*0.5)-1.0),H)
+        }
+        v.spacer("g1",.Fixed(1.0),.Fixed(gap))
+        v.row("mixer",ui.Box { h: .Hug, pad: side }) { mut v => auto.look.mixer(mut v,k,"mix",MIX,now,w,high,hue,gap) }
+        v.spacer("g3",.Fixed(1.0),.Fixed(gap))
+        v.row("tones",ui.Box { h: .Fixed(tone), gap: 6.0, pad: side }) { mut v => let one = (w-12.0)/3.0; for i in 0..3u64 {
+            let c = tone_in(q.color,i); let from = std.f32.round((one+6.0)*i.to_f32()); let wide = std.f32.round((one+6.0)*(i+1).to_f32())-6.0-from; let T = letter(17,if z.small { 11.0 } else { 13.0 },18.0)
+            auto.look.press(mut v,k,"t$i",ui.Box { w: .Fixed(wide), h: .Fixed(tone) },auto.look.Face { ground: .Some(plain(c)), over: .Some(plain(c)), radii: auto.look.round(auto.look.corner.TOOL), ring: 1.5 },auto.look.Does { what: .Nth { id: TONE, n: i } }) { mut v => v.col("in",ui.Box { w: .Fixed(wide), h: .Fixed(tone), align: .Center, justify: .Center }) { mut v => if q.tone == i { ring_round(mut v,wide,tone) }; auto.look.words(mut v,"t",["Shade","Base","Light"][i],T,auto.look.ink_on(c)) } }
+        } }
+    }
+}
+/// A field with a line round it.
+fn boxed(mut v: ui.View<auto.look.Do>, k: auto.look.Look, key: str, id: u32, hint: str, text: str, w: f32, h: f32, side: f32, t: auto.look.type.Type) {
+    let me = v.scope_id().child(key).child("words"); let st = v.style(ui.Style { bg: .Some(plain(0x19191a)), radius: auto.look.corner.TOOL, border_w: 1.0, border: .Some(if k.has_focus(me) { plain(0xf1f1f2) } else { veiled(0.125) }) })
+    v.row(key,ui.Box { w: .Fixed(w), h: .Fixed(h), align: .Center, style: st, pad: ui.Insets { left: side } }) { mut v => auto.look.typed(mut v,k,"words",id,hint,text,w-side-3.0,h-2.0,t,|move s| auto.look.Do.Write { id, text: s }) }
+}
+
+// ---- the pictures it needs
+const RAMP_OF: [u32; 10] = [0x885c58,0xa67956,0xab9559,0x95a366,0x6e9771,0x558d8b,0x527699,0x666198,0x915984,0x885c58]
+fn ramp_x(x: f32) -> u32 { let q = std.f32.clamp(x,0.0,1.0)*9.0; let i = std.num.min<u64>(8,q.to_u64()); mixed(RAMP_OF[i],RAMP_OF[i+1],std.f32.round((q-i.to_f32())*100.0).to_u32()) }
+/// The colour at a spot of the ramp: lighter towards the top, darker towards the foot.
+fn ramp_at(x: f32, y: f32) -> u32 { let c = ramp_x(x); let y = std.f32.clamp(y,0.0,1.0); if y < 0.5 { mixed(c,0xffffff,std.f32.round((0.5-y)*26.0).to_u32()) } else { mixed(c,0,std.f32.round((y-0.5)*52.0).to_u32()) } }
+fn put_dot(mut px: Vec<u8>, at: u64, c: u32) { px[at] = (c >> 16u32 & 255u32).to_u8(); px[at+1] = (c >> 8u32 & 255u32).to_u8(); px[at+2] = (c & 255u32).to_u8(); px[at+3] = 255 }
+fn ramp_picture(w: u64, h: u64) -> Vec<u8> {
+    let px = Vec.filled(w*h*4,255u8); for x in 0..w { let c = ramp_x((x.to_f32()+0.5)/w.to_f32()); for y in 0..h { let q = (y.to_f32()+0.5)/h.to_f32(); let up = 0.133*std.num.max<f32>(0.0,1.0-q/0.52); let down = 0.267*std.num.max<f32>(0.0,(q-0.52)/0.48); let d = if up > 0.0 { mixed(c,0xffffff,std.f32.round(up*100.0).to_u32()) } else { mixed(c,0,std.f32.round(down*100.0).to_u32()) }; put_dot(mut px,(y*w+x)*4,d) } }; px
+}
+/// The light behind the models, the way it falls off to the page's ground. In dots of a page `w` by `h`.
+fn glow_at(x: f32, y: f32, w: f32, h: f32) -> [f32; 3] {
+    let dx = (x-0.49*w)/(0.36*w); let dy = (y-0.25*h)/(0.46*h); let d = std.f32.sqrt(dx*dx+dy*dy); let g: [f32; 3] = [33.0,33.0,35.0]; if d >= 1.0 { return g }
+    if d < 0.58 { let q = d/0.58; [57.0+(41.0-57.0)*q,56.0+(41.0-56.0)*q,57.0+(43.0-57.0)*q] } else { let q = (d-0.58)/0.42; [41.0+(g[0]-41.0)*q,41.0+(g[1]-41.0)*q,43.0+(g[2]-43.0)*q] }
+}
+fn glow_picture(w: u64, h: u64) -> Vec<u8> { let px = Vec.filled(w*h*4,255u8); for y in 0..h { for x in 0..w { let c = glow_at(x.to_f32()+0.5,y.to_f32()+0.5,w.to_f32(),h.to_f32()); let a = (y*w+x)*4; for i in 0..3u64 { px[a+i] = (c[i]+0.5).to_u8() } } }; px }

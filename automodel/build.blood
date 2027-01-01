@@ -1,0 +1,50 @@
+namespace automodel
+
+struct Built {
+    header: std.json.Value
+    size: u64
+    bytes: Vec<u8>
+}
+
+fn run_script(helper: str, job: std.json.Value, seconds: u64 = 180) -> Built needs { std.sys.Process,std.sys.Clock } fails { Problem } {
+    decode_build(helper_reply(helper,job,seconds)?)?
+}
+
+fn helper_hint() -> str {
+    if std.os.windows() { "Check small.exe beside the command." } else { "Check that /usr/bin/prlimit (util-linux) and small are installed and executable." }
+}
+
+fn start_helper(helper: str,job: std.json.Value,seconds: u64) -> std.sys.IoChild needs { std.sys.Process } fails { Problem } {
+    try { auto.models.start_with_timeout(helper,job.encode(),seconds)? } catch {
+        auto.models.Failure.Start => fail Problem { code:"missing",message:"Cannot start the model helper. ${helper_hint()}" }
+        auto.models.Failure.Limit => fail failed("Model helper size limit exceeded")
+        _ => fail failed("Model helper stopped before returning a model. ${helper_hint()}")
+    }
+}
+
+fn check_helper_exit(status: std.sys.Exit) fails { Problem } {
+    if status is .Code { code:0 } { return }
+    // The helper can reach its own deadline before the engine polls it.
+    // Linux uses SIGALRM and the Windows watchdog exits with 124.
+    if (std.os.linux() && status is .Signal { number:14 }) || (std.os.windows() && status is .Code { code:124 }) {
+        fail Problem { code:"script_timeout",message:"Script took too long" }
+    }
+    fail failed("Model helper failed. ${helper_hint()}")
+}
+
+fn helper_reply(helper: str,job: std.json.Value,seconds: u64) -> auto.models.Reply needs { std.sys.Process,std.sys.Clock } fails { Problem } {
+    let child=start_helper(helper,job,seconds)?
+    let (bytes,status)=receive_child(move child,"Model helper",134217728,seconds+2)?
+    check_helper_exit(status)?
+    auto.models.unpack(bytes) ?? fail failed("Cannot read model helper output")
+}
+
+fn decode_build(move reply: auto.models.Reply) -> Built fails { Problem } {
+    let header = parsed(reply.header)?
+    if header.get_view("wrong").is_some() { fail Problem { code: "failed", message: string(header, "wrong", reply.header) } }
+    let size = field(header, "size").as_u64() ?? std.u64.MAX
+    if size > reply.payload.len() || (size > 0 && (size < 12 || !std.bytes.starts_with(reply.payload, "glTF"))) {
+        fail damaged("model helper output")
+    }
+    Built { header, size, bytes: move reply.payload }
+}

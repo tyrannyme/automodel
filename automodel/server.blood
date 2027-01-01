@@ -1,0 +1,181 @@
+namespace automodel
+
+// A connection belongs to one client. Each line holds a request or reply.
+// The caller retains the socket for its lifetime, including between MCP calls.
+linear struct Peer {
+    socket: std.os.Fd
+    pending: std.bytes.Bytes
+    pending_request: bool = false
+    deferred: std.json.Value = .Null
+    awaiting: str = ""
+    authenticated: bool = false
+    session: bool = false
+    since: u64
+}
+
+fn close_peer(move peer: Peer) needs { std.sys.Net } {
+    let Peer { socket, .. } = move peer
+    std.sys.Net.close_quiet(move socket)
+}
+
+fn engine_status(root: str, clients: u64,version: str) -> std.json.Value needs { std.sys.Process } {
+    let result = object()
+    put(mut result,"running",.Bool(true))
+    put(mut result,"library",text(root))
+    put(mut result,"version",text(version))
+    put(mut result,"pid",num(std.sys.Process.pid().to_u64()))
+    put(mut result,"callers",num(clients))
+    result
+}
+
+fn receive(mut peer: Peer,token: str,busy: bool,queue: Vec<std.json.Value>) -> Option<std.json.Value> needs { std.sys.Net,std.sys.Clock } {
+    if !peer.authenticated && std.sys.Clock.now()-peer.since > 2000000000 { return .None }
+    if !peer.pending_request {
+        let got = try { std.sys.Net.recv(peer.socket,mut peer.pending)? } catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => return .Some(.Null)
+            _ => return .None
+        }
+        if got == 0 || peer.pending.len() > 16777216 { return .None }
+    } else if busy { return .Some(.Null) }
+    let end = std.bytes.find_byte(peer.pending,0,peer.pending.len(),'\n')
+    if end == peer.pending.len() { return .Some(.Null) }
+    let req = std.json.Value.parse_bytes(peer.pending.view_range(0,end)) ?? .Null
+    if string(req,"token") != token { return .None }
+    peer.authenticated = true
+    let name = string(req,"name")
+    if busy && name!="status" && name!="stop" {
+        let id=string(field(req,"input"),"job")
+        if !(name=="job_cancel" || name=="job_show" || name=="job_wait") || find_by(queue,"id",id).is_none() {
+            peer.pending_request=true
+            return .Some(.Null)
+        }
+    }
+    peer.pending_request=false
+    peer.pending.consume(end+1)
+    .Some(move req)
+}
+
+fn control(root: str,version: str,mut queue: Vec<std.json.Value>,req: std.json.Value,clients: u64,mut stop: bool) -> std.json.Value needs { std.sys.Process,std.sys.Fs,std.sys.Clock } {
+    let name=string(req,"name")
+    if name == "status" {
+            let status = engine_status(root,clients,version)
+            let jobs = object()
+            let latest = list()
+            for j in queue { if latest.len()<10 { append(mut latest,job_summary(j)) } }
+            put(mut jobs,"running",num(queue.len()))
+            put(mut jobs,"latest",move latest)
+            put(mut status,"jobs",move jobs)
+            status
+        }
+        else if name == "stop" && !queue.is_empty() && !yes(field(req,"input"),"force") {
+            error_result(Problem { code:"busy",message:"Jobs are still running" })
+        }
+        else if name == "stop" { stop = true; parsed(r#"{"stopped":true}"#) ?? .Null }
+        else {
+            try { queued_reply(mut queue,root,name,field(req,"input"))? }
+            catch { Problem { code,message,next,details } => error_result(Problem { code,message,next,details }) }
+        }
+}
+
+fn respond(peer: Peer,reply: std.json.Value) -> bool needs { std.sys.Net } {
+    try {
+        std.sys.Net.set_nonblocking(peer.socket,false)?
+        std.sys.Net.send(peer.socket,"$reply\n")?
+        std.sys.Net.set_nonblocking(peer.socket,true)?
+        true
+    } catch { _ => false }
+}
+
+fn listen(mut engine: Engine, foreground: bool) needs { Host } fails { std.sys.IoError, Problem } {
+    let socket = std.sys.Net.listen(std.sys.SocketAddr.localhost(0),std.sys.ListenOptions { reuse_addr: false })?
+    defer std.sys.Net.close_quiet(move socket)
+    std.sys.Net.set_nonblocking(socket,true)?
+    let port = std.sys.Net.local_port(socket)?
+    let token = hash(new_id()?)
+    let discovery = engine_status(engine.library,0,engine.version)
+    put(mut discovery,"build",num(build_time(command_file())))
+    put(mut discovery,"token",text(token))
+    put(mut discovery,"port",num(port.to_u64()))
+    let path = "${engine.library}/engine.json"
+    save_json(path,discovery)?
+    defer { std.sys.Fs.remove(path) ?? () }
+    let workers = Vec.new_linear<Worker>()
+    defer { Vec.drain_with(move workers) { move w => abort_worker(move w) } }
+    let packs=Vec.new_linear<PackTask>()
+    defer { Vec.drain_with(move packs) { move p => stop_pack_task(move p) } }
+    let imports=Vec.new_linear<PackTask>()
+    defer { Vec.drain_with(move imports) { move task => stop_pack_task(move task) } }
+    engine.shared = true
+    let clients = Vec.new_linear<Peer>()
+    let stop = false
+    let started = std.sys.Clock.now()
+    let seen = false
+    while !stop {
+        if !engine.queue.is_empty() && !has(engine.queue[0],"finishedAt") && is_pack_task(engine.queue[0]) {
+            try {
+                step_script_beside_pack(mut engine,mut workers)?
+                step_pack(mut engine,mut packs)?
+            } catch { Problem { .. } => stop=true }
+        } else if !engine.queue.is_empty() && !has(engine.queue[0],"finishedAt") && !is_script_job(engine.queue[0]) {
+            let current=engine.queue[0].clone()
+            put(mut current,"startedAt",text(now()))
+            put(mut current,"state",text("running"))
+            drop_key(mut current,"ahead")
+            if (try job_record(engine.library,current)).is_err() { break }
+            engine.queue[0]=current.clone()
+            let library=engine.library.clone()
+            let version=engine.version.clone()
+            let queue=engine.queue.clone()
+            let done=std.sync.Atomic.new(false)
+            let box=std.sync.Channel.new<Vec<Peer>>(1)
+            match box.try_send(move clients) {
+                .Ok(_) => {}
+                .Err(.Full {item}) | .Err(.Closed {item}) => close_clients(move item)
+            }
+            let result=scope {
+                let cancel=std.tasks.scope_token()
+                scope {
+                    let task=fork { watch_job(socket,box.recv() ?? Vec.new_linear<Peer>(),library,version,token,queue,done,cancel) }
+                    let value=try { call_engine(mut engine,string(current,"operation").replace(" ","_"),field(current,"input"),string(current,"owner"),yes(current,"mcp"))? }
+                        catch { Problem { code,message,next,details } => error_result(Problem { code,message,next,details }) }
+                    done.store(true,.Release)
+                    let Watch { peers,jobs,stopping }=std.tasks.Task.join_ok(move task)
+                    clients=move peers
+                    engine.queue=move jobs
+                    stop=stopping
+                    value
+                }
+            }
+            std.sync.Channel.close_drain(move box) { move v => close_clients(move v) }
+            engine.index=.None
+            if stop { terminate_job(mut current,"cancelled"); let _=try job_record(engine.library,current); break }
+            if !has(engine.queue[0],"finishedAt") {
+                let state=if has(result,"error") { "failed" } else { "done" }
+                end_job(mut current,state,move result)
+                if (try job_record(engine.library,current)).is_err() { break }
+                engine.queue[0]=move current
+            }
+        } else {
+            try { step_job(mut engine,mut workers)? } catch { Problem { .. } => stop=true }
+        }
+        clients=pump(socket,move clients,mut engine,token,mut stop,mut seen)
+        if clients.len_linear()==0 && engine.queue.is_empty() && !foreground && (seen || std.sys.Clock.now()-started > 3000000000) { break }
+        if !stop && seen && clients.len_linear()>0 && !engine.coming.plan.is_null() {
+            try { advance_import(mut engine,mut imports)? }
+            catch { Problem { message,.. } => pause_import(mut engine,message) }
+        }
+        if !stop { std.sys.Clock.sleep(std.time.millis(1)) }
+    }
+    Vec.drain_with(move clients) { move peer => close_peer(move peer) }
+}
+
+fn server(root: str,home: str,foreground: bool) needs { Host } fails { Problem } {
+    let _ = check_library(root)?
+    let fd = acquire(root,false)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let engine = start_engine(root,home)?
+    try { listen(mut engine,foreground)? } catch {
+        std.sys.IoError { kind, .. } => fail io_failure(root,kind)
+        _ => ?
+    }
+}

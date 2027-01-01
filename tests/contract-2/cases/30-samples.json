@@ -1,0 +1,72 @@
+[
+  {
+    "name": "samples to try things with",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": ["model", "import", "--sample", "lantern", "--folder", "Town"],
+        "out": {
+          "items": [
+            {
+              "sample": "lantern",
+              "file": "<none>",
+              "id": "<id>",
+              "name": "Street lantern",
+              "version": { "number": 1 },
+              "triangles": 158
+            }
+          ]
+        },
+        "save": { "lantern": "items.0.id" }
+      },
+      {
+        "run": [
+          "model",
+          "import",
+          "--sample",
+          "tree",
+          "--sample",
+          "cart",
+          "--sample",
+          "rock-large"
+        ],
+        "out": {
+          "items": [
+            { "sample": "tree", "name": "Round tree" },
+            { "sample": "cart", "name": "Market cart" },
+            { "sample": "rock-large", "name": "Large rock" }
+          ]
+        }
+      },
+      {
+        "run": ["model", "show", "Street lantern"],
+        "out": {
+          "items": [
+            {
+              "id": "${lantern}",
+              "status": "ready",
+              "tags": ["prop"],
+              "folder": "Town",
+              "provenance": {
+                "author": "Kenney",
+                "license": "CC0-1.0",
+                "sourceUrl": "https://kenney.nl/assets/fantasy-town-kit"
+              },
+              "reviews": "<any>"
+            }
+          ]
+        }
+      },
+      {
+        "run": ["model", "list"],
+        "out": { "total": 4, "items": { "$has": [{ "name": "Large rock", "status": "ready" }] } }
+      },
+      { "run": ["model", "import", "--sample", "castle"], "error": "bad_input" },
+      { "run": ["model", "import", "--sample", "tree", "--name", "Oak"], "error": "bad_input" },
+      { "run": ["model", "import", "tree.glb", "--sample", "tree"], "error": "bad_input" },
+      { "run": ["model", "import"], "error": "bad_input" },
+      { "run": ["model", "list"], "out": { "total": 4 } }
+    ]
+  }
+]

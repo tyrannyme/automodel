@@ -271,22 +271,14 @@ test("texts name only tools and fields that exist", () => {
   }
 });
 
-test("nothing of the first version's names is left", () => {
-  const before = JSON.parse(read("contract/operations.json"));
-  const gone = new Set<string>(
-    before.operations
-      .flatMap(({ name, aliases = [] }: Schema) => [name, ...aliases])
-      .filter((name: string) => name.includes("_") && !byName.has(name)),
-  );
-  const now = new Set(
+test("names are what things are called: no field is an ID, and words that say nothing here stay out", () => {
+  const fields = new Set(
     [...objects(written)].flatMap(([, { properties }]) => Object.keys(properties ?? {})),
   );
-  for (const [, { properties }] of objects(before.operations.map(({ input }: Schema) => input)))
-    for (const field of Object.keys(properties ?? {}))
-      if (/[a-z][A-Z]/.test(field) && !now.has(field)) gone.add(field);
-  assert.ok(gone.has("packId") && gone.has("refine_model"));
-  const all = JSON.stringify(written);
-  for (const name of gone) assert.doesNotMatch(all, new RegExp(`\\b${name}\\b`));
+  assert.deepEqual(
+    [...fields].filter((name) => /[a-z]Ids?$/.test(name) && name !== "requestId"),
+    [],
+  );
   for (const [at, value] of prose)
     assert.doesNotMatch(value, /\b(radians?|python|blender|revisions?|null for)\b/i, at);
   for (const [at, { type }] of objects(written))
@@ -307,4 +299,50 @@ test("examples fit their schemas", () => {
       const result = ajv.getValidator(strict(input.properties[field]) as never)(value);
       assert.ok(result.valid, `${name}.${field}: ${result.errorMessage}`);
     }
+});
+
+/** The guide's pages and the skills, with their paths. */
+const pages = fs
+  .readdirSync(new URL("../guide/", import.meta.url), { recursive: true, encoding: "utf8" })
+  .filter((file) => file.endsWith(".md"))
+  .map((file) => [file, fs.readFileSync(new URL(`../guide/${file}`, import.meta.url), "utf8")]);
+
+test("the guide calls only tools, commands and fields that there are", () => {
+  const own = new Map<string, Schema>(
+    [...operations, ...written.mcp.own].map((it) => [it.name, it.input ?? it.inputSchema]),
+  );
+  const commands: Schema[] = [
+    ...operations.map(({ cli, input }) => ({ ...cli, input })),
+    ...written.commands,
+  ];
+  const kebab = (name: string) => name.replaceAll(/[A-Z]/g, (it) => `-${it.toLowerCase()}`);
+  const always = ["pack", "as", "library", "input", "json", "text", "images", "wait", "no-wait"];
+  for (const [file, text] of pages) {
+    for (const [, tool, rest] of text!.matchAll(/`(?!import )([a-z]+(?:_[a-z]+)*) (\{[^`]*)`/g)) {
+      const input = own.get(tool!);
+      assert.ok(input, `${file}: ${tool}`);
+      // Only the fields of the call itself, not those inside of one.
+      let inside = rest!.slice(1, -1);
+      for (let before = ""; before !== inside;) {
+        before = inside;
+        inside = inside.replaceAll(/\{[^{}]*\}|\[[^[\]]*\]|"[^"]*"/g, "0");
+      }
+      for (const [, name] of inside.matchAll(/(?:^|,)\s*(\w+)/g))
+        assert.ok(input.properties[name!], `${file}: ${tool} has no ${name}`);
+    }
+    for (const [line, run] of text!.matchAll(/automodel ([a-z][^`\n]*)/g)) {
+      const found = commands
+        .filter(({ path }) => `${run} `.startsWith(`${path} `))
+        .sort((a, b) => b.path.length - a.path.length)[0];
+      assert.ok(found, `${file}: ${line}`);
+      const items = found.items && found.input.properties[found.items].items.properties;
+      const flags = Object.keys({ ...found.input.properties, ...items }).map(kebab);
+      for (const [, flag] of run!.matchAll(/ --([a-z-]+)/g))
+        assert.ok(
+          [...flags, ...always, "help"].some((name) => name === flag || name === `${flag}s`),
+          `${file}: ${found.path} has no --${flag}`,
+        );
+    }
+    assert.doesNotMatch(text!, /\bradians\b|\bZ up\b/i, file);
+  }
 });

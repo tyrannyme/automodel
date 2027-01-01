@@ -1,0 +1,190 @@
+namespace automodel
+
+fn file_title(path: str) -> str {
+    let file = std.path.file_name_in(std.path.host_flavor(),path) ?? ""
+    let ext = suffix(file)
+    if ext.len()+1>=file.len() { return file }
+    let stem = file[0..file.len()-ext.len()-1].clone()
+    if stem.byte(0)<128 { return "${std.text.ascii_upper_str(stem[0..1].clone())}${stem[1..]}" }
+    stem
+}
+
+fn sample_title(sample: str) -> str fails { Problem } {
+    match sample {
+        "tree" => "Round tree", "cart" => "Market cart",
+        "lantern" => "Street lantern", "rock-large" => "Large rock",
+        _ => fail bad("Choose tree, cart, lantern or rock-large")
+    }
+}
+
+fn import_file(mut engine: Engine,id: str,mut p: std.json.Value,input: std.json.Value,file: str,single: bool,sample: str="") -> std.json.Value needs { Host } fails { Problem } {
+    let path = absolute(file)
+    if !present(path)? { fail missing("No file $file") }
+    let ext = std.text.lower(suffix(path))
+    let source = read_bytes(path)?
+    let next = p.clone()
+    let name = if sample=="" { string(input,"name",file_title(path)) } else { sample_title(sample)? }
+    let models = rows(p,"models")
+    let at = if has(input,"model") { resolve(models,string(input,"model"),"model")? } else { models.len() }
+    if at==models.len() {
+        let entry = project(input,"folder")
+        put(mut entry,"name",text(name))
+        let plan = object()
+        let items = list()
+        append(mut items,move entry)
+        put(mut plan,"models",move items)
+        let _ = plan_models(mut next,plan)?
+    }
+    let converted = if ext=="glb" { Built { size:source.len(),bytes:source.clone(),header:object() } }
+        else if ext=="gltf" { pack_gltf(path,source)? }
+        else {
+            if ext!="vox" && ext!="fbx" { fail bad("Choose GLB, glTF, FBX or VOX") }
+            let job = object()
+            put(mut job,"convert",text(ext))
+            put(mut job,"name",text(name))
+            put(mut job,"data",text(std.enc.base64_str(source,.Standard)))
+            run_script(helper_path(engine.home),job)?
+        }
+    let glb = converted.bytes[0..converted.size]
+    let g = try { geometry(glb)? } catch { _ => fail Problem { code:"failed",message:"Cannot read the model in $file" } }
+    let m = rows(next,"models")[at].clone()
+    let version = new_id()?
+    let v = object()
+    put(mut v,"id",text(version))
+    if sample=="" { put(mut v,"source",text("import")) }
+    else {
+        let tag=match sample { "tree"=>"foliage", "rock-large"=>"terrain", _=>"prop" }
+        let tags=list()
+        append(mut tags,text(tag))
+        put(mut m,"tags",move tags)
+        put(mut m,"provenance",parsed(r#"{"author":"Kenney","license":"CC0-1.0","sourceUrl":"https://kenney.nl/assets/fantasy-town-kit"}"#)?)
+        put(mut v,"source",text("sample"))
+        put(mut v,"ready",.Bool(true))
+    }
+    maybe(mut v,"polyhaven",field(input,"polyhaven"))
+    put(mut v,"createdAt",text(now()))
+    put(mut v,"note",text(string(input,"note","Imported $name")))
+    if has(input,"code") {
+        let script=object()
+        put(mut script,"type",text("ts"))
+        put(mut script,"base",text(if has(m,"current") { "parent" } else { "empty" }))
+        put(mut v,"script",move script)
+    }
+    maybe(mut v,"parent",field(m,"current"))
+    if ext=="vox" { put(mut v,"vox",.Bool(true)) }
+    let count = rows(m,"versions").len()
+    replace_row(mut m,"versions",count,move v)
+    put(mut m,"current",text(version))
+    let answer = project(m,"id name")
+    if sample=="" { put(mut answer,"file",text(file)) }
+    else { put(mut answer,"sample",text(sample)) }
+    put(mut answer,"version",version_ref(m,version))
+    put(mut answer,"triangles",num(g.triangles))
+    put(mut answer,"materials",num(g.materialCount))
+    put(mut answer,"size",measured_size(g.bounds.size))
+    if single {
+        put(mut answer,"checks",model_checks(p,m,g,glb,converted.header)?)
+        if yes(input,"preview",true) && (try model_image(engine.library,m,glb,"perspective")) is .Ok(image_path) { images(mut answer,image_path) }
+    }
+    let base = "${engine.library}/packs/$id/models/${string(m,"id")}"
+    replace_row(mut next,"models",at,move m)
+    put(mut next,"updatedAt",text(now()))
+    valid_pack(mut engine.checks,engine.schema,next)?
+    directory(base)?
+    if has(input,"code") { save("$base/$version.ts",required_string(input,"code")?)? }
+    save("$base/$version.glb",glb)?
+    if ext=="vox" { save("$base/$version.vox",source)? }
+    store_pack(mut engine,id,next)?
+    p = move next
+    answer
+}
+
+fn import_models(mut engine: Engine,id: str,mut p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let samples=has(input,"samples")
+    if samples==has(input,"files") || (samples && (has(input,"name") || has(input,"model"))) {
+        fail bad("Give files or samples. Only a file takes model or name")
+    }
+    let key=if samples { "samples" } else { "files" }
+    let files = rows(input,key)
+    if has(input,"code") && !has(input,"model") { fail bad("Give a model with the script") }
+    if (has(input,"note") || has(input,"code")) && (samples || files.len()!=1) { fail bad("Give one file with a note or script") }
+    if files.is_empty() { fail bad("Give files or samples") }
+    if samples { for f in files { let _=sample_title(f.as_str() ?? "")? } }
+    if files.len()!=1 && (has(input,"model") || has(input,"name")) { fail bad("Give one file with model or name") }
+    let items = list()
+    let result = object()
+    for f in files {
+        checkpoint()?
+        let value = f.as_str() ?? ""
+        let sample=if samples { value.clone() } else { "" }
+        let file=if samples { "${engine.home}/fixtures/$sample.glb" } else { value.clone() }
+        let answer = try { import_file(mut engine,id,mut p,input,file,files.len()==1,sample)? } catch {
+            Problem { code,message,next,details } => {
+                let e = Problem { code,message,next,details }
+                if files.len()==1 { fail e }
+                let out = error_result(e)
+                put(mut out,if samples { "sample" } else { "file" },text(value))
+                out
+            }
+        }
+        if has(answer,"images") { put(mut result,"images",field(answer,"images")); drop_key(mut answer,"images") }
+        append(mut items,move answer)
+    }
+    put(mut result,"items",move items)
+    result
+}
+
+fn export_file(home: str,folder: str,m: std.json.Value,input: std.json.Value,dest: str,ext: str,keep_names: bool) -> std.json.Value needs { Host } fails { Problem } {
+    let current = built_version(m)?
+    let version = rows(m,"versions")[find_version(m,current)?]
+    let stem = "$folder/models/${string(m,"id")}/$current"
+    if ext=="vox" && !yes(version,"vox") { fail bad("This model has no voxels") }
+    if present(dest)? && !yes(input,"overwrite") { fail Problem { code:"conflict",message:"$dest already exists" } }
+    let data = if ext=="fbx" {
+        let job = object()
+        put(mut job,"convert",text("toFbx"))
+        put(mut job,"model",text(std.enc.base64_str(fbx_source(read_bytes("$stem.glb")?)?,.Standard)))
+        put(mut job,"unreal",.Bool(string(input,"for")=="unreal"))
+        let reply = try { auto.models.build(helper_path(home),job.encode())? } catch { _ => fail damaged("FBX converter") }
+        let header = parsed(reply.header)?
+        if !std.bytes.starts_with(reply.payload,"Kaydara FBX Binary") { fail Problem { code:"failed",message:string(header,"wrong","FBX conversion failed") } }
+        move reply.payload
+    } else if ext=="glb" {
+        let glb=read_bytes("$stem.glb")?
+        let shape=string(m,"collision")
+        with_collision(glb,shape,!has(m,"collision"),release_path(m),keep_names,has(field(m,"acceptance"),"edges"))?
+    } else { read_bytes("$stem.$ext")? }
+    directory(std.path.parent_in(std.path.host_flavor(),dest) ?? ".")?
+    save(dest,data)?
+    let item = project(m,"id name")
+    put(mut item,"file",text(dest))
+    item
+}
+
+fn export_models(home: str,folder: str,p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let ext = string(input,"format","glb")
+    if has(input,"for") && ext!="fbx" { fail bad("Unreal needs FBX") }
+    let models = rows(p,"models")
+    let targets = rows(input,"models")
+    let items = list()
+    let used = Set.new<str>()
+    for q in targets {
+        checkpoint()?
+        let m = models[resolve(models,q.as_str() ?? "","model")?]
+        let stem = std.text.lower(string(m,"name")).replace(" ","-")
+        if !safe_path(stem) || stem.contains("/") { fail bad("Invalid export name $stem") }
+        let dest = output_file(input,stem,ext,targets.len()>1)?
+        if !used.insert(dest.clone()) { fail bad("Two models would write to $dest") }
+        let answer = try { export_file(home,folder,m,input,dest,ext,yes(field(p,"release"),"keepPartNames"))? } catch {
+            Problem { code,message,next,details } => {
+                let e = Problem { code,message,next,details }
+                if targets.len()==1 { fail e }
+                let out = error_result(e)
+                merge(mut out,project(m,"id name"))
+                out
+            }
+        }
+        append(mut items,move answer)
+    }
+    items_result(move items)
+}

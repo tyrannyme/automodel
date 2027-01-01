@@ -1,0 +1,135 @@
+namespace automodel
+
+struct Sheet { width: u64,height: u64,pixels: std.bytes.Bytes }
+
+fn sheet(w: u64,h: u64) -> Sheet fails { Problem } {
+    if w==0 || h==0 || w*h>67108864 { fail bad("Use fewer or smaller panels") }
+    Sheet { width:w,height:h,pixels:std.bytes.Bytes.zeroed(w*h*4) }
+}
+
+fn panel(mut s: Sheet,px: [u8],w: u64,h: u64,col: u64,row: u64) {
+    for i in 0..h { s.pixels.copy_from_slice(((row*h+i)*s.width+col*w)*4,px,i*w*4,w*4) }
+}
+
+fn save_sheet(move s: Sheet,root: str,input: std.json.Value,mut out: std.json.Value) needs { Host } fails { Problem } {
+    let dir="$root/cache/pictures"
+    let path=if has(input,"to") { output_file(input,if has(out,"name") { "${string(out,"name")}-clips" } else { "${string(rows(out,"items")[0],"name")}-game-camera" },"png")? } else { "$dir/${new_id()?}.png" }
+    if present(path)? && !yes(input,"overwrite") { fail Problem { code:"conflict",message:"File already exists" } }
+    let img=image.Image { w:s.width.to_u32(),h:s.height.to_u32(),pixels:s.pixels.into_vec() }
+    let bytes=image.png_encode(img) ?? fail no_renderer()
+    directory(std.path.parent_in(std.path.host_flavor(),path) ?? ".")?
+    save(path,bytes)?
+    if has(input,"to") { put(mut out,"file",text(path)) }
+    images(mut out,path)
+}
+
+fn playback(root: str,folder: str,p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let models=rows(p,"models")
+    let m=models[resolve(models,string(input,"model"),"model")?]
+    let current=built_version(m)?
+    let bytes=read_bytes("$folder/models/${string(m,"id")}/$current.glb")?
+    return playback_sheet(root,m,current,bytes,input)?
+}
+
+fn playback_sheet(root: str,m: std.json.Value,current: str,bytes: [u8],input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let _=geometry(bytes)?
+    let doc=glb_data(bytes)?
+    let bin=bytes[28+std.bytes.load_u32_le(bytes,12).to_u64()..]
+    let clips=rows(doc,"animations")
+    if clips.is_empty() { fail missing("This model has no animation clips") }
+    if auto.stage.Card.open(0)<1 { fail no_renderer() }
+    let count=6u64
+    let width=std.num.min(256u64,3840u64/clips.len())
+    let canvas=sheet(width*count,2*width*clips.len())?
+    let base=ViewData {}
+    defer release_view(base)
+    let rest=stage_mesh(bytes,mut base.textures)?
+    let bounds=rest.bounds
+    let ground=rest.bounds.lo.y
+    base.meshes.push(move rest)
+    let list_of_clips=measure_clips(doc,bin,mut bounds)?
+    let distance=bounds.radius()*1.05/std.f32.sin(18.0*std.f32.PI/180.0)
+    let look=parsed(r##"{"background":"#f2efe6","floor":{"show":"plain","color":"#e7e2d5"},"sun":{"azimuth":-33.69,"elevation":51.3}}"##)?
+    for i in 0..clips.len() {
+        let clip=clips[i]
+        let name=string(clip,"name")
+        let duration=clip_length(doc,clip,bin)?
+        let intervals=if yes(field(clip,"extras"),"loop") { count } else { count-1 }
+        let data=ViewData {}
+        // Model view places the rest pose on the ground. Keep that offset
+        // through the clip, even when the model has an off-centre pivot.
+        data.floor=ground-0.02
+        defer release_view(data)
+        for frame in 0..count {
+            checkpoint()?
+            let time=duration*frame.to_f64()/intervals.to_f64()
+            let local=Movement {}
+            let pose=sample_pose(bytes,name,time,mut local)?
+            let mesh=stage_mesh(pose,mut data.textures)?
+            data.meshes.push(move mesh)
+        }
+        data.bounds=bounds
+        for row in 0..2 {
+            let dir=if row==0 { auto.stage.v3(0.75,0.45,1.0) } else { auto.stage.v3(1.0,0.12,0.0) }
+            let cam=auto.stage.Camera { at:bounds.middle(),eye:bounds.middle().plus(dir.unit().times(distance)) }
+            let lens=auto.stage.Lens { pads:auto.stage.Pads { top:0.0,bottom:0.0 },cam,w:width.to_f32(),h:width.to_f32(),radius:bounds.radius(),fov:36.0 }
+            for frame in 0..count {
+                checkpoint()?
+                data.set.items=[auto.stage.Item { mesh:data.meshes[frame].id,place:auto.stage.still() }]
+                let pixels=draw_environment(data,lens,look)?
+                let ms=(duration*1000.0*frame.to_f64()/intervals.to_f64()).round().to_u64()
+                let side_name=if row==0 { name.clone() } else { "SIDE" }
+                let y=2*i+row
+                panel(mut canvas,pixels,width,width,frame,y)
+                let label=if frame==0 { "$ms MS  $side_name" } else { "$ms MS" }
+                if width>=32 { caption(mut canvas,width*frame,width*y,std.num.min(width,24+12*label.len()),label) }
+            }
+        }
+    }
+    let out=project(m,"id name")
+    put(mut out,"version",version_ref(m,current))
+    put(mut out,"clips",move list_of_clips)
+    put(mut out,"frames",num(count))
+    put(mut out,"views",parsed(r#"["perspective","side"]"#)?)
+    save_sheet(move canvas,root,input,mut out)?
+    out
+}
+
+fn game_camera(root: str,folder: str,p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let w=field(input,"width").as_u64() ?? 640
+    let h=field(input,"height").as_u64() ?? 360
+    let models=rows(p,"models")
+    let targets=rows(input,"models")
+    let distances=rows(input,"distances")
+    let canvas=sheet(w*distances.len(),h*targets.len())?
+    let items=list()
+    if auto.stage.Card.open(0)<1 { fail no_renderer() }
+    for i in 0..targets.len() {
+        let m=models[resolve(models,targets[i].as_str() ?? "","model")?]
+        let current=built_version(m)?
+        let bytes=read_bytes("$folder/models/${string(m,"id")}/$current.glb")?
+        let data=ViewData {}
+        defer release_view(data)
+        let mesh=stage_mesh(bytes,mut data.textures)?
+        let b=mesh.bounds
+        data.set.items.push(auto.stage.Item { mesh:mesh.id,place:auto.stage.still() })
+        data.meshes.push(move mesh)
+        for j in 0..distances.len() {
+            let d=(distances[j].as_f64() ?? 1.0).to_f32()
+            let at=b.middle()
+            let cam=auto.stage.Camera { at,eye:at.plus(auto.stage.Side.Corner.dir().unit().times(d)) }
+            let lens=auto.stage.Lens { pads:auto.stage.Pads { top:0.0,bottom:0.0 },cam,w:w.to_f32(),h:h.to_f32(),radius:b.radius(),fov:decimal(input,"fov").to_f32() }
+            let pixels=auto.stage.picture(lens,auto.stage.studio(b),data.set) ?? fail no_renderer()
+            panel(mut canvas,pixels,w,h,j,i)
+        }
+        let entry=project(m,"id name")
+        put(mut entry,"version",version_ref(m,current))
+        append(mut items,move entry)
+    }
+    let out=project(input,"distances fov")
+    put(mut out,"width",num(w))
+    put(mut out,"height",num(h))
+    put(mut out,"items",move items)
+    save_sheet(move canvas,root,input,mut out)?
+    out
+}

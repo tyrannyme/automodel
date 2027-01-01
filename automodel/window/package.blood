@@ -1,0 +1,20 @@
+Package {
+    name: "automodel.window"
+    version: "0.1.0"
+    entry: "automodel.window.main"
+    ffi: .Some { value: Ffi { symbols: ["window_*"], links: [Link { c_sources: ["fonts.c"], c_flags: ["-std=gnu23"] }] } }
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "image", source: .Blood }
+        Dep { name: "auto.stage", allow_ffi: true }
+        Dep { name: "auto.desktop", allow_ffi: true }
+        Dep { name: "auto.look", allow_ffi: true }
+        Dep { name: "auto.space", allow_ffi: true }
+        Dep { name: "auto.wall", allow_ffi: true }
+        Dep { name: "auto.time", allow_ffi: true }
+        Dep { name: "auto.update", allow_ffi: true }
+        Dep { name: "auto.newer", allow_ffi: true }
+        Dep { name: "auto.webp", allow_ffi: true }
+        Dep { name: "automodel", allow_ffi: true, caps: [.Process,.Fs,.Env,.Clock,.Random] }
+    ]
+}

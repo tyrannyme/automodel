@@ -1,0 +1,137 @@
+namespace automodel
+
+fn flesh_folder(home: str) -> str needs { std.sys.Fs } fails { Problem } {
+    if present("$home/flesh/guide.md")? { return "$home/flesh" }
+    if present("$home/out/flesh/guide.md")? { return "$home/out/flesh" }
+    "$home/node_modules/flesh/docs"
+}
+
+fn examples_folder(home: str) -> str needs { std.sys.Fs } fails { Problem } {
+    if present("$home/flesh/guide.md")? { return "$home/flesh/examples" }
+    if present("$home/out/flesh/guide.md")? { return "$home/out/flesh/examples" }
+    "$home/node_modules/flesh/examples"
+}
+
+fn topics(home: str) -> Vec<str> needs { std.sys.Fs } fails { Problem } {
+    let names=Vec.new<str>()
+    for e in entries("$home/guide")? { if e.kind==.File && e.name.ends_with(".md") { names.push(e.name[0..e.name.len()-3].clone()) } }
+    for e in entries("$home/guide/skills")? { if e.kind==.Dir && present("$home/guide/skills/${e.name}/SKILL.md")? { names.push(e.name.clone()) } }
+    let folder=examples_folder(home)?
+    for e in entries(folder)? { if e.kind==.File && e.name.ends_with(".ts") { names.push(e.name[0..e.name.len()-3].clone()) } }
+    names.push("moving")
+    names.sort_by { a,b => a.cmp(b) }
+    names
+}
+
+fn guide_page(home: str,topic: str,file: str="") -> str needs { std.sys.Fs } fails { Problem } {
+    let folder="$home/guide"
+    let page="$topic.md"
+    if present("$folder/skills/$topic/SKILL.md")? {
+        folder.push("/skills/$topic")
+        page="SKILL.md"
+    } else if topic=="moving" { folder=flesh_folder(home)? }
+    else if !present("$folder/$page")? { folder=examples_folder(home)?; page="$topic.ts" }
+    if !present("$folder/$page")? { fail missing("No guide topic $topic") }
+    if file!="" {
+        if !safe_path(file) { fail bad("Choose a file from this guide topic.") }
+        let base=std.path.resolve(folder) ?? fail missing("No topic $topic")
+        let full=std.path.resolve("$folder/$file") ?? fail missing("No $file in $topic")
+        if !within(full,base) { fail bad("Choose a file within $topic.") }
+        if !present(full)? { fail missing("No $file in $topic") }
+        return source_text(full)?
+    }
+    let content=source_text("$folder/$page")?
+    if topic=="flesh" { content.push("\n\n${source_text("${flesh_folder(home)?}/guide.md")?}") }
+    if page.ends_with(".ts") { return content }
+    if page=="SKILL.md" && content.starts_with("---") && (try content.find("\n---\n")) is .Ok(at) { content=content[at+5..].clone() }
+    if topic=="moving" || topic=="flesh" {
+        for entry in entries(examples_folder(home)?)? {
+            if !entry.name.ends_with(".ts") { continue }
+            let name=entry.name[0..entry.name.len()-3].clone()
+            content=content.replace("flesh guide $name","guide { topic: \"$name\" }")
+        }
+        content=content.replace("flesh guide","guide { topic: \"flesh\" }")
+    }
+    content
+}
+
+fn topic_summary(home: str,topic: str) -> str needs { std.sys.Fs } fails { Problem } {
+    let skill="$home/guide/skills/$topic/SKILL.md"
+    if present(skill)? {
+        for line in source_text(skill)?.split("\n") {
+            if line.starts_with("description: ") {
+                let description=line[13..].trim().replace("\"","")
+                if (try description.find(". ")) is .Ok(end) { return description[0..end+1].clone() }
+                return description
+            }
+            if line.starts_with("# ") { return line[2..].clone() }
+        }
+    }
+    for line in guide_page(home,topic)?.split("\n") {
+        if line.starts_with("# ") { return line[2..].clone() }
+        if line.starts_with("// ") { return line[3..].clone() }
+    }
+    "Flesh example script"
+}
+
+fn guide_hits(mut result: std.json.Value,home: str,query: str,mcp: bool) needs { std.sys.Fs } fails { Problem } {
+    if query=="" { return }
+    let matches=list()
+    for topic in topics(home)? {
+        let about=topic_summary(home,topic)?
+        let search=std.text.lower("$topic $about")
+        let match_all=true
+        for word in std.text.lower(query).split(" ") { if !search.contains(word) { match_all=false } }
+        if !match_all { continue }
+        let row=object()
+        if mcp { put(mut row,"topic",text(topic)) } else { put(mut row,"command",text("$COMMAND guide $topic")) }
+        put(mut row,"about",text(about))
+        append(mut matches,move row)
+        if matches.len()==4 { break }
+    }
+    maybe(mut result,"guide",move matches)
+}
+
+fn guide_text(home: str,input: std.json.Value) -> str needs { std.sys.Fs } fails { Problem } {
+    let topic=string(input,"topic","quick")
+    if !safe_path(topic) || topic.contains("/") || topic.contains(".") { fail bad("Use a guide topic name.") }
+    let names=topics(home)?
+    if topic=="list" || topic=="topics" {
+        let book=auto.command.Book { name:COMMAND,start:"" }
+        book.topics.push(auto.command.Topic { name:"start",about:topic_summary(home,"start")?,body:"" })
+        for n in names {
+            if n!="start" { book.topics.push(auto.command.Topic { name:n.clone(),about:topic_summary(home,n)?,body:"" }) }
+        }
+        return auto.command.guide(book,"list").text
+    }
+    if !names.contains(topic) {
+        let nearest=auto.command.nearest(topic,names) ?? "list"
+        let details=object()
+        let candidate=object()
+        put(mut candidate,"name",text(nearest))
+        replace_row(mut details,"candidates",0,move candidate)
+        fail Problem { code:"not_found",message:"No guide topic $topic.",next:"Try $COMMAND guide $nearest or $COMMAND guide list for all topics.",details:.Some(move details) }
+    }
+    guide_page(home,topic,string(input,"file"))?
+}
+
+
+// Translate operation names in prose only. Scripts and example files are literal inputs.
+fn shell_guide(home: str,input: std.json.Value,spec: std.json.Value) -> str needs { std.sys.Fs } fails { Problem } {
+    let topic=string(input,"topic","quick")
+    if topic=="quick" && !has(input,"file") { return source_text("$home/guide/examples/quick-shell.md")? }
+    let page=guide_text(home,input)?
+    if has(input,"file") || !page.starts_with("#") { return page }
+    let examples=false
+    for op in rows(spec,"operations") {
+        let name=string(op,"name")
+        let path=string(field(op,"cli"),"path")
+        if path!="" && page.contains(name) {
+            if page.contains("`$name {") { examples=true }
+            page=page.replace("`$name`","`$COMMAND $path`").replace("`$name {","`$COMMAND $path` with fields `{")
+        }
+    }
+    for n in topics(home)? { page=page.replace("guide { topic: \"$n\" }","$COMMAND guide $n") }
+    if examples { page="Braces show input fields. Pass them as flags or as JSON with --input. Use COMMAND --help for examples.\n\n$page" }
+    page.replace("`find_tools`","`$COMMAND tools`")
+}

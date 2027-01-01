@@ -1,4 +1,4 @@
-name: Set up CatKit
+name: Set up Node and pnpm
 description: Installs Node, pnpm and the locked dependencies
 
 runs:

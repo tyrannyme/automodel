@@ -1,0 +1,127 @@
+namespace automodel
+
+fn is_document(item: std.json.Value) -> bool {
+    let ext=string(item,"type")
+    ext=="md" || ext=="pdf"
+}
+
+fn save_pdf(dir: str,path: str) needs { std.sys.Fs } fails { Problem } {
+    let limit=200u64*1024*1024
+    let error=Problem { code:"failed",message:"Choose a PDF up to 200 MB" }
+    let info=std.sys.Fs.lstat(path) ?? fail error
+    if info.kind!=.File || info.len>limit { fail error }
+    let data=read_bytes(path)?
+    if data.len()>limit { fail error }
+    let end=std.num.min(data.len(),1024u64)
+    for i in 0..end {
+        if std.bytes.starts_with(data[i..end],"%PDF-") {
+            directory(dir)?
+            save("$dir/source.pdf",data)?
+            return
+        }
+    }
+    fail error
+}
+
+fn read_document(folder: str,item: std.json.Value,input: std.json.Value,query: str) -> std.json.Value needs { Host } fails { Problem } {
+    let id=string(item,"id")
+    let ext=string(item,"type")
+    let dir = "$folder/documents/$id"
+    let out = project(item,"id name note type pages")
+    if ext=="pdf" {
+        let path="$dir/source.pdf"
+        if !present(path)? { fail missing("Missing file $path") }
+        put(mut out,"file",text(path))
+        if !has(item,"pages") {
+            let next="Open $path in your PDF viewer."
+            if has(input,"page") || has(input,"query") || has(input,"view") {
+                fail Problem { code:"bad_input",message:"This PDF is kept as a file without extracted pages.",next }
+            }
+            put(mut out,"items",list())
+            put(mut out,"next",text(next))
+            return out
+        }
+    }
+    let view=yes(input,"view")
+    if view && ext!="pdf" { fail bad("Only a PDF with pages has pictures") }
+    let pages=read_json("$dir/text.json")?
+    let start=field(input,"page").as_u64() ?? 1
+    let answer=list()
+    let used=0u64
+    if pages is .List { items: texts } {
+        for i in 0..texts.len() {
+            if i+1<start { continue }
+            let body=texts.get(i).as_str() ?? ""
+            if query!="" && !matches_words(body,query) { continue }
+            let row=object()
+            put(mut row,"page",num(i+1))
+            put(mut row,"text",text(body))
+            let length=units(row.encode())+1
+            if used+length>90000 && answer.len()>0 {
+                let pack=std.path.file_name_in(std.path.host_flavor(),folder) ?? ""
+                let next="$COMMAND reference read $id --pack $pack --page ${i+1}"
+                if query!="" { next.push(" --query ${quoted(query)}") }
+                put(mut out,"next",text(next))
+                break
+            }
+            append(mut answer,move row)
+            used+=length
+            if view { images(mut out,"$dir/pages/${i+1}.webp"); break }
+        }
+    }
+    put(mut out,"items",move answer)
+    out
+}
+
+fn matches_words(body: str,query: str) -> bool {
+    let lower=std.text.lower(body)
+    for word in query.replace("\t"," ").replace("\n"," ").replace("\r"," ").split(" ") {
+        if word!="" && !lower.contains(word) { return false }
+    }
+    true
+}
+
+// Offsets are bytes. Count UTF-16 units without splitting a character.
+// Prefer a heading, then an empty line, then any line ending.
+fn markdown_end(body: str,start: u64) -> u64 {
+    let at=start
+    let size=0u64
+    let heading=0u64
+    let blank=0u64
+    let line=0u64
+    while at<body.len() {
+        let c=body.byte(at)
+        size+=if c>=240 { 2 } else { 1 }
+        if size>8000 { break }
+        at+=if c<128 { 1 } else if c<224 { 2 } else if c<240 { 3 } else { 4 }
+        if size<4000 || c!=10 { continue }
+        line=at
+        if body.byte(at-2)==10 || (body.byte(at-2)==13 && body.byte(at-3)==10) { blank=at }
+        if at<body.len() && body.byte(at)==35 { heading=at }
+    }
+    if at==body.len() { return at }
+    if heading>0 { return heading }
+    if blank>0 { return blank }
+    if line>0 { return line }
+    at
+}
+
+fn save_markdown(dir: str,path: str) -> u64 needs { std.sys.Fs } fails { Problem } {
+    let limit=5u64*1024*1024
+    let info=std.sys.Fs.lstat(path) ?? fail damaged(path)
+    if info.kind!=.File || info.len>limit { fail bad("Choose a Markdown file up to 5 MB") }
+    let body=source_text(path)?
+    if body.len()>limit { fail bad("Choose a Markdown file up to 5 MB") }
+    let pages=list()
+    let start=0u64
+    while start<body.len() {
+        let end=markdown_end(body,start)
+        append(mut pages,text(body[start..end].clone()))
+        start=end
+    }
+    if pages.len()==0 { append(mut pages,text("")) }
+    directory(dir)?
+    save("$dir/source.md",body)?
+    save_json("$dir/text.json",pages)?
+    pages.len()
+}

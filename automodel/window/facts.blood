@@ -1,0 +1,185 @@
+// What Facts folds away: the size and the parts of a model, its textures, and what a release says of it.
+// Also what is done to models as a whole: new names and folders, planned ones, and taking them out.
+namespace automodel.window
+
+/// What the engine found in a version, and the words that are being typed about its model.
+struct Detail {
+    of: str = ""                         // the version that was asked about
+    parts: std.json.Value = .Null
+    textures: std.json.Value = .Null
+    open: Vec<u64> = []                  // which folds are open
+    typed: Option<Typed> = .None         // `at` is the model
+}
+const FOLD_PARTS: u64 = 0; const FOLD_TEXTURES: u64 = 1; const FOLD_RELEASE: u64 = 2
+const SHAPES: [(str,str); 5] = [("","The one that fits"),("box","A box"),("convex","Its outline, without hollows"),("trimesh","Its own triangles"),("none","None")]
+const MOST_IN_ONE: u64 = 60               // the models a remark can be about
+
+fn Auto.raw_model(t: Auto, id: str) -> std.json.Value { t.raw_in("models",id) }
+fn metres(n: std.json.Value) -> str { let c = std.f64.round((n.as_f64() ?? 0.0)*100.0).to_i64(); let r = c%100; if r == 0 { "${c/100}" } else if r%10 == 0 { "${c/100}.${r/10}" } else { "${c/100}.${if r < 10 { "0" } else { "" }}$r" } }
+fn tags_of(m: std.json.Value) -> str { let s = ""; for x in automodel.rows(m,"tags") { if s != "" { s.push(", ") }; s.push(x.as_str() ?? "") }; s }
+/// How much more or less it is than in the version it was made from.
+fn changed_by(v: std.json.Value) -> str {
+    let c = automodel.field(v,"comparison"); if c is .Null { return "" }
+    let n = automodel.field(automodel.field(c,"change"),"triangles").as_i64() ?? 0; let of = "version ${count(automodel.field(c,"version"),"number")}"
+    if n == 0 { "As many triangles as $of" } else if n > 0 { "${thousands(n.to_u64())} more than $of" } else { "${thousands((-n).to_u64())} fewer than $of" }
+}
+
+// ---- asking for it
+/// Asks for what an open fold shows. It is read from the file, so only when someone looks.
+fn Auto.see_details(mut t: Auto) {
+    let v = t.version_id(); if t.place != REVIEW || t.panel != FACTS || v == "" || t.failed.contains(v) || t.pack.model(t.model) is .None { return }
+    if t.detail.of != v { t.detail.of = v.clone(); t.detail.parts = .Null; t.detail.textures = .Null }
+    for i in [FOLD_PARTS,FOLD_TEXTURES] {
+        if !t.detail.open.contains(i) || !((if i == FOLD_PARTS { t.detail.parts } else { t.detail.textures }) is .Null) { continue }
+        if i == FOLD_PARTS { t.detail.parts = .Bool(false) } else { t.detail.textures = .Bool(false) }
+        if i == FOLD_PARTS { t.look_into("model_complexity",[("version",v.clone())]) } else { t.look_into("model_textures",[]) }
+    }
+}
+fn Auto.look_into(mut t: Auto, op: str, more: Vec<(str,str)>) {
+    let i = automodel.object(); automodel.put(mut i,"pack",automodel.text(t.pack.id)); automodel.put(mut i,"model",automodel.text(t.model)); for (a,b) in more { automodel.put(mut i,a,if a == "overwrite" { .Bool(true) } else { automodel.text(b) }) }
+    let q = automodel.object(); automodel.put(mut q,"name",automodel.text(op)); automodel.put(mut q,"input",i); let _ = t.ask("window_call",q)
+}
+/// True when it was an answer about the model's insides.
+fn Auto.detail_told(mut t: Auto, v: std.json.Value) -> bool {
+    if automodel.has(v,"heaviest") { if automodel.string(automodel.field(v,"version"),"id") == t.detail.of { t.detail.parts = v.clone() }; return true }
+    let l = automodel.rows(v,"items"); if l.len() == 0 || !automodel.has(l[0],"uses") { return false }
+    // one that was written to be looked at
+    if automodel.string(l[0],"file") != "" { t.jobs.push(.Start { path: automodel.string(l[0],"file"), folder: false }) } else { t.detail.textures = v.clone() }
+    true
+}
+
+// ---- the panel
+fn Auto.more_facts(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, w: f32) {
+    let m = t.now(); let raw = t.raw_model(m.id); let made = m.versions.len() > 0 && !t.failed.contains(t.version_id())
+    for i in 0..3u64 {
+        if i != FOLD_RELEASE && !made { continue }
+        let open = t.detail.open.contains(i)
+        auto.look.section(mut v,"fold$i","",i == FOLD_RELEASE) { mut v =>
+            auto.look.row(mut v,k,"more",if open { auto.look.icon.DOWN } else { auto.look.icon.RIGHT },["Size and parts","Textures","For a release"][i],"",false,w,auto.look.Does { what: .Nth { id: FOLD_FACT, n: i } })
+            if !open { return }
+            if i == FOLD_PARTS {
+                let d = t.detail.parts; if !automodel.has(d,"heaviest") { auto.look.told(mut v,"wait","","…"); return }
+                let s = automodel.rows(d,"size"); if s.len() == 3 { auto.look.told(mut v,"size","Size","${metres(s[0])} × ${metres(s[1])} × ${metres(s[2])} m") }
+                auto.look.told(mut v,"points","Vertices",thousands(count(d,"vertices"))); auto.look.told(mut v,"draws","Draw calls","${count(d,"draws")}"); let c = changed_by(d); if c != "" { auto.look.told(mut v,"was","Triangles",c) }
+                let n = count(d,"parts"); let l = automodel.rows(d,"heaviest")
+                v.row("head",ui.Box { h: .Fixed(26.0), align: .Center, pad: ui.Insets.xy(10.0,0.0) }) { mut v => auto.look.words(mut v,"t",if n > l.len() { "The heaviest of $n parts, in triangles" } else { "Parts, in triangles" },auto.look.type.HEAD,auto.look.color.soft()) }
+                for j in 0..l.len() { let name = auto.look.cut(mut v,automodel.string(l[j],"name"),auto.look.type.BODY,w-102.0); auto.look.told(mut v,"p$j",thousands(count(l[j],"triangles")),name) }
+            } else if i == FOLD_TEXTURES {
+                let d = t.detail.textures; if !automodel.has(d,"items") { auto.look.told(mut v,"wait","","…"); return }
+                if t.ver != m.current { auto.look.told(mut v,"of","In use","Of version ${m.current+1}") }; let l = automodel.rows(d,"items"); if l.len() == 0 { auto.look.told(mut v,"none","","It has none.") }
+                for j in 0..l.len() { let x = l[j]; let wide = count(x,"width"); auto.look.row(mut v,k,"x$j",auto.look.icon.PICTURE,automodel.string(x,"name"),if wide > 0 { "$wide × ${count(x,"height")}" } else { "" },false,w,auto.look.Does { what: .Nth { id: TEXTURE, n: j }, tip: "${used_as(x)}, ${size_of(count(x,"bytes"))}. Click to see it large||" }) }
+            } else {
+                let p = automodel.field(raw,"provenance"); let wide = w-102.0
+                auto.look.fact(mut v,"tags","Tags") { mut v => auto.look.field(mut v,k,"f",F_TAGS,"wood, market",t.typed_here(F_TAGS,tags_of(raw)),wide) }
+                auto.look.fact(mut v,"shape","Collision") { mut v => auto.look.choice(mut v,k,"f",shape_name(automodel.string(raw,"collision")),M_COLLIDE,wide) }
+                auto.look.fact(mut v,"author","Made by") { mut v => auto.look.field(mut v,k,"f",F_AUTHOR,"You",t.typed_here(F_AUTHOR,automodel.string(p,"author")),wide) }
+                auto.look.fact(mut v,"license","Licence") { mut v => auto.look.field(mut v,k,"f",F_LICENSE,"The pack’s",t.typed_here(F_LICENSE,automodel.string(p,"license")),wide) }
+                auto.look.fact(mut v,"source","Source") { mut v => auto.look.field(mut v,k,"f",F_SOURCE,"A web address",t.typed_here(F_SOURCE,automodel.string(p,"sourceUrl")),wide) }
+                auto.look.row(mut v,k,"support",auto.look.icon.SCENE,"Only for scenes",if m.support { "Yes" } else { "No" },false,w,auto.look.does(k,SUPPORT))
+            }
+        }
+    }
+}
+fn shape_name(id: str) -> str { for s in SHAPES { if s.0 == id { return s.1.clone() } }; id.clone() }
+fn used_as(x: std.json.Value) -> str {
+    let s = ""; for u in automodel.rows(x,"uses") { let name = match u.as_str() ?? "" { "color" => "colour", "metallicRoughness" => "roughness and metal", "occlusion" => "shade in corners", "normal" => "bumps", "emissive" => "glow", q => q }; if s != "" { s.push(", ") }; s.push(name) }
+    if s == "" { "Texture" } else { "${std.text.upper(s[..1])}${s[1..]}" }
+}
+fn Auto.typed_here(t: Auto, id: u32, now: str) -> str { if t.detail.typed is .Some(x) { if x.id == id && x.at[0] == t.model { return x.text.clone() } }; now.clone() }
+/// What was typed goes to the engine once the keyboard has left the field.
+fn Auto.keep_detail(mut t: Auto) {
+    let .Some(x) = t.detail.typed.clone() else { return }; t.detail.typed = .None; let id = x.at[0]; let .Some(i) = t.pack.model(id) else { return }; let name = t.pack.models[i].name.clone(); let raw = t.raw_model(id)
+    if x.id == F_TAGS {
+        let seen = Set.new<str>(); let l = automodel.list(); for a in x.text.split(",") { let s = a.trim().clone(); if s != "" && seen.insert(small(s)) { automodel.append(mut l,automodel.text(s)) } }
+        t.change("tags of $name",[id.clone()],"tags",[l]); return
+    }
+    let now = x.text.trim().clone(); let p = automodel.object(); let was = automodel.field(raw,"provenance")
+    for key in ["author","license","sourceUrl"] { let s = if (key == "author" && x.id == F_AUTHOR) || (key == "license" && x.id == F_LICENSE) || (key == "sourceUrl" && x.id == F_SOURCE) { if key == "sourceUrl" && now != "" && !now.contains("://") { "https://$now" } else { now.clone() } } else { automodel.string(was,key) }; if s != "" { automodel.put(mut p,key,automodel.text(s)) } }
+    t.change("credits of $name",[id.clone()],"provenance",[if empty_object(p) { .Null } else { p }])
+}
+/// True when it was about one of the fields here.
+fn Auto.on_detail(mut t: Auto, mut k: auto.look.Look, d: auto.look.Do) -> bool {
+    match d {
+        .Write { id, text } => { if id < F_TAGS || id > F_SOURCE { return false }; if t.detail.typed is .Some(x) { if x.id != id || x.at[0] != t.model { t.keep_detail() } }; t.detail.typed = .Some(Typed { id, text: text.clone(), at: [t.model.clone()] }); true }
+        .Enter { id } => { if id < F_TAGS || id > F_SOURCE { return false }; t.keep_detail(); k.let_go(); true }
+        _ => false
+    }
+}
+fn Auto.detail_nth(mut t: Auto, id: u32, n: u64) -> bool {
+    match id {
+        FOLD_FACT => { let l: Vec<u64> = []; let was = false; for x in t.detail.open { if x == n { was = true } else { l.push(x) } }; if !was { l.push(n) }; t.detail.open = l; if was { t.keep_detail() } }
+        TEXTURE => { let l = automodel.rows(t.detail.textures,"items"); if n < l.len() { let name = automodel.string(l[n],"name"); t.look_into("model_textures",[("texture",name),("to","${t.home}/textures/${t.detail.of}"),("overwrite","yes")]) } }
+        COLLIDE => { let m = t.meant(); if n < SHAPES.len() { let ids: Vec<str> = []; let to: Vec<std.json.Value> = []; for i in m { ids.push(t.pack.models[i].id.clone()); to.push(if SHAPES[n].0 == "" { .Null } else { automodel.text(SHAPES[n].0) }) }; t.change("collision of ${t.named(m)}",ids,"collision",to) } }
+        _ => return false
+    }
+    true
+}
+
+// ---- what is done to models
+fn Auto.name_model(mut t: Auto, mut k: auto.look.Look) { let l = t.meant(); if l.len() != 1 { return }; let m = t.pack.models[l[0]]; t.naming = .Some(Naming { at: ["model",m.id.clone()], title: "Rename model", text: m.name.clone() }); k.focus_on(name_id()) }
+/// Each part of a folder’s name has to work as a folder on every computer.
+fn folder_wrong(s: str) -> str {
+    if letters(s) > 240 { return "That is too long." }
+    for p in s.split("/") {
+        if p.trim() == "" { return "Something is missing next to a “/”." }; if letters(p) > 80 { return "That is too long." }
+        for c in p.chars() { let u: u32 = c; if !(u >= 48 && u < 58 || u >= 65 && u < 91 || u >= 97 && u < 123 || u == 32 || u == 95 || u == 46 || u == 45) { return "Use letters without accents, digits, spaces and “/” only." } }
+    }
+    ""
+}
+/// The names that are asked for about models. False when it was another one.
+fn Auto.name_given(mut t: Auto, mut k: auto.look.Look, n: Naming, s: str) -> bool {
+    match n.at[0] {
+        "model" => { t.naming = .None; k.let_go(); t.change("name of the model",[n.at[1].clone()],"name",[automodel.text(s)]) }
+        "plan" => {
+            t.naming = .None; k.let_go(); let m = automodel.object(); automodel.put(mut m,"name",automodel.text(s)); if t.folder != "" && t.place == MODELS { automodel.put(mut m,"folder",automodel.text(t.folder)) }
+            let l = automodel.list(); automodel.append(mut l,m); let i = automodel.object(); automodel.put(mut i,"pack",automodel.text(t.pack.id)); automodel.put(mut i,"models",l); let a = t.call("model_plan",i); t.did("plan for $s",[a]); k.tell("$s is planned. Write its brief under Facts, and an agent makes it.","",0)
+        }
+        "folder" => {
+            let f = ""; let first = true; for p in s.split("/") { if !first { f.push("/") }; first = false; f.push(p.trim()) }; let bad = folder_wrong(f); if bad != "" { t.naming = .Some(Naming { wrong: bad, ..n.clone() }); return true }
+            for x in t.pack.folders { if small(x) == small(f) { f = x.clone() } }
+            t.naming = .None; k.let_go(); let l = t.meant(); t.move_to(mut k,l,f)
+        }
+        _ => return false
+    }
+    true
+}
+fn Auto.for_scenes(mut t: Auto, mut k: auto.look.Look) {
+    let l = t.meant(); if l.len() == 0 { return }; let on = !t.all_support(); let name = t.named(l); let ids: Vec<str> = []; let to: Vec<std.json.Value> = []
+    for i in l { ids.push(t.pack.models[i].id.clone()); to.push(if on { automodel.text("scene-support") } else { .Null }) }
+    if t.place == MODELS { t.wall.choose_none() }
+    t.change("use of $name",ids,"role",to); k.tell(if on { "$name: only for scenes now, and in no release." } else { "$name: with the other models again." },"Undo",UNDO)
+}
+fn Auto.all_support(t: Auto) -> bool { let l = t.meant(); for n in l { if !t.pack.models[n].support { return false } }; l.len() > 0 }
+fn Auto.drop_models(mut t: Auto, mut k: auto.look.Look) {
+    let l = t.meant(); if l.len() == 0 || !t.drop_ask(mut k) { return }
+    let name = t.named(l); let ids = Set.new<str>(); let out = automodel.list(); for n in l { let id = t.pack.models[n].id.clone(); automodel.append(mut out,automodel.text(id)); let _ = ids.insert(id) }
+    let copies: u64 = 0; for s in automodel.rows(t.pack.raw,"scenes") { for o in automodel.rows(s,"objects") { if ids.contains(automodel.string(o,"model")) { copies += 1 } } }
+    // the next one comes in its place
+    let next = ""; if t.place == REVIEW { let past = false; for q in t.queue { if ids.contains(q) { past = true } else if !past || next == "" { next = q.clone(); if past { break } } } }
+    t.detail.typed = .None; t.brief_wrote = false; t.budget = .None; let i = automodel.object(); automodel.put(mut i,"pack",automodel.text(t.pack.id)); automodel.put(mut i,"models",out); let a = t.call("pack_remove",i); t.did("deletion of $name",[a])
+    let left: Vec<Model> = []; for m in t.pack.models { if ids.contains(m.id) { let _ = t.gone.insert(m.id.clone()); let _ = t.reach(["models",m.id.clone()],.Null) } else { left.push(m.clone()) } }; t.pack.models = left
+    let q: Vec<str> = []; for x in t.queue { if !ids.contains(x) { q.push(x.clone()) } }; t.queue = q.clone(); t.wall.choose_none(); t.wall.last = .None; t.pack.settle(); t.hang()
+    if t.place == REVIEW { if next != "" { t.open_model(mut k,next,q) } else { t.model = ""; t.place = MODELS } } else if ids.contains(t.model) { t.model = "" }
+    k.tell("Deleted $name${if copies == 0 { "" } else if copies == 1 { ", and its copy in a scene" } else { ", and $copies copies in scenes" }}.","Undo",UNDO)
+}
+/// A remark about what is picked on the wall: one is looked at first, several are said together.
+fn Auto.say_these(mut t: Auto, mut k: auto.look.Look) {
+    let l = t.wall.all_chosen(); if l.len() == 0 { return }; if l.len() > MOST_IN_ONE { k.tell("A remark can be about $MOST_IN_ONE models. Pick fewer, or say it about the whole pack.","",0); return }
+    let m = t.pack.models[l[0]].clone(); if l.len() == 1 && m.versions.len() > 0 { let q = t.row_of(m.id); t.open_model(mut k,m.id,q); t.run(mut k,WRITE); return }
+    let of: Vec<(str,str)> = []; for n in l { of.push((t.pack.models[n].id.clone(),t.pack.models[n].name.clone())) }
+    t.to_page(mut k); if !t.on_page() { return }; t.start_ask(mut k,.None); if t.asking.clone() is .Some(a) { t.asking = .Some(Asking { of, ..a }) }
+}
+/// "Barrel, Crate and 3 more": what a remark is about.
+fn about_these(l: Vec<(str,str)>) -> str { let s = ""; let n = std.num.min<u64>(l.len(),if l.len() == 3 { 3 } else { 2 }); for i in 0..n { if i > 0 { s.push(if i+1 == l.len() { " and " } else { ", " }) }; s.push(l[i].1) }; if l.len() > n { s.push(" and ${l.len()-n} more") }; s }
+fn Auto.run_model(mut t: Auto, mut k: auto.look.Look, id: u32) -> bool {
+    match id {
+        RENAME_MODEL => t.name_model(mut k)
+        SUPPORT => t.for_scenes(mut k)
+        DROP_MODEL => t.drop_models(mut k)
+        PLAN => { t.naming = .Some(Naming { at: ["plan"], title: "New planned model", text: "", ok: "Add it" }); k.focus_on(name_id()) }
+        NEW_FOLDER => { t.naming = .Some(Naming { at: ["folder"], title: "Move to a new folder", text: "", ok: "Move" }); k.focus_on(name_id()) }
+        SAY_THESE => t.say_these(mut k)
+        _ => return false
+    }
+    true
+}

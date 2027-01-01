@@ -1,0 +1,97 @@
+namespace automodel
+
+fn mood(name: str) -> str {
+    match std.text.lower(name) {
+        "day" => "morning"
+        "warm" => "golden"
+        "dusk" => "sunset"
+        "night" => "moonlight"
+        _ => std.text.lower(name)
+    }
+}
+
+fn lighting(name: str,previous: std.json.Value=.Null) -> std.json.Value fails { Problem } {
+    let data = match mood(name) {
+        "studio" => r##"{"background":"#3a3a3d","floor":{"show":"plain","color":"#555557"},"fog":{"color":"#3a3a3d","density":0},"sun":{"azimuth":-34,"elevation":51,"color":"#ffffff","intensity":2,"softness":1},"ambient":{"sky":"#ffffff","ground":"#c3c4c7","intensity":1.3},"exposure":1}"##,
+        "morning" => r##"{"background":"#c7dfe8","floor":{"show":"plain","color":"#d9d9dc"},"fog":{"color":"#c7dfe8","density":0.015},"sun":{"azimuth":-45,"elevation":26,"color":"#edf5ff","intensity":2,"softness":1.5},"ambient":{"sky":"#c0daf1","ground":"#849f94","intensity":1.2},"exposure":1,"gradient":{"top":"#82b9dd","horizon":"#d7e8ee","clouds":0.4,"stars":0,"cloudSeed":0}}"##,
+        "golden" => r##"{"background":"#eed5b5","floor":{"show":"plain","color":"#d9d9dc"},"fog":{"color":"#eed5b5","density":0.013},"sun":{"azimuth":-55,"elevation":24,"color":"#ffd5a0","intensity":2.4,"softness":3},"ambient":{"sky":"#b8cde7","ground":"#b19b78","intensity":1.1},"exposure":1.1,"gradient":{"top":"#91bbd1","horizon":"#f5dab2","clouds":0.45,"stars":0,"cloudSeed":0}}"##,
+        "sunset" => r##"{"background":"#e0a487","floor":{"show":"plain","color":"#d9d9dc"},"fog":{"color":"#e0a487","density":0.01},"sun":{"azimuth":-60,"elevation":7,"color":"#ffb07a","intensity":2.2,"softness":2.5},"ambient":{"sky":"#a9b4d6","ground":"#8f716a","intensity":1},"exposure":1.05,"gradient":{"top":"#2e4a6b","horizon":"#f2a27c","clouds":0.6,"stars":0,"cloudSeed":0}}"##,
+        "mist" => r##"{"background":"#d4e2d9","floor":{"show":"plain","color":"#d9d9dc"},"fog":{"color":"#d4e2d9","density":0.045},"sun":{"azimuth":35,"elevation":38,"color":"#f0efda","intensity":1.2,"softness":4},"ambient":{"sky":"#d4e8e6","ground":"#8aa494","intensity":1.5},"exposure":1,"gradient":{"top":"#a6c6cb","horizon":"#e1e7db","clouds":0,"stars":0,"cloudSeed":0}}"##,
+        "moonlight" => r##"{"background":"#526d88","floor":{"show":"plain","color":"#d9d9dc"},"fog":{"color":"#526d88","density":0.025},"sun":{"azimuth":120,"elevation":38,"color":"#b9d4ff","intensity":1.4,"softness":3},"ambient":{"sky":"#849cc6","ground":"#45506b","intensity":0.55},"exposure":0.9,"gradient":{"top":"#172943","horizon":"#647c98","clouds":0.3,"stars":0.8,"cloudSeed":0}}"##,
+        _ => fail bad("Unknown look $name. Choose studio, morning, golden, sunset, mist or moonlight.")
+    }
+    let look = parsed(data)?
+    if previous.is_null() { return look }
+    for key in ["sky","post"] { adjust(mut look,previous,key,key) }
+    let floor = field(look,"floor")
+    let prior = field(previous,"floor")
+    adjust(mut floor,prior,"show","show")
+    if has(look,"gradient") {
+        // Only Studio's matching floor and background travel together.
+        if string(prior,"color")!="#555557" { adjust(mut floor,prior,"color","color") }
+        let gradient = field(look,"gradient")
+        adjust(mut gradient,field(previous,"gradient"),"cloudSeed","cloudSeed")
+        put(mut look,"gradient",move gradient)
+    }
+    put(mut look,"floor",move floor)
+    look
+}
+
+fn apply_look(p: std.json.Value,mut scene: std.json.Value,input: std.json.Value) fails { Problem } {
+    let look = field(scene,"look")
+    if has(input,"preset") {
+        look = lighting(string(input,"preset"),look)?
+    }
+    for key in ["background","exposure"] { adjust(mut look,input,key,key) }
+    for key in ["sun","floor","fog","ambient","post","gradient","sky"] {
+        if input.get_view(key).is_none() { continue }
+        if !has(input,key) { drop_key(mut look,key); continue }
+        let part = if has(look,key) { field(look,key) } else { object() }
+        if key=="post" && part.len()==0 {
+            part = parsed(r#"{"enabled":true,"bloomStrength":0.3,"bloomThreshold":1,"bloomRadius":0.5,"ambientOcclusion":0.7,"aoRadius":0.3,"vignette":0.18,"saturation":1,"contrast":1,"depthOfField":false,"focusDistance":5,"aperture":0.4,"maxBlur":12}"#)?
+        }
+        if key=="sky" && part.len()==0 { part = parsed(r#"{"rotation":0,"intensity":1,"visible":true,"blur":0,"lightsModels":true}"#)? }
+        if key=="gradient" && part.len()==0 { part=parsed(r#"{"clouds":0,"stars":0,"cloudSeed":0}"#)? }
+        merge(mut part,field(input,key))
+        if key=="sky" {
+            let skies = rows(p,"skies")
+            let at = resolve(skies,string(part,"id"),"sky")?
+            put(mut part,"id",field(skies[at],"id"))
+        }
+        put(mut look,key,move part)
+    }
+    put(mut scene,"look",move look)
+}
+
+fn environment_items(p: std.json.Value,mut scene: std.json.Value,input: std.json.Value) needs { Host } fails { Problem } {
+    if has(input,"look") { apply_look(p,mut scene,field(input,"look"))? }
+    for key in ["terrain","water"] { adjust(mut scene,input,key,key) }
+    for key in ["lights","effects","particles"] {
+        if !has(input,key) { continue }
+        let items = list()
+        for source in rows(input,key) {
+            let item = source.clone()
+            if !has(item,"id") { put(mut item,"id",text(new_id()?)) }
+            if key=="lights" {
+                let _=required_string(item,"name")?
+                if !has(item,"position") { fail bad("Give the light a position [x, y, z].") }
+                for k in ["enabled","castShadow"] { if !has(item,k) { put(mut item,k,.Bool(k=="enabled")) } }
+                if !has(item,"decay") { put(mut item,"decay",num(2)) }
+            }
+            if key=="particles" && !has(item,"seed") { put(mut item,"seed",num(1)) }
+            if key=="effects" {
+                let sets = rows(p,"effectSets")
+                let at = resolve(sets,string(item,"set"),"effect set")?
+                let found = false
+                for e in rows(sets[at],"effects") { if e.as_str()==.Some(string(item,"effect")) { found = true } }
+                if !found { fail missing("No such effect") }
+                for k in ["size","amount"] { if !has(item,k) { put(mut item,k,num(1)) } }
+                if !has(item,"seed") { put(mut item,"seed",num(0)) }
+                if !has(item,"tint") { put(mut item,"tint",text("#ffffff")) }
+                if !has(item,"wind") { put(mut item,"wind",vector3(0.0,0.0,0.0)) }
+            }
+            append(mut items,move item)
+        }
+        put(mut scene,key,move items)
+    }
+}

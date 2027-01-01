@@ -21,8 +21,8 @@ def digest(path):
 
 
 def shared_home():
-    return Path(os.environ.get('CATKIT_REFERENCE_HOME') or
-                str(Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'catkit/reference-library'))
+    data = os.environ.get('XDG_DATA_HOME') or (os.environ.get('LOCALAPPDATA') if os.name == 'nt' else None)
+    return Path(data or Path.home() / '.local/share') / 'automodel/reference-library'
 
 
 def bundle(source, output, base_url, lock):
@@ -107,7 +107,7 @@ def install(lock, home, source=None):
                 location = source / part['file'] if source else part['url']
                 if source and (Path(part['file']).name != part['file']):
                     raise ValueError('Invalid part filename')
-                with (location.open('rb') if source else urlopen(Request(location, headers={'User-Agent': 'CatKit-Reference-Library/1.0'}), timeout=120)) as response:
+                with (location.open('rb') if source else urlopen(Request(location, headers={'User-Agent': 'Automodel-Reference-Library/1.0'}), timeout=120)) as response:
                     sha, size = hashlib.sha256(), 0
                     while data := response.read(1024 * 1024):
                         size += len(data)

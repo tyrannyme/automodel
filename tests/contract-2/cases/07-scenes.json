@@ -2,7 +2,7 @@
   {
     "name": "a pack without a scene gets its first",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -69,14 +69,15 @@
             "fov": 36
           },
           "look": {
-            "background": "#eef0f2",
+            "background": "#3a3a3d",
             "floor": {
               "show": "plain",
-              "color": "#dfe2e6"
+              "color": "#555557"
             },
+            "fog": { "color": "#3a3a3d", "density": 0 },
             "sun": {
-              "azimuth": -35,
-              "elevation": 50,
+              "azimuth": -34,
+              "elevation": 51,
               "color": "#ffffff",
               "intensity": 2,
               "softness": 1
@@ -104,7 +105,7 @@
   {
     "name": "made, copied and renamed",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "steps": [
       {
@@ -146,6 +147,12 @@
       {
         "run": ["scene", "create", "quay"],
         "error": "conflict"
+      },
+      {
+        "run": ["scene", "create", "quay", "--text"],
+        "exit": 6,
+        "text": "",
+        "err": "re:^(?!.*Next:\\s*$)\\S"
       },
       {
         "run": ["scene", "create", "Copy", "--from", "Nowhere"],
@@ -197,7 +204,7 @@
   {
     "name": "objects, in degrees",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "steps": [
       {
@@ -388,7 +395,7 @@
   {
     "name": "all or nothing",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "steps": [
       {
@@ -454,7 +461,7 @@
   {
     "name": "a piece attached to another",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "steps": [
       {
@@ -656,7 +663,7 @@
   {
     "name": "groups",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "steps": [
       {
@@ -776,7 +783,7 @@
   {
     "name": "the look: a preset and what is merged into it",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "steps": [
       {
@@ -795,40 +802,40 @@
           "arrange",
           "Yard",
           "--look",
-          "{\"preset\":\"dusk\",\"fog\":{\"density\":0.03}}"
+          "{\"preset\":\"sunset\",\"fog\":{\"density\":0.03}}"
         ]
       },
       {
         "run": ["scene", "show", "Yard", "--include", "look"],
         "out": {
           "look": {
-            "background": "#5d6b88",
+            "background": "#e0a487",
             "gradient": {
               "top": "#2e4a6b",
               "horizon": "#f2a27c",
-              "clouds": 0.3,
-              "stars": 0.1
+              "clouds": 0.6,
+              "stars": 0
             },
             "floor": {
               "show": "plain",
-              "color": "#6b6f80"
+              "color": "#d9d9dc"
             },
             "fog": {
               "density": 0.03
             },
             "sun": {
-              "azimuth": -75,
-              "elevation": 9,
-              "color": "#ffb37a",
-              "intensity": 1.8,
-              "softness": 1
+              "azimuth": -60,
+              "elevation": 7,
+              "color": "#ffb07a",
+              "intensity": 2.2,
+              "softness": 2.5
             },
             "ambient": {
-              "sky": "#9fb4dc",
-              "ground": "#6e6480",
-              "intensity": 0.9
+              "sky": "#a9b4d6",
+              "ground": "#8f716a",
+              "intensity": 1
             },
-            "exposure": 1
+            "exposure": 1.05
           }
         }
       },
@@ -845,15 +852,15 @@
         "run": ["scene", "show", "Yard", "--include", "look"],
         "out": {
           "look": {
-            "background": "#5d6b88",
+            "background": "#e0a487",
             "gradient": "<none>",
             "fog": {
               "density": 0.03
             },
             "sun": {
-              "azimuth": -75,
+              "azimuth": -60,
               "elevation": 20,
-              "color": "#ffb37a"
+              "color": "#ffb07a"
             },
             "post": {
               "bloomStrength": 0.5,
@@ -871,15 +878,15 @@
         "run": ["scene", "show", "Yard", "--include", "look"],
         "out": {
           "look": {
-            "background": "#eef0f2",
-            "fog": {
-              "density": 0
-            },
+            "background": "#3a3a3d",
+            "floor": { "show": "plain", "color": "#555557" },
+            "fog": { "color": "#3a3a3d", "density": 0 },
+            "gradient": "<none>",
             "sun": {
-              "azimuth": -35,
-              "elevation": 50
+              "azimuth": -34,
+              "elevation": 51
             },
-            "post": "<none>"
+            "post": { "bloomStrength": 0.5, "vignette": 0.18 }
           }
         }
       },
@@ -896,7 +903,7 @@
   {
     "name": "lights, water and effects",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "steps": [
       {
@@ -918,6 +925,8 @@
           "{\"shape\":\"disc\",\"width\":12,\"depth\":12,\"thickness\":0.5,\"center\":[0,0],\"topColor\":\"#8fae7a\",\"sideColor\":\"#7a5c42\"}",
           "--lights",
           "[{\"type\":\"point\",\"name\":\"Lamp\",\"position\":[0,2,0],\"color\":\"#ffffff\",\"intensity\":12,\"distance\":6,\"decay\":2,\"castShadow\":false}]",
+          "--particles",
+          "[{\"name\":\"Snow\",\"preset\":\"snow\",\"center\":[0,1,0],\"bounds\":[3,1,1],\"count\":24,\"color\":\"#ffffff\",\"size\":0.1,\"speed\":1},{\"name\":\"Dust\",\"preset\":\"dust\",\"center\":[0,1,0],\"bounds\":[3,1,1],\"count\":24,\"color\":\"#ffffff\",\"size\":0.1,\"speed\":1,\"seed\":0}]",
           "--effects",
           "[{\"set\":\"sparks\",\"effect\":\"burst\",\"position\":[0,1,0]}]"
         ]
@@ -936,6 +945,10 @@
               "name": "Lamp",
               "enabled": true
             }
+          ],
+          "particles": [
+            { "name": "Snow", "seed": 1 },
+            { "name": "Dust", "seed": 0 }
           ],
           "effects": [
             {
@@ -965,7 +978,7 @@
   {
     "name": "skies",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "steps": [
       {
@@ -1079,7 +1092,7 @@
   {
     "name": "a scene of a hundred objects",
     "env": {
-      "CATKIT_PACK": "Every field"
+      "AUTOMODEL_PACK": "Every field"
     },
     "steps": [
       {
@@ -1098,7 +1111,7 @@
           "arrange",
           "Field",
           "--arrays",
-          "[{\"shape\":\"grid\",\"model\":\"Gardener\",\"count\":100,\"spacing\":2}]",
+          "[{\"shape\":\"grid\",\"model\":\"Gardener\",\"count\":100,\"spacing\":2,\"position\":[0,0,0]}]",
           "--add",
           "[{\"model\":\"Door\"}]"
         ],

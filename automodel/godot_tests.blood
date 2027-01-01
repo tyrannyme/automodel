@@ -1,0 +1,6 @@
+namespace automodel
+
+test "the pack check needs Godot 4.7 or a later 4.x release" {
+    for v in ["4.7","4.7.2.stable.official.ed1daf0bf","4.10.0"] { assert supported_godot(v) }
+    for v in ["","4","4.6.9","3.7.1","5.0","4.unknown"] { assert !supported_godot(v) }
+}

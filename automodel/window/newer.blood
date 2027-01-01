@@ -1,0 +1,19 @@
+// A newer Automodel. The kit's part asks and fetches; what is here says when the window may close for it.
+namespace automodel.window
+
+const RENEWAL: u32 = 587      // and the three after it
+
+/// True when the person wants the new one and nothing is in the way: then the window closes, to come back as it.
+fn Live.renews(l: Live, mut w: auto.look.Opened<Auto>) -> bool needs { auto.update.Transfer } {
+    if w.app.tool.renewal.updates.installed == "" { return false }
+    if w.app.tool.renewal.updates.waiting { if !w.app.tool.is_working() && l.saves == 0 { return true }; w.app.look.again(200) }
+    if w.app.tool.renewal.tick(mut w.app.look,false,"") is .Draw { w.changed() }
+    false
+}
+/// Puts the new one in place of this one and starts it, once all that this one held is let go. An engine of this one that has
+/// nothing to do ends first, so that the new one starts its own.
+fn put_in_place(move u: auto.update.Updates) -> u8 needs { automodel.Host, auto.update.Transfer, auto.desktop.Launcher } {
+    try { let _ = std.sys.Process.run_status(std.sys.argv_command([beside_me(),"stop","--library",automodel.library_path()]))? } catch { _ => () }
+    if u.restart_when_safe(true,"") { return 0 }
+    say_outside("The new Automodel couldn’t be put in place. This one is as it was: start it again."); 1
+}

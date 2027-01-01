@@ -1,0 +1,273 @@
+namespace automodel
+
+fn publish(from: str, to: str) needs { std.sys.Fs } fails { Problem } {
+    checkpoint()?
+    try {
+        std.sys.Fs.rename(from,to)?
+        if !std.os.windows() { std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(std.path.parent(to) ?? "."))? }
+    } catch { std.sys.IoError { kind, .. } => fail io_failure(to,kind) }
+}
+
+fn discard_tree(path: str) needs { std.sys.Fs } fails { Problem } {
+    try { std.sys.Fs.remove_tree(path)? } catch { std.sys.IoError { kind, .. } => fail io_failure(path,kind) }
+}
+
+// Normalise colours only where the target schema declares a colour.
+// Text in a note, a name or a script must never be lowercased.
+fn normalize_record(schema: std.json.Value, rule: std.json.Value, v: std.json.Value) -> std.json.Value {
+    let ref = string(rule,"$$ref")
+    if ref != "" {
+        let name = ref.split("/"); let def = name[name.len()-1]
+        if def == "color" { return text(std.text.ascii_lower_str(v.as_str() ?? "")) }
+        if member(schema,"definitions",def) is .Some(r) { return normalize_record(schema,r,v) }
+    }
+    if v is .List { items } {
+        if rule.get_view("items") is .Some(child) {
+            let a = list()
+            for item in items.view_of() { append(mut a,normalize_record(schema,child,item)) }
+            return a
+        }
+    }
+    if v is .Object { keys, values } {
+        let result = object()
+        for i in 0..keys.len() {
+            let key = keys.get(i)
+            let value = values.get(i)
+            if value.is_null() { continue }
+            if member(rule,"properties",key) is .Some(child) {
+                let required = false
+                for k in rows(rule,"required") { if k.as_str() is .Some(s) && s == key { required = true } }
+                if !required && !value.is_bool() && !value.is_number() && value.len() == 0 { continue }
+                if !required && value is .Bool(false) && field(child,"const") is .Bool(true) { continue }
+                put(mut result,key,normalize_record(schema,child,value))
+            } else if rule.get_view("additionalProperties") is .Some(extra) && extra.is_object() {
+                put(mut result,key,normalize_record(schema,extra,value))
+            }
+        }
+        return result
+    }
+    v.clone()
+}
+
+fn convert_one(mut c: Conversion, old: std.json.Value, schema: std.json.Value, mut checks: Checks) needs { std.sys.Fs, Disk } fails { Problem } {
+    inventory(c.source,"",mut c.files)?
+    convert_history(mut c)?
+    let removals = Vec.new<std.json.Value>()
+    for path in c.files.items_view() {
+        if path.starts_with("removed/") && path.ends_with(".json") && path.len() == 49 {
+            let record = read_json("${c.source}/$path")?
+            merge(mut c.capture_scenes,field(record,"captureScenes"))
+            removals.push(move record)
+        }
+        if path.starts_with("remarks/") && path.ends_with(".json") && path.len() == 49 {
+            let old_remark = read_json("${c.source}/$path")?
+            let remark = convert_remark(c.id,old_remark)?
+            save_json(destination(c,path)?,remark)?
+            let picture = "remarks/${string(remark,"id")}.png"
+            if yes(remark,"picture") && c.files.contains(picture) { let _ = copy_verified(c,picture,picture)? }
+        }
+    }
+    let pack = normalize_record(schema,schema,convert_pack(mut c,old)?)
+    valid_pack(mut checks,schema,pack)?
+    for record in removals {
+        let removal = convert_removal(mut c,record,pack)?
+        if rows(removal,"items").is_empty() { continue }
+        save_json(destination(c,"removed/${string(record,"id")}.json")?,removal)?
+    }
+    save_json(destination(c,"pack.json")?,pack)?
+}
+
+fn converted_settings(parent: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let settings = if present("$parent/settings.json")? { read_json("$parent/settings.json")? } else { object() }
+    let profile = read_json("$parent/profile.json") ?? object()
+    let result = object()
+    let review = object()
+    put(mut review,"by",text(review_by(settings)?))
+    put(mut result,"review",move review)
+    if valid_profile(profile) { maybe(mut result,"profile",project(profile,"name website license about")) }
+    result
+}
+
+fn tree_bytes(root: str) -> u64 needs { std.sys.Fs } fails { Problem } {
+    let count = 0u64
+    for e in entries(root)? {
+        let path = "$root/${e.name}"
+        if e.kind == .Dir { count += tree_bytes(path)? }
+        else {
+            try { count += std.sys.Fs.lstat(path)?.len } catch { _ => fail damaged(path) }
+        }
+    }
+    count
+}
+
+fn conversion_progress(done: u64,total: u64,failures: u64,name: str) needs { std.sys.Stdio } fails { Problem } {
+    let tick=object()
+    put(mut tick,"done",num(done))
+    put(mut tick,"total",num(total))
+    put(mut tick,"failed",num(failures))
+    if done<total { put(mut tick,"name",text(name)) }
+    // The window owns this pipe. A failed write stops its conversion.
+    std.sys.Stdio.write_err_bytes_no_sigpipe("${tick.encode()}\n") ?? fail failed("Cannot write conversion progress")
+}
+
+// Both a plan and a real run reject a folder belonging to someone else.
+// Check again under the lock before discarding any interrupted work.
+fn conversion_stage(staged: str,marker: str) -> bool needs { std.sys.Fs } fails { Problem } {
+    let flag="$staged/.converting"
+    if present(flag)? {
+        let owned=try {
+            if std.sys.Fs.lstat(flag)?.kind!=.File { false }
+            else {
+                let value=std.sys.Fs.read_text(flag)?
+                value==marker || value=="${staging_prefix(staged)}$marker"
+            }
+        } catch { _ => false }
+        if !owned || !stage_contents(staged,flag)? { fail bad("Unrelated folder $staged") }
+        return true
+    }
+    for e in entries(staged)? {
+        if e.name!="engine.lock" || e.kind!=.File { fail bad("Unrelated folder $staged") }
+    }
+    false
+}
+
+// The staging lock is closed before either directory rename on Windows.
+// Keep the destination locked until the staging name is free for the next run.
+linear enum Publication {
+    Fresh,
+    Added { writer: std.os.Fd },
+}
+
+fn convert_library(source: str, target: str, schema: std.json.Value,plan: bool=false,progress: bool=false) -> std.json.Value needs { Host } fails { Problem } {
+    let active=import_plan(target)?
+    if !active.is_null() {
+        if !same_import(active,source) { fail other_import() }
+        if !plan { return complete_import(source,target,schema,progress)? }
+    }
+    if !present(source)? { fail missing("No library at $source") }
+    // Follow the library link once. Settings stay beside the original link.
+    let src = std.path.resolve(source) ?? fail bad("Cannot resolve $source")
+    if !present("$src/packs")? { fail bad("Expected a format 1 library at $source") }
+    let old = legacy_library(src)?
+    let dest_parent = std.path.parent_in(std.path.host_flavor(),target) ?? fail bad("Choose a destination folder")
+    let dir = std.path.resolve(dest_parent) ?? fail bad("Cannot resolve $dest_parent")
+    if within(dir,src) || within(target,source) { fail bad("Choose a separate destination") }
+    let parent = std.path.parent_in(std.path.host_flavor(),source) ?? "."
+    let staged = "$target.partial"
+    let _=existing_library(target)?
+    let batch=incoming(old,target)?
+    if present(staged)? {
+        let resolved = std.path.resolve(staged) ?? fail bad("Invalid staging folder")
+        if within(resolved,src) { fail bad("Choose a separate staging folder") }
+    }
+    let marker=hash("$src\n$dir\n$target")
+    let retired="$staged/.discarding"
+    if owns_stage(staged,retired) && stage_contents(staged,retired)? && existing_library(target)? {
+        // A previous writer finished installing the packs but died before cleanup.
+        if !plan {
+            let guard=acquire(target,false)?
+            defer std.sys.Fs.close_quiet(move guard)
+            if owns_stage(staged,retired) && retire_stage(staged)? { remove_stage(staged,target)? }
+        }
+    } else if present(staged)? { let _=conversion_stage(staged,marker)? }
+    if plan {
+        let result=object()
+        put(mut result,"library",text(target))
+        put(mut result,"packs",num(batch.total))
+        if batch.skipped.len()>0 { put(mut result,"already",num(batch.skipped.len())) }
+        put(mut result,"bytes",num(copy_bytes(src,target,batch)?))
+        let existing=if present(target)? { target.clone() } else { dir.clone() }
+        while !present(existing)? {
+            let next=std.path.parent_in(std.path.host_flavor(),existing) ?? fail bad("Choose a destination folder")
+            if next==existing { fail bad("Cannot find a volume for $target") }
+            existing=move next
+        }
+        put(mut result,"freeBytes",num(Disk.available(existing)))
+        if shares_files(old,existing) { put(mut result,"shares",.Bool(true)) }
+        return result
+    }
+    let result=object()
+    let publication=stage_library(src,target,staged,parent,old,schema,marker,progress,move batch,mut result)?
+    match move publication {
+        .Fresh => publish(staged,target)?
+        .Added { writer } => {
+            defer std.sys.Fs.close_quiet(move writer)
+            remove_stage(staged,target)?
+        }
+    }
+    result
+}
+
+fn remove_stage(staged: str,target: str) needs { Host } fails { Problem } {
+    let retired="$target/packs/.gone-${new_id()?}"
+    publish(staged,retired)?
+    discard_tree(retired)?
+}
+
+fn stage_library(source: str,target: str,staged: str,parent: str,old: LegacyLibrary,schema: std.json.Value,marker: str,progress: bool,move batch: ImportSet,mut result: std.json.Value) -> Publication needs { Host } fails { Problem } {
+    // Close the lock before renaming the directory on Windows. Removing
+    // .converting makes a second converter refuse the finished tree.
+    let lock = acquire(staged,false)?
+    defer std.sys.Fs.close_quiet(move lock)
+    let flag="$staged/.converting"
+    if conversion_stage(staged,marker)? {
+        for key in ["packs","deleted","work"] { if present("$staged/$key")? { discard_tree("$staged/$key")? } }
+        for key in [".clone-check","settings.json","converted.json","library.json"] {
+            let path="$staged/$key"
+            if present(path)? { std.sys.Fs.remove(path) ?? fail damaged(path) }
+        }
+    }
+    save(flag,"${staging_prefix(staged)}$marker")?
+    let probe = "$staged/.clone-check"
+    let copied = if old.packs.is_empty() { 0 } else { Disk.clone_file("${old.packs[0].folder}/pack.json",probe,0) }
+    if copied>0 { std.sys.Fs.remove(probe) ?? fail damaged(probe) }
+    if copied<=0 && Disk.available(staged)<copy_bytes(source,target,batch)? {
+        fail Problem { code:"failed",message:"Not enough space to copy the library" }
+    }
+    directory("$staged/packs")?
+    stage_packs(old,staged,schema,progress,mut batch)?
+    for e in entries("$source/deleted-packs")? {
+        if e.kind != .File || !e.name.ends_with(".zip") || present("$target/deleted/${e.name}")? { continue }
+        directory("$staged/deleted")?
+        try { let _ = std.sys.Fs.copy_file("$source/deleted-packs/${e.name}","$staged/deleted/${e.name}")? }
+        catch { _ => fail damaged(e.name) }
+    }
+    if !present("$target/settings.json")? { save_json("$staged/settings.json",converted_settings(parent)?)? }
+    if !batch.ready.is_empty() && Disk.flush(staged)!=0 { fail failed("Could not flush the staged library") }
+    if progress { conversion_progress(batch.total,batch.total,batch.failed.len(),"")? }
+    if existing_library(target)? {
+        let writer=conversion_lock(target)?
+        errdefer std.sys.Fs.close_quiet(move writer)
+        if !existing_library(target)? { fail occupied(target) }
+        if present("$target/coming.json")? { fail other_import() }
+        result=install_packs(staged,target,true,batch)?
+        publish(flag,"$staged/.discarding")?
+        return .Added { writer:move writer }
+    }
+    result=install_packs(staged,target,false,batch)?
+    if present(target)? { std.sys.Fs.remove(target) ?? fail occupied(target) }
+    std.sys.Fs.remove(flag) ?? fail damaged(staged)
+    .Fresh
+}
+
+/// Whether the packs of `old` would take almost no room in `folder`, because this disk lets copies share their contents.
+fn shares_files(old: LegacyLibrary,folder: str) -> bool needs { Disk } {
+    !old.packs.is_empty() && Disk.shares("${old.packs[0].folder}/pack.json",folder)==1
+}
+
+fn copy_bytes(source: str,target: str,batch: ImportSet) -> u64 needs { std.sys.Fs,std.tasks.Tasks } fails { Problem } {
+    let bytes=0u64
+    let folders=Vec.new<str>()
+    for e in entries("$source/packs")? {
+        if e.kind==.Dir && id36(e.name) && !batch.skipped.contains(e.name) { folders.push("$source/packs/${e.name}") }
+    }
+    let sizes=std.tasks.par_map_dynamic(folders,8) { folder => try tree_bytes(folder) }
+    for size in move sizes { bytes+=size? }
+    for e in entries("$source/deleted-packs")? {
+        if e.kind==.File && e.name.ends_with(".zip") && !present("$target/deleted/${e.name}")? {
+            let path="$source/deleted-packs/${e.name}"
+            bytes+=(std.sys.Fs.lstat(path) ?? fail damaged(path)).len
+        }
+    }
+    bytes
+}

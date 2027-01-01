@@ -1,0 +1,174 @@
+namespace automodel
+
+fn made_id(pack: str, kind: str, old: str) -> str {
+    if id36(old) { return old.clone() }
+    let bytes = std.crypto.sha256("$pack $kind $old")
+    bytes[6] = (bytes[6] & 15) | 128
+    bytes[8] = (bytes[8] & 63) | 128
+    let h = std.enc.hex_str(bytes)
+    "${h[0..8]}-${h[8..12]}-${h[12..16]}-${h[16..20]}-${h[20..32]}"
+}
+
+fn rounded(n: f64) -> std.json.Value { real((n*1000000.0).round()/1000000.0) }
+fn degrees(n: f64) -> std.json.Value { rounded(n*57.29577951308232) }
+
+fn camera(old: std.json.Value) -> std.json.Value fails { Problem } {
+    let c = if has(old,"cameraTarget") || field(old,"camera").is_array() {
+        project(old, "camera=position cameraTarget=target cameraProjection=projection cameraFov=fov cameraViewHeight=viewHeight")
+    } else { project(old,"position target projection fov viewHeight") }
+    if !has(c,"target") { put(mut c,"target",parsed("[0,0.7,0]")?) }
+    if !has(c,"projection") { put(mut c,"projection",text("perspective")) }
+    if !has(c,"fov") { put(mut c,"fov",num(36)) }
+    if string(c,"projection") != "orthographic" { drop_key(mut c,"viewHeight") }
+    else if !has(c,"viewHeight") {
+        let sum = 0.0f64
+        for i in 0..3 {
+            let d = number_at(c,"position",i)-number_at(c,"target",i)
+            sum += d*d
+        }
+        let height = 2.0*sum.sqrt()*(decimal(c,"fov")*0.008726646259971648).tan()
+        put(mut c,"viewHeight",rounded(height))
+    }
+    c
+}
+
+fn look(pack: str, old: std.json.Value) -> std.json.Value fails { Problem } {
+    let e = field(old,"environment")
+    let bg = string(old,"background")
+    let light = string(old,"lighting")
+    let slate = bg == "slate"
+    let sky = bg == "sky"
+    let dusk = light == "dusk"
+    let back = string(e,"backgroundColor",if slate { "#303943" } else if sky { "#dce9ec" } else { "#f2efe6" })
+    let out = object()
+    put(mut out,"background",text(back))
+    if has(e,"skyTopColor") || has(e,"skyHorizonColor") || decimal(e,"clouds") > 0.0 || decimal(e,"stars") > 0.0 {
+        let g = parsed(r#"{"clouds":0,"cloudSeed":0,"stars":0}"#)?
+        merge(mut g,project(e,"clouds cloudSeed stars"))
+        let top = string(e,"backgroundColor",if sky { "#85bad7" } else if slate { "#303943" } else { "#dedbd4" })
+        put(mut g,"top",text(string(e,"skyTopColor",top)))
+        put(mut g,"horizon",text(string(e,"skyHorizonColor",if sky { "#e8f3f2" } else if slate { "#66727e" } else { "#f2efe6" })))
+        put(mut out,"gradient",move g)
+    }
+    if has(e,"hdri") {
+        let h = field(e,"hdri")
+        let a = parsed(r#"{"rotation":0,"intensity":1,"visible":true,"blur":0,"lightsModels":false}"#)?
+        merge(mut a,project(h,"rotation intensity background=visible blur modelView=lightsModels"))
+        put(mut a,"id",text(made_id(pack,"sky",string(h,"path"))))
+        put(mut out,"sky",move a)
+    }
+    let floor = object()
+    put(mut floor,"show",text(string(old,"ground","plain")))
+    put(mut floor,"color",text(string(e,"groundColor",if slate { "#444f59" } else { "#e7e2d5" })))
+    put(mut out,"floor",move floor)
+    let fog = object()
+    put(mut fog,"color",text(string(e,"fogColor",back)))
+    put(mut fog,"density",real(decimal(e,"fogDensity")))
+    put(mut out,"fog",move fog)
+    let sun = parsed(r#"{"azimuth":-33.690068,"elevation":51.297119,"intensity":2,"softness":1}"#)?
+    put(mut sun,"color",text(if dusk { "#ffc39e" } else { "#ffffff" }))
+    merge(mut sun,project(e,"sunColor=color sunAzimuth=azimuth sunElevation=elevation sunIntensity=intensity shadowSoftness=softness"))
+    put(mut out,"sun",move sun)
+    let ambient = object()
+    put(mut ambient,"sky",text(string(e,"ambientSkyColor",if dusk { "#9fb4dc" } else { "#ffffff" })))
+    put(mut ambient,"ground",text(string(e,"ambientGroundColor",if light == "warm" { "#c5a982" } else { "#c3c4c7" })))
+    put(mut ambient,"intensity",real(decimal(e,"ambientIntensity",1.3)))
+    put(mut out,"ambient",move ambient)
+    put(mut out,"exposure",real(decimal(e,"exposure",1.0)))
+    if has(old,"postprocessing") {
+        let post = parsed(r#"{"enabled":false,"bloomStrength":0.25,"bloomThreshold":1,"bloomRadius":0.45,"ambientOcclusion":0.6,"aoRadius":0.25,"vignette":0.18,"saturation":1,"contrast":1,"depthOfField":false,"focusDistance":10,"aperture":0.35,"maxBlur":16}"#)?
+        merge(mut post,field(old,"postprocessing"))
+        put(mut out,"post",move post)
+    }
+    out
+}
+
+fn convert_object(pack: str, scene: str, old: std.json.Value) -> std.json.Value {
+    let o = project(old,"modelId=model position scale part colors attached")
+    put(mut o,"id",text(made_id(pack,"object $scene",string(old,"id"))))
+    if yes(old,"hidden") { put(mut o,"hidden",.Bool(true)) }
+    if !has(old,"part") { maybe(mut o,"pose",field(old,"pose")) }
+    if has(old,"groupId") { put(mut o,"group",text(made_id(pack,"group $scene",string(old,"groupId")))) }
+    if has(old,"attached") { put(mut o,"attached",attachment(pack,scene,field(old,"attached"))) }
+    let angles = list()
+    for angle in rows(old,"rotation") { append(mut angles,degrees(angle.as_f64() ?? 0.0)) }
+    put(mut o,"rotation",move angles)
+    o
+}
+
+fn attachment(pack: str, scene: str, a: std.json.Value) -> std.json.Value {
+    let link = project(a,"spot with")
+    put(mut link,"to",text(made_id(pack,"object $scene",string(a,"to"))))
+    link
+}
+
+fn convert_effect(pack: str, scene: str, old: std.json.Value, ordinal: str) -> std.json.Value {
+    let e = project(old,"set effect position")
+    put(mut e,"id",text(made_id(pack,"effect $scene",ordinal)))
+    if has(old,"attach") { put(mut e,"attached",attachment(pack,scene,field(old,"attach"))) }
+    put(mut e,"seed",real(decimal(old,"seed")))
+    for key in ["size","amount"] { put(mut e,key,real(decimal(old,key,1000.0)/1000.0)) }
+    put(mut e,"tint",text("#${string(old,"tint","ffffff")}"))
+    let wind = list()
+    for i in 0..3 { append(mut wind,real(number_at(old,"wind",i)/1000.0)) }
+    put(mut e,"wind",move wind)
+    e
+}
+
+/// Nobody has lit or built it yet: it has what format 1 gave every new scene, a cream room.
+fn untouched(old: std.json.Value) -> bool {
+    for key in ["objects","terrain","water","lights","particles","effects","environment","postprocessing"] { if has(old,key) && (!field(old,key).is_array() || rows(old,key).len()>0) { return false } }
+    string(old,"background")=="cream" && string(old,"ground","plain")=="plain" && string(old,"lighting","studio")=="studio"
+}
+
+fn convert_scene(pack: str, old: std.json.Value) -> std.json.Value fails { Problem } {
+    let scene = string(old,"id")
+    let s = project(old,"id name water")
+    put(mut s,"camera",camera(old)?)
+    put(mut s,"look",if untouched(old) { lighting("studio")? } else { look(pack,old)? })
+    if has(old,"terrain") {
+        let t = field(old,"terrain")
+        let terrain = project(t,"shape width depth thickness center topColor sideColor")
+        if decimal(t,"hillHeight") > 0.0 {
+            let hills = parsed(r#"{"scale":5,"seed":0}"#)?
+            merge(mut hills,project(t,"hillHeight=height hillScale=scale hillSeed=seed"))
+            put(mut terrain,"hills",move hills)
+        }
+        put(mut s,"terrain",move terrain)
+    }
+    for key in ["objects","groups","lights","particles","effects","shots"] {
+        let output = list()
+        for item in rows(old,key) {
+            let row = item.clone()
+            if key == "objects" { row = convert_object(pack,scene,item) }
+            if key == "groups" { put(mut row,"id",text(made_id(pack,"group $scene",string(item,"id")))) }
+            if key == "effects" { row = convert_effect(pack,scene,item,"${output.len()}") }
+            if key == "lights" {
+                if has(item,"angle") { put(mut row,"angle",degrees(decimal(item,"angle"))) }
+                put(mut row,"enabled",.Bool(yes(item,"enabled",true)))
+            }
+            if key == "shots" {
+                put(mut row,"id",text(made_id(pack,"shot $scene",string(item,"id"))))
+                put(mut row,"camera",camera(field(item,"camera"))?)
+                if has(item,"film") {
+                    let film = field(item,"film")
+                    if decimal(film,"orbit") == 0.0 { drop_key(mut film,"orbit") }
+                    if !yes(film,"loop") { drop_key(mut film,"loop") }
+                    let motions = list()
+                    for m in rows(film,"objects") {
+                        let motion = project(m,"modelId=model clip path")
+                        if has(m,"objectId") { put(mut motion,"object",text(made_id(pack,"object $scene",string(m,"objectId")))) }
+                        for flag in ["closed","turn"] { if yes(m,flag) { put(mut motion,flag,.Bool(true)) } }
+                        append(mut motions,move motion)
+                    }
+                    drop_key(mut film,"objects")
+                    maybe(mut film,"objects",move motions)
+                    put(mut row,"film",move film)
+                }
+            }
+            append(mut output,move row)
+        }
+        put(mut s,key,move output)
+    }
+    s
+}

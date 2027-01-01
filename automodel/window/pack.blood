@@ -1,0 +1,132 @@
+// What the window knows of a pack, made from what the engine says, away from the drawing.
+namespace automodel.window
+
+@derive(Copy, Eq) enum Stands { Waits, Changes, Yes, Planned }
+struct Version { id: str, day: str, at: str, note: str, ready: bool }
+struct Model {
+    id: str
+    name: str
+    folder: str
+    words: str                    // what the search looks through, in small letters
+    stands: Stands
+    current: u64 = 0              // its place in `versions`
+    versions: Vec<Version> = []
+    brief: str = ""
+    budget: str = ""
+    waiting: bool = false         // an open remark
+    support: bool = false         // only for scenes
+}
+@derive(Copy, Eq) enum Said { Waiting, Answered, Done }
+fn said(state: str) -> Said { match state { "answered" => .Answered, "done" => .Done, _ => .Waiting } }
+struct Remark {
+    id: str
+    no: u64
+    text: str
+    state: Said
+    model: str = ""
+    version: str = ""
+    scene: str = ""
+    about: str = ""               // the name of what it is about
+    answers: Vec<str> = []
+    taken: str = ""               // the agent that works on it
+    camera: std.json.Value = .Null
+    picture: bool = false
+    raw: std.json.Value = .Null
+}
+struct SceneRow { id: str, name: str, objects: u64, shows: bool = false }
+struct Pack {
+    id: str = ""
+    folder: str = ""
+    name: str = ""
+    models: Vec<Model> = []
+    remarks: Vec<Remark> = []
+    folders: Vec<str> = []
+    scenes: Vec<SceneRow> = []
+    asked: Vec<str> = []          // names of the models an agent waits for a verdict on
+    changes: Vec<Change> = []     // what agents did, oldest first
+    raw: std.json.Value = .Null
+}
+/// A pack in the list of them.
+struct Listed { id: str, name: str, favorite: bool = false, models: u64 = 0, ready: u64 = 0, planned: u64 = 0, at: str = "", cover: str = "", model: str = "", version: str = "", broken: str = ""
+    no: u64 = 0                          // its number, the same in every list
+    path: str = ""                       // it is still on its way: its picture or model in the old library
+    coming: bool = false
+    project: str = "", project_name: str = "", front: u64 = 0, release: str = "", worked: u64 = 0 }      // `front` is the pack it stands behind, or itself
+
+const MONTHS: [str; 12] = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+/// "2026-11-02T…" as people say it.
+fn day(at: str) -> str {
+    if at.len() < 10 { return "" }
+    let m = std.num.parse_u64(at[5..7]) ?? 0; let d = std.num.parse_u64(at[8..10]) ?? 0
+    if m < 1 || m > 12 { return "" }
+    "${MONTHS[m-1]} $d"
+}
+fn thousands(n: u64) -> str { if n < 1000 { "$n" } else { let r = n%1000; "${thousands(n/1000)},${if r < 10 { "00" } else if r < 100 { "0" } else { "" }}$r" } }
+fn small(s: str) -> str { std.text.lower(s) }
+fn index_by(l: [std.json.Value], id: str) -> Option<u64> { for i in 0..l.len() { if automodel.string(l[i],"id") == id { return .Some(i) } }; .None }
+
+fn Version.of(v: std.json.Value) -> Version {
+    let at = automodel.string(v,"createdAt")
+    Version { id: automodel.string(v,"id"), day: day(at), at, note: automodel.string(v,"note"), ready: automodel.yes(v,"ready") }
+}
+fn Model.of(m: std.json.Value) -> Model {
+    let l: Vec<Version> = []; for v in automodel.rows(m,"versions") { l.push(Version.of(v)) }
+    let now = automodel.string(m,"current"); let current: u64 = 0; for i in 0..l.len() { if l[i].id == now { current = i } }
+    let name = automodel.string(m,"name"); let folder = automodel.string(m,"folder")
+    let words = "$name $folder"; for t in automodel.rows(m,"tags") { words.push(" ${t.as_str() ?? ""}") }
+    let stands = Stands.Waits
+    if l.len() == 0 { stands = .Planned } else if l[current].ready { stands = .Yes } else {
+        for r in automodel.rows(m,"reviews") { if automodel.string(r,"version") == now && automodel.string(r,"mode") == "ready" { stands = if automodel.string(r,"verdict") == "revise" { .Changes } else { .Waits } } }
+    }
+    let budget = automodel.field(m,"triangleBudget")
+    Model { id: automodel.string(m,"id"), words: small(words), stands, current, versions: l, brief: automodel.string(m,"brief"), budget: if budget is .Null { "" } else { "${budget.as_u64() ?? 0}" }, support: automodel.string(m,"role") == "scene-support", name, folder }
+}
+fn Remark.of(r: std.json.Value, no: u64) -> Remark {
+    let view = automodel.field(r,"view"); let of = automodel.string(view,"id"); let model = automodel.string(view,"kind") == "model"
+    let l: Vec<str> = []; for a in automodel.rows(r,"answers") { l.push(if automodel.string(a,"by") == "person" { "You: ${automodel.string(a,"text")}" } else { automodel.string(a,"text") }) }
+    Remark {
+        id: automodel.string(r,"id"), no, text: automodel.string(r,"text"), about: automodel.string(view,"name")
+        state: said(automodel.string(r,"state"))
+        model: if model { of.clone() } else { "" }, version: automodel.string(view,"version"), scene: if model { "" } else { of }
+        answers: l, taken: automodel.string(r,"takenBy"), camera: automodel.field(view,"camera"), picture: automodel.yes(r,"picture"), raw: r.clone()
+    }
+}
+/// An open remark on the version that counts asks for a change, whatever a review said.
+fn Pack.settle(mut p: Pack) {
+    for i in 0..p.models.len() {
+        let m = p.models[i].clone(); let waits = false; let open = false
+        if m.versions.len() == 0 { continue }
+        for r in p.remarks { if r.model == m.id && r.state != .Done { open = true; if r.version == m.versions[m.current].id && r.state == .Waiting { waits = true } } }
+        p.models[i].waiting = open
+        if m.stands != .Yes && waits { p.models[i].stands = .Changes }
+    }
+    let tops: Vec<str> = []; for m in p.models { let t = top(m.folder); if !m.support && m.folder.len() > 0 && !tops.contains(t) { tops.push(t) } }
+    let seen = Set.new<str>(); let all: Vec<str> = []; for m in p.models { if !m.support && m.folder.len() > 0 && seen.insert(m.folder.clone()) { all.push(m.folder.clone()) } }
+    p.folders.clear()
+    for t in tops { for f in all { if top(f) == t { p.folders.push(f.clone()) } } }
+}
+fn top(f: str) -> str { let l = f.split("/"); if l.len() > 0 { l[0].clone() } else { "" } }
+fn leaf(f: str) -> str { let l = f.split("/"); if l.len() > 0 { l[l.len()-1].clone() } else { "" } }
+fn within(f: str, over: str) -> bool { over.len() == 0 || f == over || f.starts_with("$over/") }
+fn Pack.of(v: std.json.Value) -> Pack {
+    let raw = automodel.field(v,"pack"); let out = Pack { id: automodel.string(v,"id"), folder: automodel.string(v,"folder"), name: automodel.string(raw,"name") }
+    for m in automodel.rows(raw,"models") { out.models.push(Model.of(m)) }
+    let n: u64 = 0; for r in automodel.rows(v,"remarks") { n += 1; out.remarks.push(Remark.of(r,n)) }
+    for r in automodel.rows(v,"reviews") { for i in automodel.rows(r,"items") { out.asked.push(i.as_str() ?? "") } }
+    for c in automodel.rows(v,"changes") { out.changes.push(Change.of(c,raw)) }
+    out.raw = move raw; out.count_scenes(); out.settle(); move out
+}
+fn Pack.has_scene(p: Pack, id: str) -> bool { for s in p.scenes { if s.id == id { return true } }; false }
+fn Pack.count_scenes(mut p: Pack) { let l: Vec<SceneRow> = []; for s in automodel.rows(p.raw,"scenes") { l.push(SceneRow { id: automodel.string(s,"id"), name: p.title(automodel.string(s,"name")), objects: automodel.rows(s,"objects").len(), shows: automodel.rows(s,"objects").any({ o => !automodel.yes(o,"hidden") }) }) }; p.scenes = l }
+fn Pack.model(p: Pack, id: str) -> Option<u64> { for i in 0..p.models.len() { if p.models[i].id == id { return .Some(i) } }; .None }
+fn Pack.file(p: Pack, model: str, version: str) -> str { "${p.folder}/models/$model/$version.glb" }
+
+fn count(r: std.json.Value, key: str) -> u64 { automodel.field(r,key).as_u64() ?? 0 }
+/// The file its picture is made of.
+fn Listed.picture_in(p: Listed, folder: str) -> str { if p.path != "" { p.path.clone() } else if p.cover != "" { "$folder/captures/${p.cover}.png" } else { "$folder/models/${p.model}/${p.version}.glb" } }
+fn Listed.of(r: std.json.Value) -> Listed {
+    let id = automodel.string(r,"id"); let no = number_of_id(id); let of = automodel.string(r,"olderOf"); let q = automodel.field(r,"project")
+    Listed { no, project: automodel.string(q,"id"), project_name: automodel.string(q,"name"), front: if of == "" { no } else { number_of_id(of) }, release: automodel.string(r,"release"), worked: when(automodel.string(r,"worked")), id, name: automodel.string(r,"name"), favorite: automodel.yes(r,"favorite"), models: count(r,"models"), ready: count(r,"ready"), planned: count(r,"planned"), at: automodel.string(r,"updatedAt"), cover: automodel.string(automodel.field(r,"window"),"cover"), model: automodel.string(automodel.field(r,"window"),"model"), version: automodel.string(automodel.field(r,"window"),"version"), path: automodel.string(automodel.field(r,"window"),"path"), coming: automodel.yes(r,"coming") }
+}
+/// A scene's name as the pack has it, which the command knows it by.
+fn Auto.whole_name(t: Auto, id: str) -> str { for s in automodel.rows(t.pack.raw,"scenes") { if automodel.string(s,"id") == id { return automodel.string(s,"name") } }; "" }

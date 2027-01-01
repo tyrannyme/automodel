@@ -1,200 +1,218 @@
-# The `catkit` command
+# The `automodel` command
 
-The standalone command needs Node.js 24 or newer. [The app](#from-the-installed-app) includes
-its own runtime. Models need nothing else. Use a
-[Chromium-based browser](headless-renderer.md#which-browser) for scenes, clips and release previews.
+`automodel` does everything an agent can do with your packs, from a terminal or a script. It comes with
+the app and needs nothing else.
 
 ```sh
-catkit doctor                # what is there and what is missing
-catkit guide                 # how to work with CatKit, for you or your agent
-catkit --help                # every command; `catkit model build --help` shows one
-catkit open Market           # the app on that pack, if it is installed
+automodel guide              # how to work with Automodel, for you or your agent
+automodel --help             # every command; `automodel model build --help` explains one
+automodel doctor             # what is there and what is missing
+automodel open Market        # the window, on that pack
 ```
 
-In a checkout, run `node bin/catkit.mjs`. It runs the sources, or the bundle in `cli/` once
-`pnpm build:cli` has made one: delete `cli/` to go back to the sources. A checkout's command uses
-the checkout's `.catkit-data/`, as its app does, unless `CATKIT_USER_DATA` says otherwise.
-
-Writing a program that calls it? [What callers can rely on](contract/README.md) has every operation, field,
-error and exit code.
+Writing a program that calls it? [What callers can rely on](contract-2/README.md) has every operation,
+field, error and exit code.
 
 ## From the installed app
 
-| System             | Run                                                                                   |
-| ------------------ | ------------------------------------------------------------------------------------- |
-| AppImage           | `./CatKit-x86_64.AppImage doctor`                                                     |
-| Linux ZIP          | `resources/bin/catkit doctor`                                                         |
-| Windows            | `& "$env:LOCALAPPDATA\Programs\catkit\resources\bin\catkit.cmd" doctor` in PowerShell |
+| System  | The command                                                                                        |
+| ------- | -------------------------------------------------------------------------------------------------- |
+| Windows | `automodel` in a new terminal, once the setup has run                                              |
+| Linux   | `automodel` in `~/.local/bin`, once you have opened the AppImage. Or `./Automodel-x86_64.AppImage doctor` |
+| Mac     | `/Applications/Automodel.app/Contents/MacOS/out/automodel`                                         |
 
-To have it as `catkit`, link to the AppImage or to `resources/bin/catkit` from a folder on your
-PATH, or on Windows put `resources\bin` there. `catkit.exe` is the app's window and prints nothing to
-a shell.
+On a Mac, a link gives it the short name. The folder has to be on your PATH:
 
-The standalone command shares the app’s library and engine.
-
-## Pin an install
-
-In `pnpm add -g github:tyrannyme/catkit#cli`, replace `cli` after the `#` with the full
-commit ID from the built `cli` branch. Save a copy of the bundle too. Each release replaces
-the branch, so older commits may disappear. Source tags don’t include the bundle.
+```sh
+mkdir -p ~/.local/bin
+ln -s /Applications/Automodel.app/Contents/MacOS/out/automodel ~/.local/bin/automodel
+```
 
 ## A small pack
 
-```sh
-export CATKIT_PACK=Market
-catkit pack create Market --style @style.md
-catkit model plan --models '[{"name":"Crate","brief":"A wooden crate, 0.6 m wide"}]'
-catkit model build Crate --code @crate.ts --note "First build"
-catkit review start Crate
-catkit review submit review-1a2b3c4d --verdicts '[{"model":"Crate","verdict":"ready"}]'
-catkit model export Crate --to out --format fbx
+A model is a script. This one, `crate.ts`, is an open wooden crate:
+
+```ts
+import { box, finish, join } from "flesh";
+
+const board = box(0.58, 0.17, 0.03).round(0.006).color("#a9744a").wood("brushed");
+const side = join(...[0, 1, 2].map((row) => board.up(0.1 + row * 0.19)));
+const posts = box(0.06, 0.6, 0.06).round(0.008).stand().color("#7a4f2e").corners(0.54, 0.54);
+const floor = box(0.5, 0.03, 0.5).color("#7a4f2e").up(0.03);
+
+export default finish({ crate: join(side.front(0.27).around(4), posts, floor) }, 0.4);
 ```
 
-In PowerShell, put JSON in a file and quotes around `"@plan.json"`. PowerShell reads a bare `@` as its
-own, and takes the quotes out of JSON it passes to a `.cmd` file:
+Build it and look at it:
+
+```sh
+export AUTOMODEL_PACK=Market
+automodel pack create Market --style "Chunky wood, warm browns."
+automodel model plan Crate --brief "A wooden crate, 0.6 m wide"
+automodel model build Crate --code @crate.ts --note "First version"
+automodel model inspect Crate --view review --to pictures/
+automodel model export Crate --to models/ --format fbx
+```
+
+A release needs every model reviewed, a license and a scene. `review start` prints the review's ID,
+which goes in place of `REVIEW`:
+
+```sh
+automodel review start Crate --images pictures/
+automodel review submit REVIEW --item Crate --verdict ready
+automodel scene arrange --add '[{"model":"Crate"}]'
+automodel pack edit --license CC0-1.0
+automodel pack check
+automodel pack release --to releases/
+```
+
+`automodel pack release --wip` makes a draft at any time. `automodel guide flesh` has every word that
+a script can use.
+
+In PowerShell, put quotes around `"@crate.ts"`, because a bare `@` means something else there. Put JSON in a file, as
+Windows' own PowerShell takes the quotes out of it:
 
 ```powershell
-$env:CATKIT_PACK = "Market"
-catkit.cmd pack create Market
-'[{"name":"Crate","brief":"A wooden crate, 0.6 m wide"}]' > plan.json
-catkit.cmd model plan --models "@plan.json"
-catkit.cmd model build Crate --code "@crate.ts" --note "First build"
+$env:AUTOMODEL_PACK = "Market"
+automodel pack create Market
+automodel model plan Crate --brief "A wooden crate, 0.6 m wide"
+automodel model build Crate --code "@crate.ts"
+'[{"model":"Crate"}]' > add.json
+automodel scene arrange --add "@add.json"
 ```
 
-## Delete a pack
-
-`catkit pack delete Market --confirm "Market"` saves a full backup ZIP in the library's
-`deleted-packs` folder before removing the pack. The result's `file` is the path to use
-with `catkit pack restore`. Give the exact pack name after `--confirm`, even when you
-select the pack by ID. Release any claims and wait for running jobs and releases to finish.
-In the studio, choose **Pack → Delete pack…**.
-
-`catkit pack forget` removes only a note.
-
-## Take things out of a pack
+## Models you already have
 
 ```sh
-catkit pack remove Market --model-ids Crate Barrel --reference-ids Moodboard
-catkit pack put-back Market
+automodel model import Lamp.glb Bench.fbx --pack Market
+automodel model import --samples tree cart lantern rock-large --pack Market
 ```
 
-`pack remove` takes models with their copies in every scene, scenes, palettes, references,
-documents, skies and captures. Their files stay in the pack's folder, and `pack put-back` undoes the
-latest removal, or the one whose ID you give it. `catkit reference edit` and `catkit capture edit`
-rename.
+The samples are by [Kenney](https://kenney.nl) and free to use (CC0).
 
 ## Remarks
 
-What the person writes and draws in the app waits for whoever works on the pack:
+What you write and draw in the window waits for whoever works on the pack:
 
 ```sh
-catkit remark wait Market          # until there is a new one
-catkit remark show REMARK          # with the marked view as a picture
-catkit remark answer REMARK "Rounded the lid."
+automodel remark list Market
+automodel remark show REMARK                       # with a picture of the marked spot
+automodel remark answer REMARK "Rounded the lid."
+automodel remark wait Market                       # up to 45 seconds for a new one
 ```
+
+`remark wait` gives each remark to one agent only. When none came it ends with exit code 7: run it
+again to go on waiting.
+
+## Take things out, and put them back
+
+```sh
+automodel pack remove --pack Market --models Crate Barrel --references Moodboard
+automodel pack put-back --pack Market
+```
+
+`pack remove` takes models with their copies in every scene, and also scenes, palettes, references,
+documents, skies, captures and more. Their files stay in the pack. `pack put-back` undoes the latest
+removal, or the one whose ID you give it.
+
+`automodel pack delete Market --confirm "Market"` saves a full backup in the library first, then
+deletes the pack. The answer's `file` is that backup:
+
+```sh
+automodel pack restore BACKUP.zip
+```
+
+Restoring runs no code. `automodel pack backup Market --to backups/` makes such a
+file without deleting anything.
 
 ## Input
 
-- Packs, models, scenes, palettes and references go by name, `folder/name`, ID or the start of an
-  ID. A name that fits several items fails with the candidates.
-- Flags come from the operation's fields: `triangleBudget` is `--triangle-budget`, and `modelId` is
-  `--model`. A list takes its flag several times, or one JSON array. Numbers such as a position
-  follow one flag: `--position 3.6 2.9 6.6`.
-- `--help` shows the shape of every JSON flag, with an example. An ID inside one can be left out:
-  CatKit makes it.
-- `@file` is a file's text, for any flag: `--code @crate.ts`. `@-` reads stdin, and `@@` starts a
-  value with a real @.
-- Files are UTF-8, or UTF-16 with a byte order mark, as Windows' own PowerShell writes.
-- `--input FILE` reads the whole input as JSON, with or without an `@` before the file, or
-  `--input -` from stdin. Fields go by their names or their flags' (`reviewId` or `review`), and
-  words and flags beside it add to it or replace what it says, `--pack` too. `CATKIT_PACK` counts
-  only when neither names a pack. `catkit tool NAME` runs an operation by the name MCP clients use.
-- A misspelt flag or field is an error, also inside JSON. So is a flag where a value belongs:
-  write `--brief=--help` if a value looks like one.
+- **Names.** Packs, models, scenes and the rest go by name, `folder/name`, ID or the start of an ID. A
+  name that fits several things fails and lists them.
+- **Flags** come from the fields: `triangleBudget` is `--triangle-budget`. A list takes several words,
+  as in `--models Crate Barrel` or `--position 3.6 2.9 6.6`.
+- **Files.** `@file` is a file's text, for any flag: `--code @crate.ts`. `@-` reads stdin, and `@@` starts a
+  value with a real @. Files are UTF-8, or UTF-16 as Windows' own PowerShell writes it.
+- **JSON.** `--help` shows the shape of every flag that takes JSON, with an example. `--input FILE` gives
+  the whole input as one JSON object, and `--input -` reads it from stdin. Words and flags beside it win.
+- **Mistakes.** A misspelt command, flag or field is an error before anything happens. Write
+  `--brief=--help` if a value looks like a flag.
 
-| Variable                          | Flag             | What it sets                                      |
-| --------------------------------- | ---------------- | ------------------------------------------------- |
-| `CATKIT_PACK`                     | `--pack`         | The pack                                          |
-| `CATKIT_AGENT`                    | `--as`           | Who you are, for claims and fair turns            |
-| `CATKIT_LIBRARY`                  | `--library`      | The library folder; the app's own if neither is set |
-| `CATKIT_GODOT`                    |                  | Godot, when it isn't found by itself              |
-| `CATKIT_BROWSER`                  |                  | The browser that draws, and no other              |
-| `CATKIT_GRAPHICS`                 |                  | `software` or `gpu`, when the browser picks wrongly |
-| `CATKIT_USER_DATA`                |                  | The folder with the settings and the default library |
+| Variable              | Flag        | What it sets                                         |
+| --------------------- | ----------- | ---------------------------------------------------- |
+| `AUTOMODEL_PACK`      | `--pack`    | The pack                                             |
+| `AUTOMODEL_AGENT`     | `--as`      | Who you are, so that what you claim is yours         |
+| `AUTOMODEL_LIBRARY`   | `--library` | The library folder                                   |
+| `AUTOMODEL_USER_DATA` |             | The folder that holds the default library            |
+| `AUTOMODEL_GODOT`     |             | Godot, when it isn't on your PATH as `godot`         |
+
+Without any of these, the library is the app's own: `Automodel/library` in `%APPDATA%` on Windows, in
+`~/Library/Application Support` on a Mac, and in `~/.config` on Linux.
 
 ## Output
 
-A terminal gets text. A pipe gets exactly one JSON value on stdout, and errors are one too:
-`{"error":{"code","message","next"}}`. `--json` and `--text` choose. Three things are text in a pipe
-too: `catkit guide` and `catkit version`, unless you add `--json`, and any `--help`. The job's ID and its progress,
-such as `2 of 7: Daymark`, go to stderr. Pictures are files, listed under `images`, and
-`--images FOLDER` copies them where you want them.
+A terminal gets text. A pipe gets one JSON value, and errors are one too:
+`{"error":{"code","message","next"}}`. `next` says what to do about it. `--json` and `--text` choose.
+`--help` is always text, and so are `guide` and `version` unless you add `--json`.
 
-Work that isn't done yet comes back as its `jobId` and `state` (`queued` or `running`), never as a
-`status`, which is a model's.
+Pictures are files, listed under `images`. Automodel clears them after a day. `--images FOLDER` copies
+them to a folder of yours, and `--to FILE` names the one you asked for. A file that is already there is
+never replaced unless you add `--overwrite`.
 
-Everything the command prints speaks in commands. The same messages name tools over MCP:
-`src/cli/wording.ts` translates them from the operations when they are shown, in errors and in the
-fields it lists as CatKit's own explanations, such as `next`. Names, paths, code and what people wrote
-stay as they are. A new field that names a tool goes in that list.
+A long list comes in parts: `total` says how many there are, and `next` is the command for more.
 
-| Exit code | Meaning                                                        |
-| --------- | -------------------------------------------------------------- |
-| 0         | Done, or started with `--no-wait`                              |
-| 1         | It failed                                                      |
-| 2         | Wrong usage                                                    |
-| 3         | Not found, or the name fits more than one                      |
-| 4         | It needs the person: a review to decide                        |
-| 5         | A browser or Godot is missing, the engine can't be reached, or a file is damaged or from a newer CatKit |
-| 6         | Claimed by someone else, changed since you read it, or busy    |
-| 7         | Still running when `--wait SECONDS` ran out                    |
-| 8         | It ran and the answer is no: checks, a review, a release check. A build is saved all the same; of several, one failed is enough |
+| Exit code | Meaning                                                                          |
+| --------- | -------------------------------------------------------------------------------- |
+| 0         | Done, or started with `--no-wait`                                                |
+| 1         | It failed: the message says why                                                  |
+| 2         | Wrong usage                                                                      |
+| 3         | Not found, or the name fits more than one                                        |
+| 4         | It needs you: a review that only a person decides                                |
+| 5         | Something is missing or damaged, or the engine can't be reached                  |
+| 6         | Someone else has claimed it, it changed since, or a file is already there        |
+| 7         | The time to wait ran out                                                         |
+| 8         | It ran and the answer is no: checks, a review or a release check. The work is saved |
 
-A command waits until its work is done. `--no-wait` prints a job ID instead. `catkit job show ID`
-says at once how the job stands, `catkit job wait ID` waits for its result, and
-`catkit job cancel ID` stops it. A command that is cut off leaves its job running, so the ID it
-printed at the start still works. Results last a day. Output that can't be written, as on a full
-disk, ends with 1, also after the work was saved.
+A command waits until its work is done. `--wait SECONDS` stops waiting after that long, and `--no-wait`
+prints a job ID at once. If a command is cut off, its job goes on:
 
-`catkit tools WORDS` searches the commands, the skills and the guide.
+```sh
+automodel job list
+automodel job show JOB       # how it stands
+automodel job wait JOB       # wait for its result
+automodel job cancel JOB
+```
 
 ## The engine
 
-The first command starts an engine in the background, and every command, MCP client and agent on
-the same library shares it, the app included. It shares the work out fairly between them, runs
-[model scripts](flesh.md) side by side and its own headless browser, and ends after 30 minutes without use (the browser after 5).
+The first command starts an engine in the background. Every command, MCP client and window on the same
+library shares it, and it gives each of them a fair turn. It ends by itself when nobody is
+connected and no work is left.
 
-It draws scenes and plays clips in the studio's window while the app is open on the same library,
-so that you can watch, and in a headless browser otherwise. `catkit doctor` names the browser and
-says whether it draws on the GPU. Without one, results carry a `pictures` note: shapes, colours and
-framing are right, the light is plain.
-
-- `catkit status` shows it, `catkit stop` ends it once it has no work, and `catkit stop --force`
-  ends it now. `catkit daemon` runs it in the foreground.
-- If it can't start, the first command that needs it says why. Where nothing may connect to
-  127.0.0.1, the engine ends by itself and the error suggests `--standalone`.
-- There is one engine per library. A newer CatKit replaces an older one that is idle, and works with
-  one that is busy. An older command uses a newer engine. A field that only one of them has is
-  refused by name, with both versions, and when they can no longer work together
-  (`protocol` in `src/engine/protocol.ts`) the call is refused before anything runs.
-- Closing the app stops the engine too, unless it has work. The next command starts it again.
-- If it dies, the next command starts another. The job it was running is `interrupted` and says
-  what it had saved.
-- If a job's record or its pictures can't be saved, as on a full disk, its result still comes back, with a
-  `warning`. The engine goes on, and writes the record when it can.
-- `--standalone` runs the engine inside the command, for sandboxes that allow no local connection
-  or background process. It is slower, as each command starts its own engine, and can't be used
-  while the library has an engine. The engine ends with the command, so `--no-wait` and
-  `--wait SECONDS` are refused: they would end the job too.
-- It listens on 127.0.0.1 only. Each request needs the token in `engine.json`, in the library folder,
-  and requests from web pages are refused. Its log is `engine.log` beside it.
+- `automodel status` shows it. `automodel stop` ends it once it has no work, and `automodel stop --force`
+  ends it now.
+- `automodel engine` runs it in the foreground.
+- `--standalone` runs the work inside the command, for sandboxes that allow no background process. It
+  can't be used while the library has an engine, or together with `--no-wait`.
 
 ## Settings and reviews
 
-`catkit settings` shows the settings and `catkit settings set NAME VALUE` changes one.
+`automodel settings` shows the settings, and `automodel settings set NAME VALUE` changes one.
 
-| Setting               | Values                                                                                                                              |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `review.by`           | `agent`: the calling agent judges (the default). `person`: you. `off`: automatic checks alone |
+| Setting                             | Values                                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `review-by`                         | `agent`: the agent that calls judges (the default). `person`: you do. `off`: only the automatic checks do |
+| `name`, `website`, `license`, `about` | What a new pack and its store page say about you                                                        |
 
-A shell agent has your permissions, so it can change settings and decide reviews as you.
+An agent with a shell has your permissions. It can change the settings and decide reviews as you.
+
+## An older library
+
+Automodel keeps packs in format 2. To copy a library in the older format 1 by hand:
+
+```sh
+automodel library convert OLD-LIBRARY --to NEW-LIBRARY --plan    # how many packs, and the room they need
+automodel library convert OLD-LIBRARY --to NEW-LIBRARY
+```
+
+`NEW-LIBRARY` has to be empty or not there yet. The old library stays as it is.

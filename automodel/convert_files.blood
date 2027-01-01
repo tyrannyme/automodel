@@ -1,0 +1,153 @@
+namespace automodel
+
+struct Conversion {
+    id: str
+    source: str
+    target: str
+    batch: bool = false
+    files: Set<str> = Set.new<str>()
+    versions: Map<str,str> = Map.new<str,str>()
+    capture_scenes: std.json.Value
+    left: Vec<str> = []
+}
+
+fn read_bytes(path: str) -> Vec<u8> needs { std.sys.Fs } fails { Problem } {
+    try { std.sys.Fs.read(path)? } catch { std.sys.IoError { kind, .. } => fail io_failure(path,kind) }
+}
+
+fn suffix(path: str) -> str {
+    let parts = path.split(".")
+    parts[parts.len()-1].clone()
+}
+
+fn safe_path(path: str) -> bool {
+    if path.contains("\\") || path.contains(":") { return false }
+    for part in path.split("/") {
+        if part == "" || part.ends_with(".") || part.ends_with(" ") { return false }
+        for c in part.chars() { if c < 32 { return false } }
+    }
+    true
+}
+
+fn destination(c: Conversion, path: str) -> str needs { std.sys.Fs } fails { Problem } {
+    if !safe_path(path) { fail damaged(path) }
+    let full = "${c.target}/$path"
+    directory(std.path.parent(full) ?? c.target.clone())?
+    full
+}
+
+fn copy_verified(c: Conversion, from: str, to: str, need_hash: bool=false) -> str needs { std.sys.Fs, Disk } fails { Problem } {
+    require_file(c.files,from)?
+    let path = "${c.source}/$from"
+    let target = destination(c,to)?
+    let existing = present(target)?
+    if !existing {
+        let cloned = Disk.clone_file(path,target,if c.batch { 1 } else { 0 })
+        if cloned<0 { fail Problem { code:"failed",message:"Could not copy $from" } }
+        if cloned>0 {
+            if need_hash { return hash(read_bytes(target)?) }
+            return ""
+        }
+    }
+    // Real copies and duplicate destinations must match the source.
+    let bytes = read_bytes(path)?
+    let digest = hash(bytes)
+    if !existing {
+        if c.batch && std.os.linux() {
+            // These private files share the same pre-publication flush as clones.
+            std.sys.Fs.write(target,bytes) ?? fail failed("Could not copy $from. Check free disk space.")
+        } else { save(target,bytes)? }
+    }
+    let check = read_bytes(target)?
+    if check.len() != bytes.len() || hash(check) != digest { fail damaged("copy of $from") }
+    digest
+}
+
+fn convert_history(mut c: Conversion) needs { std.sys.Fs, Disk } fails { Problem } {
+    for path in c.files.items_view() {
+        let parts = path.split("/")
+        if parts.len() == 3 && parts[0] == "modules" && (path.ends_with(".ts") || path.ends_with(".py")) {
+            let bytes = read_bytes("${c.source}/$path")?
+            let h = hash(bytes)[0..16].clone()
+            let _ = copy_verified(c,path,"modules/${parts[1]}/$h.${suffix(path)}")?
+            c.versions.insert(path.clone(),move h)
+        }
+        if parts.len() == 4 && path.starts_with("effects/versions/") && path.ends_with(".fx.json") {
+            let source = std.sys.Fs.read_text("${c.source}/$path") ?? ""
+            if source == "" { fail damaged(path) }
+            let changed = source.replace("\"catkit-effects\"","\"particle-effects\"")
+            let h = hash(changed)[0..16].clone()
+            save(destination(c,"effects/${parts[2]}/$h.fx.json")?,changed)?
+            c.versions.insert(path.clone(),move h)
+        }
+        if parts.len() == 3 && parts[0] == "reviews" && path.ends_with(".png") {
+            let leaf = parts[2]
+            if leaf.len() < 47 || !leaf.is_char_boundary(36) || !id36(leaf[0..36]) || leaf.byte(36) != 45 { continue }
+            let label = leaf[37..leaf.len()-4]
+            if !label.starts_with("ready-") && !label.starts_with("blockout-") { continue }
+            let _ = copy_verified(c,path,"reviews/${leaf[0..36]}/$label.png")?
+        }
+    }
+}
+
+fn converted_hash(c: Conversion, path: str) -> str fails { Problem } {
+    try { c.versions.get(path)? } catch { _ => fail damaged(path) }
+}
+
+fn convert_asset(mut c: Conversion, key: str, old: std.json.Value, model: str = "") -> std.json.Value needs { std.sys.Fs, Disk } fails { Problem } {
+    let path = string(old,"path")
+    let id = string(old,"id")
+    let ext = suffix(path)
+    if !c.files.contains(path) && (key == "references" || key == "films" || key == "captures") {
+        c.left.push("Missing $path")
+        return .Null
+    }
+    if key == "documents" {
+        let d = project(old,"id name note pageCount=pages createdAt")
+        put(mut d,"type",text(ext))
+        let dir = "documents/$id"
+        let _ = copy_verified(c,path,"$dir/source.$ext")?
+        let _ = copy_verified(c,"$dir/text.json","$dir/text.json")?
+        if ext == "pdf" {
+            let pages = index_of(old,"pageCount")
+            if pages > 500 { fail damaged(dir) }
+            for i in 1..=pages { let _ = copy_verified(c,"$dir/pages/$i.webp","$dir/pages/$i.webp")? }
+        }
+        return d
+    }
+    if key == "skies" {
+        let sky = project(old,"name bytes width height scale sun provenance polyhaven createdAt")
+        let sid = made_id(c.id,"sky",path)
+        put(mut sky,"id",text(sid))
+        put(mut sky,"type",text(ext))
+        put(mut sky,"sha256",text(copy_verified(c,path,"skies/$sid.$ext",true)?))
+        return sky
+    }
+    if key == "references" {
+        let r = project(old,"id name note createdAt polyhaven")
+        put(mut r,"type",text(ext))
+        maybe(mut r,"model",text(model))
+        let _ = copy_verified(c,path,"references/$id.$ext")?
+        return r
+    }
+    let name = std.path.file_name(path) ?? ""
+    let stem = name.split(".")[0].clone()
+    let kind = if key == "captures" { "capture" } else { "film" }
+    let media = if id36(stem) { stem.clone() } else { made_id(c.id,kind,path) }
+    let _ = copy_verified(c,path,"$key/$media.$ext")?
+    let out = project(old,"name sceneId=scene")
+    put(mut out,"id",text(media))
+    if key == "films" {
+        merge(mut out,project(old,"seconds createdAt"))
+        put(mut out,"type",text(ext))
+        put(mut out,"shot",text(made_id(c.id,"shot ${string(old,"sceneId")}",string(old,"shotId"))))
+    }
+    out
+}
+
+fn add_refs(mut c: Conversion, mut refs: std.json.Value, old: std.json.Value, model: str) needs { std.sys.Fs, Disk } fails { Problem } {
+    for r in rows(old,"references") {
+        let item = convert_asset(mut c,"references",r,model)?
+        if !item.is_null() { append(mut refs,move item) }
+    }
+}

@@ -1,0 +1,403 @@
+[
+  {
+    "name": "the palette a script gets",
+    "steps": [
+      {
+        "write": {
+          "wood.ts": "import { box } from \"flesh\";\nimport { palette } from \"pack\";\nexport default { Body: box(0.5, 0.5, 0.5).stand().color(palette.Wood) };\n",
+          "moon.ts": "import { box } from \"flesh\";\nimport { palette } from \"pack\";\nexport default { Body: box(0.5, 0.5, 0.5).stand().color(palette.Moon) };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": [
+          "model",
+          "plan",
+          "--models",
+          "[{\"name\": \"Crate\"}, {\"name\": \"Lamp\"}, {\"name\": \"Post\"}]",
+          "--pack",
+          "Market"
+        ]
+      },
+      {
+        "run": [
+          "model",
+          "build",
+          "Crate",
+          "--code",
+          "@wood.ts",
+          "--no-preview",
+          "--pack",
+          "Market"
+        ],
+        "error": "failed",
+        "says": "re:Wood"
+      },
+      {
+        "run": [
+          "palette",
+          "save",
+          "Day",
+          "--colors",
+          "[{\"name\": \"Wood\", \"color\": \"#909090\"}, {\"name\": \"Iron\", \"color\": \"#505050\"}]",
+          "--pack",
+          "Market"
+        ]
+      },
+      {
+        "run": [
+          "model",
+          "build",
+          "Crate",
+          "--code",
+          "@wood.ts",
+          "--no-preview",
+          "--pack",
+          "Market"
+        ],
+        "out": { "items": [{ "name": "Crate", "checks": { "status": "pass" } }] }
+      },
+      {
+        "run": [
+          "palette",
+          "save",
+          "Night",
+          "--colors",
+          "[{\"name\": \"Moon\", \"color\": \"#303050\"}, {\"name\": \"Iron\", \"color\": \"#101010\"}]",
+          "--pack",
+          "Market"
+        ]
+      },
+      {
+        "run": [
+          "model",
+          "build",
+          "Lamp",
+          "--code",
+          "@moon.ts",
+          "--palette",
+          "Night",
+          "--no-preview",
+          "--pack",
+          "Market"
+        ],
+        "out": { "items": [{ "name": "Lamp" }] }
+      },
+      {
+        "run": ["model", "build", "Post", "--code", "@wood.ts", "--no-preview", "--pack", "Market"],
+        "error": "failed"
+      },
+      {
+        "run": [
+          "model",
+          "refine",
+          "Crate",
+          "--edits",
+          "[{\"old\": \"0.5, 0.5, 0.5\", \"new\": \"0.5, 0.6, 0.5\"}]",
+          "--no-preview",
+          "--pack",
+          "Market"
+        ],
+        "out": { "items": [{ "name": "Crate" }] }
+      },
+      {
+        "run": [
+          "model",
+          "build",
+          "Crate",
+          "--code",
+          "@wood.ts",
+          "--no-preview",
+          "--pack",
+          "Market"
+        ],
+        "out": { "items": [{ "name": "Crate" }] }
+      }
+    ]
+  },
+  {
+    "name": "the version, the scene and the names",
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.5, 0.5).stand() };\n",
+          "taller.ts": "import { box } from \"flesh\";\nexport default { Body: box(0.5, 0.75, 0.5).stand() };\n",
+          "wares.png": { "copy": "tests/contract/files/sign.png" }
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["model", "plan", "Crate", "--pack", "Market"] },
+      {
+        "run": [
+          "model",
+          "build",
+          "Crate",
+          "--code",
+          "@crate.ts",
+          "--no-preview",
+          "--pack",
+          "Market"
+        ]
+      },
+      {
+        "run": [
+          "model",
+          "build",
+          "Crate",
+          "--code",
+          "@taller.ts",
+          "--no-preview",
+          "--pack",
+          "Market"
+        ]
+      },
+      {
+        "run": ["model", "complexity", "Crate", "--pack", "Market"],
+        "out": { "version": { "number": 2 }, "comparison": { "version": { "number": 1 } } }
+      },
+      {
+        "run": ["model", "complexity", "Crate", "--version", "1", "--pack", "Market"],
+        "out": { "version": { "number": 1 } }
+      },
+      {
+        "run": ["scene", "show", "--pack", "Market"],
+        "error": "not_found",
+        "next": "re:scene create"
+      },
+      { "run": ["scene", "create", "Yard", "--pack", "Market"] },
+      { "run": ["scene", "create", "Land", "--pack", "Market"] },
+      { "run": ["scene", "show", "--pack", "Market"], "out": { "name": "Yard" } },
+      {
+        "run": ["reference", "add", "wares.png", "--pack", "Market"],
+        "out": { "items": [{ "name": "wares" }] }
+      }
+    ]
+  },
+  {
+    "name": "the names of files",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      {
+        "write": {
+          "panel.png": { "copy": "tests/contract/files/sign.png" },
+          "planks.jpg": { "copy": "tests/contract/files/planks.jpg" },
+          "clear.hdr": { "copy": "tests/contract/files/sky.hdr" },
+          "rules.md": "# Rules\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": ["reference", "add", "panel.png", "planks.jpg", "rules.md"],
+        "out": { "items": [{ "name": "panel" }, { "name": "planks" }, { "name": "rules.md" }] },
+        "save": { "small": "items.0.id", "planks": "items.1.id" }
+      },
+      { "run": ["reference", "show", "PANEL"], "out": { "id": "${small}" } },
+      { "run": ["reference", "show", "panel.png"], "out": { "id": "${small}" } },
+      { "run": ["reference", "show", "panel.jpg"], "error": "not_found" },
+      {
+        "run": ["reference", "add", "panel.png"],
+        "out": { "items": [{ "name": "panel.png" }] },
+        "save": { "whole": "items.0.id" }
+      },
+      { "run": ["reference", "show", "panel"], "out": { "id": "${small}" } },
+      { "run": ["reference", "show", "panel.png"], "out": { "id": "${whole}" } },
+      { "run": ["reference", "add", "panel.png"], "out": { "items": [{ "name": "panel (2)" }] } },
+      { "run": ["reference", "add", "panel.png", "--name", "Panel"] },
+      { "run": ["reference", "show", "panel"], "error": "ambiguous" },
+      { "run": ["reference", "show", "planks.jpg"], "out": { "id": "${planks}" } },
+      { "run": ["reference", "show", "planks.jpeg"], "out": { "id": "${planks}" } },
+      { "run": ["sky", "add", "clear.hdr"], "out": { "name": "re:^[Cc]lear$" } },
+      { "run": ["scene", "create", "Yard"] },
+      { "run": ["scene", "arrange", "Yard", "--look", "{\"sky\":{\"id\":\"clear.hdr\"}}"] }
+    ]
+  },
+  {
+    "name": "null takes a setting away, a name or a text too",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      { "run": ["pack", "create", "Market", "--license", "CC0-1.0"] },
+      { "run": ["scene", "create", "Yard"] },
+      {
+        "run": [
+          "pack",
+          "edit",
+          "Market",
+          "--release-scene",
+          "Yard",
+          "--release-notes",
+          "Hello.",
+          "--triangle-budget",
+          "900"
+        ],
+        "out": {
+          "release": { "license": "CC0-1.0", "notes": "Hello.", "scene": { "name": "Yard" } },
+          "triangleBudget": { "triangles": 900 }
+        }
+      },
+      {
+        "run": [
+          "pack",
+          "edit",
+          "Market",
+          "--release-scene",
+          "null",
+          "--release-notes",
+          "null",
+          "--license",
+          "null",
+          "--triangle-budget",
+          "null"
+        ],
+        "out": {
+          "release": { "license": "<none>", "notes": "<none>", "scene": "<none>" },
+          "triangleBudget": { "triangles": 25000 }
+        }
+      },
+      { "run": ["pack", "edit", "Market", "--style", "null"], "out": { "style": "null" } }
+    ]
+  },
+  {
+    "name": "--text for the output and for the words",
+    "env": { "AUTOMODEL_PACK": "Every field" },
+    "steps": [
+      { "write": { "${library}": { "copy": "fixtures/format-2" } } },
+      {
+        "run": ["remark", "answer", "00000001-0015-4000-8000-000000000002", "First.", "--text"],
+        "text": "re:state +answered"
+      },
+      {
+        "run": ["remark", "answer", "00000001-0015-4000-8000-000000000002", "--text", "Second."],
+        "out": { "state": "answered" }
+      },
+      {
+        "run": [
+          "remark",
+          "answer",
+          "00000001-0015-4000-8000-000000000002",
+          "--text=--bold is gone",
+          "--text",
+          "--done"
+        ],
+        "text": "re:state +done",
+        "files": {
+          "${library}/packs/00000001-0000-4000-8000-000000000001/remarks/00000001-0015-4000-8000-000000000002.json": {
+            "json": {
+              "answers": [{ "text": "First." }, { "text": "Second." }, { "text": "--bold is gone" }]
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "note", "Wood", "Grain along the length.", "--text"],
+        "text": "re:Grain along the length"
+      },
+      {
+        "run": ["pack", "note", "Metal", "--text=Brushed."],
+        "out": { "title": "Metal", "text": "Brushed." }
+      },
+      {
+        "run": [
+          "remark",
+          "answer",
+          "00000001-0015-4000-8000-000000000002",
+          "Hi",
+          "--text",
+          "There"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": ["pack", "note", "Glass", "--text"],
+        "exit": 2,
+        "text": "",
+        "err": "re:--text=WORDS"
+      }
+    ]
+  },
+  {
+    "name": "a word that the engine's commands don't know",
+    "steps": [
+      { "run": ["engine", "stop"], "error": "bad_input", "next": "re:^automodel stop" },
+      { "run": ["engine", "status"], "error": "bad_input", "next": "re:^automodel status" },
+      { "run": ["engine", "--force"], "error": "bad_input" },
+      { "run": ["stop", "now"], "error": "bad_input" },
+      {
+        "run": ["status", "--forse"],
+        "error": "bad_input",
+        "next": "re:automodel status --help"
+      }
+    ]
+  },
+  {
+    "name": "a palette of one colour",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      {
+        "write": {
+          "wood.ts": "import { box } from \"flesh\";\nimport { palette } from \"pack\";\nexport default { Body: box(0.5, 0.5, 0.5).stand().color(palette.Wood) };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": [
+          "palette",
+          "save",
+          "Day",
+          "--colors",
+          "[{\"name\": \"Wood\", \"color\": \"#909090\"}]"
+        ],
+        "out": { "name": "Day", "colors": [{ "name": "Wood", "color": "#909090" }] }
+      },
+      {
+        "run": ["pack", "show", "Market"],
+        "out": { "palettes": [{ "name": "Day", "colors": { "$count": 1 } }] }
+      },
+      { "run": ["model", "plan", "Crate"] },
+      {
+        "run": ["model", "build", "Crate", "--code", "@wood.ts", "--no-preview"],
+        "out": { "items": [{ "name": "Crate", "checks": { "status": "pass" } }] }
+      },
+      { "run": ["pack", "create", "Lights"] },
+      {
+        "run": [
+          "pack",
+          "copy",
+          "Market",
+          "--models",
+          "Crate",
+          "--palettes",
+          "Day",
+          "--pack",
+          "Lights"
+        ]
+      },
+      {
+        "run": ["palette", "list", "--pack", "Lights"],
+        "out": { "items": [{ "name": "Day", "colors": { "$count": 1 } }] }
+      },
+      { "run": ["pack", "backup", "--to", "market.zip"] },
+      { "run": ["palette", "save", "Day", "--colors", "[]"], "error": "bad_input" },
+      {
+        "run": [
+          "palette",
+          "save",
+          "Day",
+          "--colors",
+          "[{\"name\": \"Color 0\", \"color\": \"#000000\"}, {\"name\": \"Color 1\", \"color\": \"#0003e8\"}, {\"name\": \"Color 2\", \"color\": \"#0007d0\"}, {\"name\": \"Color 3\", \"color\": \"#000bb8\"}, {\"name\": \"Color 4\", \"color\": \"#000fa0\"}, {\"name\": \"Color 5\", \"color\": \"#001388\"}, {\"name\": \"Color 6\", \"color\": \"#001770\"}, {\"name\": \"Color 7\", \"color\": \"#001b58\"}, {\"name\": \"Color 8\", \"color\": \"#001f40\"}, {\"name\": \"Color 9\", \"color\": \"#002328\"}, {\"name\": \"Color 10\", \"color\": \"#002710\"}, {\"name\": \"Color 11\", \"color\": \"#002af8\"}, {\"name\": \"Color 12\", \"color\": \"#002ee0\"}, {\"name\": \"Color 13\", \"color\": \"#0032c8\"}, {\"name\": \"Color 14\", \"color\": \"#0036b0\"}, {\"name\": \"Color 15\", \"color\": \"#003a98\"}, {\"name\": \"Color 16\", \"color\": \"#003e80\"}, {\"name\": \"Color 17\", \"color\": \"#004268\"}, {\"name\": \"Color 18\", \"color\": \"#004650\"}, {\"name\": \"Color 19\", \"color\": \"#004a38\"}, {\"name\": \"Color 20\", \"color\": \"#004e20\"}, {\"name\": \"Color 21\", \"color\": \"#005208\"}, {\"name\": \"Color 22\", \"color\": \"#0055f0\"}, {\"name\": \"Color 23\", \"color\": \"#0059d8\"}, {\"name\": \"Color 24\", \"color\": \"#005dc0\"}, {\"name\": \"Color 25\", \"color\": \"#0061a8\"}, {\"name\": \"Color 26\", \"color\": \"#006590\"}, {\"name\": \"Color 27\", \"color\": \"#006978\"}, {\"name\": \"Color 28\", \"color\": \"#006d60\"}, {\"name\": \"Color 29\", \"color\": \"#007148\"}, {\"name\": \"Color 30\", \"color\": \"#007530\"}, {\"name\": \"Color 31\", \"color\": \"#007918\"}, {\"name\": \"Color 32\", \"color\": \"#007d00\"}]"
+        ],
+        "error": "bad_input"
+      },
+      {
+        "run": [
+          "palette",
+          "save",
+          "Day",
+          "--colors",
+          "[{\"name\": \"Color 0\", \"color\": \"#000000\"}, {\"name\": \"Color 1\", \"color\": \"#0003e8\"}, {\"name\": \"Color 2\", \"color\": \"#0007d0\"}, {\"name\": \"Color 3\", \"color\": \"#000bb8\"}, {\"name\": \"Color 4\", \"color\": \"#000fa0\"}, {\"name\": \"Color 5\", \"color\": \"#001388\"}, {\"name\": \"Color 6\", \"color\": \"#001770\"}, {\"name\": \"Color 7\", \"color\": \"#001b58\"}, {\"name\": \"Color 8\", \"color\": \"#001f40\"}, {\"name\": \"Color 9\", \"color\": \"#002328\"}, {\"name\": \"Color 10\", \"color\": \"#002710\"}, {\"name\": \"Color 11\", \"color\": \"#002af8\"}, {\"name\": \"Color 12\", \"color\": \"#002ee0\"}, {\"name\": \"Color 13\", \"color\": \"#0032c8\"}, {\"name\": \"Color 14\", \"color\": \"#0036b0\"}, {\"name\": \"Color 15\", \"color\": \"#003a98\"}, {\"name\": \"Color 16\", \"color\": \"#003e80\"}, {\"name\": \"Color 17\", \"color\": \"#004268\"}, {\"name\": \"Color 18\", \"color\": \"#004650\"}, {\"name\": \"Color 19\", \"color\": \"#004a38\"}, {\"name\": \"Color 20\", \"color\": \"#004e20\"}, {\"name\": \"Color 21\", \"color\": \"#005208\"}, {\"name\": \"Color 22\", \"color\": \"#0055f0\"}, {\"name\": \"Color 23\", \"color\": \"#0059d8\"}, {\"name\": \"Color 24\", \"color\": \"#005dc0\"}, {\"name\": \"Color 25\", \"color\": \"#0061a8\"}, {\"name\": \"Color 26\", \"color\": \"#006590\"}, {\"name\": \"Color 27\", \"color\": \"#006978\"}, {\"name\": \"Color 28\", \"color\": \"#006d60\"}, {\"name\": \"Color 29\", \"color\": \"#007148\"}, {\"name\": \"Color 30\", \"color\": \"#007530\"}, {\"name\": \"Color 31\", \"color\": \"#007918\"}]"
+        ],
+        "out": { "colors": { "$count": 32 } }
+      },
+      { "run": ["pack", "restore", "market.zip"], "out": { "id": "<id>" } }
+    ]
+  }
+]

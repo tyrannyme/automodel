@@ -1,102 +1,54 @@
 # Packages, updates and publishing
 
+| System | File | Updates itself |
+| --- | --- | --- |
+| Linux | `Automodel-x86_64.AppImage` | yes |
+| Windows | `Automodel-Setup.exe`, per user, no admin | yes |
+| Mac with Apple silicon | `Automodel-<version>-arm64.dmg`, and `.zip` for the update | yes |
+
+`latest.yml`, `latest-linux.yml` and `latest-mac.yml` are what installed apps read to update.
+
 ## Building
 
-`pnpm make` builds the `catkit` command, the app and the packages for the system it runs on:
+[automodel.yml](../.github/workflows/automodel.yml) builds and packs all three, and starts the packages, when something
+they hold changes, or by hand. Only a release publishes them. Its steps are the scripts in `.github/scripts/`, which also run outside GitHub:
 
-| System  | File in `out/make/`                     | Updates itself |
-| ------- | --------------------------------------- | -------------- |
-| Linux   | `CatKit-x86_64.AppImage`                | yes            |
-| Windows | `CatKit-Setup.exe`, per user, no admin  | yes            |
-| Both    | `zip/…/CatKit-<system>-x64-<version>.zip` | no           |
+| Script | Where | What it makes |
+| --- | --- | --- |
+| `automodel-linux.sh [linux]` | Fedora 44, with `automodel-tools.sh` | the programs for Linux, and `out/for-windows.tar.zst` unless it is told `linux` |
+| `automodel-test.sh [NAME...]` | the same, after it | nothing: it tests them |
+| `automodel-windows.ps1 FOLDER` | Windows | links that archive, unpacked in `FOLDER`, to `FOLDER/windows` |
+| `automodel-pack.sh VERSION WINDOWS OUT` | Fedora 44 | the AppImage, the setup and their feeds |
+| `automodel-mac.sh VERSION OUT` | a Mac | the disk image, the zip and their feed |
 
-`latest*.yml` and the installer's `.blockmap` are what installed apps read to update.
+The files that aren't source here, such as the model helper, come through `automodel/part`, which checks them by
+`automodel/parts.sha256`. The place they come from is one line in there. `AUTOMODEL_PARTS=<folder>` takes them from a
+folder instead.
 
-The package holds the [`catkit` command](cli.md#from-the-installed-app) and the engine: `pnpm package`
-and `pnpm make` run `pnpm build:cli` first.
-
-The installed folder is read-only to CatKit. Everything it writes
-goes to the user data directory. [forge/resources.ts](../forge/resources.ts) lists the files
-shipped beside `app.asar`, because Godot and the engine read them from disk: add a new
-script or fixture there if the installed app needs it. Flesh ships there, and so does everything `pnpm build:cli` writes to `cli/`.
-
-### The small MCP relay
-
-Every agent keeps a `catkit mcp` running, so there is one written in [Blood](https://github.com/anomalyco/blood),
-in `relay/`: about 1 MB of memory instead of 24 MB. `catkit mcp` becomes it when `cli/` holds one for the system,
-and otherwise serves from `src/cli/relay.ts`, as it always does with `--standalone`. So nothing that
-`catkit setup` saved changes.
-
-- [relay.yml](../.github/workflows/relay.yml) builds it for Linux x64, macOS on Apple silicon and Windows x64.
-  `pnpm build:cli` copies what is in `relay/bin/` to `cli/`, and each package holds all three, under 1 MB each.
-- It has no texts or tools of its own. `pnpm build:cli` writes them to `cli/mcp.json` from `relay.ts`. It finds the
-  engine with `catkit start`, and the guide, the doctor and `find_tools` are answered by
-  `catkit mcp --answer`, which runs for that call and ends.
-- What `answer` in `relay.ts` makes of a reply, `relay/reply.blood` makes too: change both. The relay's tests
-  run against either: `CATKIT_TEST_RELAY=relay/bin/catkit-mcp-linux-x64 node --test
-  --test-global-setup=tests/global-setup.ts src/cli/relay.test.ts`.
-- To build it, install the Blood that `.github/scripts/install-blood.sh` names. In `relay/`, run
-  `blood check`, `blood test` and `blood build --release -o bin/catkit-mcp-linux-x64`. That one needs glibc 2.34;
-  the released one has musl in it (`--target x86_64-unknown-linux-musl`) and runs on any Linux.
-- On Windows a program can't become another, so a Node waits beside it there.
-The patches in `patches/` are already applied to the code that is bundled. Godot is not
-included.
-
-Electron almost alone decides the size. CatKit's own code and resources are about 25 MB
-of the 290 MB installed.
-
-## Checking a package
-
-`--smoke` starts CatKit hidden, on a new data folder in the system's temp folder, waits until the
-window shows the sample pack and the engine runs, prints the times and exits. The exit code is 1 if one
-isn't ready within two minutes.
-
-```sh
-./out/make/CatKit-x86_64.AppImage --smoke
-./out/make/CatKit-x86_64.AppImage doctor
-```
-
-## Updates
-
-The AppImage and the Windows installation ask GitHub for a newer release when CatKit starts and
-every hour. A newer one shows **Update** in the app bar. Clicking it downloads only the blocks
-that changed, then it says **Restart**. Nothing downloads or restarts without a click, and
-**Restart** waits while the engine has work. A downloaded update is also installed when
-CatKit closes. Offline, nothing shows, and a failed or damaged download leaves the installed
-version as it was.
-
-An AppImage in a folder CatKit can't write to doesn't look for updates. The code is in
-`src/main/updates.ts` and `src/main/app-image.ts`.
+`PRODUCT=<product.json>` and `FEED=<address>` pack a trial under another name, with its own uninstaller and its own
+update address, beside an installed Automodel. Never try an update with the real name on a computer where somebody uses Automodel.
 
 ## CI
 
-- [ci.yml](../.github/workflows/ci.yml) runs `pnpm check` and `pnpm test` on Linux, and every test
-  on Windows with real Godot, unless only `site/`, `docs/` or top-level Markdown changed.
-- [packages.yml](../.github/workflows/packages.yml) builds, installs and starts the packages on both
-  systems, when something they hold changes, or by hand. It runs no tests but those of relay.yml.
-- [relay.yml](../.github/workflows/relay.yml) builds the small MCP relay on three systems and runs the
-  relay's tests against it.
+[ci.yml](../.github/workflows/ci.yml) runs unless only `site/`, `docs/*.md` or top-level Markdown changed: `pnpm check`, the tests of the
+formats and the contract, and a build for Linux with everything `automodel-test.sh` tests. A runner has no graphics card, so
+Mesa draws on the processor there.
+
+## Updating
+
+- The app asks GitHub for a newer release and says so. It downloads one only when the person clicks.
+- The AppImage is replaced in place. On Windows the new setup takes the older version's place, and on a Mac the app is
+  replaced by the one in the zip. Automodel opens by itself after **Restart**.
+- The packs stay where they are. A library in an older format is [copied, never changed](format-2/conversion.md).
+- What an older version saved in an agent's settings goes on working: no release can correct people's own files.
+- `.github/scripts/automodel-setup.ps1 OLD NEW` tries the update from version 1.4.2 on a Windows where no version was ever
+  installed: CI runs it.
 
 ## Releasing
 
-Push a `vX.Y.Z` tag on a commit that all three passed on `main`. The tag is the version; `package.json`'s stays `0.0.0`.
+Write `notes/<version>.md`, then push a `vX.Y.Z` tag on a commit that CI passed on `main`. [release.yml](../.github/workflows/release.yml)
+runs automodel.yml with that version, checks that every file is there, and publishes the release in one step. If
+anything fails before that, nothing is public.
 
-[release.yml](../.github/workflows/release.yml) builds the packages and the command, then publishes
-the GitHub release in one step. It doesn't run the tests again. If anything fails before that, nothing is public. To look at the
-packages first, give the repository's `release` environment a required reviewer: the run then
-waits for approval, with the files under its artifacts. Last, it pushes
-the `catkit` command, bundled, to the `cli` branch for `pnpx github:tyrannyme/catkit#cli`. The
-workflow says what it expects of the command.
-
-What `catkit setup` saved stays in people's own files, where no release can correct it. So these keep
-working in every version: `catkit mcp` from pnpm, npm and the AppImage, and in the installed app
-`resources/cli/catkit.mjs mcp`, run by the app's program with `ELECTRON_RUN_AS_NODE=1`.
-`.github/scripts/test-setup.mjs` installs the command, saves the entries, updates it, moves Node and
-starts the entries as they were. CI runs it on Linux.
-
-`.github/scripts/test-installer.ps1` installs, updates and uninstalls CatKit on Windows: silently, for
-one user, without touching their packs. It refuses to start if CatKit is installed or `%APPDATA%\CatKit`
-exists, which holds your packs and stays after an uninstall, and at the end removes only what it made.
-If it fails halfway, uninstall CatKit and delete that folder before you run it again.
-
-The Windows installer is unsigned, so SmartScreen may warn you.
+Before that, run `automodel/tools/check-package --names <a list kept outside the repository>` on every package. It finds
+names and folders that don't belong in there.

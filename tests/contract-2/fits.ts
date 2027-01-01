@@ -5,7 +5,7 @@ import { commandIn, operationCommands } from "./commands.ts";
 type Json = Record<string, any>;
 
 /** What any answer may have beside the operation's own fields, and what says where a job stands. */
-const beside = ["remarks", "pictures", "images", "warning", "repeat"];
+const beside = ["remarks", "pictures", "images", "imageWarnings", "warning", "repeat"];
 const standing = ["job", "state", "elapsed", "progress", "ahead", "next"];
 /** Fields of the call itself, and flags that every command takes. */
 const always = ["requestId", "waitSeconds", "timeoutSeconds"];
@@ -77,6 +77,20 @@ export function stepChecker({ operations, definitions = {} }: Schema) {
   const kebab = (name: string) => name.replaceAll(/[A-Z]/g, (it) => `-${it.toLowerCase()}`);
   const singular = (name: string) => name.replace(/ies$/, "y").replace(/s$/, "");
 
+  /** A flag's JSON with the words that `limits` lets count for others, `also`, in their usual form. */
+  const usual = (flag: string, given: any, { limits = {} }: Schema): any => {
+    const value = structuredClone(given);
+    for (const [path, { also }] of Object.entries<Schema>(limits)) {
+      const [first, ...inner] = path.split(".");
+      const last = inner.pop();
+      if (!also || first !== flag || !last) continue;
+      const holder = inner.reduce((from, name) => from?.[name], value);
+      const word = holder?.[last]?.toLowerCase();
+      if (word) holder[last] = also[word] ?? word;
+    }
+    return value;
+  };
+
   /** What a command line gives each field, and what is wrong with it. */
   const lineMisfits = (run: string[], operation: Schema, packIsSet: boolean): string[] => {
     const own: Record<string, Schema> = operation.input.properties ?? {};
@@ -96,6 +110,7 @@ export function stepChecker({ operations, definitions = {} }: Schema) {
     const given = new Map<string, string[]>();
     const words: string[] = [];
     let open: string | undefined;
+    let flipped: string | undefined;
     let onlyWords = false;
     for (const word of run.slice(operation.cli.path.split(" ").length)) {
       if (!onlyWords && word === "--") onlyWords = true;
@@ -110,10 +125,15 @@ export function stepChecker({ operations, definitions = {} }: Schema) {
           ? plain(fields[field])?.type === "boolean" || (flag === "world" && value === undefined)
           : switches.includes(name);
         open = value !== undefined || isSwitch ? undefined : name;
+        flipped = value === undefined && isSwitch ? name : undefined;
+        continue;
+      } else if (flipped && !onlyWords && /^(true|false)$/.test(word)) {
+        given.get(flipped)!.push(word);
       } else if (open && !onlyWords) {
         given.get(open)!.push(word);
         if (!isList(open)) open = undefined;
       } else words.push(word);
+      flipped = undefined;
     }
 
     const whole = given.get("input")?.[0];
@@ -131,7 +151,7 @@ export function stepChecker({ operations, definitions = {} }: Schema) {
       for (const text of schema ? values : []) {
         if (/^@|\$\{/.test(text)) continue;
         if (isJson(text) && schema!.type !== "string") {
-          const value = JSON.parse(text);
+          const value = usual(name, JSON.parse(text), operation);
           // A list's flag takes the whole list, or one more item for it.
           const single = schema!.type === "array" && !Array.isArray(value);
           wrong.push(...misfits(value, single ? schema!.items : schema, `--${kebab(name)}`));
@@ -180,7 +200,7 @@ export function stepChecker({ operations, definitions = {} }: Schema) {
     if (error !== "bad_input" && step.text === undefined)
       wrong.push(
         ...(command
-          ? lineMisfits(run, operation, Boolean(env.CATKIT_PACK))
+          ? lineMisfits(run, operation, Boolean(env.AUTOMODEL_PACK))
           : inputMisfits(input, operation)),
       );
     if (error || operation.result === "job") return wrong;

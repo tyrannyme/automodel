@@ -1,0 +1,120 @@
+namespace automodel
+
+// A pager or head can finish reading before the command finishes writing.
+fn command_output(value: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    try { std.sys.Stdio.write_out(value)? } catch {
+        std.sys.IoError { kind:.BrokenPipe,.. } => return
+        _ => ?
+    }
+}
+
+fn exit_code(code: str) -> u8 {
+    match code {
+        "bad_input" => 2, "not_found" | "ambiguous" => 3, "needs_person" => 4,
+        "missing" | "damaged" | "engine_unreachable" | "renderer_unavailable" => 5,
+        "conflict" | "claimed" | "busy" => 6, "checks_failed" => 8, _ => 1
+    }
+}
+
+fn run(args: Vec<str>,mut as_text: bool) -> std.json.Value needs { Host } fails { Problem, std.sys.IoError } {
+    let home = install_root()
+    if args.len() == 3 && args[0] == "check-v1" {
+        let report = audit_v1(args[1],args[2])?
+        return parsed(std.json.encode(report))?
+    }
+    if args.is_empty() || args[0]=="help" || args.contains("--help") || args.contains("-h") {
+        let query = ""
+        for arg in args {
+            if arg=="help" || arg.starts_with("-") { continue }
+            if query!="" { query.push(" ") }
+            query.push(arg)
+        }
+        let spec=read_json("$home/docs/contract-2/operations.json")?
+        command_output(command_help(spec,query)?)?
+        return .Null
+    }
+    if args[0] == "version" || args[0] == "--version" || args[0] == "-v" {
+        let version=package_version(home)
+        if !args.contains("--json") { command_output("$version\n")?; return .Null }
+        let result = object()
+        put(mut result,"version",text(version))
+        put(mut result,"root",text(home))
+        return result
+    }
+    if args.len()==2 && args[0]=="engine" && args[1]=="--pack-task" { task_main(home)?; return .Null }
+    if args[0] == "engine" {
+        server(engine_library(args)?,home,!args.contains("--child"))?
+        return .Null
+    }
+    let spec = read_json("$home/docs/contract-2/operations.json")?
+    if args[0]=="guide" {
+        let input = object()
+        if args.len()>1 && !args[1].starts_with("--") { put(mut input,"topic",text(args[1])) }
+        if args.len()>2 && !args[2].starts_with("-") { put(mut input,"file",text(args[2])) }
+        let value = shell_guide(home,input,spec)?
+        if args.contains("--json") { return text(value) }
+        command_output(value)?
+        return .Null
+    }
+    if args[0]=="tools" {
+        let query=""
+        for i in 1..args.len() { if !args[i].starts_with("-") { if query!="" { query.push(" ") }; query.push(args[i]) } }
+        return list_commands(spec,query,home)?
+    }
+    if args[0]=="setup" { return setup_client(args)? }
+    if args.len()==1 && args[0]=="library" { command_output(command_help(spec,"library")?)?; return .Null }
+    if args.len()==1 && args[0]!="settings" {
+        for op in rows(spec,"operations") {
+            if string(field(op,"cli"),"path").starts_with("${args[0]} ") {
+                command_output(command_help(spec,args[0])?)?
+                return .Null
+            }
+        }
+    }
+    let inv = parse_args(args,spec,mut as_text)?
+    if inv.name=="open" { return open_window(inv,home)? }
+    if inv.name=="doctor" { return doctor(inv.library,home) }
+    if inv.name == "mcp" { mcp(move inv,home,spec)?; return .Null }
+    if inv.name == "library_convert" {
+        let source = string(inv.input,"folder")
+        if source == "" { fail bad("Name the format 1 folder") }
+        return convert_library(absolute(source),absolute(string(inv.input,"to",inv.library)),read_json("$home/docs/format-2/pack.schema.json")?,yes(inv.input,"plan"),yes(inv.input,"progress"))?
+    }
+    let request = request_of(inv)
+    if inv.standalone && args.contains("--no-wait") { fail bad("--standalone cannot leave a job running") }
+    let result = if inv.standalone { standalone(inv.library,home,request)? } else { call_once(inv.library,request)? }
+    let _=checked_pictures(mut result,false)
+    if has(result,"images") && args.contains("--images") { copy_images(mut result,option(args,"--images"))? }
+    result
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host, std.tasks.PoolTasks, auto.stage.Card, auto.webp.Encoder, Disk } {
+        std.sys.Process.ignore_sigpipe()
+        let args = std.os.args()
+        let as_text = args.contains("--text") || (!args.contains("--json") && Disk.terminal()!=0)
+        let result = try { run(args,mut as_text)? } catch {
+            Problem { code,message,next,details } => error_result(Problem { code,message,next,details })
+            _ => ?
+        }
+        if result.is_null() { return }
+        if has(result,"error") && as_text {
+            let error = field(result,"error")
+            let message = string(error,"message")
+            let next = string(error,"next")
+            std.sys.Stdio.eprintln(if next=="" { message } else { "$message Next: $next" })
+        } else if as_text {
+            let output=""
+            write_text_value(mut output,result,"","")
+            command_output(output)?
+        } else { command_output("$result\n")? }
+        if has(result,"ok") && !yes(result,"ok") && has(result,"checks") { std.sys.Process.exit(5) }
+        if args.len()>=2 && args[0]=="remark" && args[1]=="wait" && result.len()==0 { std.sys.Process.exit(7) }
+        if has(result,"job") && args.contains("--wait") { std.sys.Process.exit(7) }
+        if args.len()>1 && args[0]=="review" { for item in rows(result,"items") { if string(item,"verdict")=="revise" || string(item,"reason")=="changed" || string(item,"reason")=="inputs" || (args[1]=="submit" && string(item,"verdict")=="unavailable") { std.sys.Process.exit(8) } } }
+        for item in rows(result,"items") { if (has(item,"error") && !has(item,"operation")) || string(field(item,"checks"),"status")=="fail" { std.sys.Process.exit(8) } }
+        if has(result,"ready") && !yes(result,"ready") && has(result,"blockers") { std.sys.Process.exit(8) }
+        if !rows(result,"failed").is_empty() || decimal(result,"failed")>0.0 || decimal(result,"checksFailed")>0.0 { std.sys.Process.exit(8) }
+        if has(result,"error") && !has(result,"operation") { std.sys.Process.exit(exit_code(string(field(result,"error"),"code"))) }
+    }
+}

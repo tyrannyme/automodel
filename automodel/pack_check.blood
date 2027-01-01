@@ -1,0 +1,183 @@
+namespace automodel
+
+fn next_version(p: std.json.Value) -> str {
+    let releases = rows(p,"releases")
+    if releases.is_empty() { return "1.0" }
+    let last = string(releases[releases.len()-1],"version")
+    let parts = last.split(".")
+    let result = ""
+    for i in 0..parts.len()-1 { result.push("${parts[i]}.") }
+    result.push("${(std.num.parse_u64(parts[parts.len()-1]) ?? 0)+1}")
+    result
+}
+
+fn problem_row(message: str,fix: str) -> std.json.Value {
+    let item = object()
+    put(mut item,"problem",text(message))
+    put(mut item,"fix",text(fix))
+    item
+}
+
+/// The scene that shows the pack: the chosen one, or the first. One without visible objects would be a blank picture, so it never is.
+fn release_scene(p: std.json.Value) -> std.json.Value {
+    let id = string(field(p,"release"),"scene")
+    let first: std.json.Value = .Null
+    for scene in rows(p,"scenes") {
+        if !rows(scene,"objects").any({ o => !yes(o,"hidden") }) { continue }
+        if string(scene,"id")==id { return scene.clone() }
+        if first.is_null() { first=scene.clone() }
+    }
+    first
+}
+
+fn release_path(m: std.json.Value) -> str {
+    let name=release_slug(string(m,"name"))
+    let dir=string(m,"folder")
+    if dir=="" { name } else { "$dir/$name" }
+}
+
+// Avoid shell expansion and leading flags in suggested commands.
+fn model_word(m: std.json.Value) -> str {
+    let name=string(m,"name")
+    if name.starts_with("-") || name.starts_with("@") { return string(m,"id") }
+    for i in 0..name.len() {
+        let c=name.byte(i)
+        if !(c>=65 && c<=90 || c>=97 && c<=122 || c>=48 && c<=57 || c==45 || c==95 || c==32) {
+            return string(m,"id")
+        }
+    }
+    if name.contains(" ") { quoted(name) } else { name.clone() }
+}
+
+fn check_again(id: str,mcp: bool) -> str {
+    if mcp { "pack_check { pack: ${quoted(id)} }" } else { "$COMMAND pack check $id" }
+}
+
+fn pack_check(engine: Engine,id: str,p: std.json.Value,input: std.json.Value,fit: bool=true,mcp: bool=false,staged: bool=false) -> std.json.Value needs { Host } fails { Problem } {
+    let folder="${engine.library}/packs/$id"
+    let releases=rows(p,"releases")
+    let settings=field(p,"release")
+    let out=project(settings,"license notes=releaseNotes")
+    let issues=list()
+    let warnings=list()
+    let models=0u64
+    let ready=0u64
+    let review=""
+    let review_names=list()
+    let files=Set.new<str>()
+    let missing_files=list()
+    let builds=list()
+    let first_missing=""
+    let scene_model="MODEL"
+    let shapes=list()
+    let by_model=Map.new<str,str>()
+    for m in rows(p,"models") {
+        checkpoint()?
+        if string(m,"role")=="scene-support" { continue }
+        models+=1
+        if status_of(m)=="ready" { ready+=1 }
+        let path=release_path(m)
+        if !backup_path(path) || !files.insert(std.text.lower(path)) {
+            let fix=if mcp { "Use model_edit to change the name or folder of ${field(m,"name")} in pack $id." }
+                else { "$COMMAND model edit ${model_word(m)} --folder FOLDER --pack $id" }
+            append(mut issues,problem_row("Invalid or repeated file name $path",fix))
+        }
+        if !has(m,"current") || !present("$folder/models/${string(m,"id")}/${string(m,"current")}.glb")? {
+            if missing_files.len()<12 {
+                if missing_files.len()==0 { first_missing=model_word(m) }
+                append(mut missing_files,field(m,"name"))
+                let build=object()
+                let name=string(m,"name")
+                put(mut build,"model",text(if name.contains("'") { string(m,"id") } else { name.clone() }))
+                put(mut build,"code",text("@FILE${missing_files.len()}"))
+                append(mut builds,move build)
+            }
+            let _=by_model.insert(string(m,"id"),string(m,"collision","none"))
+            continue
+        }
+        if scene_model=="MODEL" { scene_model=string(m,"id") }
+        if status_of(m)!="ready" && review_names.len()<12 {
+            review.push(" ${model_word(m)}")
+            append(mut review_names,field(m,"name"))
+        }
+        if has(m,"collision") { let _=by_model.insert(string(m,"id"),string(m,"collision")) }
+        else if fit {
+            let bytes=read_bytes("$folder/models/${string(m,"id")}/${string(m,"current")}.glb")?
+            let _=by_model.insert(string(m,"id"),fitted_shape(bytes,has(field(m,"acceptance"),"edges"))?)
+        }
+    }
+    for shape in ["box","capsule","convex","trimesh","none"] {
+        let names=list()
+        let total=0u64
+        for m in rows(p,"models") {
+            if string(m,"role")=="scene-support" || (by_model.get(string(m,"id")) ?? "")!=shape { continue }
+            if names.len()<12 { append(mut names,field(m,"name")) }
+            total+=1
+        }
+        if total>0 {
+            let row=object()
+            put(mut row,"shape",text(shape))
+            put(mut row,"models",num(total))
+            put(mut row,"names",move names)
+            append(mut shapes,move row)
+        }
+    }
+    if models==0 {
+        let fix=if mcp { "model_import { pack: ${quoted(id)}, files: [\"FILE.glb\"] }" } else { "$COMMAND model import FILE.glb --pack $id" }
+        append(mut issues,problem_row("No deliverable models",fix))
+    }
+    if ready<models {
+        let fix=if review_names.len()>0 {
+            if mcp { "review_start { pack: ${quoted(id)}, models: $review_names }" } else { "$COMMAND review start$review --pack $id" }
+        } else if mcp { "model_list { pack: ${quoted(id)}, status: \"planned\" }" }
+        else { "$COMMAND model list --status planned --pack $id" }
+        let problem=problem_row("Some models are not ready",fix)
+        put(mut problem,"models",num(models-ready))
+        maybe(mut problem,"names",move review_names)
+        append(mut issues,move problem)
+    }
+    if missing_files.len()>0 {
+        let fix=if mcp { "model_build { pack: ${quoted(id)}, models: $builds }" }
+            else if missing_files.len()==1 { "$COMMAND model build $first_missing --code @FILE --pack $id" }
+            else { "$COMMAND model build --models '$builds' --pack $id" }
+        let problem=problem_row("Missing model files",fix)
+        put(mut problem,"names",move missing_files)
+        append(mut issues,move problem)
+    }
+    let terms=if mcp { "pack_edit { pack: ${quoted(id)}, license: \"LICENSE\" }" } else { "$COMMAND pack edit $id --license \"LICENSE\"" }
+    if string(settings,"license").trim()=="" { append(mut issues,problem_row("No licence",terms)) }
+    let license=string(settings,"license").trim()
+    if short_license(license) {
+        append(mut warnings,problem_row("$license gives only a license name. Include the terms.",terms))
+    }
+    let scene=release_scene(p)
+    if scene.is_null() { append(mut issues,problem_row("No scene",if mcp { "scene_arrange { pack: ${quoted(id)}, add: [{ model: \"$scene_model\" }] }" } else { "$COMMAND scene arrange --pack $id --add '[{\"model\":\"$scene_model\"}]'" })) }
+    else { put(mut out,"scene",project(scene,"id name")) }
+    if !releases.is_empty() { put(mut out,"last",project(releases[releases.len()-1],"version createdAt")) }
+    let collision=object()
+    put(mut collision,"shapes",move shapes)
+    put(mut out,"collision",move collision)
+    put(mut out,"models",num(models))
+    put(mut out,"readyModels",num(ready))
+    put(mut out,"ready",.Bool(issues.len()==0))
+    put(mut out,"version",text(next_version(p)))
+    let release=if mcp { "pack_release { pack: ${quoted(id)} }" } else { "$COMMAND pack release $id" }
+    let again=check_again(id,mcp)
+    let next=if issues.len()==0 { release.clone() } else { "Resolve each blocker, then run $again." }
+    if models>1 && ready<models {
+        next.push(" For a subset, copy the chosen models into a new pack and review them there. Reserve scene-support for scenery. A draft is not a release.")
+    }
+    put(mut out,"next",text(next))
+    put(mut out,"blockers",move issues)
+    put(mut out,"warnings",move warnings)
+    if fit {
+        let report="${engine.library}/cache/godot/$id.json"
+        if yes(input,"godot") {
+            let data=godot_check(engine,id,folder,p)?
+            if staged { put(mut out,"_godot",move data); return out }
+            save_json(report,data)?
+        }
+        if present(report)? { maybe(mut out,"godot",godot_summary(p,id,report) ?? .Null) }
+    }
+    out
+}

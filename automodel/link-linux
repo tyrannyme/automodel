@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+# Standalone probes and tests also use this driver outside build-linux.
+if [[ -z ${AUTO_CC:-} ]]; then
+    source "$(dirname "$0")/vendor/linux/environment"
+fi
+# Blood enables packed relocations in release builds. Jammy's loader
+# predates DT_RELR, even when linking against the right libc.
+args=()
+for arg in "$@"; do
+    if [[ $arg != -Wl,-z,pack-relative-relocs ]]; then args+=("$arg"); fi
+done
+exec "$AUTO_CC" '-Wl,-rpath,$ORIGIN' "${args[@]}"

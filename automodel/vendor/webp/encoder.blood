@@ -1,0 +1,13 @@
+namespace auto.webp
+
+pub shareable extern service Encoder {
+    fn compress(pixels: [u8], w: u32, h: u32, mut output: [u8]) -> u64 = "review_encode"
+}
+
+pub fn encode(rgba: [u8], w: u32, h: u32) -> Option<Vec<u8>> needs { Encoder } {
+    let bytes = Vec.filled<u8>(rgba.len()+1024,0u8)
+    let size = Encoder.compress(rgba,w,h,mut bytes)
+    if size==0 || size>bytes.len() { return .None }
+    bytes.truncate(size)
+    .Some(move bytes)
+}

@@ -1,0 +1,99 @@
+namespace automodel
+
+// Several importers only look at the first UV set. Move the base colour
+// there, keeping secondary maps, morphs and artist-authored UVs intact.
+fn swap_uv(value: std.json.Value,set: u64) -> std.json.Value {
+    let out=value.clone()
+    let other="TEXCOORD_$set"
+    if has(value,other) { put(mut out,"TEXCOORD_0",field(value,other)) }
+    else { drop_key(mut out,"TEXCOORD_0") }
+    if has(value,"TEXCOORD_0") { put(mut out,other,field(value,"TEXCOORD_0")) }
+    else { drop_key(mut out,other) }
+    out
+}
+
+fn map_uv(v: std.json.Value,set: u64) -> std.json.Value {
+    if v is .Object { keys,values } {
+        let out=object()
+        for i in 0..keys.len() {
+            let k=keys.get(i)
+            let item=values.get(i)
+            put(mut out,k,if k=="extras" { item.clone() } else { map_uv(item,set) })
+        }
+        if has(v,"index") {
+            let old=field(v,"texCoord").as_u64() ?? 0
+            if old==0 { put(mut out,"texCoord",num(set)) }
+            if old==set { drop_key(mut out,"texCoord") }
+        } else if has(v,"texCoord") {
+            let old=index_of(v,"texCoord")
+            if old==0 || old==set { put(mut out,"texCoord",num(set-old)) }
+        }
+        return out
+    }
+    if v is .List { items } {
+        let out=list()
+        for item in items.view_of() { append(mut out,map_uv(item,set)) }
+        return out
+    }
+    v.clone()
+}
+
+fn color_uv_first(mut doc: std.json.Value) -> bool {
+    let sets=Vec.new<u64>()
+    let changed=false
+    for m in rows(doc,"materials") {
+        let map=field(field(m,"pbrMetallicRoughness"),"baseColorTexture")
+        let transform=field(field(map,"extensions"),"KHR_texture_transform")
+        let set=field(transform,"texCoord").as_u64() ?? field(map,"texCoord").as_u64() ?? 0
+        changed=changed || set>0
+        sets.push(set)
+    }
+    if !changed { return false }
+    for mesh in rows(doc,"meshes") {
+        for prim in rows(mesh,"primitives") {
+            // Compressed streams or material variants can rely on the old layout.
+            if has(prim,"extensions") { return false }
+            let i=index_of(prim,"material")
+            if i>=sets.len() || sets[i]==0 { continue }
+            let attrs=field(prim,"attributes")
+            if !has(attrs,"TEXCOORD_0") || !has(attrs,"TEXCOORD_${sets[i]}") { sets[i]=0 }
+        }
+    }
+    let materials=list()
+    changed=false
+    for i in 0..sets.len() {
+        let m=rows(doc,"materials")[i]
+        changed=changed || sets[i]>0
+        append(mut materials,if sets[i]>0 { map_uv(m,sets[i]) } else { m.clone() })
+    }
+    if !changed { return false }
+    put(mut doc,"materials",move materials)
+    let meshes=list()
+    for mesh in rows(doc,"meshes") {
+        let row=mesh.clone()
+        let primitives=list()
+        for prim in rows(mesh,"primitives") {
+            let p=prim.clone()
+            let i=index_of(prim,"material")
+            if i<sets.len() && sets[i]>0 {
+                put(mut p,"attributes",swap_uv(field(prim,"attributes"),sets[i]))
+                let targets=list()
+                for t in rows(prim,"targets") { append(mut targets,swap_uv(t,sets[i])) }
+                maybe(mut p,"targets",move targets)
+            }
+            append(mut primitives,move p)
+        }
+        put(mut row,"primitives",move primitives)
+        append(mut meshes,move row)
+    }
+    put(mut doc,"meshes",move meshes)
+    true
+}
+
+fn fbx_source(move bytes: Vec<u8>) -> Vec<u8> fails { Problem } {
+    let doc=glb_data(bytes)?
+    let offset=28+std.bytes.load_u32_le(bytes,12).to_u64()
+    let changed=color_uv_first(mut doc)
+    if !fbx_materials(mut doc,bytes[offset..]) && !changed { return move bytes }
+    glb_bytes(doc,bytes[offset..])
+}

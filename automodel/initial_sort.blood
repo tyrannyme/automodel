@@ -1,0 +1,105 @@
+namespace automodel
+
+fn project_prefix(name: str) -> str {
+    let end=name.len()
+    for separator in [":","/"," - "," – "," — "," • "] {
+        let first=name.split(separator)[0]
+        if first.len()<end { end=first.len() }
+    }
+    if end==name.len() { return "" }
+    name[0..end].trim().clone()
+}
+
+fn match_arrivals(root: str,all: [std.json.Value],added: Set<str>,mut places: Map<str,std.json.Value>,restore: bool,source: str) needs { Host } fails { Problem } {
+    let times=Set.new<str>()
+    for row in all {
+        if added.contains(string(row,"id")) { let _=times.insert(string(row,"_created")) }
+    }
+    for time in times.items_view() {
+        let family=Vec.new<std.json.Value>()
+        for row in all {
+            if string(row,"_created")==time && !has(row,"problem") { family.push(row.clone()) }
+        }
+        if family.len()<2 { continue }
+        family.sort_by { a,b => if ahead(a,b) { .Less } else if ahead(b,a) { .Greater } else { .Equal } }
+        let head=family[0].clone()
+        if restore && added.contains(string(head,"id")) {
+            let other=family[1]
+            if project(head,"release _versions updatedAt")==project(other,"release _versions updatedAt") { head=other.clone() }
+        }
+        head=front_of(all,head)
+        let first=string(head,"id")
+        let p=family_data(root,first,source)?
+        let promoted=added.contains(first)
+        let moved=Set.new<str>()
+        for item in family {
+            let id=string(item,"id")
+            if first==id || (!promoted && !added.contains(id)) || has(item,"olderOf") { continue }
+            if !earlier_copy(family_data(root,id,source)?,p) { continue }
+            places.insert(id.clone(),behind(first))
+            if !added.contains(id) {
+                let _=moved.insert(id.clone())
+                if has(item,"project") && !places.contains(first) { places.insert(first.clone(),project(item,"project")) }
+            }
+        }
+        if moved.len()>0 {
+            for row in all {
+                if moved.contains(string(row,"olderOf")) { places.insert(string(row,"id"),behind(first)) }
+            }
+        }
+    }
+}
+
+fn initial_sort(root: str,added: Set<str>,mut result: std.json.Value,restored: str="") needs { Host } fails { Problem } {
+    if added.len()==0 { return }
+    let all=read_index(root)?
+    sort_arrivals(root,added,all,mut result,restored,.Null)?
+}
+
+fn sort_arrivals(root: str,added: Set<str>,all: [std.json.Value],mut result: std.json.Value,restored: str,plan: std.json.Value) needs { Host } fails { Problem } {
+    let places=Map.new<str,std.json.Value>()
+    let restore=restored!=""
+    match_arrivals(root,all,added,mut places,restore,string(plan,"from"))?
+    if !restore {
+        let book=project_book()?
+        let repeats=Map.new<str,u64>()
+        let totals=Map.new<str,u64>()
+        for item in all {
+            let id=string(item,"id")
+            if !added.contains(id) || places.contains(id) || has(item,"project") { continue }
+            let prefix=project_prefix(string(item,"name"))
+            if prefix!="" { group_count(mut repeats,std.text.lower(prefix)) }
+        }
+        for item in all {
+            let id=string(item,"id")
+            if !added.contains(id) || places.contains(id) || has(item,"project") { continue }
+            let prefix=project_prefix(string(item,"name"))
+            if prefix=="" { continue }
+            let p=if book.resolve(prefix) is .Some(group) { group.clone() }
+                else if (repeats.lookup(std.text.lower(prefix)) ?? 0)>=2 {
+                    auto.projects.set(auto.projects.path(),prefix,"","initial") ?? fail failed("Could not make project $prefix")
+                } else { continue }
+            places.insert(id,project_place(named_project(p)))
+            group_count(mut totals,p.id)
+        }
+        word_projects(all,added,mut places,mut totals)?
+        if totals.len()>0 { maybe(mut result,"projects",project_totals(project_book()?,totals)) }
+    }
+    let steps=list()
+    let older=0u64
+    for item in all {
+        let id=string(item,"id")
+        let place=places.get_cloned(id) ?? continue
+        if has(place,"olderOf") {
+            older+=1
+            if id==restored && find_by(all,"id",string(place,"olderOf")) is .Some(head) { put(mut result,"olderOf",project(head,"id name")) }
+        }
+        sort_step(mut steps,item,place)
+    }
+    if restore {
+        if steps.len()>0 { write_sort(root,steps,.Null)? }
+    } else {
+        if older>0 { put(mut result,"older",num(older)) }
+        save_sort(root,steps,"initial",mut result,plan)?
+    }
+}

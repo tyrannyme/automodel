@@ -213,6 +213,8 @@
     "view": {
       "type": "object",
       "description": "What the person looked at.",
+      "if": { "required": ["pose"] },
+      "then": { "properties": { "kind": { "const": "model" } } },
       "required": [
         "kind",
         "id",
@@ -241,6 +243,23 @@
         },
         "camera": {
           "$ref": "#/definitions/camera"
+        },
+        "pose": {
+          "type": "object",
+          "description": "The moment of a clip that the model was held in; at rest when absent. Only with the kind model.",
+          "required": ["clip", "seconds"],
+          "properties": {
+            "clip": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The name of an animation in the GLB of that version."
+            },
+            "seconds": {
+              "type": "number",
+              "minimum": 0,
+              "description": "From the clip's start. Past its end, the end."
+            }
+          }
         }
       }
     },
@@ -299,6 +318,10 @@
           "maxItems": 4,
           "description": "A box's or circle's bounds: [left, top, right, bottom], in percent."
         },
+        "place": {
+          "$ref": "#/definitions/vector3",
+          "description": "The point it hangs on, in metres, in the space of the scene or model in the view."
+        },
         "pointsAt": {
           "type": "array",
           "items": {
@@ -324,12 +347,16 @@
                   "maxLength": 200
                 },
                 "maxItems": 8,
-                "description": "The GLB nodes under it."
+                "description": "The GLB nodes under it, the likeliest first."
+              },
+              "place": {
+                "$ref": "#/definitions/vector3",
+                "description": "The mark's place in the model's own space, in metres. Only in a scene, and only in the first item."
               }
             }
           },
           "maxItems": 8,
-          "description": "What is under it."
+          "description": "What is under it, the likeliest first."
         }
       }
     }

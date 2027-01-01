@@ -1,0 +1,206 @@
+namespace automodel
+
+fn source_text(path: str) -> str needs { std.sys.Fs } fails { Problem } {
+    if !present(path)? { fail damaged(path) }
+    std.sys.Fs.read_text(path) ?? fail damaged(path)
+}
+
+fn edit_source(code: str,input: std.json.Value) -> str fails { Problem } {
+    let result = code.clone()
+    for edit in rows(input,"edits") {
+        let old = required_string(edit,"old")?
+        if !has(edit,"new") || result.split(old).len() != 2 {
+            fail Problem { code: "bad_input",message: "The text ${quoted(old)} must match exactly once in the current script.",next:"Copy the original lines from $COMMAND model show, including indentation." }
+        }
+        result = result.replace(old,string(edit,"new"))
+    }
+    result
+}
+
+fn module_code(folder: str,m: std.json.Value) -> str needs { std.sys.Fs } fails { Problem } {
+    let path = "$folder/modules/${string(m,"name")}/${string(m,"version")}.${string(m,"type")}"
+    let code = source_text(path)?
+    if !hash(code).starts_with(string(m,"version")) { fail damaged(path) }
+    code
+}
+
+fn module_users(p: std.json.Value,m: std.json.Value) -> std.json.Value {
+    let result = list()
+    for model in rows(p,"models") {
+        if find_by(rows(model,"versions"),"id",string(model,"current")) is .Some(current) {
+            let version = string(field(field(current,"script"),"modules"),string(m,"name"))
+            if version != "" {
+                let item = project(model,"id name")
+                if version != string(m,"version") { put(mut item,"outdated",.Bool(true)) }
+                append(mut result,move item)
+            }
+        }
+    }
+    result
+}
+
+fn module_op(mut engine: Engine,folder: str,mut p: std.json.Value,input: std.json.Value,write: bool) -> std.json.Value needs { Host } fails { Problem } {
+    let name = required_string(input,"name")?
+    let modules = rows(p,"modules")
+    let at = modules.len()
+    for i in 0..modules.len() { if std.text.lower(name) == string(modules[i],"name") { at = i; break } }
+    let fresh = at == modules.len()
+    if fresh && !write { fail missing("No module $name") }
+    let module = if fresh { project(input,"name") } else { modules[at].clone() }
+    let code = ""
+    if write {
+        if has(input,"expected") && string(input,"expected") != string(module,"version") { fail Problem { code:"conflict",message:"The module has changed" } }
+        if has(input,"code") { code = required_string(input,"code")? }
+        else if !fresh && has(input,"edits") { code = edit_source(module_code(folder,module)?,input)? }
+        else { fail bad("Give code or edits") }
+        let lines = code.split("\n")
+        for i in 0..lines.len() {
+            let words = lines[i].split(" from ")
+            if words.len()<2 { continue }
+            let dep = words[words.len()-1].replace("\"","").replace("'","").replace(";","").trim().clone()
+            if !lines[i].trim().starts_with("import ") || dep=="flesh" || dep=="pack" { continue }
+            let .Some(source) = find_by(modules,"name",dep) else { fail bad("Module $name, line ${i+1}: Unknown module $dep") }
+            let symbols = words[0].split("{")
+            if symbols.len()<2 { continue }
+            let supplied = module_code(folder,source)?
+            for token in symbols[1].replace("}","").split(",") {
+                let requested = token.trim().split(" ")[0].clone()
+                if requested!="" && !supplied.contains(requested) { fail bad("Module $name, line ${i+1}: $dep does not export $requested") }
+            }
+        }
+        let check = project(input,"name")
+        put(mut check,"checkModule",text(code))
+        try { let _ = run_script(helper_path(engine.home),check)? } catch {
+            Problem { message,.. } => fail bad(message)
+        }
+        put(mut module,"type",text("ts"))
+        put(mut module,"version",text(hash(code)[0..16].clone()))
+        put(mut module,"updatedAt",text(now()))
+        replace_row(mut p,"modules",at,module.clone())
+        valid_pack(mut engine.checks,engine.schema,p)?
+        let dir = "$folder/modules/${string(module,"name")}"
+        directory(dir)?
+        let dest = "$dir/${string(module,"version")}.ts"
+        if present(dest)? { if source_text(dest)? != code { fail damaged(dest) } }
+        else { save(dest,code)? }
+    } else {
+        if has(input,"version") {
+            let version = string(input,"version")
+            if version.len() != 16 || !id36("${version}00000000000000000000") || version.contains("-") { fail bad("Invalid module version") }
+            put(mut module,"version",text(version))
+        }
+        code = module_code(folder,module)?
+    }
+    let answer = project(module,"name version")
+    let lines = code.split("\n")
+    put(mut answer,"summary",text(lines[0].trim()))
+    let importers = module_users(p,module)
+    if write {
+        if fresh { put(mut answer,"created",.Bool(true)) }
+        let users = object()
+        let names = list()
+        let outdated = 0u64
+        if importers is .List { items } {
+            for m in items.view_of() {
+                if yes(m,"outdated") { outdated += 1 }
+                if names.len() < 40 { append(mut names,field(m,"name")) }
+            }
+        }
+        put(mut users,"total",num(importers.len()))
+        put(mut users,"names",move names)
+        put(mut users,"outdated",num(outdated))
+        put(mut answer,"importers",move users)
+        put(mut answer,"lines",num(lines.len()))
+    } else {
+        put(mut answer,"importers",move importers)
+        put(mut answer,"code",text(code))
+        put(mut answer,"type",field(module,"type"))
+    }
+    answer
+}
+
+fn palette_save(mut p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let palette = project(input,"name colors")
+    let colors = list()
+    let checks = Checks {}
+    for color in rows(input,"colors") {
+        let row = color.clone()
+        for k in ["color","shadow","highlight"] {
+            if !has(row,k) { continue }
+            let value = std.text.lower(string(row,k))
+            if !matches(mut checks,"^#[0-9a-f]{6}$$",value) { fail bad("Invalid colour $value") }
+            put(mut row,k,text(value))
+        }
+        append(mut colors,move row)
+    }
+    put(mut palette,"colors",move colors)
+    let values = rows(p,"palettes")
+    let index = if has(input,"palette") { resolve(values,string(input,"palette"),"palette")? } else { values.len() }
+    if index==values.len() {
+        for i in 0..values.len() { if std.text.lower(string(input,"name"))==std.text.lower(string(values[i],"name")) { index=i; break } }
+    }
+    let id = if index == values.len() { new_id()? } else { string(values[index],"id") }
+    put(mut palette,"id",text(id))
+    replace_row(mut p,"palettes",index,palette.clone())
+    palette
+}
+
+fn prepare_script(folder: str,p: std.json.Value,item: std.json.Value,mut script: std.json.Value,mut job: std.json.Value) needs { Host } fails { Problem } {
+    let modules = object()
+    for m in rows(p,"modules") {
+        if string(m,"type") == "ts" { put(mut modules,string(m,"name"),text(module_code(folder,m)?)) }
+    }
+    maybe(mut job,"modules",move modules)
+    let palettes = rows(p,"palettes")
+    let palette = string(item,"palette",string(script,"palette"))
+    if palette=="" && palettes.len()==1 { palette=string(palettes[0],"id") }
+    if palette != "" {
+        let i = resolve(palettes,palette,"palette")?
+        let colors = object()
+        for color in rows(palettes[i],"colors") {
+            let name = string(color,"name")
+            put(mut colors,name,field(color,"color"))
+            for key in ["shadow","highlight"] { maybe(mut colors,"$name $key",field(color,key)) }
+        }
+        put(mut job,"palette",move colors)
+        put(mut script,"palette",field(palettes[i],"id"))
+    }
+    let refs = object()
+    let ids = list()
+    let references = rows(p,"references")
+    let source = if has(item,"references") { item.clone() } else { script.clone() }
+    for ref in rows(source,"references") {
+        let i = resolve(references,ref.as_str() ?? "","reference")?
+        let id = string(references[i],"id")
+        let ext = string(references[i],"type")
+        if ext != "png" { fail bad("A script needs PNG references") }
+        let bytes = read_bytes("$folder/references/$id.png")?
+        put(mut refs,id,text(std.enc.base64_str(bytes,.Standard)))
+        append(mut ids,text(id))
+    }
+    drop_key(mut script,"references")
+    maybe(mut script,"references",move ids)
+    maybe(mut job,"references",move refs)
+}
+
+fn outdated_models(p: std.json.Value,input: std.json.Value) -> std.json.Value fails { Problem } {
+    let modules = rows(p,"modules")
+    let module = modules[resolve(modules,string(input,"module"),"module")?]
+    let models = rows(p,"models")
+    let only = Set.new<str>()
+    for q in rows(input,"only") {
+        let m = models[resolve(models,q.as_str() ?? "","model")?]
+        let _ = only.insert(string(m,"id"))
+    }
+    let targets = list()
+    if module_users(p,module) is .List { items } {
+        for user in items.view_of() {
+            if yes(user,"outdated") && (only.is_empty() || only.contains(string(user,"id"))) {
+                append(mut targets,project(user,"id=model"))
+            }
+        }
+    }
+    let out = project(input,"pack timeoutSeconds waitSeconds preview world save")
+    put(mut out,"models",move targets)
+    out
+}

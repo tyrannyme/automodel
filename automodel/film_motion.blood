@@ -1,0 +1,72 @@
+namespace automodel
+
+fn film_scene(scene: std.json.Value,film: std.json.Value,time: f64) -> std.json.Value fails { Problem } {
+    let result=scene.clone()
+    let objects=Vec.new<std.json.Value>()
+    let moves=Map.new<str,Matrix>()
+    for obj in rows(scene,"objects") {
+        let o=obj.clone()
+        for track in rows(film,"objects") {
+            if has(track,"object") && string(track,"object")!=string(obj,"id") { continue }
+            if has(track,"model") && string(track,"model")!=string(obj,"model") { continue }
+            if has(track,"clip") {
+                let pose=project(track,"clip")
+                put(mut pose,"seconds",real(time))
+                put(mut o,"pose",move pose)
+            }
+            let path=rows(track,"path")
+            if path.len()>=2 {
+                let segments=if yes(track,"closed") { path.len() } else { path.len()-1 }
+                let t=time/decimal(film,"seconds")*segments.to_f64()
+                let i=std.num.min(t.to_u64(),segments-1)
+                let a=xyz(track_path(path[i]),"v")
+                let b=xyz(track_path(path[(i+1)%path.len()]),"v")
+                put(mut o,"position",coordinates(a.toward(b,(t-i.to_f64()).to_f32())))
+                if yes(track,"turn") {
+                    let d=b.minus(a)
+                    put(mut o,"rotation",vector3(0.0,std.f64.atan2(d.x.to_f64(),d.z.to_f64())*180.0/std.f64.PI,0.0))
+                }
+                let _=moves.insert(string(o,"id"),rigid_change(placement(obj),placement(o)))
+            }
+        }
+        objects.push(move o)
+    }
+    // Propagate the parent's change in world space through nested attachments.
+    // A child with its own explicit path starts another moving group.
+    let changed=moves.len()>0
+    while changed {
+        changed=false
+        for i in 0..objects.len() {
+            let id=string(objects[i],"id")
+            if moves.contains(id) { continue }
+            let parent=string(field(objects[i],"attached"),"to")
+            if parent=="" { continue }
+            let transform=moves.get(parent) ?? continue
+            let place=compose(transform,placement(objects[i]))
+            set_placement(mut objects[i],place)
+            let _=moves.insert(id,transform)
+            changed=true
+        }
+    }
+    put(mut result,"objects",array_of(move objects))
+    result
+}
+
+fn track_path(point: std.json.Value) -> std.json.Value {
+    let out=object()
+    put(mut out,"v",point.clone())
+    out
+}
+
+// Path motion preserves scale. For a rigid transform the inverse rotation
+// is its transpose, with the old origin subtracted before rotating.
+fn rigid_change(before: Matrix,after: Matrix) -> Matrix {
+    let inverse=Matrix {}
+    for i in 0..3 {
+        for j in 0..3 {
+            inverse.m[i*4+j]=before.m[j*4+i]
+            inverse.m[12+j]-=before.m[j*4+i]*before.m[12+i]
+        }
+    }
+    compose(after,inverse)
+}

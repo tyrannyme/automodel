@@ -1,0 +1,56 @@
+namespace automodel
+
+test "a burst leaves a child at birth, at age one and on death after stop" {
+    let table=parsed(r#"{"kinds":{"dot":{"life":[2,2],"leaves":{"kind":"dust","every":1},"becomes":"dust"},"dust":{"life":[2,2]}}}"#)?
+    let effect=parsed(r#"{"loop":4,"emit":[{"kind":"dot","for":4,"every":2,"speed":[600,600]}]}"#)?
+    let fx=player(table,effect,object())
+    let totals=[2u64,3,2,1,0]
+    let high=[0.0f32,0.01,0.02,0.03,0.0]
+    for i in 0..5 {
+        play_tick(mut fx,Mount {},i,if i<2 { 1000 } else { 0 },auto.stage.V3 {})?
+        assert fx.live.len()==totals[i]
+        let top=0.0f32
+        for p in fx.live { top=std.f32.max(top,p.at.y) }
+        assert std.f32.abs(top-high[i])<0.00001
+    }
+}
+
+test "scheduled credit carries across a loop and wind never builds up" {
+    let table=parsed(r#"{"kinds":{"dot":{"life":[2,2],"rise":3600,"drag":500,"wind":500}}}"#)?
+    let effect=parsed(r#"{"loop":4,"emit":[{"kind":"dot","for":4,"every":2,"speed":[600,600],"inherit":500}]}"#)?
+    let fx=player(table,effect,object())
+    let m=Mount { speed:auto.stage.v3(0.12,0.0,0.0) }
+    for tick in 0..12 {
+        play_tick(mut fx,m,tick,500,auto.stage.v3(0.0,0.0,0.12))?
+        if tick%4<2 { assert fx.live.is_empty() } else { assert fx.live.len()==1 }
+        if tick%4==3 {
+            assert fx.live[0].at.minus(auto.stage.v3(0.0005,0.0055,0.001)).len()<0.000001
+        }
+    }
+}
+
+test "streaks at a socket use the world pose, size multiplier, tint and fade" {
+    let table=parsed(r#"{"kinds":{"spark":{"shape":"streak","colors":["tint","000000"],"life":[2,2],"radius":[20,10],"fade":1000}},"effects":{"flare":{"emit":[{"kind":"spark","speed":[600,600]}]}}}"#)?
+    let row=parsed(r##"{"effect":"flare","size":2,"tint":"#00FF00","position":[1,2,3],"rotation":[0,0,90]}"##)?
+    let parts=Vec.new<Fleck>()
+    effect_frame(mut parts,table,row,placement(row),1.0/60.0)?
+    assert parts.len()==1
+    let dot=parts[0]
+    assert dot.at.minus(auto.stage.v3(0.98,2.0,3.0)).len()<0.00001
+    assert std.f32.abs(dot.tail.x-1.04)<0.00001
+    assert std.f32.abs(dot.radius-0.03)<0.00001
+    assert dot.alpha==0.5 && dot.color.y==127.5
+}
+
+test "a moving preview leaves detached knots behind but carries local ones" {
+    let table=parsed(r#"{"kinds":{"k":{"shape":"ribbon","colors":["ffffff","000000"],"life":[6,6],"radius":[10,10]}}}"#)?
+    let clip=parsed(r#"{"emit":[{"kind":"k","for":3},{"kind":"k","for":3,"space":"local"}]}"#)?
+    let input=parsed(r#"{"speed":3}"#)?
+    let fx=player(table,clip,input)
+    let _=preview_tick(mut fx,input,0)?
+    let dots=preview_tick(mut fx,input,1)?
+    assert dots.len()==4
+    assert std.f32.abs(dots[0].at.x+0.05)<0.00001
+    assert dots[1].at.x==0.0 && dots[2].at.x==0.0
+    assert dots[0].trail==dots[2].trail && dots[1].trail!=dots[0].trail
+}

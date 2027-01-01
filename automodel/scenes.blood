@@ -1,0 +1,132 @@
+namespace automodel
+
+fn scene_index(p: std.json.Value,input: std.json.Value) -> u64 fails { Problem } {
+    let scenes = rows(p,"scenes")
+    let next="$COMMAND scene create ${quoted(string(input,"scene","Scene"))}"
+    if scenes.is_empty() { fail Problem { code:"not_found",message:"No scene in this pack",next } }
+    if !has(input,"scene") { return 0 }
+    try { resolve(scenes,string(input,"scene"),"scene",string(p,"name"))? }
+    catch { Problem { code:"not_found",message,details,.. } => fail Problem { code:"not_found",message,next,details }
+        _ => ? }
+}
+
+fn scene_entry(s: std.json.Value) -> std.json.Value {
+    let out = project(s,"id name")
+    put(mut out,"objects",num(rows(s,"objects").len()))
+    out
+}
+
+fn manage_scene(mut p: std.json.Value,input: std.json.Value,create: bool) -> std.json.Value needs { Host } fails { Problem } {
+    let name = required_string(input,"name")?
+    let scenes = rows(p,"scenes")
+    let at = if create { scenes.len() } else { scene_index(p,input)? }
+    for i in 0..scenes.len() {
+        if i!=at && std.text.lower(string(scenes[i],"name"))==std.text.lower(name) {
+            fail Problem { code:"conflict",message:"There is already a scene called $name" }
+        }
+    }
+    let s = if !create { scenes[at].clone() }
+        else if has(input,"from") { scenes[resolve(scenes,string(input,"from"),"scene",string(p,"name"))?].clone() }
+        else {
+            let blank = parsed(r#"{"camera":{"position":[5.5,4.5,7],"target":[0,0.7,0],"projection":"perspective","fov":36},"objects":[],"groups":[],"lights":[],"particles":[],"effects":[],"shots":[]}"#)?
+            put(mut blank,"look",lighting("studio")?)
+            blank
+        }
+    if create { put(mut s,"id",text(new_id()?)) }
+    put(mut s,"name",text(name))
+    let out = scene_entry(s)
+    replace_row(mut p,"scenes",at,move s)
+    out
+}
+
+fn scene_groups(s: std.json.Value) -> std.json.Value {
+    let groups = list()
+    for g in rows(s,"groups") {
+        let group = project(g,"id name")
+        let n = 0u64
+        for o in rows(s,"objects") { if string(o,"group")==string(g,"id") { n+=1 } }
+        put(mut group,"objects",num(n))
+        append(mut groups,move group)
+    }
+    groups
+}
+
+fn contains_text(input: std.json.Value,key: str,value: str) -> bool {
+    for item in rows(input,key) { if item.as_str()==.Some(value.clone()) { return true } }
+    false
+}
+
+fn scene_fit(p: std.json.Value,s: std.json.Value) -> std.json.Value {
+    let fit = object()
+    let issues = list()
+    for o in rows(s,"objects") {
+        if find_by(rows(p,"models"),"id",string(o,"model")) is .Some(m) && !has(m,"current") {
+            append(mut issues,text("${string(m,"name")} is still planned"))
+        }
+    }
+    put(mut fit,"problems",num(issues.len()))
+    put(mut fit,"items",move issues)
+    fit
+}
+
+fn scene_show(folder: str,p: std.json.Value,input: std.json.Value) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let s = rows(p,"scenes")[scene_index(p,input)?]
+    let out = project(s,"id name camera")
+    let objects = rows(s,"objects")
+    let summary = objects.len()>80 && !has(input,"query") && !has(input,"objects")
+    let items = Vec.new<std.json.Value>()
+    let by_model = Vec.new<std.json.Value>()
+    let colors = object()
+    let sizes=SceneMeasures {}
+    for i in 0..objects.len() {
+        let o = objects[i]
+        let model = named(p,"models",string(o,"model"))
+        let bounds=measure_object(mut sizes,folder,p,o)?
+        if summary { continue }
+        if has(input,"objects") && !contains_text(input,"objects",string(o,"id")) { continue }
+        if !name_match(model,std.text.lower(string(input,"query"))) { continue }
+        let item = project(o,"id position rotation scale part hidden colors pose attached")
+        maybe(mut item,"bounds",move bounds)
+        put(mut item,"model",move model)
+        if has(o,"group") { put(mut item,"group",named(s,"groups",string(o,"group"))) }
+        items.push(move item)
+    }
+    if sizes.all is .Some(total) { put(mut out,"bounds",bounds_json(total)) }
+    let page = page(items,0,"scene show",150)
+    if summary {
+        put(mut page,"total",num(objects.len()))
+        for m in rows(p,"models") {
+            let count = 0u64
+            for o in objects { if string(o,"model")==string(m,"id") { count+=1 } }
+            if count==0 { continue }
+            let row = project(m,"id name")
+            put(mut row,"count",num(count))
+            if (sizes.names.find_index { k => k==string(m,"id") }) is .Some(i) { put(mut row,"bounds",bounds_json(sizes.by_model[i])) }
+            by_model.push(move row)
+        }
+        put(mut out,"byModel",automodel.page(by_model,0,"scene show"))
+    }
+    put(mut out,"objects",move page)
+    put(mut out,"groups",scene_groups(s))
+    put(mut out,"fit",scene_fit(p,s))
+    let shots = list()
+    for shot in rows(s,"shots") {
+        let row = project(shot,"id name width height")
+        maybe(mut row,"film",field(field(shot,"film"),"seconds"))
+        append(mut shots,move row)
+    }
+    put(mut out,"shots",move shots)
+    if contains_text(input,"include","look") { merge(mut out,project(s,"look terrain water lights particles effects")) }
+    if contains_text(input,"include","colors") {
+        for row in rows(field(out,if summary { "byModel" } else { "objects" }),"items") {
+            let key=if summary { string(row,"id") } else { string(field(row,"model"),"id") }
+            let m=find_by(rows(p,"models"),"id",key) ?? continue
+            let name=string(m,"name")
+            if has(colors,name) || !has(m,"current") { continue }
+            let bytes=read_bytes("$folder/models/$key/${string(m,"current")}.glb")?
+            put(mut colors,name,model_slots(bytes,rows(p,"palettes"),revision_palette(m))?)
+        }
+        put(mut out,"colors",move colors)
+    }
+    out
+}

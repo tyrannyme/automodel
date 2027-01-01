@@ -1,0 +1,66 @@
+namespace automodel
+
+fn vertex(mut dst: Vec<f32>,point: auto.stage.V3,end: BandEnd,u: f32,v: f32,light: f32=1.0) {
+    for value in [point.x,point.y,point.z,end.color.x*light,end.color.y*light,end.color.z*light,end.alpha,u,v] { dst.push(value) }
+}
+
+fn emit_band(mut result: auto.stage.Effects,b: Band,c: CanvasAxes) {
+    let first=result.corners.len()/9
+    let adds=b.style==LIGHT_BAND
+    let round=adds || b.style==SOFT_BAND
+    let a=b.first
+    let d=b.last
+    let a0=a.center.minus(a.half)
+    let a1=a.center.plus(a.half)
+    let b0=d.center.minus(d.half)
+    let b1=d.center.plus(d.half)
+    if b.style==SHARD_BAND {
+        vertex(mut result.corners,a0,a,0.0,0.0,0.55)
+        vertex(mut result.corners,a1,a,1.0,0.0,0.8)
+        vertex(mut result.corners,d.center,d,0.5,1.0)
+    } else if b.style==ROUND_BAND || b.style==BALL_BAND {
+        let middle=a.center.toward(d.center,0.5)
+        let radius=a.half.len()
+        let prior=d.center
+        let shade=1.0f32
+        for i in 1..=16 {
+            let (x,y)=std.f32.sin_cos(i.to_f32()*std.f32.PI/8.0)
+            let point=middle.plus(c.right.times(radius*x)).plus(c.up.times(radius*y))
+            let edge=if b.style==ROUND_BAND { 1.0f32 } else { 0.5+0.25*(y-x) }
+            vertex(mut result.corners,middle,a,0.5,0.5)
+            vertex(mut result.corners,prior,a,0.0,0.0,shade)
+            vertex(mut result.corners,point,a,1.0,1.0,edge)
+            prior=point
+            shade=edge
+        }
+    } else {
+        vertex(mut result.corners,a0,a,0.0,0.0)
+        vertex(mut result.corners,a1,a,1.0,0.0)
+        vertex(mut result.corners,b0,d,0.0,1.0)
+        vertex(mut result.corners,b0,d,0.0,1.0)
+        vertex(mut result.corners,a1,a,1.0,0.0)
+        vertex(mut result.corners,b1,d,1.0,1.0)
+    }
+    let count=result.corners.len()/9-first
+    let n=result.batches.len()
+    if n>0 && result.batches[n-1].adds==adds && result.batches[n-1].round==round {
+        result.batches[n-1].count+=count
+    } else { result.batches.push(auto.stage.Batch { first,count,adds,round }) }
+}
+
+// No card handles. Stage applies fog, depth testing and the final colour curve.
+fn stage_effects(lens: auto.stage.Lens,dots: [WeatherDot],parts: [Fleck]) -> auto.stage.Effects {
+    if dots.is_empty() && parts.is_empty() { return auto.stage.Effects {} }
+    let c=canvas_axes(lens)
+    let bands=Vec.with_capacity<Band>(dots.len()+parts.len())
+    weather_bands(mut bands,c,dots)
+    effect_bands(mut bands,c,parts)
+    bands.sort_by { a,b =>
+        let az=if a.style==LIGHT_BAND { -1.0f32 } else { c.forward.dot(a.first.center.minus(c.eye)) }
+        let bz=if b.style==LIGHT_BAND { -1.0f32 } else { c.forward.dot(b.first.center.minus(c.eye)) }
+        bz.cmp(az)
+    }
+    let result=auto.stage.Effects { corners:Vec.with_capacity(bands.len()*54) }
+    for b in bands { emit_band(mut result,b,c) }
+    result
+}

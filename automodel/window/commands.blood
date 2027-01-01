@@ -1,0 +1,332 @@
+// Everything a person can do here, once: buttons, menus, tips, keys and the search take it from this list.
+namespace automodel.window
+
+fn all_commands(t: Auto) -> Vec<auto.look.Command> {
+    let p = t.place; let here = p == REVIEW && t.model != ""; let wall = p == MODELS; let open = t.pack.id != ""; let n = t.now().versions.len(); let side = t.stage.cam.side(); let way = t.stage.hold; let busy = t.asking is .Some(_)
+    let scene = p == SCENE && t.world.id != ""; let set = there(scene,"in Scene"); let stage = there(here || scene,"in Review"); let things = if scene { t.world.picked.len()+(if t.world.lamp != "" { 1u64 } else { 0 }) } else { 0 }; let first = "Pick an object first."; let hid = false; let lok = false; if things > 0 { let l = t.picked(); hid = all_hidden(l); lok = t.all_locked(l) }
+    let album = p == PICTURES || p == PAGE; let page = p == PAGE; let refs = there(page || here,"in Pack"); let large = t.large() is .Some(_); let those = t.those(); let some_still = there(album && those.len() > 0,if album { "when a picture is picked" } else { "in Pictures" }); let scenes_ = there(p == PICTURES && those.len() > 0,"in Pictures"); let hung = t.hangs() && !large; let leaf = there(large,"in Pictures"); let single = those.len() != 1; let one_first = "Pick one picture."; let shot_ = those.len() > 0; for s in those { if s.sort != .Capture { shot_ = false } }
+    let picked = if album { t.album.wall.chosen.len() } else if wall { t.wall.chosen.len() } else if p == PACKS { t.picked_packs().len() } else { things }
+    let look = there(here,"in Review"); let said = if here && t.answer_at() is .None { "when an answer is open" } else { look.clone() }; let hang = there(wall || p == PICTURES,"in Models"); let list = there(wall || p == PACKS || hung,"in Models"); let some = there(wall || p == PACKS || scene || hung,"in Models"); let all = there(wall || p == PACKS || scene || hung,"in Models"); let both = there(here || wall,"in Review"); let any = there(here || wall || scene || album,"in Review"); let none = here && (n == 0 || t.failed.contains(t.version_id())); let nothing = if n == 0 { "This model isn’t made yet." } else { "Its file can’t be read." }
+    let write = there(here || scene || page && !large,"in Review"); let paged = there(t.leaves() > 1,"in a document"); let pick = if album { "Pick a picture first." } else if p == PACKS { "Pick a pack first." } else { "Pick a model first." }
+    let reel: Option<u64> = if here { t.reel() } else { .None }; let show = scene && t.on_show(); let plays = show || t.moving() is .Some(_); let shapes_only = reel is .Some(i) && t.reels[i].clips.len() == 0; let bar = there(plays && !shapes_only,"in the animation bar"); let rest = plays && !show && t.motion.clip == ""; let goes = if show { t.show.playing } else { t.motion.playing }; let still_ = there(plays && !show && !shapes_only,"in the animation bar"); let shot = there(scene && !t.shot().is_null(),if scene { "when a shot is picked" } else { "in Scene" })
+    let many = p == PACKS && picked > 1
+    let mixing = page && t.page.tint is .Some(_)
+    let l: Vec<auto.look.Command> = [
+        auto.look.Command { id: ANIMATION, name: if shapes_only { "Expressions" } else { "Animation" }, key: "N", tip: "Play what moves in this model", icon: auto.look.icon.PLAY, group: "View", away: look.clone(), on: t.motion.on, off: reel is .None, first: "Nothing moves in this model." }
+        auto.look.Command { id: PLAY, name: if goes { "Pause" } else { "Play" }, key: if plays { "Space" } else { "" }, icon: if goes { auto.look.icon.PAUSE } else { auto.look.icon.PLAY }, group: "Animation", away: bar.clone() }
+        auto.look.Command { id: FRAME_BACK, name: "Back one frame", key: if plays { "←" } else { "" }, group: "Animation", away: bar.clone(), off: rest }, auto.look.Command { id: FRAME_ON, name: "On one frame", key: if plays { "→" } else { "" }, group: "Animation", away: bar.clone(), off: rest }
+        auto.look.Command { id: TO_START, name: "To the start", key: if plays { "Home" } else { "" }, group: "Animation", away: bar.clone(), off: rest }, auto.look.Command { id: TO_END, name: "To the end", key: if plays { "End" } else { "" }, group: "Animation", away: bar.clone(), off: rest }
+        auto.look.Command { id: LOOPS, name: "Repeat", group: "Animation", away: bar.clone(), on: if show { t.show.loops } else { t.motion.loops }, off: rest }, auto.look.Command { id: BONES, name: "Bones", tip: "Show the skeleton over the model", group: "Animation", away: still_.clone(), on: t.motion.bones }
+        auto.look.Command { id: GHOSTS, name: "Ghosts", tip: "The poses 2, 4 and 6 frames before and after", group: "Animation", away: still_.clone(), on: t.motion.ghosts, off: rest }, auto.look.Command { id: SAVE_VIDEO, name: "Save video", tip: if show { "At the size of the shot, into your downloads" } else { "As you see it now, into your downloads" }, group: "Animation", away: bar.clone(), off: rest || t.motion.film is .Some(_) || t.show.save is .Some(_) }
+        auto.look.Command { id: MODELS, name: "Models", key: "Ctrl 2", tip: "All models of the pack", icon: auto.look.icon.MODELS, group: "Go to", on: wall || p == PICTURES, off: !open, first: "Open a pack first." }
+        auto.look.Command { id: REVIEW, name: "Review", key: "Ctrl 3", tip: "Look at one model, mark it, approve it", icon: auto.look.icon.REVIEW, group: "Go to", on: p == REVIEW, off: t.pack.models.len() == 0, first: if open { "This pack has no models yet." } else { "Open a pack first." } }
+        auto.look.Command { id: SCENE, name: "Scene", key: "Ctrl 4", tip: "Place models and set the light", icon: auto.look.icon.SCENE, group: "Go to", on: p == SCENE, off: !open, first: "Open a pack first." }
+        auto.look.Command { id: PACKS, name: "All packs", aliases: if p == PACKS { "library home" } else { "projects library home" }, key: "Ctrl O", tip: "Every pack in your library", group: "Go to", on: p == PACKS }
+        auto.look.Command { id: PICTURES, name: "Pictures", tip: "What the scenes were captured as", group: "Go to", off: !open, first: "Open a pack first." }
+        auto.look.Command { id: PAGE, name: "Pack", key: "Ctrl 1", tip: "What everything in it follows: style, colours, references, notes", icon: auto.look.icon.PACK, group: "Go to", on: page, off: !open && !(p == PACKS && picked == 1), first: "Open a pack first." }
+        auto.look.Command { id: ADD_SHEETS, name: if here { "Add a reference for it…" } else { "Add a reference…" }, tip: "PNG, JPEG, WebP, Markdown or PDF", group: "File", off: !open, first: "Open a pack first." }, auto.look.Command { id: NEW_NOTE, name: "New note", tip: "What every agent should know", group: "Pack", off: !open || automodel.rows(t.pack.raw,"notes").len() >= MOST_NOTES, first: if open { "A pack holds $MOST_NOTES notes. Remove one first, or add a document." } else { "Open a pack first." } }
+        auto.look.Command { id: SEE_REFS, name: "All references", group: "Pack", away: there(page,"in Pack") }, auto.look.Command { id: ALL_NOTES, name: "All notes", group: "Pack", away: there(page,"in Pack") }, auto.look.Command { id: ALL_DOCS, name: "All documents", group: "Pack", away: there(page,"in Pack") },
+        auto.look.Command { id: WRITE_STYLE, name: "Edit the style", tip: "Every agent reads it before it builds", group: "Pack", off: !open, first: "Open a pack first." }, auto.look.Command { id: EDIT_LEAD, name: "Edit the first sentence of the style", group: "Pack", away: there(page && !large,"in Pack") }, auto.look.Command { id: EDIT_DESC, name: "Edit the second sentence", away: there(page && !large,"in Pack") }
+        auto.look.Command { id: PALETTES, name: "Palettes", tip: "Which colours show, and new ones", group: "Pack", away: there(page && !large,"in Pack") }, auto.look.Command { id: ADD_COLOR, name: "Add a colour", group: "Pack", away: there(page && !large,"in Pack"), off: t.kept_colors(t.palette_on()).len() >= MOST_COLORS, first: "A palette holds $MOST_COLORS colours." }, auto.look.Command { id: EDIT_COLOR, name: "Edit colour" }, auto.look.Command { id: DROP_COLOR, name: "Remove colour" }
+        auto.look.Command { id: COLOR_DONE, name: "Keep the colour", key: if mixing { "↵" } else { "" }, away: there(mixing,"while a colour is open") }, auto.look.Command { id: COLOR_CANCEL, name: "Cancel" }, auto.look.Command { id: RENAME_PALETTE, name: "Rename palette", group: "Pack", away: there(page && !large,"in Pack"), off: t.palette_on() == "", first: "There is no palette yet." }, auto.look.Command { id: DROP_PALETTE, name: "Remove palette", group: "Pack", away: there(page && !large,"in Pack"), off: t.palette_on() == "", first: "There is no palette yet." }
+        auto.look.Command { id: SHEET_DONE, name: "Close" }, auto.look.Command { id: LEADS, name: "Choose the models on the pack’s page…", group: "Pack", off: t.pack.models.len() == 0, first: "This pack has no models yet." }, auto.look.Command { id: LEADS_SELF, name: "Let Automodel choose" }, auto.look.Command { id: VIEW_BACK, name: "Reset view", group: "Pack", away: there(page && !large,"in Pack") }
+        auto.look.Command { id: SHOW_FIRST, name: "Show large on the page", tip: "The largest on the pack’s page", group: "Pictures", away: there(page && those.len() > 0,"in Pack"), off: single || those[0].sort != .Reference, first: "Pick one reference." }, auto.look.Command { id: LEAF_BEFORE, name: "Page before", key: "↑", group: "Pictures", away: paged.clone() }, auto.look.Command { id: LEAF_AFTER, name: "Next page", key: "↓", group: "Pictures", away: paged.clone() }
+        auto.look.Command { id: REFS, name: "References", tip: "Pictures it is made to match", icon: auto.look.icon.PICTURE, group: "View", away: look.clone(), on: t.panel == REFS }
+        auto.look.Command { id: FIND, name: if album { "Find a picture" } else { "Find a model" }, key: "/", also: "Ctrl F", group: "Go to", off: !open, first: "Open a pack first." }
+        auto.look.Command { id: JUDGE, name: "Review what waits", key: "J", tip: "One after another, from the first that waits", group: "Go to", off: !open, first: "Open a pack first." }
+        auto.look.Command { id: BEFORE, name: "Previous model", key: if plays { "Ctrl ←" } else { "←" }, icon: auto.look.icon.LEFT, group: "Go to", away: look.clone() }
+        auto.look.Command { id: AFTER, name: "Next model", key: if plays { "Ctrl →" } else { "→" }, icon: auto.look.icon.RIGHT, group: "Go to", away: look.clone() }
+        auto.look.Command { id: OPEN, name: "Open", key: "↵", group: "Models", away: if page && those.len() > 0 { "" } else { list.clone() }, off: picked == 0 && those.len() == 0, first: if p == REVIEW { "" } else { pick.clone() } }
+        auto.look.Command { id: ALL, name: "Pick all", aliases: "select everything", key: "Ctrl A", group: "Edit", away: some.clone() }
+        auto.look.Command { id: NONE, name: "Pick none", aliases: "deselect", key: "Esc", group: "Models", away: some.clone(), off: picked == 0, first: "Nothing is picked." }
+        auto.look.Command { id: TO_SCENE, name: "Add to scene", away: both.clone(), off: wall && picked == 0, first: pick.clone() }
+        auto.look.Command { id: FAVORITE, name: "Favourite", tip: "Favourite packs hang first", group: "Packs", off: p == PACKS && picked == 0 || p != PACKS && !open, first: pick.clone() }
+        auto.look.Command { id: RENAME_MODEL, name: "Rename model", group: "Models", away: both.clone(), off: wall && picked != 1, first: "Pick one model." }, auto.look.Command { id: SUPPORT, name: "Only for scenes", tip: "Ground, backdrops and such: in no release", group: "Models", away: both.clone(), off: wall && picked == 0, first: pick.clone(), on: (wall || here) && t.all_support() }
+        auto.look.Command { id: DROP_MODEL, name: if wall && picked > 1 { "Delete these $picked" } else { "Delete model" }, key: if wall { "Del" } else { "" }, group: "Models", away: both.clone(), off: wall && picked == 0, first: pick.clone() }, auto.look.Command { id: NEW_FOLDER, name: "Move to a new folder…", group: "Models", away: both.clone(), off: wall && picked == 0, first: pick.clone() }
+        auto.look.Command { id: PLAN, name: "New planned model…", tip: "A name now, a brief under Facts, and an agent makes it", group: "Models", off: !open, first: "Open a pack first." }, auto.look.Command { id: SAY_THESE, name: if picked == 1 { "Remark about this" } else { "Remark about these" }, tip: "One remark about all that is picked", key: if wall { "T" } else { "" }, group: "Judge", away: hang.clone(), off: !wall || picked == 0, first: pick.clone() }
+        auto.look.Command { id: LEFT, name: "Left", key: "←", away: all.clone() }, auto.look.Command { id: RIGHT, name: "Right", key: "→", away: all.clone() }
+        auto.look.Command { id: UP, name: "Up", key: "↑", away: all.clone() }, auto.look.Command { id: DOWN, name: "Down", key: "↓", away: all.clone() }
+        auto.look.Command { id: CLEAR, name: "Show all" }, auto.look.Command { id: UNTHROW, name: "Bring it back" }, auto.look.Command { id: TAKE_BACK, name: "Undo" }
+        auto.look.Command { id: APPROVE, name: "Approve", key: "Ctrl Enter", tip: if wall { "" } else { "This version is the one that counts" }, icon: auto.look.icon.APPROVE, group: "Judge", away: both.clone(), off: none || wall && picked == 0, first: if none { nothing.clone() } else { pick.clone() } }
+        auto.look.Command { id: ANSWER_BEFORE, name: "Previous answer", key: "Shift ←", icon: auto.look.icon.LEFT, group: "Judge", away: said.clone() }, auto.look.Command { id: ANSWER_AFTER, name: "Next answer", key: "Shift →", icon: auto.look.icon.RIGHT, group: "Judge", away: said.clone() }
+        auto.look.Command { id: NEXT, name: "Approve, then next", key: "Ctrl Shift Enter", group: "Judge", away: look.clone(), off: none, first: nothing.clone() }
+        auto.look.Command { id: TURN, name: "Turn view", key: "V", tip: "Drag turns, the wheel zooms, the right button slides", icon: auto.look.icon.TURN, group: "Judge", away: look.clone(), on: way is .None }
+        auto.look.Command { id: DRAW, name: "Draw", key: if busy { "" } else { "D" }, tip: "Go round something to circle it, or draw a line", icon: auto.look.icon.DRAW, group: "Judge", away: stage.clone(), off: none, first: nothing.clone() }
+        auto.look.Command { id: ARROW, name: "Arrow", key: if busy { "" } else { "E" }, tip: "Drag towards what you mean", icon: auto.look.icon.ARROW, group: "Judge", away: stage.clone(), off: none, first: nothing.clone() }
+        auto.look.Command { id: PIN, name: "Pin", key: if busy { "" } else { "P" }, tip: "Click one spot. Clicking the model does the same", icon: auto.look.icon.PIN, group: "Judge", away: look.clone(), off: none, first: nothing.clone() }
+        auto.look.Command { id: WRITE, name: "Write", aliases: "say what to change comment remark", key: "T", tip: "A remark without a mark", icon: auto.look.icon.WRITE, group: "Judge", away: write.clone(), off: none, first: nothing.clone() }
+        auto.look.Command { id: AS_SPOT, name: "Spot", key: if busy { "P" } else { "" }, tip: "Click one spot. Clicking the model does the same", icon: auto.look.icon.SPOT, away: look.clone(), on: busy && way != .Some(.Line) && way != .Some(.Arrow) }
+        auto.look.Command { id: AS_RING, name: "Circle", key: if busy { "D" } else { "" }, tip: "Go round something to circle it, or draw a line", icon: auto.look.icon.RING, on: way == .Some(.Line) }
+        auto.look.Command { id: AS_ARROW, name: "Arrow", key: if busy { "E" } else { "" }, tip: "Drag towards what you mean", icon: auto.look.icon.ARROW, on: way == .Some(.Arrow) }
+        auto.look.Command { id: NEWER, name: "Newer version", key: "↑", group: "Versions", away: look.clone() }
+        auto.look.Command { id: OLDER, name: "Older version", key: "↓", group: "Versions", away: look.clone() }
+        auto.look.Command { id: COMPARE, name: "Compare", aliases: "side by side difference", key: "C", tip: "Two versions side by side, turning together", icon: auto.look.icon.COMPARE, group: "Versions", away: look.clone(), on: t.with is .Some(_) }
+        auto.look.Command { id: FLIP, name: "Flip to the other version", key: "B", tip: "As long as the key is down", hold: true, group: "Versions", away: look.clone(), off: n < 2 }
+        auto.look.Command { id: CORNER, name: "Corner", key: "0", group: "View", away: stage.clone(), on: side == .Some(.Corner) }
+        auto.look.Command { id: FRONT, name: "Front", key: "1", group: "View", away: stage.clone(), on: side == .Some(.Front) }
+        auto.look.Command { id: SIDE, name: "Side", key: "3", group: "View", away: stage.clone(), on: side == .Some(.Right) }
+        auto.look.Command { id: TOP, name: "Top", key: "7", group: "View", away: stage.clone(), on: side == .Some(.Top) }
+        auto.look.Command { id: FIT, name: "Fit in the window", also: "F", key: ".", tip: "What is picked, or everything", group: "View", away: stage.clone() }
+        auto.look.Command { id: WIRE, name: "Wireframe", aliases: "mesh edges triangles", key: "Z", tip: "Show the triangles", icon: auto.look.icon.WIRE, group: "View", away: stage.clone(), on: t.stage.look.lines }
+        auto.look.Command { id: GRID, name: "Ground grid", key: "G", icon: auto.look.icon.GRID, group: "View", away: look.clone(), on: t.stage.look.grid }
+        auto.look.Command { id: TOOLS, name: if t.tools { "Fewer tools" } else { "More tools" }, key: "Shift M", tip: "Every tool of this place, by name", icon: auto.look.icon.TOOLS, group: "View", away: stage.clone(), on: t.tools }
+        auto.look.Command { id: FOLDERS, name: "Folders", icon: auto.look.icon.FOLDER, group: "View", away: hang.clone(), on: t.folders }
+        auto.look.Command { id: PANEL, name: "Panel", key: "Ctrl \\", tip: "Show or fold the panel at the right", group: "View", away: any.clone(), on: if page { t.page_side() } else if wall || album { t.folders } else if p == SCENE { t.side != 0 } else { t.panel != 0 } }
+        auto.look.Command { id: SOLE, name: if scene { "Only the scene" } else { "Only the model" }, key: "Ctrl .", tip: "Everything round it goes, until Esc", group: "View", away: stage.clone(), on: t.sole }
+        auto.look.Command { id: VERSIONS, name: "Versions", icon: auto.look.icon.VERSIONS, group: "View", away: look.clone(), on: t.panel == VERSIONS }
+        auto.look.Command { id: REMARKS, name: "Remarks", icon: auto.look.icon.REMARKS, group: "View", away: stage.clone(), on: if scene { t.side == REMARKS } else { t.panel == REMARKS } }
+        auto.look.Command { id: FACTS, name: "Facts", icon: auto.look.icon.FACTS, group: "View", away: look.clone(), on: t.panel == FACTS }
+        auto.look.Command { id: VIEW, name: "View", icon: auto.look.icon.VIEWS }
+        auto.look.Command { id: auto.look.SEARCH, name: "Search", key: "Ctrl K", also: "F3", tip: "Every command and every model", icon: auto.look.icon.SEARCH, group: "Help" }
+        auto.look.Command { id: SAVE, name: "Save picture", aliases: "screenshot capture export", key: "Ctrl S", tip: "What you see, without the window round it", group: "File", away: stage.clone(), off: none, first: nothing.clone() }
+        auto.look.Command { id: UNDO, name: "Undo", key: "Ctrl Z", tip: "", icon: auto.look.icon.UNDO, group: "Edit", off: if p == PACKS { t.rack.back.len() == 0 } else { t.back.len() == 0 && !t.has_marks() && !(t.on_set && (t.world.loose != "" || t.stage.has_move())) }, first: "Nothing to undo." }
+        auto.look.Command { id: REDO, name: "Redo", key: "Ctrl Shift Z", also: "Ctrl Y", icon: auto.look.icon.REDO, group: "Edit", off: if p == PACKS { t.rack.forth.len() == 0 } else { t.forth.len() == 0 }, first: "Nothing to redo." }
+        auto.look.Command { id: TAKE, name: "Take picture", tip: "It is kept with the pack, and agents see it too", icon: auto.look.icon.CAMERA, group: "Scene", away: set.clone(), off: !t.world.open, first: "The scene is still opening." }
+        auto.look.Command { id: SMALLER, name: "Back to the wall", key: "Back", away: leaf.clone() }, auto.look.Command { id: STILL_BEFORE, name: "Previous picture", key: "←", icon: auto.look.icon.LEFT, group: "Pictures", away: leaf.clone() }, auto.look.Command { id: STILL_AFTER, name: "Next picture", key: "→", icon: auto.look.icon.RIGHT, group: "Pictures", away: leaf.clone() }
+        auto.look.Command { id: COVER, name: "Make cover", tip: "The pack hangs with this picture", group: "Pictures", away: scenes_.clone(), off: single || !shot_, first: one_first.clone(), on: !single && those[0].cover }
+        auto.look.Command { id: AS_REFERENCE, name: "Use as reference", tip: "Agents see it when they build", group: "Pictures", away: scenes_.clone(), off: !shot_, first: "This isn’t a picture of a scene." }
+        auto.look.Command { id: RENAME, name: "Rename", group: "Pictures", away: some_still.clone(), off: single, first: one_first.clone() }
+        auto.look.Command { id: ITS_SCENE, name: "Open its scene", group: "Pictures", away: scenes_.clone(), off: single || !t.pack.has_scene(those[0].of), first: "Its scene isn’t there any more." }
+        auto.look.Command { id: KEEP, name: "Save as…", group: "Pictures", away: some_still.clone(), off: single, first: one_first.clone() }
+        auto.look.Command { id: COPY_PATH, name: if single { "Copy their file paths" } else { "Copy file path" }, group: "Pictures", away: some_still.clone() }
+        auto.look.Command { id: REVEAL, name: "Show in folder", group: "Pictures", away: some_still.clone(), off: single, first: one_first.clone() }
+        auto.look.Command { id: THROW, name: "Remove", key: "Del", group: "Pictures", away: some_still.clone() }
+        auto.look.Command { id: PICK, name: "Pick", aliases: "select", key: "V", tip: "Click one, Shift-click more, Shift-drag a box", icon: auto.look.icon.PICK, group: "Scene", away: set.clone(), on: t.stage.tool == .Pick }
+        auto.look.Command { id: MOVE, name: "Move", aliases: "translate drag", key: "G", tip: "Drag it over the ground, or by an arrow", icon: auto.look.icon.MOVE, group: "Scene", away: set.clone(), on: t.stage.tool == .Move }
+        auto.look.Command { id: SPIN, name: "Turn", aliases: "rotate", key: "R", icon: auto.look.icon.ROTATE, group: "Scene", away: set.clone(), on: t.stage.tool == .Turn }
+        auto.look.Command { id: SCALE, name: "Size", aliases: "scale resize", key: "S", icon: auto.look.icon.SIZE, group: "Scene", away: set.clone(), on: t.stage.tool == .Size }
+        auto.look.Command { id: SNAP, name: "Snap", key: "Shift Tab", tip: "Holding Ctrl switches it for a moment", icon: auto.look.icon.SNAP, group: "Scene", away: set.clone(), on: t.stage.snap }
+        auto.look.Command { id: AXES, name: "Own axes", key: "Q", tip: "Move along the object’s own directions", icon: auto.look.icon.AXES, group: "Scene", away: set.clone(), on: t.stage.own }
+        auto.look.Command { id: DUPLICATE, name: "Duplicate", aliases: "copy", also: "Ctrl D", key: "Shift D", icon: auto.look.icon.DUPLICATE, group: "Scene", away: set.clone(), off: things == 0, first: first.clone() }
+        auto.look.Command { id: ROWS, name: "Copies in a row or grid…", tip: "Or in a circle, as many as you like", icon: auto.look.icon.GRID, group: "Scene", away: set.clone(), on: t.side == ROWS, off: things == 0, first: first.clone() }
+        auto.look.Command { id: ROW_LINE, name: "Row", on: t.row_text("shape") == "row" }, auto.look.Command { id: ROW_GRID, name: "Grid", on: t.row_text("shape") == "grid" }, auto.look.Command { id: ROW_RING, name: "Circle", on: t.row_text("shape") == "circle" }
+        auto.look.Command { id: ROW_X, name: "Across", on: t.row_text("axis") == "x" }, auto.look.Command { id: ROW_Z, name: "In depth", on: t.row_text("axis") == "z" }, auto.look.Command { id: ROW_GROUP, name: "One group" }, auto.look.Command { id: ROWS_OK, name: "Make them" }, auto.look.Command { id: ROWS_NOT, name: "Cancel" }
+        auto.look.Command { id: FACE_IN, name: "Inwards", on: t.row_text("facing") == "center" }, auto.look.Command { id: FACE_OUT, name: "Outwards", on: t.row_text("facing") == "outward" }, auto.look.Command { id: FACE_KEEP, name: "As it is", on: t.row_text("facing") == "keep" }
+        auto.look.Command { id: PAINT, name: "Colours of this copy", tip: "The model stays as it is", group: "Scene", away: set.clone(), on: t.side == PAINT, off: things == 0, first: first.clone() }, auto.look.Command { id: PAINT_OFF, name: "As the model has them" }
+        auto.look.Command { id: SHARPEN, name: "Focus the picture on it", tip: "What is nearer or farther blurs, and this view is the start view", group: "Scene", away: set.clone(), off: things == 0, first: first.clone() }, auto.look.Command { id: LET_GO, name: "Take it off its spot", group: "Scene", away: set.clone(), off: !t.picked().any({ x => x.to != "" }), first: "This isn’t fixed to anything." }
+        auto.look.Command { id: ADD_SKY, name: "Add a sky photo…", tip: "HDR or EXR, all round", group: "Scene", away: set.clone() }, auto.look.Command { id: MATCH_SUN, name: "Match the sun to the sky photo", group: "Scene", away: set.clone(), off: automodel.field(t.sky_now(),"sun").is_null(), first: "This sky is no photo with a sun in it." }, auto.look.Command { id: DROP_SKIES, name: "Remove unused sky photos", group: "Scene", away: set.clone(), off: t.idle_skies().len() == 0, first: "Every sky photo is used." }
+        auto.look.Command { id: HIDE, name: if hid { "Show" } else { "Hide" }, key: "H", icon: auto.look.icon.EYEOFF, group: "Scene", away: set.clone(), off: things == 0, first: first.clone() }
+        auto.look.Command { id: SHOW_ALL, name: "Show all that is hidden", key: "Alt H", group: "Scene", away: set.clone() }
+        auto.look.Command { id: HIDE_REST, name: "Hide the others", key: "Shift H", tip: "Only what is picked stays in sight", group: "Scene", away: set.clone(), off: things == 0, first: first.clone() }
+        auto.look.Command { id: TO_ZERO, name: "Move to the middle of the scene", key: "Alt G", group: "Scene", away: set.clone(), off: things == 0, first: first.clone() }, auto.look.Command { id: UNTURN, name: "Take its turn back", key: "Alt R", group: "Scene", away: set.clone(), off: things == 0, first: first.clone() }, auto.look.Command { id: UNSIZE, name: "Back to its own size", key: "Alt S", group: "Scene", away: set.clone(), off: things == 0, first: first.clone() }
+        auto.look.Command { id: LOCK, name: if lok { "Unlock" } else { "Lock" }, key: "L", tip: "It stays where it is and can’t be picked in the picture", icon: auto.look.icon.LOCK, group: "Scene", away: set.clone(), off: things == 0, first: first.clone() }
+        auto.look.Command { id: PICK_GROUP, name: "Pick its group", also: "Shift G", key: "P", icon: auto.look.icon.GROUP, group: "Scene", away: set.clone(), off: things == 0, first: first.clone() }
+        auto.look.Command { id: GROUP, name: "Group", also: "Ctrl G", key: "M", icon: auto.look.icon.GROUP, group: "Scene", away: set.clone(), off: things < 2, first: "Pick two or more first." }
+        auto.look.Command { id: UNGROUP, name: "Ungroup", key: "Ctrl Shift G", group: "Scene", away: set.clone(), off: things == 0, first: first.clone() }
+        auto.look.Command { id: RENAME_GROUP, name: "Rename group", group: "Scene", away: set.clone(), off: things == 0, first: first.clone() }
+        auto.look.Command { id: SETTLE, name: "Set down", aliases: "drop floor ground", key: "End", tip: "It stands on what is under it", group: "Scene", away: set.clone(), off: things == 0, first: first.clone() }
+        auto.look.Command { id: DELETE, name: "Delete", aliases: "remove", key: "X", also: "Del", icon: auto.look.icon.BIN, group: "Scene", away: set.clone(), off: things == 0, first: first.clone() }
+        auto.look.Command { id: LINE_UP, name: "Line up", icon: auto.look.icon.ALIGN }, auto.look.Command { id: MARK, name: "Remark", icon: auto.look.icon.WRITE }
+        auto.look.Command { id: NUMBERS, name: "Exact numbers", key: "N", icon: auto.look.icon.FACTS, group: "Scene", away: set.clone(), off: things == 0, first: first.clone() }
+        auto.look.Command { id: SPREAD_X, name: "Even spacing along X", group: "Scene", away: set.clone(), off: things < 3, first: "Pick three or more first." }
+        auto.look.Command { id: SPREAD_Z, name: "Even spacing along Z", group: "Scene", away: set.clone(), off: things < 3, first: "Pick three or more first." }
+        auto.look.Command { id: TO_MODEL, name: "Review this model", group: "Scene", away: set.clone(), off: things == 0, first: first.clone() }
+        auto.look.Command { id: START, name: "Start view", key: "0", tip: "The scene as its camera sees it", group: "View", away: set.clone() }
+        auto.look.Command { id: OBJECTS, name: "Objects", aliases: "outliner list", key: "O", icon: auto.look.icon.OBJECTS, group: "View", away: set.clone(), on: t.side == OBJECTS }
+        auto.look.Command { id: ADD, name: "Add", key: "Shift A", tip: "Models to place", icon: auto.look.icon.ADD, group: "View", away: set.clone(), on: t.side == ADD }
+        auto.look.Command { id: LIGHT, name: "Light", aliases: "sun lamp mood", key: "I", icon: auto.look.icon.LIGHT, group: "View", away: set.clone(), on: t.side == LIGHT }
+        auto.look.Command { id: WORLD, name: "World", aliases: "sky background ground", key: "Shift W", tip: "Sky, ground, weather, water and finish", icon: auto.look.icon.WORLD, group: "View", away: set.clone(), on: t.side == WORLD }
+        auto.look.Command { id: SHOTS, name: "Shots", key: "C", tip: "Views that are kept, each with its own size", icon: auto.look.icon.CAMERA, group: "View", away: set.clone(), on: t.side == SHOTS }, auto.look.Command { id: KEEP_VIEW, name: "Keep this view as a shot", aliases: "camera", group: "Scene", away: set.clone() }
+        auto.look.Command { id: THROUGH, name: "Look through the shot", group: "Scene", away: shot.clone() }, auto.look.Command { id: TO_VIEW, name: "Move the shot to this view", group: "Scene", away: shot.clone() }, auto.look.Command { id: RENAME_SHOT, name: "Rename shot", group: "Scene", away: shot.clone() }, auto.look.Command { id: DROP_SHOT, name: "Remove shot", group: "Scene", away: shot.clone() }
+        auto.look.Command { id: PLAY_FILM, name: "Play the shot’s film", group: "Scene", away: shot.clone(), off: !automodel.has(t.shot(),"film"), first: "This shot has no film. Your agent makes them." }, auto.look.Command { id: CLOSE_FILM, name: "Close the film", key: "", group: "Scene", away: there(show,"while a film plays") }
+        auto.look.Command { id: ADD_LANTERN, name: "Lantern", tip: "It shines all round", group: "Scene", away: set.clone() }, auto.look.Command { id: ADD_SPOT, name: "Spotlight", tip: "It shines at one spot", group: "Scene", away: set.clone() }
+        auto.look.Command { id: RENAME_LAMP, name: "Rename lamp", group: "Scene", away: set.clone(), off: t.world.lamp == "", first: "Pick a lamp first." }
+        auto.look.Command { id: LAND_ROUND, name: "Round", on: automodel.string(t.world.terrain,"shape") == "disc" }, auto.look.Command { id: LAND_SQUARE, name: "Square", on: automodel.string(t.world.terrain,"shape") == "rectangle" }
+        auto.look.Command { id: WATER_ROUND, name: "Round", on: automodel.string(t.world.water,"shape") == "disc" }, auto.look.Command { id: WATER_SQUARE, name: "Square", on: automodel.string(t.world.water,"shape") == "rectangle" }
+        auto.look.Command { id: FINISH, name: "Clean", on: t.has_finish(0) }, auto.look.Command { id: FINISH+1, name: "Cinema", on: t.has_finish(1) }, auto.look.Command { id: FINISH+2, name: "Dreamy", on: t.has_finish(2) }
+        auto.look.Command { id: FINER, name: "Colours and softness" }, auto.look.Command { id: DROP_DRIFT, name: "Remove" }, auto.look.Command { id: DROP_EFFECT, name: "Remove" }, auto.look.Command { id: REPLAY, name: "Play again" }
+        auto.look.Command { id: PREV_SCENE, name: "Previous scene", icon: auto.look.icon.LEFT, group: "Go to", away: set.clone() }
+        auto.look.Command { id: NEXT_SCENE, name: "Next scene", icon: auto.look.icon.RIGHT, group: "Go to", away: set.clone() }
+        auto.look.Command { id: NEW_SCENE, name: "New scene", group: "Scene", off: !open, first: "Open a pack first." }
+        auto.look.Command { id: RENAME_SCENE, name: "Rename scene", group: "Scene", away: set.clone() }, auto.look.Command { id: COPY_SCENE, name: "Duplicate scene", group: "Scene", away: set.clone() }, auto.look.Command { id: DELETE_SCENE, name: "Delete scene", group: "Scene", away: set.clone() }
+        auto.look.Command { id: FLAT, name: "Flat view", key: "5", tip: "Without perspective: what is far is as large as what is near", group: "View", away: stage.clone(), on: t.stage.tall > 0.0 }
+        auto.look.Command { id: NAME_OK, name: "Rename" }, auto.look.Command { id: NAME_STOP, name: "Cancel" }
+        auto.look.Command { id: NEW_PACK, name: "New pack…", icon: auto.look.icon.ADD, group: "Packs" }, auto.look.Command { id: IMPORT, name: if here { "New version from a file…" } else { "Bring in a model…" }, tip: "GLB, glTF, FBX or VOX", group: "File", off: !open && t.listed.len() > 0, first: "Open a pack first." }
+        auto.look.Command { id: RELEASE, name: "Release", aliases: "prepare export publish zip", tip: "What the pack still needs, and the file to give away", group: "Pack", off: !open, first: "Open a pack first." }, auto.look.Command { id: BUILD, name: "Make the release", tip: "A ZIP with every model, into your downloads", group: "Pack", away: there(page && t.page.part == .Release,"under Release"), off: !automodel.yes(t.ship.found,"ready") || t.is_working(), first: if t.is_working() { "Something is still being made." } else if t.ship.found.is_null() { "One moment: it is being looked at." } else { "The panel says what it still needs." } }
+        auto.look.Command { id: DRAFT, name: "Make a draft", tip: "A ZIP of what is there now, also when something is missing", group: "Pack", away: there(page && t.page.part == .Release,"under Release"), off: t.is_working(), first: "Something is still being made." }, auto.look.Command { id: GODOT, name: "Check it in Godot", tip: "Godot opens every model, if you have it", group: "Pack", off: !open || t.is_working(), first: if open { "Something is still being made." } else { "Open a pack first." } }
+        auto.look.Command { id: STORE, name: "Make store pictures", tip: "A cover, all models together, each by itself, and a turning GIF, into your downloads", group: "Pack", off: !open || t.pack.scenes.len() == 0 || t.is_working(), first: if !open { "Open a pack first." } else if t.pack.scenes.len() == 0 { "Make a scene first: the cover shows it." } else { "Something is still being made." } }
+        auto.look.Command { id: STORE_STOP, name: "Stop making store pictures", group: "Pack", away: if t.does_chore(.Store) { "" } else { "while they are being made" } }
+        auto.look.Command { id: BACKUP, name: "Back up this pack", tip: "Everything in it, in one file, into your downloads", group: "Packs", off: many || t.pack_meant() is .None || t.is_working(), first: if t.is_working() { "Something is still being made." } else if many { "Pick one pack." } else { pick.clone() } }, auto.look.Command { id: RESTORE, name: "Bring back a backup…", tip: "It becomes a pack of its own", group: "Packs", off: t.is_working(), first: "Something is still being made." }
+        auto.look.Command { id: DELETE_PACK, name: "Delete this pack…", tip: "A backup is made first", group: "Packs", off: many || t.pack_meant() is .None || t.is_working(), first: if t.is_working() { "Something is still being made." } else if many { "Pick one pack." } else { pick.clone() } }, auto.look.Command { id: RENAME_PACK, name: "Rename pack", group: "Packs", off: !open, first: "Open a pack first." }
+        auto.look.Command { id: DELETE_OK, name: "Delete" }, auto.look.Command { id: DELETE_NOT, name: "Cancel" }, auto.look.Command { id: BRING_BACK, name: "Bring it back" }, auto.look.Command { id: SHOW_FILE, name: "Show" }, auto.look.Command { id: SHOW_SHOP, name: "Show" }, auto.look.Command { id: WITH_FBX, name: "FBX files too" }, auto.look.Command { id: MY_LICENSE, name: "Use your own" }, auto.look.Command { id: REVIEW_THESE, name: "Review these" }, auto.look.Command { id: PAST_FILE, name: "Show in folder" }, auto.look.Command { id: PAST_PATH, name: "Copy file path" }
+        auto.look.Command { id: SETTINGS, name: "Settings…", aliases: "preferences options", key: "Ctrl ,", tip: "Your name, your licence, and who approves", group: "File" }, auto.look.Command { id: SETTINGS_OK, name: "Save" }, auto.look.Command { id: SETTINGS_NOT, name: "Cancel" }, auto.look.Command { id: ABOUT, name: "About Automodel", group: "Help" }, auto.look.Command { id: ABOUT_OK, name: "OK" }
+        auto.look.Command { id: CONNECT, name: "Connect an agent…", group: "Help" }, auto.look.Command { id: CONNECT_TO, name: "Claude Code" }, auto.look.Command { id: CONNECT_TO_1, name: "Codex" }, auto.look.Command { id: CONNECT_TO_2, name: "Cursor" }, auto.look.Command { id: CONNECT_STOP, name: "Done" }
+        auto.look.Command { id: BRING, name: "Bring them here" }, auto.look.Command { id: BRING_OTHER, name: "Bring packs from an older library…", tip: "Copies of them, and that library stays as it is", group: "Packs", off: t.is_working() || !(t.coming is .None), first: if t.coming is .None { "Something is still being made." } else { "Packs are still on their way." } }, auto.look.Command { id: BRING_NOT, name: "Not now" }, auto.look.Command { id: BRING_LOOK, name: "Look again" }, auto.look.Command { id: LEFT_OK, name: "OK" }, auto.look.Command { id: LEFT_SHOW, name: "What didn’t come over", group: "Packs", away: if t.report.len() == 0 { "after packs were brought" } else { "" } }
+        auto.look.Command { id: NEWS, name: "Show" }, auto.look.Command { id: RENEWAL, name: "Update Automodel…", group: "Help", away: if t.renewal.notice() == "" { "when a new version is out" } else { "" } }, auto.look.Command { id: DISMISS, name: "OK" }, auto.look.Command { id: STOP, name: "Stop comparing" }
+    ]
+    for i in 0..9u64 { l.push(auto.look.Command { id: LINED+i.to_u32(), name: "Line up ${["X","Y","Z"][i/3]}, ${WAYS[i]}", group: "Scene", away: set.clone(), off: things < 2, first: "Pick two or more first." }) }
+    for c in t.shelf_commands() { l.push(c.clone()) }
+    for c in (if p == PACKS { t.shelf.commands(PIC) } else if album { t.album.wall.commands(PIC) } else { t.wall.commands(PIC) }) { l.push(auto.look.Command { away: list.clone(), icon: if c.icon.ink == 0 { auto.look.icon.MODELS } else { c.icon }, ..c.clone() }) }
+    t.give_keys(mut l,here,scene,plays,those.len() > 0)
+    // while a remark is written, the key that approves sends it
+    if t.asking is .Some(_) { for i in 0..l.len() { if l[i].id == APPROVE { l[i].key = "" } }; l.push(auto.look.Command { id: SEND, name: "Send", key: "Ctrl Enter" }) }
+    // the search shows them by group, in this order
+    let out: Vec<auto.look.Command> = []; for g in BY_GROUP { for c in l { if c.group == g { out.push(c.clone()) } } }
+    for c in l { if !BY_GROUP.any({ g => g == c.group }) { out.push(c.clone()) } }
+    out
+}
+const BY_GROUP: Vec<str> = ["Go to","Models","Judge","Versions","View","Animation","Edit","Scene","Pictures","Pack","Packs","Projects","File","Help"]
+const WAYS: [str; 9] = ["left","middle","right","bottom","middle","top","back","middle","front"]
+/// What stands before a row. Every row of a menu has one, or the names don't line up.
+fn before(k: auto.look.Look, which: u32, i: auto.look.Item) -> auto.look.icon.Icon {
+    match i.sub {
+        0 => ()
+        M_FILE | M_WHERE => return auto.look.icon.FOLDER
+        M_PROJECTS => return auto.look.icon.SIDE
+        M_GO => return auto.look.icon.MODELS
+        M_EDIT => return auto.look.icon.UNDO
+        M_VIEW => return auto.look.icon.EYE
+        M_MODEL => return auto.look.icon.REVIEW
+        M_SCENE | M_SCENES => return auto.look.icon.SCENE
+        M_HELP => return auto.look.icon.FACTS
+        M_REMARK | M_MARKS => return auto.look.icon.PIN
+        M_VIEWS | M_SIDES => return automodel.window.icon.CORNER
+        M_SIZES => return auto.look.icon.CAMERA
+        M_LAMPS => return auto.look.icon.LIGHT
+        M_ALIGN => return auto.look.icon.ALIGN
+        M_SPEED | M_FADE => return automodel.window.icon.CLOCK
+        M_SHAPES => return automodel.window.icon.FACE
+        M_INTO => return auto.look.icon.COMPARE
+        M_FADE_FROM => return automodel.window.icon.START
+        _ => return auto.look.icon.MENU
+    }
+    // lists of the pack's own things, and of values
+    match which {
+        M_SCENES | M_SHOWN => return auto.look.icon.SCENE
+        M_SNAP => return auto.look.icon.SNAP
+        M_SIZES => return auto.look.icon.CAMERA
+        M_JUDGES => return auto.look.icon.APPROVE
+        M_COLLIDE => return auto.look.icon.WIRE
+        M_STARTERS => return automodel.window.icon.DROP
+        M_DRIFTS | M_EFFECTS => return automodel.window.icon.FLAKE
+        M_SEATS => return auto.look.icon.PIN
+        M_CLIPS | M_INTO => return auto.look.icon.PLAY
+        M_SHAPES => return automodel.window.icon.FACE
+        M_SPEED | M_FADE | M_FADE_FROM => return automodel.window.icon.CLOCK
+        _ => ()
+    }
+    if i.id >= LINED && i.id < LINED+9 { return auto.look.icon.ALIGN }
+    let own = k.command(i.id).icon; if own.ink != 0 { return own }
+    match i.id {
+        PACKS => auto.look.icon.PACK
+        PICTURES | SKY_AS | AS_REFERENCE | SEE_REFS | ADD_SHEETS | COVER | STORE => auto.look.icon.PICTURE
+        SHOT_ROW | THROUGH | KEEP_VIEW | TO_VIEW | START => auto.look.icon.CAMERA
+        FRAME_BACK => auto.look.icon.LEFT
+        FRAME_ON => auto.look.icon.RIGHT
+        TO_START => automodel.window.icon.START
+        TO_END => automodel.window.icon.END
+        LOOPS => automodel.window.icon.REPEAT
+        BONES => automodel.window.icon.BONE
+        GHOSTS => auto.look.icon.VERSIONS
+        SAVE_VIDEO | PLAY_FILM => automodel.window.icon.FILM
+        NEW_PACK | IMPORT | NEW_SCENE | NEW_FOLDER | ADD_SKY | ADD_COLOR | TO_SCENE => auto.look.icon.ADD
+        PLAN | NEW_NOTE | SAY_THESE => auto.look.icon.WRITE
+        FIND => auto.look.icon.SEARCH
+        SAVE | KEEP | BACKUP | BUILD | DRAFT => automodel.window.icon.SAVE
+        RELEASE => automodel.window.icon.OUT
+        RESTORE => auto.look.icon.UNDO
+        MOVE_TO | REVEAL => auto.look.icon.FOLDER
+        RENAME | RENAME_MODEL | RENAME_PACK | RENAME_SCENE | RENAME_GROUP | RENAME_LAMP | RENAME_SHOT | EDIT_COLOR => automodel.window.icon.PENCIL
+        DELETE_PACK | DELETE_SCENE | DROP_MODEL | DROP_COLOR | DROP_SKIES | DROP_SHOT | THROW => auto.look.icon.BIN
+        SETTINGS => auto.look.icon.TOOLS
+        ALL => auto.look.icon.ALL
+        NONE | UNGROUP => auto.look.icon.DESELECT
+        OPEN | JUDGE | TO_MODEL => auto.look.icon.REVIEW
+        NEWER => auto.look.icon.UP
+        OLDER => auto.look.icon.DOWN
+        FLIP => auto.look.icon.BOTH
+        NEXT => automodel.window.icon.NEXT
+        SUPPORT | ITS_SCENE => auto.look.icon.SCENE
+        CORNER => automodel.window.icon.CORNER
+        FRONT => automodel.window.icon.FRONT
+        SIDE => automodel.window.icon.SIDE
+        TOP => automodel.window.icon.TOP
+        FIT | SOLE => auto.look.icon.VIEWS
+        FLAT => auto.look.icon.GRID
+        VIEW_BACK => auto.look.icon.TURN
+        PANEL => auto.look.icon.SPLIT
+        auto.look.FULL => auto.look.icon.MAX
+        COPY_SCENE | COPY_PATH => auto.look.icon.DUPLICATE
+        HIDE_REST => auto.look.icon.EYEOFF
+        SHOW_ALL => auto.look.icon.EYE
+        SETTLE => automodel.window.icon.FLOOR
+        SHARPEN => automodel.window.icon.FOCUS
+        SPREAD_X | SPREAD_Z => automodel.window.icon.SPREAD
+        LET_GO => auto.look.icon.UNLOCK
+        PAINT => automodel.window.icon.DROP
+        ADD_LANTERN => auto.look.icon.LIGHT
+        ADD_SPOT => automodel.window.icon.CONE
+        CLOSE_FILM => auto.look.icon.CLOSE
+        LEADS => auto.look.icon.MODELS
+        FAVORITE | SHOW_FIRST => automodel.window.icon.STAR
+        CONNECT => automodel.window.icon.PLUG
+        RENEWAL => auto.look.icon.DOWN
+        ABOUT => auto.look.icon.FACTS
+        _ => own
+    }
+}
+fn menus(t: Auto, k: auto.look.Look, which: u32) -> Vec<auto.look.Item> {
+    if t.rack.list.menu(k,PROJ,which) is .Some(l) { return l }
+    let l = rows(t,k,which); for i in 0..l.len() { if !l[i].line && l[i].icon.ink == 0 { l[i].icon = before(k,which,l[i]) } }; l
+}
+fn rows(t: Auto, k: auto.look.Look, which: u32) -> Vec<auto.look.Item> {
+    match which {
+        1 => [k.item(auto.look.SEARCH), auto.look.line(), auto.look.Item { name: "File", sub: M_FILE }, auto.look.Item { name: "Edit", sub: M_EDIT }, auto.look.Item { name: "View", sub: M_VIEW }, auto.look.Item { name: "Go to", sub: M_GO }, auto.look.Item { name: "Projects", sub: M_PROJECTS, off: t.place != PACKS }, auto.look.Item { name: "Model", sub: M_MODEL }, auto.look.Item { name: "Scene", sub: M_SCENE }, auto.look.Item { name: "Help", sub: M_HELP }]
+        M_GO => [k.item(PACKS), auto.look.line(), k.item(PAGE), k.item(MODELS), k.item(REVIEW), k.item(SCENE), k.item(PICTURES)]
+        M_FILE => [k.item(NEW_PACK), k.item(IMPORT), k.item(ADD_SHEETS), auto.look.line(), auto.look.Item { name: "Open scene", sub: M_SCENES, off: t.pack.scenes.len() == 0 }, k.item(FIND), k.item(SAVE), auto.look.line(), k.item(RELEASE), k.item(BACKUP), k.item(RESTORE), k.item(RENAME_PACK), k.item(DELETE_PACK), auto.look.line(), k.item(SETTINGS)]
+        M_EDIT => if t.place == SCENE { [k.item(UNDO), k.item(REDO), t.changes_item(), auto.look.line(), k.item(DUPLICATE), k.item(DELETE), auto.look.line(), k.item(ALL), k.item(NONE), k.item(PICK_GROUP), auto.look.line(), k.item(GROUP), k.item(UNGROUP), k.item(RENAME_GROUP), auto.look.line(), k.item(auto.look.SEARCH)] } else { [k.item(UNDO), k.item(REDO), t.changes_item(), auto.look.line(), k.item(ALL), k.item(NONE), auto.look.line(), k.item(auto.look.SEARCH)] }
+        M_VIEW => if t.place == SCENE { [auto.look.Item { name: "Look from", sub: M_SIDES }, k.item(FIT), k.item(WIRE), auto.look.line(), k.item(PANEL), k.item(OBJECTS), k.item(ADD), k.item(LIGHT), k.item(WORLD), k.item(SHOTS), k.item(REMARKS), auto.look.line(), k.item(SOLE), k.item(auto.look.FULL)] } else if t.place == PACKS { [k.item(PIC), k.item(PIC+1), k.item(PIC+2), auto.look.line(), k.item(NEWEST_FIRST), k.item(NAMES_FIRST), auto.look.line(), k.item(PROJ), auto.look.line(), k.item(auto.look.FULL)] } else if k.command(PIC).away == "" { [k.item(PIC), k.item(PIC+1), k.item(PIC+2), auto.look.line(), k.item(PANEL), auto.look.line(), k.item(auto.look.FULL)] } else { [auto.look.Item { name: "Look from", sub: M_SIDES, off: k.command(FRONT).away != "" }, k.item(FIT), k.item(WIRE), k.item(GRID), k.item(ANIMATION), auto.look.line(), k.item(PANEL), k.item(VERSIONS), k.item(REMARKS), k.item(FACTS), auto.look.line(), k.item(SOLE), k.item(auto.look.FULL)] }
+        M_MODEL => [k.item(OPEN), k.item(JUDGE), auto.look.line(), k.item(BEFORE), k.item(AFTER), auto.look.line(), k.item(NEWER), k.item(OLDER), k.item(COMPARE), k.item(FLIP), auto.look.line(), k.item(APPROVE), k.item(NEXT), auto.look.Item { name: "Mark", sub: M_REMARK }, auto.look.line(), k.item(RENAME_MODEL), t.to_folder(), k.item(SUPPORT), k.item(DROP_MODEL), auto.look.line(), k.item(PLAN)]
+        M_SCENE => [auto.look.Item { name: "Open", sub: M_SCENES, off: t.pack.scenes.len() == 0 }, k.item(NEW_SCENE), k.item(RENAME_SCENE), k.item(COPY_SCENE), k.item(DELETE_SCENE), auto.look.line(), auto.look.Item { name: "Take picture", sub: M_SIZES, off: k.command(TAKE).off || k.command(TAKE).away != "" }, auto.look.line(), k.item(PICK), k.item(MOVE), k.item(SPIN), k.item(SCALE), k.item(NUMBERS), auto.look.Item { name: "Add a lamp", sub: M_LAMPS }, auto.look.Item { name: "Line up", sub: M_ALIGN, off: t.world.picked.len() < 2 }, k.item(SETTLE), auto.look.line(), k.item(SNAP), k.item(AXES), auto.look.line(), k.item(HIDE), k.item(HIDE_REST), k.item(SHOW_ALL), k.item(LOCK)]
+        M_CHANGES => t.change_rows()
+        M_SCENES => { let l: Vec<auto.look.Item> = []; for i in 0..t.pack.scenes.len() { let s = t.pack.scenes[i]; l.push(auto.look.Item { id: OPEN_SCENE, n: .Some(i), name: s.name.clone(), key: thousands(s.objects), on: t.place == SCENE && s.id == t.world.id }) }; l }
+        M_ALIGN => { let l: Vec<auto.look.Item> = []; for i in 0..9u32 { if i == 3 || i == 6 { l.push(auto.look.line()) }; l.push(k.item(LINED+i)) }; l.push(auto.look.line()); l.push(k.item(SPREAD_X)); l.push(k.item(SPREAD_Z)); l }
+        M_THING => {
+            let l: Vec<auto.look.Item> = [k.item(MOVE), k.item(SPIN), k.item(SCALE), auto.look.line(), auto.look.Item { name: "Look at it", ..k.item(FIT) }, k.item(SHARPEN), k.item(DUPLICATE), k.item(ROWS)]; let n = t.world.picked.len(); let grouped = false; for x in t.picked() { if x.group != "" { grouped = true } }
+            l.push(k.item(SETTLE)); if !k.command(LET_GO).off { l.push(k.item(LET_GO)) }; if n > 1 { l.push(auto.look.Item { name: "Line up", sub: M_ALIGN }) }; if n > 1 || grouped { l.push(auto.look.line()) }; if n > 1 { l.push(k.item(GROUP)) }; if grouped { l.push(k.item(PICK_GROUP)); l.push(k.item(RENAME_GROUP)); l.push(k.item(UNGROUP)) }
+            l.push(auto.look.line()); l.push(k.item(HIDE)); l.push(k.item(LOCK)); l.push(auto.look.line()); l.push(k.item(PAINT)); if n == 1 { l.push(k.item(TO_MODEL)) }; l.push(auto.look.line()); l.push(k.item(DELETE)); l
+        }
+        M_NOTHING => [k.item(ADD), k.item(ALL), k.item(SHOW_ALL), auto.look.line(), auto.look.Item { name: "Look from", sub: M_SIDES }, k.item(FIT)]
+        M_SNAP => { let l: Vec<auto.look.Item> = [k.item(SNAP), auto.look.line()]; for i in 0..STEPS.len() { l.push(auto.look.Item { id: STEP, n: .Some(i), name: "Step ${auto.space.written(STEPS[i])}", on: t.stage.step == STEPS[i] }) }; l }
+        M_LAMPS => [k.item(ADD_LANTERN), k.item(ADD_SPOT)]
+        M_ONE_LAMP => [k.item(MOVE), k.item(DUPLICATE), k.item(RENAME_LAMP), auto.look.Item { name: if t.switched_on(SW_LAMP) { "Switch off" } else { "Switch on" }, ..k.item(HIDE) }, auto.look.line(), k.item(DELETE)]
+        M_DRIFTS => { let l: Vec<auto.look.Item> = []; let names = ["Snow","Dust","Fireflies","Embers"]; for i in 0..4u64 { l.push(auto.look.Item { id: ADD_DRIFT, n: .Some(i), name: names[i].clone() }) }; l }
+        M_EFFECTS => { let l: Vec<auto.look.Item> = []; let all = t.pack_effects(); for i in 0..all.len() { l.push(auto.look.Item { id: ADD_EFFECT, n: .Some(i), name: spot_name(all[i].1) }) }; l }
+        M_SEATS => { let l: Vec<auto.look.Item> = []; if automodel.find_by(listed(t.world.effects),"id",t.world.effect) is .Some(x) { if automodel.has(x,"attached") { l.push(auto.look.Item { id: SEAT, n: .Some(0), name: "Let go, and stay here" }) } }; for i in 0..t.air.near.len() { l.push(auto.look.Item { id: SEAT, n: .Some(i+1), name: spot_name(t.air.near[i]) }) }; l }
+        M_SKY => { let id = automodel.string(automodel.field(t.world.look,"sky"),"id"); let l: Vec<auto.look.Item> = [auto.look.Item { id: SKY_AS, n: .Some(0), name: "Painted", on: id == "" }]; let all = automodel.rows(t.pack.raw,"skies"); for i in 0..all.len() { l.push(auto.look.Item { id: SKY_AS, n: .Some(i+1), name: automodel.string(all[i],"name"), on: automodel.string(all[i],"id") == id }) }; l.push(auto.look.line()); l.push(k.item(ADD_SKY)); if t.idle_skies().len() > 0 { l.push(k.item(DROP_SKIES)) }; l }
+        M_MARKS => [k.item(DRAW), k.item(ARROW), k.item(WRITE), auto.look.line(), k.item(REMARKS)]
+        M_SCENE_VIEWS => { let l: Vec<auto.look.Item> = [k.item(CORNER), k.item(FRONT), k.item(SIDE), k.item(TOP), k.item(FLAT), auto.look.line(), k.item(FIT), k.item(START)]; let all = listed(t.world.shots); if all.len() > 0 { l.push(auto.look.line()) }; for i in 0..std.num.min<u64>(all.len(),12) { l.push(auto.look.Item { id: SHOT_ROW, n: .Some(i), name: automodel.string(all[i],"name"), on: automodel.string(all[i],"id") == t.world.shot }) }; l.push(auto.look.line()); l.push(k.item(SHOTS)); l }
+        M_FILM => [k.item(PLAY), k.item(FRAME_BACK), k.item(FRAME_ON), k.item(TO_START), k.item(TO_END), auto.look.line(), k.item(LOOPS), auto.look.line(), k.item(SAVE_VIDEO), k.item(CLOSE_FILM)]
+        M_MOTION | M_CLIPS | M_SHAPES | M_SPEED | M_INTO | M_FADE | M_FADE_FROM => t.motion_menu(k,which)
+        M_SWATCH => [auto.look.Item { name: "Edit", ..k.item(EDIT_COLOR) }, k.item(DROP_COLOR)]
+        M_GROUP => [k.item(LEADS), k.item(VIEW_BACK)]
+        M_STILLS | M_ALBUM | M_SIZES => t.album_menu(k,which)
+        M_STARTERS => { let l: Vec<auto.look.Item> = []; for i in 0..STARTERS.len() { l.push(auto.look.Item { id: NEW_PALETTE, n: .Some(i), name: STARTERS[i].split(";")[0].clone() }) }; l.push(auto.look.line()); l.push(auto.look.Item { id: NEW_PALETTE, n: .Some(STARTERS.len()), name: "Two greys" }); l }
+        M_HELP => [k.item(TOOLS), auto.look.Item { name: "Every command and its key", ..k.item(auto.look.SEARCH) }, k.item(CONNECT), auto.look.line(), k.item(RENEWAL), k.item(ABOUT)]
+        M_SHOWN => { let l: Vec<auto.look.Item> = []; let now = t.release_scene(); for i in 0..t.pack.scenes.len() { let s = t.pack.scenes[i]; if s.shows { l.push(auto.look.Item { id: SHOWN_AS, n: .Some(i), name: s.name.clone(), on: now == .Some(i) }) } }; l }
+        M_JUDGES => { let l: Vec<auto.look.Item> = []; for i in 0..JUDGES.len() { let on = if t.ship.form is .Some(f) { f.judge == JUDGES[i].0 } else { false }; l.push(auto.look.Item { id: JUDGED_BY, n: .Some(i), name: JUDGES[i].1.clone(), on }) }; l }
+        M_REMARK => [k.item(DRAW), k.item(ARROW), k.item(PIN), k.item(WRITE)]
+        M_SIDES => { let l: Vec<auto.look.Item> = [k.item(CORNER), k.item(FRONT), k.item(SIDE), k.item(TOP), k.item(FLAT)]; if t.place == SCENE { l.push(k.item(START)) }; l }
+        M_STAGE => [auto.look.Item { name: if t.is_yes() { "Take approval back" } else { "Approve" }, ..k.item(APPROVE) }, auto.look.Item { name: "Mark", sub: M_REMARK, off: k.command(PIN).off }, auto.look.line(), auto.look.Item { name: "Look from", sub: M_SIDES }, k.item(FIT), k.item(WIRE), k.item(COMPARE), auto.look.line(), k.item(RENAME_MODEL), t.to_folder(), k.item(SAVE), k.item(DROP_MODEL)]
+        M_VIEWS => [k.item(CORNER), k.item(FRONT), k.item(SIDE), k.item(TOP), auto.look.line(), k.item(FIT), k.item(GRID)]
+        M_ONES => { let i = k.item(OPEN); let n = t.wall.chosen.len(); if n > 1 { i.name = "Open these $n" }; [i, auto.look.line(), auto.look.Item { name: if t.all_yes() { "Take approval back" } else { "Approve" }, ..k.item(APPROVE) }, k.item(TO_SCENE), k.item(SAY_THESE), auto.look.line(), k.item(RENAME_MODEL), t.to_folder(), k.item(SUPPORT), k.item(DROP_MODEL), auto.look.line(), k.item(ALL)] }
+        M_WALL => [k.item(JUDGE), k.item(ALL), auto.look.line(), k.item(FOLDERS), k.item(IMPORT), k.item(PLAN), k.item(PAGE), k.item(PACKS)]
+        M_PACK => t.pack_menu(k)
+        M_BEHIND => t.behind_rows(k)
+        M_SORTS => [k.item(NEWEST_FIRST), k.item(NAMES_FIRST)]
+        M_WHERE | M_FOLDERS => {
+            let out: Vec<auto.look.Item> = []; let all = t.pack.folders; let l = t.meant()
+            for i in 0..all.len() { let on = l.len() > 0; for n in l { if t.pack.models[n].folder != all[i] { on = false } }; out.push(auto.look.Item { id: MOVE_TO, n: .Some(i), name: all[i].replace("/"," / "), on }) }
+            if all.len() > 0 { let some = false; for n in l { if t.pack.models[n].folder != "" { some = true } }; out.push(auto.look.Item { id: MOVE_TO, n: .Some(all.len()), name: "No folder", on: !some && l.len() > 0 }); out.push(auto.look.line()) }
+            out.push(auto.look.Item { name: "New folder…", ..k.item(NEW_FOLDER) }); out
+        }
+        M_COLLIDE => { let l: Vec<auto.look.Item> = []; let now = automodel.string(t.raw_model(t.model),"collision"); for i in 0..SHAPES.len() { l.push(auto.look.Item { id: COLLIDE, n: .Some(i), name: SHAPES[i].1.clone(), on: SHAPES[i].0 == now }) }; l }
+        _ => []
+    }
+}
+fn Auto.changes_item(t: Auto) -> auto.look.Item { auto.look.Item { name: "What agents changed", sub: M_CHANGES, off: t.pack.changes.len() == 0 } }
+fn Auto.to_folder(t: Auto) -> auto.look.Item { auto.look.Item { name: "Move to folder", sub: M_WHERE, off: t.meant().len() == 0 } }
+/// The models a command is about.
+fn Auto.meant(t: Auto) -> Vec<u64> { if t.place == MODELS { t.wall.all_chosen() } else if t.at() is .Some(i) { [i] } else { [] } }
+fn Auto.all_yes(t: Auto) -> bool { let l = t.meant(); for n in l { if t.pack.models[n].stands != .Yes { return false } }; l.len() > 0 }
+fn Auto.has_marks(t: Auto) -> bool { if t.asking is .Some(a) { a.marks.len() > 0 } else { false } }

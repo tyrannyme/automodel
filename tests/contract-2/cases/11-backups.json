@@ -103,17 +103,28 @@
         }
       },
       {
-        "run": ["pack", "restore", "every.zip"]
+        "run": ["pack", "restore", "every.zip"],
+        "out": { "name": "Every field (2)", "olderOf": { "id": "${back}" } },
+        "save": { "second": "id" }
       },
       {
         "run": ["pack", "list", "Every field"],
         "out": {
-          "total": 2
+          "total": 1,
+          "items": [{ "id": "${back}", "older": 1 }]
         }
       },
       {
+        "run": ["pack", "list", "Every field", "--older"],
+        "out": { "total": 2 }
+      },
+      {
         "run": ["pack", "show", "Every field"],
-        "error": "ambiguous"
+        "out": { "id": "${back}" }
+      },
+      {
+        "run": ["pack", "show", "every field (2)"],
+        "out": { "id": "${second}" }
       }
     ]
   },
@@ -268,15 +279,14 @@
           ]
         },
         "files": {
-          "${library}/packs/${pack}/catkit-backup.json": null,
           "${library}/packs/${pack}/pack.json": {
             "text": "re:^\\{\"format\":2,",
             "json": {
               "schemaVersion": "<none>"
             }
           },
-          "${library}/packs/${pack}/reviews/00000001-0002-4000-8000-000000000002/ready-review.webp": {
-            "type": "webp"
+          "${library}/packs/${pack}/reviews/00000001-0002-4000-8000-000000000002/ready-review.png": {
+            "type": "png"
           }
         }
       }
@@ -374,6 +384,19 @@
           "every.zip": null
         }
       }
+    ]
+  },
+  {
+    "name": "a backup beside the pack it came from",
+    "steps": [
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["pack", "backup", "--to", "market.zip", "--pack", "Market"] },
+      { "run": ["pack", "restore", "market.zip"], "out": { "name": "Market (2)" } },
+      { "run": ["pack", "restore", "market.zip"], "out": { "name": "Market (3)" } },
+      { "run": ["pack", "edit", "Market", "--style", "Chunky"], "out": { "name": "Market" } },
+      { "run": ["pack", "delete", "Market", "--confirm", "Market"] },
+      { "run": ["pack", "restore", "market.zip"], "out": { "name": "Market" } },
+      { "run": ["pack", "list"], "out": { "total": 3 } }
     ]
   }
 ]

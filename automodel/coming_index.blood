@@ -1,0 +1,99 @@
+namespace automodel
+
+// Only the fields needed for grouping and listing. Leave all model files,
+// pictures and scripts in place until the pack's turn.
+fn old_outline(p: std.json.Value) -> std.json.Value {
+    let out=project(p,"id name createdAt updatedAt favorite releaseHistory=releases")
+    let models=list()
+    for m in rows(p,"models") {
+        let model=project(m,"id role selectedRevisionId=current")
+        let versions=list()
+        for r in rows(m,"revisions") {
+            let v=project(r,"id createdAt")
+            if string(m,"status")=="ready" && string(m,"selectedRevisionId")==string(r,"id") { put(mut v,"ready",.Bool(true)) }
+            append(mut versions,move v)
+        }
+        put(mut model,"versions",move versions)
+        append(mut models,move model)
+    }
+    put(mut out,"models",move models)
+    out
+}
+
+fn old_summary(folder: str,old: std.json.Value) -> std.json.Value needs { std.sys.Fs } {
+    let id=string(old,"id")
+    let p=old_outline(old)
+    let captures=list()
+    let paths=Map.new<str,str>()
+    for entry in rows(old,"captures") {
+        let path=entry.as_str() ?? continue
+        if !path.starts_with("captures/") || !path.ends_with(".png") || !safe_path(path) { continue }
+        let leaf=std.path.file_name(path) ?? continue
+        if leaf.len()<=4 || path!="captures/$leaf" || !(present("$folder/$path") ?? false) { continue }
+        let stem=leaf[0..leaf.len()-4]
+        let key=if id36(stem) { stem.clone() } else { made_id(id,"capture",path) }
+        let capture=object()
+        put(mut capture,"id",text(key))
+        if old.get_view("captureScenes") is .Some(scenes) { maybe(mut capture,"scene",field(scenes,path)) }
+        if string(old,"coverCapture")==path { put(mut p,"cover",text(key)) }
+        paths.insert(key,path.clone())
+        append(mut captures,move capture)
+    }
+    put(mut p,"captures",move captures)
+    let scenes=list()
+    for scene in rows(old,"scenes") {
+        if rows(scene,"objects").is_empty() { continue }
+        let entry=project(scene,"id")
+        let objects=list()
+        append(mut objects,object())
+        put(mut entry,"objects",move objects)
+        append(mut scenes,move entry)
+    }
+    put(mut p,"scenes",move scenes)
+    let row=summary(id,p)
+    put(mut row,"coming",.Bool(true))
+    let picture=field(row,"window")
+    let model=string(picture,"model")
+    let version=string(picture,"version")
+    let relative=if id36(model) && id36(version) { "models/$model/$version.glb" }
+        else { paths.get_cloned(string(picture,"cover")) ?? "" }
+    if relative!="" {
+        put(mut picture,"path",text("$folder/$relative"))
+        put(mut row,"window",move picture)
+    }
+    for e in entries("$folder/remarks") ?? [] {
+        if e.kind!=.File || !e.name.ends_with(".json") { continue }
+        let remark=read_json("$folder/remarks/${e.name}") ?? continue
+        if string(remark,"state")=="waiting" { put(mut row,"_waiting",.Bool(true)); break }
+    }
+    row
+}
+
+fn old_row(source: str,entry: std.json.Value) -> std.json.Value needs { std.sys.Fs } {
+    let id=string(entry,"id")
+    if !id36(id) { return .Null }
+    let folder="$source/packs/$id"
+    let old=load_v1("$folder/pack.json") ?? return .Null
+    if string(old,"id")!=id { return .Null }
+    let row=old_summary(folder,old)
+    merge(mut row,project(entry,"project olderOf name"))
+    row
+}
+
+fn family_data(root: str,id: str,source: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let path="$root/packs/$id/pack.json"
+    if source=="" || present(path)? { return read_json(path)? }
+    old_outline(load_v1("$source/packs/$id/pack.json")?)
+}
+
+fn listed_index(root: str,plan: std.json.Value) -> Vec<std.json.Value> needs { Host } fails { Problem } {
+    let all=read_index(root)?
+    let source=string(plan,"from")
+    if source=="" { return all }
+    let pending=rows(plan,"packs")
+    let preview=std.tasks.par_map_dynamic(pending,4) { item => old_row(source,item) }
+    for row in move preview {
+        if !row.is_null() && !present("$root/packs/${string(row,"id")}")? { all.push(move row) }
+    }
+    all
+}

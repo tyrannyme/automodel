@@ -10,11 +10,13 @@ const command = (
 ) => ({ path, positional, summary, description, input: object(input) });
 
 const guideInput = {
-  "topic?": text("A page or skill the guide lists, such as flesh or characters."),
+  "topic?": text(
+    "start for the working rules, list for all topics, or one of those, such as flesh or characters.",
+  ),
   "file?": text("A file that topic links to, by its path in that folder."),
 };
 const guide =
-  "Read how to work with CatKit. Call it first, without a topic: it gives the working rules and lists the other pages and the skills by kind of work.";
+  "Read how to work with Automodel. Call it first, without a topic: one screen with the shortest way to a model and its picture. Then topic start has the working rules, and list all pages and skills.";
 
 export const commands = [
   command("tools", ["words"], "Search the commands, skills and guide pages", {
@@ -26,7 +28,7 @@ export const commands = [
   command(
     "setup",
     ["client"],
-    "Print the entry that adds CatKit to an MCP client: claude, codex or cursor",
+    "Print the entry that adds Automodel to an MCP client: claude, codex or cursor",
     { client: text(), "write?": bool("Save it in this folder's settings for claude or cursor.") },
   ),
   command("status", [], "Show the engine and its jobs"),
@@ -37,28 +39,30 @@ export const commands = [
   command("library convert", ["folder"], "Convert a library of format 1, which stays as it is", {
     folder: text("The folder with packs/ in it."),
     "to?": text("The new library, a folder that is empty or not there. Else the library in use."),
+    "plan?": bool("Only say how many packs there are, their size and the room there is."),
+    "progress?": bool("Write a line of JSON to stderr before each pack and at the end."),
   }),
-  command("version", [], "Print CatKit's version, or with --json also where it is"),
+  command("version", [], "Print Automodel's version, or with --json also where it is"),
   command(
     "guide",
     ["topic", "file"],
-    "Read how to work with CatKit: start here",
+    "Read how to work with Automodel: start here",
     guideInput,
     guide,
   ),
   command(
     "doctor",
     [],
-    "Check that CatKit has what it needs: something to draw with, and Godot if you use it",
+    "Check that Automodel has what it needs: something to draw with, and Godot if you use it",
     {},
-    "Check what CatKit needs on this machine: something to draw scenes and clips with, and Godot for the release check in it. Says how to get what is missing.",
+    "Check what Automodel needs on this machine: something to draw scenes and clips with, and Godot for the release check in it. Says how to get what is missing.",
   ),
   command(
     "open",
     ["pack"],
-    "Open the CatKit app on a pack",
+    "Open the Automodel app on a pack",
     { "pack?": named("The pack to show.") },
-    "Bring up the CatKit app on a pack, starting it if it isn't open.",
+    "Bring up the Automodel app on a pack, starting it if it isn't open.",
   ),
 ];
 
@@ -67,7 +71,7 @@ const readOnly = { readOnlyHint: true, openWorldHint: false };
 export const mcp = {
   protocols: ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05", "2024-10-07"],
   instructions:
-    "CatKit makes 3D models and asset packs with TypeScript scripts: plan models, build and refine them with scripts, look at the renders, review, and release. Call guide first. find_tools has the tools that aren't listed.",
+    "Automodel makes 3D models and asset packs: build models with TypeScript scripts or import existing GLB files, refine them, look at the renders, arrange scenes, review, and release. Call guide first. find_tools has the tools that aren't listed.",
   /** The list, in its order: what an agent needs first comes first. */
   listed: [
     "guide",
@@ -103,13 +107,13 @@ export const mcp = {
     {
       name: "find_tools",
       description:
-        "Search CatKit's other tools (palettes, textures, animation, effects, skies, backups, claims, jobs) and the guide. Exact names, several at once, give those tools' input.",
+        "Search Automodel's other tools (palettes, textures, animation, effects, skies, backups, claims, jobs) and the guide. Exact names, several at once, give those tools' input.",
       inputSchema: object({ query: text('Words, or tools\' names: "model_edit review_view".') }),
       annotations: readOnly,
     },
     {
       name: "call_tool",
-      description: "Run a CatKit tool that find_tools described.",
+      description: "Run an Automodel tool that find_tools described.",
       inputSchema: object({
         name: text(),
         input: { type: "object", description: "Its input, as find_tools gives it." },

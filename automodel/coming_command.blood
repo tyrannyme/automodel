@@ -1,0 +1,72 @@
+namespace automodel
+
+fn bring_now(mut engine: Engine,id: str,notify: bool=true) -> u64 needs { Host } fails { Problem } {
+    let request=import_request(engine.library,engine.coming.plan,id)?
+    let stage=import_stage(request)
+    defer { if present(stage) ?? false { discard_tree(stage) ?? () } }
+    let result=try { bring_files(request,engine.schema)? } catch {
+        Problem { code,message,next,details } => error_result(Problem { code,message,next,details })
+    }
+    arrive(mut engine,request,result,notify)?
+    field(result,"bytes").as_u64() ?? 0
+}
+
+// The synchronous command can finish an interrupted window import. Keep
+// its original sort and all subsequent edits, even for packs still pending.
+fn complete_import(source: str,root: str,schema: std.json.Value,progress: bool) -> std.json.Value needs { Host } fails { Problem } {
+    let lock=conversion_lock(root)?
+    defer std.sys.Fs.close_quiet(move lock)
+    finish_sort(root)?
+    let previous=import_plan(root)?
+    if previous.is_null() { fail Problem { code:"conflict",message:"The import finished while the command was starting." } }
+    if !same_import(previous,source) { fail other_import() }
+    clean_import(root)
+    let engine=Engine { library:root.clone(),home:"",schema:schema.clone() }
+    restore_import(mut engine)?
+    if engine.coming.plan.is_null() {
+        // Recovery removed an empty plan beside a complete report. No old
+        // drive is needed, and no files were copied by this invocation.
+        let saved=read_json("$root/converted.json")?
+        let result=if has(saved,"report") { field(saved,"report") } else { field(previous,"report") }
+        merge(mut result,project(saved,"packs=leftOut failed"))
+        put(mut result,"library",text(root))
+        put(mut result,"bytes",num(0))
+        if has(saved,"report") {
+            drop_key(mut saved,"report")
+            save_json("$root/converted.json",saved)?
+        }
+        return result
+    }
+    let plan=engine.coming.plan.clone()
+    let pending=field(plan,"packs")
+    for failure in rows(plan,"failed") {
+        let id=string(failure,"id")
+        if id36(id) && !present("$root/packs/$id")? && find_by(in_list(pending),"id",id).is_none() {
+            append(mut pending,project(failure,"id"))
+        }
+    }
+    put(mut plan,"failed",list())
+    put(mut plan,"packs",move pending)
+    count_arrivals(mut plan,0)
+    save_json("$root/coming.json",plan)?
+    engine.coming.plan=plan.clone()
+    let done=0u64
+    let total=rows(plan,"packs").len()
+    let bytes=0u64
+    for entry in rows(plan,"packs") {
+        let id=string(entry,"id")
+        if progress {
+            let old=read_json("$source/packs/$id/pack.json") ?? .Null
+            conversion_progress(done,total,rows(engine.coming.plan,"failed").len(),string(old,"name",id))?
+        }
+        bytes+=bring_now(mut engine,id,false)?
+        done+=1
+    }
+    let result=field(engine.coming.plan,"report")
+    merge(mut result,project(engine.coming.plan,"failed leftOut"))
+    put(mut result,"library",text(root))
+    put(mut result,"bytes",num(bytes))
+    let _=bring_now(mut engine,"",false)?
+    if progress { conversion_progress(total,total,rows(result,"failed").len(),"")? }
+    result
+}

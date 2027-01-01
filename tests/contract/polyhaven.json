@@ -5,7 +5,9 @@
       "type": 2,
       "categories": ["props"],
       "category": "Props/Signs",
-      "authors": { "A. Maker": "All" },
+      "authors": {
+        "A. Maker": "All"
+      },
       "tags": ["sign", "street"],
       "dimensions": [300, 360, 630],
       "polycount": 12,
@@ -20,7 +22,9 @@
       "type": 1,
       "categories": ["wood", "floor"],
       "category": "Wood",
-      "authors": { "A. Maker": "All" },
+      "authors": {
+        "A. Maker": "All"
+      },
       "tags": ["planks"],
       "dimensions": [1500, 1500],
       "max_resolution": [1024, 1024],
@@ -32,7 +36,9 @@
       "type": 1,
       "categories": ["stone"],
       "category": "Stone",
-      "authors": { "A. Maker": "All" },
+      "authors": {
+        "A. Maker": "All"
+      },
       "tags": ["rock"],
       "dimensions": [2000, 2000],
       "max_resolution": [1024, 1024],
@@ -40,14 +46,28 @@
       "thumbnail_url": "${server}/files/tests/contract/files/sign.png"
     }
   },
-  "/search?textures": { "results": [{ "slug": "painted_planks" }] },
-  "/search?models": { "results": [{ "slug": "street_sign" }] },
+  "/search?textures": {
+    "results": [
+      {
+        "slug": "painted_planks"
+      }
+    ]
+  },
+  "/search?models": {
+    "results": [
+      {
+        "slug": "street_sign"
+      }
+    ]
+  },
   "/info/street_sign": {
     "name": "Street Sign",
     "type": 2,
     "categories": ["props"],
     "category": "Props/Signs",
-    "authors": { "A. Maker": "All" },
+    "authors": {
+      "A. Maker": "All"
+    },
     "tags": ["sign"],
     "dimensions": [300, 360, 630],
     "polycount": 12
@@ -58,8 +78,12 @@
         "gltf": {
           "file": "tests/contract/files/sign.gltf",
           "include": {
-            "sign.bin": { "file": "tests/contract/files/sign.bin" },
-            "textures/sign.png": { "file": "tests/contract/files/sign.png" }
+            "sign.bin": {
+              "file": "tests/contract/files/sign.bin"
+            },
+            "textures/sign.png": {
+              "file": "tests/contract/files/sign.png"
+            }
           }
         }
       }
@@ -69,21 +93,100 @@
     "name": "Painted Planks",
     "type": 1,
     "categories": ["wood"],
-    "authors": { "A. Maker": "All" },
+    "authors": {
+      "A. Maker": "All"
+    },
     "tags": ["planks"],
     "dimensions": [1500, 1500]
   },
   "/files/painted_planks": {
-    "Diffuse": { "1k": { "png": { "file": "tests/contract/files/sign.png" } } },
-    "nor_gl": { "1k": { "png": { "file": "tests/contract/files/sign.png" } } },
-    "arm": { "1k": { "png": { "file": "tests/contract/files/sign.png" } } }
+    "Diffuse": {
+      "1k": {
+        "png": {
+          "file": "tests/contract/files/sign.png"
+        },
+        "jpg": {
+          "file": "tests/contract/files/planks.jpg"
+        }
+      }
+    },
+    "nor_gl": {
+      "1k": {
+        "png": {
+          "file": "tests/contract/files/sign.png"
+        },
+        "jpg": {
+          "file": "tests/contract/files/planks.jpg"
+        }
+      }
+    },
+    "arm": {
+      "1k": {
+        "png": {
+          "file": "tests/contract/files/sign.png"
+        },
+        "jpg": {
+          "file": "tests/contract/files/planks.jpg"
+        }
+      }
+    }
+  },
+  "/info/grey_stone": {
+    "name": "Grey Stone",
+    "type": 1,
+    "categories": ["stone"],
+    "authors": {
+      "A. Maker": "All"
+    },
+    "tags": ["rock"],
+    "dimensions": [2000, 2000]
+  },
+  "/files/grey_stone": {
+    "Diffuse": {
+      "1k": {
+        "png": {
+          "file": "tests/contract/files/sign.png"
+        }
+      }
+    },
+    "nor_dx": {
+      "1k": {
+        "png": {
+          "file": "tests/contract/files/sign.png"
+        }
+      }
+    },
+    "Rough": {
+      "1k": {
+        "png": {
+          "file": "tests/contract/files/sign.png"
+        }
+      }
+    },
+    "AO": {
+      "1k": {
+        "png": {
+          "file": "tests/contract/files/sign.png"
+        }
+      }
+    }
   },
   "/info/clear_sky": {
     "name": "Clear Sky",
     "type": 0,
     "categories": ["skies"],
-    "authors": { "A. Maker": "All" },
+    "authors": {
+      "A. Maker": "All"
+    },
     "tags": ["sky"]
   },
-  "/files/clear_sky": { "hdri": { "1k": { "hdr": { "file": "tests/contract/files/sky.hdr" } } } }
+  "/files/clear_sky": {
+    "hdri": {
+      "1k": {
+        "hdr": {
+          "file": "tests/contract/files/sky.hdr"
+        }
+      }
+    }
+  }
 }

@@ -48,9 +48,9 @@ export default moving(finish({ tower, cap, axle, sails }, 0.3), {
 
 ## One moveset for the pack
 
-`catkit guide character-animation moveset.ts` prints a module with `idle`, `walk`, `punch`, `hit` and `die`, worked out from
+`guide { topic: "character-animation", file: "moveset.ts" }` prints a module with `idle`, `walk`, `punch`, `hit` and `die`, worked out from
 each figure's own legs, so one text fits a tall adult and a chibi. Over MCP it is `guide { topic: "character-animation", file: "moveset.ts" }`.
-Save it with `pack_module` as `moveset`, and end each figure's script with it:
+Save it with `module_save` as `moveset`, and end each figure's script with it:
 
 `export default moving(parts, { bones, clips: moves(bones, { thick: 0.12 }) });`
 
@@ -103,8 +103,8 @@ through the spine, left and right not twins.
 
 ## An imported rig
 
-Read it first with `query_model`: `import model, { bones, clips } from "model"; console.log(bones, clips)`. Then
-`refine_model { code }` adds a clip to its own bones by name and keeps the rest:
+Read it first with `model_query`: `import model, { bones, clips } from "model"; console.log(bones, clips)`. Then
+`model_refine` with `code` adds a clip to its own bones by name and keeps the rest:
 
 ```ts
 import model from "model";
@@ -146,8 +146,8 @@ Hair, ears or a tail without bones of their own follow whatever is near, sometim
 
 ## Look at it
 
-`play_model_clips` plays all clips and shows a row of moments for each, from the front corner and the side, with how far parts went, the lowest point and
-the loop's seam. A model that moves can't become ready before. Then `inspect_model { clip, seconds, view: "left" }` for one moment.
+`model_play` plays all clips and shows a row of moments for each, from the front corner and the side, with how far parts went, the lowest point and
+the loop's seam. A model that moves can't become ready before. Then `model_inspect { model, clip, seconds, view: "left" }` for one moment.
 
 1. Would someone who doesn't know its name say what happens?
 2. Feet: flat on the ground, not through it, and still while they carry weight.

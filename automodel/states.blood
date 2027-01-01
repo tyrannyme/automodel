@@ -1,0 +1,82 @@
+namespace automodel
+
+fn state_manifest(p: std.json.Value) -> std.json.Value {
+    let saved=p.clone()
+    for key in ["example","favorite","project","olderOf","cover","checkpoint"] { drop_key(mut saved,key) }
+    for key in ["captures","films","releases"] { put(mut saved,key,list()) }
+    saved
+}
+
+fn state_row(record: std.json.Value) -> std.json.Value {
+    let row=project(record,"id name at note by release")
+    put(mut row,"models",num(rows(field(record,"pack"),"models").len()))
+    row
+}
+
+fn state_index(dir: str) -> Vec<std.json.Value> needs { Host } fails { Problem } {
+    let states=Vec.new<std.json.Value>()
+    let names=Set.new<str>()
+    for e in entries(dir)? {
+        if !e.name.ends_with(".json") || e.name.starts_with(".") { continue }
+        let record=read_json("$dir/${e.name}")?
+        let id=string(record,"id")
+        if !id36(id) || "$id.json"!=e.name || !names.insert(std.text.lower(required_string(record,"name")?)) { fail damaged("pack state ${e.name}") }
+        states.push(state_row(record))
+    }
+    states.sort_by { a,b => string(b,"at").cmp(string(a,"at")) }
+    states
+}
+
+fn validate_state(mut engine: Engine,record: std.json.Value,files: Set<str>) needs { Host } fails { Problem } {
+    let schema=read_json("${engine.home}/docs/format-2/state.schema.json")?
+    validate(mut engine.checks,engine.schema,schema,record,"state")?
+    let saved=field(record,"pack")
+    for key in ["example","favorite","project","olderOf","cover","checkpoint"] { if has(saved,key) { fail damaged("state.pack.$key") } }
+    for key in ["captures","films","releases"] { if !rows(saved,key).is_empty() { fail damaged("state.pack.$key") } }
+    valid_pack(mut engine.checks,engine.schema,saved)?
+    let _=check_entries(files,mut saved,false)?
+}
+
+fn state_by(mut engine: Engine,id: str,name: str) -> std.json.Value needs { Host } fails { Problem } {
+    let folder="${engine.library}/packs/$id"
+    let states=state_index("$folder/states")?
+    let row=find_by(states,"release",name) ?? states[resolve(states,name,"state")?]
+    let record=read_json("$folder/states/${string(row,"id")}.json")?
+    let files=Set.new<str>()
+    inventory(folder,"",mut files)?
+    validate_state(mut engine,record,files)?
+    record
+}
+
+fn keep_state(mut engine: Engine,id: str,p: std.json.Value,name: str,note_text: str="",release: str="",automatic: bool=false) -> std.json.Value needs { Host } fails { Problem } {
+    let folder="${engine.library}/packs/$id"
+    let dir="$folder/states"
+    let names=Set.new<str>()
+    for row in state_index(dir)? { let _=names.insert(std.text.lower(string(row,"name"))) }
+    if name.trim()=="" { fail bad("Give this state a name") }
+    if !automatic && names.contains(std.text.lower(name)) { fail Problem { code:"conflict",message:"There is already a state called $name" } }
+    let record=object()
+    let key=new_id()?
+    put(mut record,"id",text(key))
+    put(mut record,"name",text(imported_name(mut names,first_chars(name,120))))
+    put(mut record,"at",text(now()))
+    if release=="" && engine.doing.by!=PERSON { maybe(mut record,"by",text(engine.doing.by)) }
+    maybe(mut record,"note",text(note_text))
+    maybe(mut record,"release",text(release))
+    put(mut record,"pack",state_manifest(p))
+    let files=Set.new<str>()
+    inventory(folder,"",mut files)?
+    validate_state(mut engine,record,files)?
+    directory(dir)?
+    save_json("$dir/$key.json",record)?
+    note(mut engine,"pack $id")
+    state_row(record)
+}
+
+fn for_delivery(mut engine: Engine,id: str,p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    if !has(input,"state") { return p.clone() }
+    let record=state_by(mut engine,id,string(input,"state"))?
+    let then=field(record,"pack")
+    put(mut then,"releases",field(p,"releases"))
+    then
+}

@@ -1,0 +1,74 @@
+namespace automodel
+
+// A ribbon has one point per living knot. End points of streaks are
+// world positions so the camera can change without simulating again.
+struct Fleck {
+    shape: str, at: auto.stage.V3, tail: auto.stage.V3, color: auto.stage.V3,
+    radius: f32, alpha: f32, turn: f32, trail: u64, serial: u64
+}
+
+fn effect_fleck(fx: Player,p: Spark,m: Mount,wind: auto.stage.V3,tint: str) -> Fleck fails { Problem } {
+    let kind=field(fx.kinds,p.kind)
+    let shape=string(kind,"shape")
+    let t=p.age.to_f32()/p.life.to_f32()
+    let growth=match string(kind,"grow") { "early"=>t*(2.0-t), "late"=>t*t, _=>t }
+    let a=number_at(kind,"radius",0).to_f32()
+    let b=number_at(kind,"radius",1).to_f32()
+    let radius=(a+(b-a)*growth)*p.variation*fx.size*0.001
+    let fade=decimal(kind,"fade").to_f32()*0.001
+    let alpha=if fade>0.0 { std.f32.min(1.0,(1.0-t)/fade) } else { 1.0 }
+    let colors=rows(kind,"colors")
+    if colors.len()<2 { fail bad("A particle needs at least two colours") }
+    let stop=t*(colors.len()-1).to_f32()
+    let i=std.num.min(stop.to_u64(),colors.len()-2)
+    let lo=colors[i].as_str() ?? ""
+    let hi=colors[i+1].as_str() ?? ""
+    let first=particle_color(if lo=="tint" { tint.clone() } else { lo.clone() })?
+    let last=particle_color(if hi=="tint" { tint.clone() } else { hi.clone() })?
+    let color=first.toward(last,stop-i.to_f32())
+    let at=spark_position(p,m)
+    let tail=at
+    if shape=="streak" {
+        let speed=spark_speed(p,m)
+        if !p.local { speed=speed.plus(blow(kind,wind)) }
+        if string(kind,"motion")=="own" { speed=speed.minus(if p.local { m.speed } else { p.inherited }) }
+        tail=at.minus(speed.times(decimal(kind,"stretch",3.0).to_f32()/60.0))
+    }
+    Fleck { shape,at,tail,radius,alpha,color,trail:p.trail,serial:p.serial,turn:p.age.to_f32()*0.12+(p.seed%628).to_f32()*0.01 }
+}
+
+fn effect_frame(mut parts: Vec<Fleck>,table: std.json.Value,row: std.json.Value,place: Matrix,seconds: f64) fails { Problem } {
+    let effect=field(field(table,"effects"),string(row,"effect"))
+    if effect.is_null() { fail missing("Unknown scene effect") }
+    let fx=player(table,effect,row)
+    let wind=xyz(row,"wind")
+    let tint=string(row,"tint","#ffffff")
+    let n=(decimal(row,"amount",1.0)*1000.0).round().to_u64()
+    let m=Mount { pose:place }
+    for tick in 0..=(seconds*60.0+0.000001).to_u64() { play_tick(mut fx,m,tick,n,wind)? }
+    fx.live.sort_by { a,b => a.serial.cmp(b.serial) }
+    let base=parts.len()
+    for p in fx.live {
+        let dot=effect_fleck(fx,p,m,wind,tint)?
+        dot.trail+=base*1000000000
+        parts.push(move dot)
+    }
+}
+
+fn scene_effects(folder: str,p: std.json.Value,s: std.json.Value,seconds: f64) -> Vec<Fleck> needs { Host } fails { Problem } {
+    let parts=Vec.new<Fleck>()
+    for row in rows(s,"effects") {
+        let name=string(row,"set")
+        let set=find_by(rows(p,"effectSets"),"name",name) ?? fail missing("No effect set $name")
+        let table=effect_file(folder,name,string(set,"version"))?
+        let place=placement(row)
+        if has(row,"attached") {
+            let link=field(row,"attached")
+            let parent=find_by(rows(s,"objects"),"id",string(link,"to")) ?? continue
+            if yes(parent,"hidden") { continue }
+            place=compose(placement(parent),socket(folder,p,parent,string(link,"spot"))?)
+        }
+        effect_frame(mut parts,table,row,place,seconds)?
+    }
+    parts
+}

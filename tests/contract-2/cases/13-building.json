@@ -2,7 +2,7 @@
   {
     "name": "built, refined and asked",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -254,7 +254,7 @@
   {
     "name": "a script that is wrong, runs too long or misses its brief",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -345,7 +345,7 @@
   {
     "name": "many at once, each by itself",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -466,7 +466,7 @@
   {
     "name": "modules, and the models made with them",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -626,7 +626,7 @@
   {
     "name": "modules that are wrong",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {
@@ -683,7 +683,7 @@
   {
     "name": "a picture of a model",
     "env": {
-      "CATKIT_PACK": "Market"
+      "AUTOMODEL_PACK": "Market"
     },
     "steps": [
       {

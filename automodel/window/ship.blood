@@ -1,0 +1,268 @@
+// What is done with whole packs: the release and what it still lacks, backups, taking a pack out of the library.
+// Also what the library knows about the person who makes them.
+namespace automodel.window
+
+const RELEASE: u32 = 373; const BUILD: u32 = 374; const DRAFT: u32 = 375; const GODOT: u32 = 376; const BACKUP: u32 = 377; const RESTORE: u32 = 378; const DELETE_PACK: u32 = 379; const DELETE_OK: u32 = 380; const DELETE_NOT: u32 = 381; const BRING_BACK: u32 = 382; const SHOW_FILE: u32 = 383; const BLOCK_ROW: u32 = 384; const PAST_ROW: u32 = 385; const WITH_FBX: u32 = 386
+const F_VERSION: u32 = 387; const F_LICENSED: u32 = 388; const SHOWN_AS: u32 = 389; const SETTINGS: u32 = 390; const SETTINGS_OK: u32 = 391; const S_NAME: u32 = 392; const S_SITE: u32 = 393; const S_LICENSE: u32 = 394; const S_ABOUT: u32 = 395; const ABOUT: u32 = 396; const ABOUT_OK: u32 = 397; const JUDGED_BY: u32 = 398; const RENAME_PACK: u32 = 399
+const MY_LICENSE: u32 = 501; const REVIEW_THESE: u32 = 502; const SETTINGS_NOT: u32 = 503; const PAST_FILE: u32 = 504; const PAST_PATH: u32 = 505; const STORE: u32 = 528; const STORE_STOP: u32 = 529; const SHOW_SHOP: u32 = 530
+const M_SHOWN: u32 = 241; const M_JUDGES: u32 = 242
+const NAMES_SHOWN: u64 = 12
+const JUDGES: [(str,str); 3] = [("person","You"),("agent","An agent"),("off","Nobody")]
+
+/// Something the engine is doing for a while, and what is said when it is done.
+@derive(Copy, Eq) enum Chore { Check, Godot, Build, Draft, Backup, Restore, Delete, Settings, Store }
+struct Doing { tag: u64, chore: Chore, job: str = "", done: u64 = 0, total: u64 = 0, name: str = "" }
+struct Mine { name: str = "", website: str = "", license: str = "", about: str = "", judge: str = "agent" }
+struct Ship {
+    doing: Vec<Doing> = []
+    found: std.json.Value = .Null        // what the last check says
+    found_of: str = ""                   // the pack, and when it was changed last
+    file: str = ""                       // what was made last, to show it in its folder
+    shop: str = ""                       // the folder of the store pictures that were made last
+    shop_of: str = ""
+    backup: str = ""                     // of the pack that was deleted last
+    version: str = ""                    // as it was typed; none is the next one
+    dropping: Option<(str,str,u64)> = .None        // the pack that may be deleted: its ID, its name and its models
+    mine: Mine = Mine {}                 // as the library has it
+    form: Option<Mine> = .None           // as it is being typed
+    known: bool = false                  // `mine` was read
+    about: bool = false
+    /// The version of this program, as its package says.
+    program: str = automodel.VERSION
+}
+fn Auto.does_chore(t: Auto, c: Chore) -> bool { for d in t.ship.doing { if d.chore == c { return true } }; false }
+/// Anything a person waits for. A check goes on by itself.
+fn Auto.is_working(t: Auto) -> bool { for d in t.ship.doing { if d.chore != .Check && d.chore != .Settings { return true } }; false }
+/// How much of what goes on is done, as the engine counts it.
+fn Auto.how_far(t: Auto) -> f32 { for d in t.ship.doing { if d.total > 0 { return std.num.max<f32>(0.03,d.done.to_f32()/d.total.to_f32()) } }; 0.4 }
+fn Auto.goes_told(mut t: Auto, tag: u64, job: str, done: u64, total: u64, name: str) { for i in 0..t.ship.doing.len() { if t.ship.doing[i].tag == tag { t.ship.doing[i] = Doing { job: job.clone(), done, total, name: name.clone(), ..t.ship.doing[i].clone() } } } }
+fn Auto.start(mut t: Auto, c: Chore, op: str, input: std.json.Value) {
+    let q = automodel.object(); automodel.put(mut q,"name",automodel.text(op)); automodel.put(mut q,"input",input.clone()); if c != .Settings { automodel.put(mut q,"job",.Bool(true)) }
+    let tag = t.ask("window_call",q); t.ship.doing.push(Doing { tag, chore: c })
+}
+/// "2026-11-02T14:05…" as part of a file’s name.
+fn when_said(at: str, zone: i64) -> str { let .Ok(t) = (try std.time.parse_rfc3339(at)) else { return "" }; let s = std.time.format_datetime_utc(std.time.at_offset(t,zone)); "${s[..10]} ${s[11..13]}.${s[14..16]}" }
+fn of_pack(id: str) -> std.json.Value { let i = automodel.object(); automodel.put(mut i,"pack",automodel.text(id)); i }
+
+// ---- the answers
+/// True when it was the answer to something of this file.
+fn Auto.ship_told(mut t: Auto, mut k: auto.look.Look, tag: u64, v: std.json.Value) -> bool {
+    let c: Option<Chore> = .None; for d in t.ship.doing { if d.tag == tag { c = .Some(d.chore) } }; let .Some(c) = c else { return false }
+    t.ship.doing.retain { d => d.tag != tag }; let e = automodel.field(v,"error"); let file = automodel.string(v,"file")
+    if !e.is_null() {
+        if c == .Check { t.ship.found = .Null; return true }
+        if automodel.string(e,"code") == "cancelled" { k.tell("Stopped. Nothing was changed.","",0); return true }
+        k.hush(); t.trouble = in_words(automodel.string(e,"message")); if c == .Settings { t.ship.known = false }; return true
+    }
+    match c {
+        .Check => t.ship.found = v.clone()
+        .Godot => { t.ship.found = v.clone(); let g = automodel.field(v,"godot"); let bad = count(g,"failed"); k.tell(if bad == 0 { "Godot takes all ${count(g,"checked")}." } else { "Godot has trouble with $bad of ${count(g,"checked")}." },"",0) }
+        .Build | .Draft => { t.ship.file = file; t.ship.version = ""; t.ship.found_of = ""; k.tell(if c == .Build { "Release ${automodel.string(v,"version")} is in your downloads." } else { "The draft is in your downloads." },"Show",SHOW_FILE) }
+        .Store => { t.ship.shop = automodel.string(v,"folder"); let n = automodel.rows(v,"notes"); k.tell("The store pictures are in your downloads.${if n.len() > 0 { " ${n[0].as_str() ?? ""}" } else { "" }}","Show",SHOW_SHOP) }
+        .Backup => { t.ship.file = file; let less = automodel.rows(v,"leftOut").len(); k.tell(if less == 0 { "The backup is in your downloads." } else { "The backup is in your downloads, without $less files that are gone." },"Show",SHOW_FILE) }
+        .Restore => { t.opening = automodel.string(v,"id"); t.ask_pack(t.opening.clone()); t.ask_packs(); let less = automodel.rows(v,"leftOut").len(); k.tell(if less == 0 { "${automodel.string(v,"name")} is back." } else { "${automodel.string(v,"name")} is back, without $less things its backup lacks." },"",0) }
+        .Delete => { t.ship.backup = file; if automodel.string(v,"id") == t.pack.id { t.forget_pack(mut k) }; t.ask_packs(); k.tell("Deleted ${automodel.string(v,"name")}. A backup is kept with your library.","Bring it back",BRING_BACK) }
+        .Settings => {
+            let p = automodel.field(v,"profile"); t.ship.known = true
+            t.ship.mine = Mine { name: automodel.string(p,"name"), website: automodel.string(p,"website"), license: automodel.string(p,"license"), about: automodel.string(p,"about"), judge: automodel.string(v,"reviewBy","agent") }
+        }
+    }
+    true
+}
+/// The pack that is open is gone from the library.
+fn Auto.forget_pack(mut t: Auto, mut k: auto.look.Look) {
+    t.leave_set(mut k); t.asking = .None; t.stage.hold = .None; t.page = Page { side: t.page.side }; t.brief_of = ""; t.brief_wrote = false; t.detail = Detail { open: t.detail.open.clone() }
+    t.back.clear(); t.forth.clear(); t.pending.clear(); t.model = ""; t.queue.clear(); t.news = .None; t.world = World {}; t.last_scene = ""; t.wall.choose_none(); t.wall.last = .None; t.pack = Pack {}; t.hang(); t.place = PACKS; t.dirty = true
+}
+
+// ---- the release
+fn Auto.ship_of(t: Auto) -> std.json.Value { automodel.field(t.pack.raw,"release") }
+/// What the release is made with is one value of the pack.
+fn Auto.set_ship(mut t: Auto, what: str, key: str, now: std.json.Value) {
+    let o = automodel.object(); let was = t.ship_of()
+    for x in ["license","notes","keepPartNames","fbx","scene"] { let v = if x == key { now.clone() } else { automodel.field(was,x) }; if !v.is_null() { automodel.put(mut o,x,v) } }
+    t.change_pack(what,[(["release"],if empty_object(o) { .Null } else { o })])
+}
+fn Auto.keep_ship(mut t: Auto, id: u32, now: str) {
+    if id == F_VERSION { t.ship.version = now.clone() } else { t.set_ship("licence of the pack","license",if now == "" { .Null } else { automodel.text(now) }) }
+}
+/// While the panel shows the release, what it lacks is found anew after every change.
+fn Auto.check_ship(mut t: Auto) {
+    if !t.on_page() || (t.page.part != .Release && t.page.part != .All) || t.pack.id == "" || t.does_chore(.Check) || t.is_working() || t.waits_for_change() { return }
+    if !t.ship.known && !t.does_chore(.Settings) { t.start(.Settings,"settings",automodel.object()) }
+    let key = "${t.pack.id} ${automodel.string(t.pack.raw,"updatedAt")}"; if t.ship.found_of == key { return }
+    if !t.ship.found_of.starts_with(t.pack.id) { t.ship.found = .Null }
+    t.ship.found_of = key; t.start(.Check,"pack_check",of_pack(t.pack.id))
+}
+/// The models that aren't approved, and those whose name a problem gives.
+fn Auto.not_yet(t: Auto) -> Vec<u64> { let l: Vec<u64> = []; for i in 0..t.pack.models.len() { let m = t.pack.models[i]; if !m.support && m.stands != .Yes { l.push(i) } }; l }
+fn Auto.blocked(t: Auto) -> Vec<u64> {
+    let l = t.not_yet(); let out: Vec<u64> = []; for i in 0..std.num.min<u64>(l.len(),NAMES_SHOWN) { out.push(l[i]) }
+    for p in t.problems() { for n in automodel.rows(p,"names") { for i in 0..t.pack.models.len() { if t.pack.models[i].name == (n.as_str() ?? "") { out.push(i); break } } } }; out
+}
+/// What blocks a release or is worth knowing, but for models that aren't approved: the panel counts those itself.
+fn Auto.problems(t: Auto) -> Vec<std.json.Value> { let l: Vec<std.json.Value> = []; for key in ["blockers","warnings"] { for p in automodel.rows(t.ship.found,key) { if automodel.string(p,"problem") != "Some models are not ready" { l.push(p.clone()) } } }; l }
+/// How a list of models differs from an earlier release: the new ones, those with another version, and those that are gone.
+fn differs(now: Vec<(str,str,u64)>, was: std.json.Value) -> [Vec<str>; 3] {
+    let old = Map.new<str,u64>(); for m in automodel.rows(was,"models") { old.insert(automodel.string(m,"id"),count(m,"number")) }; let here = Set.new<str>()
+    let new: Vec<str> = []; let other: Vec<str> = []; let gone: Vec<str> = []
+    for (id,name,n) in now { let _ = here.insert(id.clone()); match old.get_cloned(id) { .None => new.push(name.clone()), .Some(m) => if m != n { other.push(name.clone()) } } }
+    for m in automodel.rows(was,"models") { if !here.contains(automodel.string(m,"id")) { gone.push(automodel.string(m,"name")) } }
+    [new,other,gone]
+}
+fn held_by(r: std.json.Value) -> Vec<(str,str,u64)> { let l: Vec<(str,str,u64)> = []; for m in automodel.rows(r,"models") { l.push((automodel.string(m,"id"),automodel.string(m,"name"),count(m,"number"))) }; l }
+fn some_names(l: Vec<str>) -> str { let s = ""; for i in 0..std.num.min<u64>(l.len(),NAMES_SHOWN) { if i > 0 { s.push(", ") }; s.push(l[i]) }; if l.len() > NAMES_SHOWN { s.push(" and ${l.len()-NAMES_SHOWN} more") }; s }
+fn differences(mut v: ui.View<auto.look.Do>, d: [Vec<str>; 3], w: f32) {
+    for i in 0..3u64 { if d[i].len() == 0 { continue }; v.row("d$i",ui.Box { h: .Hug, gap: 10.0, pad: ui.Insets.xy(10.0,4.0) }) { mut v => v.row("n",ui.Box { w: .Fixed(72.0), h: .Fixed(16.0) }) { mut v => auto.look.words(mut v,"t",["New","Changed","Gone"][i],auto.look.type.BODY,auto.look.color.soft()) }; let _ = auto.look.lines(mut v,"l",some_names(d[i]),auto.look.type.BODY,auto.look.color.text(),w-102.0,6) } }
+}
+/// The scene a release shows: the chosen one, or the first. An empty one shows nothing, so it can't be it.
+fn Auto.release_scene(t: Auto) -> Option<u64> { let id = automodel.string(t.ship_of(),"scene"); let first: Option<u64> = .None; for i in 0..t.pack.scenes.len() { let s = t.pack.scenes[i]; if !s.shows { continue }; if s.id == id { return .Some(i) }; if first is .None { first = .Some(i) } }; first }
+fn Auto.release_part(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, w: f32) {
+    let r = t.ship_of(); let c = t.ship.found; let past = automodel.rows(t.pack.raw,"releases"); let wide = w-102.0; let text = auto.look.color.text(); let soft = auto.look.color.soft(); let body = auto.look.type.BODY
+    // what it lacks comes first: that is what someone is here for
+    let l = t.not_yet(); let problems = t.problems()
+    auto.look.section(mut v,"lacks",if c.is_null() { "Looking at it…" } else if automodel.yes(c,"ready") && problems.len() == 0 { "Everything is ready" } else if automodel.yes(c,"ready") { "Ready, and good to know" } else { "What it still needs" },false) { mut v =>
+        let n: u64 = 0
+        if l.len() > 0 {
+            auto.look.row(mut v,k,"these",auto.look.icon.REVIEW,if l.len() == 1 { "Approve the last one" } else { "Approve these ${thousands(l.len())}" },"",false,w,auto.look.does(k,REVIEW_THESE))
+            for i in 0..std.num.min<u64>(l.len(),NAMES_SHOWN) { let m = t.pack.models[l[i]]; auto.look.row(mut v,k,"m$n",auto.look.icon.NONE,m.name,waits(m.stands),false,w,auto.look.Does { what: .Nth { id: BLOCK_ROW, n } },.None,true); n += 1 }
+            if l.len() > NAMES_SHOWN { v.row("rest",ui.Box { h: .Fixed(24.0), align: .Center, pad: ui.Insets { left: 32.0 } }) { mut v => auto.look.words(mut v,"t","And ${thousands(l.len()-NAMES_SHOWN)} more",body,soft) } }
+        }
+        for i in 0..problems.len() {
+            let p = problems[i]; v.row("p$i",ui.Box { h: .Hug, pad: ui.Insets.xy(10.0,4.0) }) { mut v => let _ = auto.look.lines(mut v,"t",problem_of(p),body,text,w-20.0,6) }
+            for x in automodel.rows(p,"names") { let name = x.as_str() ?? ""; for m in t.pack.models { if m.name == name { auto.look.row(mut v,k,"m$n",auto.look.icon.NONE,name,"",false,w,auto.look.Does { what: .Nth { id: BLOCK_ROW, n } },.None,true); n += 1; break } } }
+        }
+    }
+    auto.look.section(mut v,"with","",false) { mut v =>
+        auto.look.fact(mut v,"version","Version") { mut v => auto.look.field(mut v,k,"f",F_VERSION,automodel.string(c,"version","The next one"),t.typed_or(F_VERSION,t.ship.version),wide) }
+        let license = automodel.string(r,"license")
+        if license.contains("\n") { auto.look.told(mut v,"license","Licence","Its own text") } else { auto.look.fact(mut v,"license","Licence") { mut v => auto.look.field(mut v,k,"f",F_LICENSED,"Such as CC0-1.0",t.typed_or(F_LICENSED,license),wide) } }
+        if license == "" && t.ship.mine.license != "" { auto.look.row(mut v,k,"mine",auto.look.icon.NONE,"Use ${t.ship.mine.license}, as usual","",false,w,auto.look.does(k,MY_LICENSE),.None,true) }
+        if t.release_scene() is .Some(i) { auto.look.fact(mut v,"scene","Shows") { mut v => auto.look.choice(mut v,k,"f",t.pack.scenes[i].name,M_SHOWN,wide) } }
+    }
+    auto.look.switched(mut v,k,"fbx","FBX files too",!(automodel.field(r,"fbx") is .Bool(false)),auto.look.does(k,WITH_FBX),false,w) { mut v => let _ = v }
+    auto.look.section(mut v,"notes","What its README says first",false) { mut v => auto.look.paper(mut v,k,"paper",SHEET,t.page.sheet,"What this pack is, and how to use it",w,5) }
+    if past.len() > 0 {
+        let now: Vec<(str,str,u64)> = []; for m in t.pack.models { if !m.support && m.versions.len() > 0 { now.push((m.id.clone(),m.name.clone(),m.current+1)) } }; let d = differs(now,past[past.len()-1])
+        auto.look.section(mut v,"since","Since ${automodel.string(past[past.len()-1],"version")}",false) { mut v => if d[0].len()+d[1].len()+d[2].len() == 0 { auto.look.told(mut v,"same","Models","The same") } else { differences(mut v,d,w) } }
+    }
+    let g = automodel.field(c,"godot"); let newer = count(g,"changedSince"); auto.look.section(mut v,"godot","",past.len() == 0) { mut v =>
+        auto.look.row(mut v,k,"g",auto.look.icon.CHECK,"Check it in Godot",if t.does_chore(.Godot) { "…" } else if g.is_null() { "Not yet" } else if count(g,"failed") > 0 { "${count(g,"failed")} of ${count(g,"checked")} fail" } else if count(g,"checked") == 1 { "It passes" } else { "All ${count(g,"checked")} pass" },false,w,auto.look.does(k,GODOT))
+        for f in automodel.rows(g,"failing") { let why = ""; for x in automodel.rows(f,"why") { if why != "" { why.push(" ") }; why.push(x.as_str() ?? "") }; v.row("f ${automodel.string(f,"id")}",ui.Box { h: .Hug, pad: ui.Insets.xy(10.0,4.0) }) { mut v => let _ = auto.look.lines(mut v,"t","${automodel.string(f,"name")}: $why",body,text,w-20.0,6) } }
+        if !g.is_null() { auto.look.told(mut v,"when","Checked",day(automodel.string(g,"checkedAt"))) }
+        if newer > 0 { auto.look.told(mut v,"old","Since then","$newer changed") }
+    }
+    auto.look.section(mut v,"shop","For a store page",past.len() == 0) { mut v =>
+        let at: Option<Doing> = .None; for d in t.ship.doing { if d.chore == .Store { at = .Some(d.clone()) } }
+        if at is .Some(d) {
+            auto.look.row(mut v,k,"make",auto.look.icon.STOP,"Stop",if d.total == 0 { "Soon" } else { "${std.num.min<u64>(d.done+1,d.total)} of ${thousands(d.total)}" },true,w,auto.look.does(k,STORE_STOP))
+        } else {
+            auto.look.row(mut v,k,"make",auto.look.icon.PICTURE,"Make the pictures","",false,w,auto.look.does(k,STORE))
+            if t.ship.shop != "" && t.ship.shop_of == t.pack.id { auto.look.row(mut v,k,"show",auto.look.icon.FOLDER,"Show in folder","",false,w,auto.look.does(k,SHOW_SHOP)) }
+        }
+    }
+    if past.len() > 0 { auto.look.section(mut v,"past","Released",true) { mut v => for i in 0..past.len() { let j = past.len()-1-i; auto.look.row(mut v,k,"r$j",auto.look.icon.NONE,automodel.string(past[j],"version"),day(automodel.string(past[j],"createdAt")),false,w,auto.look.Does { what: .Nth { id: PAST_ROW, n: j } }) } } }
+}
+/// A problem as the window can say it: what mends it is right here.
+fn problem_of(p: std.json.Value) -> str { let s = automodel.string(p,"problem"); let n = count(p,"models"); match s { "No licence" => "It has no licence yet: say below what others may do with it.", "No scene" => "It has no scene that shows it yet. Make one in Scene.", _ => if n > 1 { "$s ($n)" } else { s } } }
+fn Auto.past_release(t: Auto) -> Option<u64> { let l = automodel.rows(t.pack.raw,"releases"); for i in 0..l.len() { if automodel.string(l[i],"version") == t.page.id { return .Some(i) } }; .None }
+fn Auto.past_part(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, w: f32) {
+    let .Some(n) = t.past_release() else { return }; let l = automodel.rows(t.pack.raw,"releases"); let r = l[n]
+    auto.look.section(mut v,"a","",false) { mut v => auto.look.told(mut v,"v","Version",automodel.string(r,"version")); auto.look.told(mut v,"at","Made",day(automodel.string(r,"createdAt"))); auto.look.told(mut v,"n","Models",thousands(automodel.rows(r,"models").len())); auto.look.told(mut v,"b","File",size_of(count(r,"bytes"))) }
+    if n > 0 { let d = differs(held_by(r),l[n-1]); auto.look.section(mut v,"b","Since ${automodel.string(l[n-1],"version")}",false) { mut v => if d[0].len()+d[1].len()+d[2].len() == 0 { auto.look.told(mut v,"same","Models","The same") } else { differences(mut v,d,w) } } }
+    auto.look.section(mut v,"c","",true) { mut v => auto.look.row(mut v,k,"show",auto.look.icon.FOLDER,"Show in folder","",false,w,auto.look.does(k,PAST_FILE)); auto.look.row(mut v,k,"path",auto.look.icon.NONE,"Copy file path","",false,w,auto.look.does(k,PAST_PATH)) }
+}
+fn Auto.release_dock(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    let draft = auto.look.Few { name: if t.does_chore(.Draft) { "Making it…" } else { "Make a draft" }, does: auto.look.does(k,DRAFT) }; let name = if t.does_chore(.Build) { "Making it…" } else { "Make the release" }
+    if !automodel.yes(t.ship.found,"ready") || t.is_working() { auto.look.few(mut v,k,"few",[auto.look.Few { name, does: auto.look.does(k,BUILD) },draft]); return }
+    auto.look.answer(mut v,k,"build",auto.look.icon.APPROVE,name,.Plain,auto.look.does(k,BUILD)); auto.look.few(mut v,k,"few",[draft])
+}
+
+// ---- what a person does here
+/// The pack a command is about, as the list has it.
+fn Auto.pack_meant(t: Auto) -> Option<Listed> { let id = if t.place == PACKS { let l = t.picked_packs(); if l.len() == 0 { t.pack.id.clone() } else if t.pack_at(l[0]) is .Some(i) { t.listed[i].id.clone() } else { "" } } else { t.pack.id.clone() }; for p in t.listed { if p.id == id && p.broken == "" { return .Some(p.clone()) } }; .None }
+fn Auto.restore(mut t: Auto, mut k: auto.look.Look, file: str) { let i = automodel.object(); automodel.put(mut i,"file",automodel.text(file)); t.start(.Restore,"pack_restore",i); k.tell("Bringing the pack back…","",0) }
+fn Auto.build(mut t: Auto, mut k: auto.look.Look, draft: bool) {
+    t.keep_page(); let i = of_pack(t.pack.id); automodel.put(mut i,"to",automodel.text("${t.downloads}/")); automodel.put(mut i,"overwrite",.Bool(true)); if t.ship.version != "" { automodel.put(mut i,"version",automodel.text(t.ship.version)) }; if draft { automodel.put(mut i,"wip",.Bool(true)) }
+    t.start(if draft { .Draft } else { .Build },"pack_release",i); k.tell("Making it. It goes on while you work.","",0)
+}
+fn Auto.run_ship(mut t: Auto, mut k: auto.look.Look, id: u32) -> bool {
+    match id {
+        RELEASE => { t.to_page(mut k,.Release); if t.on_page() { t.album.open = ""; t.page.refs = false; t.ship.found_of = "" } }
+        BUILD | DRAFT => t.build(mut k,id == DRAFT)
+        GODOT => { t.keep_page(); let i = of_pack(t.pack.id); automodel.put(mut i,"godot",.Bool(true)); t.start(.Godot,"pack_check",i); k.tell("Godot looks at every model now.","",0) }
+        STORE => { t.keep_page(); let i = of_pack(t.pack.id); automodel.put(mut i,"to",automodel.text("${t.downloads}/${file_name(t.pack.name)} store pictures")); automodel.put(mut i,"overwrite",.Bool(true)); t.ship.shop = ""; t.ship.shop_of = t.pack.id.clone(); t.start(.Store,"pack_pictures",i); k.tell("Drawing them. It goes on while you work.","",0) }
+        STORE_STOP => for d in t.ship.doing { if d.chore == .Store && d.job != "" { let i = automodel.object(); automodel.put(mut i,"job",automodel.text(d.job)); let _ = t.ask("#stop",i); break } }
+        SHOW_SHOP => if t.ship.shop != "" { t.jobs.push(.Start { path: t.ship.shop.clone(), folder: false }) }
+        BACKUP => if t.pack_meant() is .Some(p) { let i = of_pack(p.id); let at = when_said(t.clock,t.zone); automodel.put(mut i,"to",automodel.text("${t.downloads}/${file_name(p.name)} backup $at.zip")); automodel.put(mut i,"overwrite",.Bool(true)); t.start(.Backup,"pack_backup",i); k.tell("Backing up ${p.name}…","",0) }
+        RESTORE => t.choosing = .Backup
+        DELETE_PACK => if t.pack_meant() is .Some(p) { if t.drop_ask(mut k) { t.ship.dropping = .Some((p.id,p.name,p.models)) } }
+        DELETE_NOT => t.ship.dropping = .None
+        DELETE_OK => if t.ship.dropping.clone() is .Some((id,name,_)) { t.ship.dropping = .None; t.keep_page(); t.keep_brief(); let i = of_pack(id); automodel.put(mut i,"confirm",automodel.text(name)); t.start(.Delete,"pack_delete",i); k.tell("Backing up $name, then deleting it…","",0) }
+        BRING_BACK => if t.ship.backup != "" { let f = t.ship.backup.clone(); t.restore(mut k,f) }
+        SHOW_FILE => if t.ship.file != "" { t.jobs.push(.Start { path: t.ship.file.clone(), folder: true }) }
+        PAST_FILE | PAST_PATH => if t.past_release() is .Some(n) { let p = automodel.string(automodel.rows(t.pack.raw,"releases")[n],"path"); if p == "" { k.tell("This pack was restored, and nobody knows where that file is.","",0) } else if id == PAST_FILE { t.jobs.push(.Start { path: p, folder: true }) } else { t.clip = p; k.tell("Copied its path.","",0) } }
+        WITH_FBX => { let on = !(automodel.field(t.ship_of(),"fbx") is .Bool(false)); t.set_ship("FBX files in the release","fbx",if on { .Bool(false) } else { .Null }) }
+        MY_LICENSE => { let s = t.ship.mine.license.clone(); t.set_ship("licence of the pack","license",automodel.text(s)) }
+        REVIEW_THESE => { let ids: Vec<str> = []; for n in t.not_yet() { ids.push(t.pack.models[n].id.clone()) }; if ids.len() > 0 { t.open_model(mut k,ids[0].clone(),ids); t.only_these = true } }
+        RENAME_PACK => { t.naming = .Some(Naming { at: ["pack value","name"], title: "Rename pack", text: t.pack.name.clone() }); k.focus_on(name_id()) }
+        SETTINGS => { t.ship.form = .Some(t.ship.mine.clone()); if !t.does_chore(.Settings) { t.start(.Settings,"settings",automodel.object()) }; k.hush(); k.focus_on(in_dialog("name","f").child("words")) }
+        SETTINGS_NOT => t.ship.form = .None
+        SETTINGS_OK => t.keep_settings(mut k)
+        ABOUT => { t.ship.about = true }
+        ABOUT_OK => t.ship.about = false
+        _ => return false
+    }
+    true
+}
+fn Auto.ship_nth(mut t: Auto, mut k: auto.look.Look, id: u32, n: u64) -> bool {
+    match id {
+        BLOCK_ROW => { let l = t.blocked(); if n < l.len() { let ids: Vec<str> = []; for i in l { ids.push(t.pack.models[i].id.clone()) }; t.open_model(mut k,ids[n].clone(),ids); t.only_these = true } }
+        PAST_ROW => { let l = automodel.rows(t.pack.raw,"releases"); if n < l.len() { let v = automodel.string(l[n],"version"); t.turn_to_part(mut k,.Past,v) } }
+        SHOWN_AS => if n < t.pack.scenes.len() { let s = t.pack.scenes[n].id.clone(); t.set_ship("scene of the release","scene",automodel.text(s)) }
+        JUDGED_BY => if t.ship.form.clone() is .Some(f) { t.ship.form = .Some(Mine { judge: JUDGES[n].0.clone(), ..f }) }
+        _ => return false
+    }
+    true
+}
+
+// ---- about the person, and about Automodel
+fn Auto.on_settings(mut t: Auto, mut k: auto.look.Look, d: auto.look.Do) -> bool {
+    match d {
+        .Write { id, text } => { let .Some(f) = t.ship.form.clone() else { return false }; match id { S_NAME => f.name = text.clone(), S_SITE => f.website = text.clone(), S_LICENSE => f.license = text.clone(), S_ABOUT => f.about = text.clone(), _ => return false }; t.ship.form = .Some(f); true }
+        .Enter { id } => { if id < S_NAME || id > S_ABOUT { return false }; t.keep_settings(mut k); true }
+        _ => false
+    }
+}
+fn Auto.keep_settings(mut t: Auto, mut k: auto.look.Look) {
+    let .Some(f) = t.ship.form.clone() else { return }; let m = t.ship.mine.clone(); t.ship.form = .None; k.let_go()
+    for (key,now,was) in [("name",f.name,m.name),("website",f.website,m.website),("license",f.license,m.license),("about",f.about,m.about),("review-by",f.judge,m.judge)] {
+        if now.trim() == was { continue }; let i = automodel.object(); automodel.put(mut i,"name",automodel.text(key)); automodel.put(mut i,"value",automodel.text(now.trim())); t.start(.Settings,"settings_set",i)
+    }
+}
+fn judge_name(id: str) -> str { for j in JUDGES { if j.0 == id { return j.1.clone() } }; id.clone() }
+fn Auto.ask_ship(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    let w = auto.look.size.DIALOG-32.0; let body = auto.look.type.BODY; let soft = auto.look.color.soft(); let text = auto.look.color.text()
+    if t.ship.dropping is .Some((_,name,n)) {
+        auto.look.dialog(mut v,k,"Delete $name?",DELETE_NOT) { mut v =>
+            let _ = auto.look.lines(mut v,"a",if n == 0 { "It has no models." } else if n == 1 { "Its one model goes, with every version, scene and remark." } else { "Its ${thousands(n)} models go, with every version, scene and remark." },body,text,w,9)
+            let _ = auto.look.lines(mut v,"b","A full backup is made first and kept with your library, so it can come back.",body,soft,w,9)
+            auto.look.dialog_foot(mut v,k,[("Delete",auto.look.does(k,DELETE_OK)),("Cancel",auto.look.does(k,DELETE_NOT))])
+        }
+    } else if t.ship.form is .Some(f) {
+        auto.look.dialog(mut v,k,"Settings",SETTINGS_NOT) { mut v =>
+            let _ = auto.look.lines(mut v,"a","Agents and releases say this about you.",body,soft,w,9)
+            for (key,name,id,hint,now) in [("name","Name",S_NAME,"Who made the models",f.name.clone()),("site","Website",S_SITE,"https://…",f.website.clone()),("license","Licence",S_LICENSE,"The one you mostly use, such as CC0-1.0",f.license.clone()),("about","About you",S_ABOUT,"What else an agent should know",f.about.clone())] {
+                v.row(key,ui.Box { h: .Fixed(auto.look.size.FACT), align: .Center, gap: 10.0 }) { mut v => v.row("n",ui.Box { w: .Fixed(80.0), h: .Fixed(16.0) }) { mut v => auto.look.words(mut v,"t",name,body,soft) }; auto.look.field(mut v,k,"f",id,hint,now,w-90.0) }
+            }
+            v.row("judge",ui.Box { h: .Fixed(auto.look.size.FACT), align: .Center, gap: 10.0 }) { mut v => v.row("n",ui.Box { w: .Fixed(80.0), h: .Fixed(16.0) }) { mut v => auto.look.words(mut v,"t","Approved by",body,soft) }; auto.look.choice(mut v,k,"f",judge_name(f.judge),M_JUDGES,w-90.0) }
+            auto.look.dialog_foot(mut v,k,[("Cancel",auto.look.does(k,SETTINGS_NOT)),("Save",auto.look.does(k,SETTINGS_OK))])
+        }
+    } else if t.ship.about {
+        auto.look.dialog(mut v,k,"Automodel ${t.ship.program}",ABOUT_OK) { mut v =>
+            let _ = auto.look.lines(mut v,"a","3D models for games, made by your agents and judged by you. It works without an account, and without a network.",body,text,w,9)
+            let _ = auto.look.lines(mut v,"b","Free and open source, under the MIT licence. The notices of all it is built with lie beside the program.",body,soft,w,9)
+            auto.look.dialog_foot(mut v,k,[("OK",auto.look.does(k,ABOUT_OK))])
+        }
+    }
+}

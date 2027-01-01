@@ -18,13 +18,14 @@ No file's path is written in `pack.json`. It follows from the IDs.
 | `effects/<name>/<version>.fx.json` | A version of an effect set, the current one and older ones |
 | `references/<reference id>.<type>` | A reference, a model's too |
 | `documents/<document id>/source.<type>` | A document |
-| `documents/<document id>/text.json` | Its text: a list with one string for each page |
-| `documents/<document id>/pages/<n>.webp` | A PDF's pages as pictures, from 1, at most 1,600 pixels on the longer side |
+| `documents/<document id>/text.json` | Its text: a list with one string for each page, if it has `pages` |
+| `documents/<document id>/pages/<n>.webp` | The pages of a PDF with `pages` as pictures, from 1, at most 1,600 pixels on the longer side |
 | `skies/<sky id>.<type>` | An environment map |
 | `captures/<capture id>.png` | A picture of a scene |
 | `films/<film id>.<type>` | A film of a shot |
-| `reviews/<version id>/<mode>-<view>.webp` | What a reviewer saw of a version. Kept as evidence. `<mode>` is `ready` or `blockout`, `<view>` 1–24 lower-case letters and digits, such as `contacts` |
+| `reviews/<version id>/<mode>-<view>.png` or `.webp` | What a reviewer saw of a version. Kept as evidence. A picture that is there as both counts once. `<mode>` is `ready` or `blockout`, `<view>` 1–24 lower-case letters and digits, such as `contacts` |
 | `remarks/<remark id>.json`, `.png` | [Remarks](remarks.md) |
+| `states/<state id>.json` | [A state of the pack](#states) that was kept |
 | `removed/<removal id>.json` | [What was removed](#removals), so that it can come back |
 
 Only the pictures of reviews and those of remarks may be missing. Ignore files you don't know, and keep them.
@@ -44,7 +45,8 @@ Checked when a file is added.
 | Capture, remark's picture | 30 MB, PNG |
 | Film | 200 MB, 30 seconds, WebM or GIF |
 | Module | 40,000 characters |
-| Markdown, PDF | 5 MB; 200 MB and 500 pages |
+| Markdown | 5 MB |
+| PDF | 200 MB, and `%PDF-` in its first 1,024 bytes; 500 pages, if it has `pages` |
 | Sky | 64 MB, HDR or EXR |
 
 ### Names that work everywhere
@@ -75,7 +77,8 @@ The same check runs on reading, before every save, on a backup, on a restore and
 
 - IDs are unique in each list, and so are the names of modules and of effect sets, the names of effects in a set, the `version` of releases, and the names of a palette's colours, ignoring case;
 - a model with versions has a `current` that is one of them, and one without has none. A version's `parent` is an earlier version of the model. A review's `version` is one of the model's;
-- a reference's `model` is there, and so are the pack's `cover`, `release.scene`, and `world.scene` with `world.shot` in it;
+- it has `project` or `olderOf`, not both, and `olderOf` isn't its own ID;
+- a reference's `model` is there, and so are the pack's `cover`, `leadReference`, each of `leadModels`, `release.scene`, and `world.scene` with `world.shot` in it;
 - in each scene, an object's `model` and `group` are there, `attached.to` is another object, following these links never leads back to the same object, and no object has both `part` and `pose`;
 - a scene's effect names an effect of one of the sets, and its `attached.to` is an object of the scene. The `look.sky` is one of the pack's `skies`;
 - a scene has at most 4 enabled lights that cast shadows, with at most 12 shadow maps: 6 for a point light, 1 for a spot. Its emitters have at most 4,000 particles in all;
@@ -88,7 +91,7 @@ effect without its spot isn't there, and an object without its `part` is an erro
 
 ## Writing
 
-Write compact JSON with `{"format":2,` first. Keep the order of the other fields and [those you don't know](library.md#fields-nobody-knows), and numbers at the full precision of a double. `updatedAt` becomes the time of the save, except when only `favorite` or `cover` changes.
+Write compact JSON with `{"format":2,` first. Keep the order of the other fields and [those you don't know](library.md#fields-nobody-knows), and numbers at the full precision of a double. `updatedAt` becomes the time of the save, except when only `favorite`, `cover`, `project` or `olderOf` changes.
 
 ### What a change takes along
 
@@ -96,7 +99,9 @@ Write compact JSON with `{"format":2,` first. Keep the order of the other fields
 | --- | --- |
 | A version is added | It is the last of `versions` and the `current` one |
 | A `ready` review is added | The version gets `ready` if the verdict is `ready`, and loses it otherwise. Only the model's last 4 reviews stay |
-| A model is removed | Its references go. Its objects go from every scene, and with each what goes with an object |
+| An approval is taken away | The version loses `ready`. A review with `revise` is added, or the approving reviews of that version go: one that stays as the last would [count again](../contract-2/operations.md#reviews) |
+| A reference is removed, also with its model | `leadReference` goes if it names it |
+| A model is removed | Its references go. It leaves `leadModels`, which goes when nothing is left in it. Its objects go from every scene, and with each what goes with an object |
 | An object is removed | Effects attached to it go, and the `attached` of objects that hung from it. A group without objects goes |
 | A scene is removed | `world` and `release.scene` go if they name it |
 | A shot is removed | `world` goes if it names it |
@@ -117,7 +122,11 @@ A field with a `?` can be missing.
 | `createdAt`, `updatedAt` | time | |
 | `example?` | `true` | The example pack that the app makes |
 | `favorite?` | `true` | Listed first |
-| `cover?` | ID | The capture that stands for the pack. The last one when missing |
+| `project?` | text | [The project it is in](#projects-and-older-copies), by its ID, or `none` |
+| `olderOf?` | ID | [The pack that it is an older copy of](#projects-and-older-copies). Not together with `project` |
+| `cover?` | ID | The chosen capture. Without one, the window prefers the last capture of a scene that still has objects, then a model with a current version, then the last capture. That model is the first of `leadModels`, or else of `models`, where those that are only for scenes come last |
+| `leadReference?` | ID | The reference that shows best how the pack should look, also one of a model. The window shows it large, or the newest wide one when missing |
+| `leadModels?` | list of 1–8 IDs, each once | The models that show it best, in this order. The window shows them, or approved ones that it picks when missing. One without a version is passed over there and keeps its place |
 | `style` | text | How the pack should look. May be empty |
 | `triangleBudget?` | 1–1,000,000 | The most triangles of a model without its own. 25,000 when missing |
 | `noTextures?` | `true` | The pack's models use plain colours only |
@@ -143,6 +152,27 @@ The smallest pack:
 {"format":2,"name":"Garden","createdAt":"2026-01-02T03:04:05.678Z","updatedAt":"2026-01-02T03:04:05.678Z","style":"","palettes":[],"notes":[],"modules":[],"effectSets":[],"references":[],"documents":[],"skies":[],"models":[],"scenes":[],"captures":[],"films":[],"releases":[]}
 ```
 
+## Projects and older copies
+
+`project` is the ID of a project in the list that a person's Auto tools share, 1–64 letters, digits, `_` and `-`. The library has no names of projects. `none` says that somebody chose No project. Without the field nobody has decided yet, and
+so it counts, too, when the list has no project of that ID. The ID stays in the file then: the list may be on another computer.
+
+Somebody may copy a whole pack to keep a state of it. `olderOf` puts such a copy behind the living pack, whose ID it has: lists show that one alone, with the number of its copies, and the copies follow its project.
+It always names the pack in front, never one that has `olderOf` itself. A reader that finds such a one, or none of that ID, shows the pack by itself; a writer mends it with the next sort.
+
+**What stands behind what** is found by what is in the packs, not by their names. The order is: the higher `version` of the last release, which is the one with the latest `createdAt`, number by number; then more versions of models; then the later `updatedAt`; then the lower ID.
+A pack goes behind another if
+
+- both have the same `createdAt`,
+- the other is the first of all such packs in this order,
+- each version of its models is in the other too, by ID, and there is at least one, and
+- it has a release, or all of the other's models.
+
+So a copy that went its own way stands by itself, and somebody can still put it behind.
+
+- This is looked for when a pack comes into the library, [converted](conversion.md#sorting) or [restored](backup.md#restoring), and never among the packs that are there. A pack in front that isn't the first in this order was put there by somebody, and stays in front.
+- When the pack in front is deleted, the first of those behind it takes its place and its project, and the others stand behind that one.
+
 ## Models
 
 | Field | Type | |
@@ -150,11 +180,11 @@ The smallest pack:
 | `id`, `name` | | Names can repeat |
 | `brief` | text | What it should be. May be empty |
 | `tags` | list of text | Without spaces around them, each once |
-| `versions` | list | [Versions](#versions), oldest first |
+| `versions` | list | [Versions](#versions), in the order they were added |
 | `current?` | ID | The version in use |
 | `folder?` | text, up to 240 | Where lists and a release put it: names joined with `/`, such as `props/market`. Each has 1–80 letters, digits, spaces, `_`, `.` or `-`, and [works everywhere](#names-that-work-everywhere) |
 | `role?` | `scene-support` | It is only for scenes, and left out of a release's models |
-| `collision?` | `box`, `convex`, `trimesh`, `none` | Its shape in a release. When missing, [the shape that fits](../releases.md#collision) |
+| `collision?` | `box`, `convex`, `trimesh`, `none` | Its shape in a release. When missing, [the shape that fits](../contract-2/releases.md#collision) |
 | `provenance?` | object | `author?`, `license?`, `sourceUrl?` |
 | `triangleBudget?` | 1–1,000,000 | The pack's when missing |
 | `acceptance?` | object | [What it must meet](#acceptance) |
@@ -164,38 +194,37 @@ The smallest pack:
 
 ### Versions
 
-A version never changes, but for `ready`, and never goes while its model stays. People see it by its number, which is its place in `versions`, counted from 1.
+A version never changes, but for `ready`, and never goes while its model stays, but for a model that is [planned again](#states). People see it by its number, which is its place in `versions`, counted from 1.
 
 | Field | Type | |
 | --- | --- | --- |
 | `id` | ID | |
 | `parent?` | ID | The version that it was made from |
-| `source` | text | `flesh`: a script. `import`: a file. `sample`: the example's. `blender`, `tripo`, `meshy`: from older packs, never for new versions |
+| `source` | text | `flesh`: a script. `import`: a file. `sample`: one that comes with Automodel. `blender`, `tripo`, `meshy`: from older packs, never for new versions |
 | `note` | text | What changed. May be empty |
 | `createdAt` | time | |
-| `ready?` | `true` | A review approved it, or the person did |
-| `script?` | object | `type`, `ts` or `py`; `base`, `empty` if the script makes the whole model or `parent` if it starts from that version; `modules?`, the version of each module it ran with, by name; `palette?`, an ID; `references?`, up to 4 IDs. `py` scripts and modules come from older packs, are shown, and don't run |
+| `ready?` | `true` | A review approved it. When the person approves it in the window, that is a review too, with the reviewer `The person, by hand`. In converted packs it can be there without a review |
+| `script?` | object | `type`, `ts` or `py`; `base`, `empty` if the script makes the whole model or `parent` if it starts from that version; `modules?`, the version of each module it ran with, by name; `palette?`, an ID; `references?`, up to 4 IDs. With the `source` `import` it is what the caller said made the file, and the engine never ran it. `py` scripts and modules come from older packs, are shown, and don't run |
 | `vox?`, `blend?` | `true` | [Its files](#the-folder) |
 | `polyhaven?` | list, up to 16 | [Poly Haven assets](#poly-haven) in it |
 | `job?` | text | The engine's own: which piece of work saved it |
 
 ### Acceptance
 
-What a builder declared that a model must meet. Every field can be missing. **Its axes are those of model scripts**: Z up, the front at −Y. Its X, Y and Z are the GLB's
-X, −Z and Y. Width is along X, depth along its Y, height along its Z.
+What a builder declared that a model must meet. Every field can be missing. Its axes are the GLB's and those of model scripts: Y up, the front at +Z. Width is along X, height along Y, depth along Z.
 
 | Field | Type | |
 | --- | --- | --- |
 | `maxMaterials` | integer from 1 | |
-| `size` | `width?`, `depth?`, `height?`, `tolerance?` 0.01–1 | The bounds, along X, Y and Z. The tolerance is a fraction, 0.1 when missing |
+| `size` | `width?`, `height?`, `depth?`, `tolerance?` 0.01–1 | The bounds, along X, Y and Z. The tolerance is a fraction, 0.1 when missing |
 | `requiredParts` | up to 40 part names | Parts that must be there |
 | `mustTouch`, `mustNotIntersect`, `allowedGaps` | up to 40 pairs of part names | |
 | `inwardParts`, `separateParts` | up to 40 part names | Parts whose faces point inwards, and parts that stand apart, on purpose |
 | `voxelSize` | 0.001–10 | Metres a voxel |
-| `edges` | `xMin?`, `xMax?`, `yMin?`, `yMax?`, names | The sides of a ground tile. Those of one name match across the pack |
+| `edges` | `xMin?`, `xMax?`, `zMin?`, `zMax?`, names | The sides of a ground tile. Those of one name match across the pack |
 | `grid` | `x?`, `y?`, `z?`, over 0 and up to 100 | Metres a cell, along each axis that must tile |
 | `skeleton` | `humanoid` | |
-| `pivot` | `x`, `y`, `z`: `min`, `center`, `max` or `any`; `reason`, 1–200 characters | The point of the bounds that is at the origin, when it isn't the bottom centre. With `edges` it is always `center`, `center`, `any`, and the reason is `Tile centre at level zero` |
+| `pivot` | `x`, `y`, `z`: `min`, `center`, `max` or `any`; `reason`, 1–200 characters | The point of the bounds that is at the origin, when it isn't the bottom centre. With `edges` it is always `center`, `any`, `center`, and the reason is `Tile centre at level zero` |
 
 A part name has 1–120 characters. It is a node's name in the GLB, ignoring case and an ending such as `.001`. A `*` at its end stands for any ending.
 
@@ -211,7 +240,7 @@ A part name has 1–120 characters. It is a node's name in the GLB, ignoring cas
 | `reviewer` | text | Who judged, in words |
 | `at` | time | |
 | `references?` | list of IDs | What the reviewer saw beside the model |
-| `key?`, `briefKey?` | text | The engine's own: it uses a verdict again when they are the same |
+| `key?`, `briefKey?` | text | The engine's own: it uses a verdict again when they are the same. It fills them in for every review, one from the window too |
 
 ## References
 
@@ -223,7 +252,9 @@ A part name has 1–120 characters. It is a node's name in the GLB, ignoring cas
 
 ## Documents
 
-`id`, `name`, the file's when it was added, `note`, `type` (`md`, `pdf`), `pages`, the length of the list in `text.json`, and `createdAt`.
+`id`, `name`, the file's when it was added, `note`, `type` (`md`, `pdf`), `pages?`, the length of the list in `text.json`, and `createdAt`.
+
+Markdown always has `pages`. **A PDF without `pages` is kept as a file alone**: there is only its `source.pdf`, neither `text.json` nor pictures, and whoever wants to read it opens that file. Automodel adds PDFs this way. Those with `pages` come from packs of format 1, and stay as they are.
 
 A PDF's page without text is an empty string. Markdown is cut into pages of up to 8,000 characters, at a heading, a blank line or a line end if one is in the second half of the page.
 Joined, the pages are exactly the file's text.
@@ -248,7 +279,7 @@ everywhere](#names-that-work-everywhere).
 `name`, which matches `^[a-z][a-z0-9_]{0,63}$` and works everywhere, `version`, the current one, `effects`, the names in the file, in its order, and `reviews`: the last one of each effect, with `effect`, `version`, `verdict`, `defects`,
 `reviewer?` and `at?`. A review counts while its `version` is the current one.
 
-[CatKit effects](../effects.md) describes what is in the file. Games read it too, so its numbers stay as they are there: whole ones, in millimetres and thousandths. The version is the hash of its bytes. It is
+[Effects](../effects.md) describes what is in the file. Games read it too, so its numbers stay as they are there: whole ones, in millimetres and thousandths. The version is the hash of its bytes. It is
 written like this, with a line end after the last `}}`, and every row on a line of its own as compact JSON. Any layout can be read.
 
 ```text
@@ -261,7 +292,7 @@ written like this, with a line end after the last `}}`, and every row on a line 
 
 ## Palettes
 
-`id`, `name` (1–100 characters), `colors`, 2–32 with `name` (1–60 characters, unique ignoring case), `color`, `shadow?` and `highlight?`, and `copiedFrom?`.
+`id`, `name` (1–100 characters), `colors`, 1–32 with `name` (1–60 characters, unique ignoring case), `color`, `shadow?` and `highlight?`, and `copiedFrom?`.
 
 ## Scenes
 
@@ -332,7 +363,7 @@ A scene has all of its colours and light, so nothing depends on defaults. Preset
 | `exposure` | 0.25–3 | |
 | `post?` | [object](#postprocessing) | Missing means none |
 
-[Rendering and lighting](../rendering-and-lighting.md) says what they do.
+[The skill for scenes](../../guide/skills/scenes/SKILL.md) says how to use them.
 
 #### Postprocessing
 
@@ -403,6 +434,29 @@ One entry for every release that was built. Releases themselves are files outsid
 | `bytes`, `sha256` | | The zip's |
 | `models` | list | What it held: `id`, `name`, `version`, `number`, the version's from 1, `note`, the version's, `collision?` in words, and `sha256` of the GLB as released, which isn't the version's own file |
 
+## States
+
+A state is the pack as it was at some moment, under a name. `states/<id>.json` names the files of that time, and they stay in the pack, so a state has none of its own. [`state.schema.json`](state.schema.json) is its JSON Schema.
+
+| Field | Type | |
+| --- | --- | --- |
+| `id` | ID | |
+| `name` | text, 1–120 | Each once in a pack, ignoring case |
+| `note?` | text, 1–1,200 | |
+| `at` | time | |
+| `by?` | text | The agent that kept it. Missing when the person or a release did |
+| `release?` | text | The `version` of the release that it was kept for |
+| `pack` | object | `pack.json` of that time, [valid](#a-valid-pack), without what a state doesn't bring back: `example`, `favorite`, `project`, `olderOf`, `cover` and `checkpoint` aren't there, and `captures`, `films` and `releases` are empty |
+
+It is written once and never changes. Every file that its `pack` names must be there, as for the pack itself, but for the pictures of reviews. So a file goes only when neither `pack.json`, a removal nor a state names it.
+
+[Returning to a state](../contract-2/operations.md#kept-states) writes a new `pack.json`: all fields that the state has from there, those it lacks from the pack as it is, and in each model the versions of both. With `updatedAt` as now.
+
+- The versions that the pack has keep their places, and so their numbers. Those that only the state has follow, in its order.
+- A model without versions in the state has none again, and no `current`. Its versions stay in the state that was kept just before, and returning to that one brings them back.
+
+What the pack has and the state doesn't goes into a removal first. A `reviews` of a model is the state's; `ready` of a version is there if either has it.
+
 ## Removals
 
 What anybody removes from `pack.json` can come back, whoever removed it. `removed/<id>.json` holds what was lost, and the files stay where they were. [`removal.schema.json`](removal.schema.json) is its JSON Schema.
@@ -412,7 +466,8 @@ What anybody removes from `pack.json` can come back, whoever removed it. `remove
 | `id`, `at` | ID, time | |
 | `items` | list, at least 1 | Each has `list`, the name of the list it was in, `index`, its place there before the removal, and `item`, as it was. `objects`, `groups`, `effects` and `shots` also have `scene`, the ID of the scene they were in |
 | `links` | list | Objects that stayed and were attached to a removed one: `scene`, and `object` as it was |
-| `cover?`, `world?`, `releaseScene?` | | If they went along |
+| `cover?`, `leadReference?`, `world?`, `releaseScene?` | | If they went along |
+| `leadModels?` | list | For each removed model that was in it: `index`, its place there before the removal, and `model`, its ID |
 
 What went along is in it too: a model's references, and its objects in every scene that stayed, with their groups and effects. A scene that is removed is one item, with all that it had. The items of one list are in the order of their `index`. An edit of a scene in the app that takes out an object is undone by its history, and leaves no record.
 
@@ -420,6 +475,7 @@ To put a removal back, go through `items` in order. Skip one whose ID, or name f
 
 - give an object of `links` its `attached` again, if it has none now and its position, rotation and scale are as they were;
 - leave out what would not be [valid](#a-valid-pack): objects of models that are gone, links to objects that are gone, a `group`, an effect or a `look.sky` that the pack no longer has;
-- set `cover`, `world` and `release.scene` only if the pack has none now.
+- set `cover`, `leadReference`, `world` and `release.scene` only if the pack has none now;
+- insert the models of `leadModels` in their order at `index`, or at the end if the list is shorter now. Leave out one that is in it already, that didn't come back, or that would be the ninth.
 
 Save `pack.json`, then delete the record. The latest `at` is undone first.

@@ -1,0 +1,91 @@
+namespace automodel
+
+struct LegacyPack {
+    folder: str
+    data: std.json.Value
+}
+
+struct LegacyLibrary {
+    packs: Vec<LegacyPack> = []
+    issues: Vec<Problem> = []
+}
+
+fn check_version(data: std.json.Value, key: str, path: str) fails { Problem } {
+    let number = field(data, key).as_f64() ?? 0.0
+    if number > 1.0 && number.floor() == number {
+        fail Problem { code: "newer", message: "$path needs a newer reader ($key $number)" }
+    }
+    if number != 1.0 { fail damaged("$path ($key)") }
+}
+
+fn load_v1(path: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let pack = read_json(path)?
+    check_version(pack, "schemaVersion", path)?
+    for key in ["models", "scenes", "captures", "references"] {
+        if pack.get_view(key) is .Some(.List { .. }) { continue }
+        fail damaged("$path ($key)")
+    }
+    pack
+}
+
+fn legacy_library(root: str) -> LegacyLibrary needs { std.sys.Fs } fails { Problem } {
+    let marker = "$root/library.json"
+    if present(marker)? { check_version(read_json(marker)?, "format", marker)? }
+    let library = LegacyLibrary {}
+    for e in entries("$root/packs")? {
+        if !id36(e.name) || e.kind != .Dir { continue }
+        let folder = "$root/packs/${e.name}"
+        let path = "$folder/pack.json"
+        try {
+            if !present(path)? {
+                for child in entries(folder)? {
+                    if !child.name.starts_with("pack.json.") { fail damaged(folder) }
+                }
+                continue
+            }
+            let data = load_v1(path)?
+            if string(data, "id") != e.name {
+                let issue=damaged("$path (id)")
+                let details=object()
+                put(mut details,"id",text(e.name))
+                issue.details=.Some(move details)
+                library.issues.push(move issue)
+            }
+            library.packs.push(LegacyPack { folder: folder.clone(), data: move data })
+        } catch { Problem { code, message, .. } => {
+            let details = object()
+            put(mut details,"id",text(e.name))
+            library.issues.push(Problem { code,message,details:.Some(move details) })
+        } }
+    }
+    library.packs.sort_by { a, b =>
+        let first = field(a.data, "favorite").as_bool() ?? false
+        let second = field(b.data, "favorite").as_bool() ?? false
+        if first == second { string(b.data, "updatedAt").cmp(string(a.data, "updatedAt")) }
+        else if first { .Less } else { .Greater }
+    }
+    library
+}
+
+fn review_by(settings: std.json.Value) -> str fails { Problem } {
+    if !settings.is_object() { fail damaged("settings.json") }
+    let review = field(settings, "review")
+    if review.is_null() || (review.is_object() && review.get_view("by").is_none()) { return "agent" }
+    let by = string(review, "by")
+    if by == "model" { return "agent" }
+    if by != "agent" && by != "person" && by != "off" { fail damaged("settings.json (review.by)") }
+    by
+}
+
+fn valid_profile(p: std.json.Value) -> bool {
+    if !p.is_object() { return false }
+    for key in ["name", "website", "license", "about"] {
+        if p.get_view(key) is .Some(value) {
+            let .Some(s) = value.as_str_view() else { return false }
+            let limit = if key == "about" { 1000u64 } else if key == "website" { 300u64 } else { 120u64 }
+            if units(s) > limit || s.trim() != s { return false }
+            if key == "website" && (s.contains(" ") || !(s.starts_with("http://") || s.starts_with("https://"))) { return false }
+        }
+    }
+    true
+}

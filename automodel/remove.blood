@@ -1,0 +1,227 @@
+namespace automodel
+
+fn removed_answer(record: std.json.Value) -> std.json.Value {
+    let answer = list()
+    let objects = 0u64
+    for r in rows(record,"items") {
+        let key = string(r,"list")
+        if key=="objects" { objects+=1; continue }
+        if key=="effects" || key=="groups" { continue }
+        let item = field(r,"item")
+        let entry = project(item,"id")
+        put(mut entry,"name",text(string(item,"name",string(item,"title",string(item,"id")))))
+        let kind = if key=="skies" { "sky" } else { key[0..key.len()-1].clone() }
+        put(mut entry,"kind",text(kind))
+        append(mut answer,move entry)
+    }
+    let out = items_result(move answer)
+    if objects>0 { put(mut out,"objects",num(objects)) }
+    out
+}
+
+fn removal_targets(p: std.json.Value,input: std.json.Value) -> Set<str> fails { Problem } {
+    let gone = Set.new<str>()
+    for key in ["models","scenes","palettes","references","documents","skies","captures","films","notes","modules","effectSets"] {
+        let values = Vec.new<std.json.Value>()
+        for item in rows(p,key) {
+            let named = project(item,"id name title=name type")
+            values.push(move named)
+        }
+        for q in rows(input,key) {
+            let row = values[resolve(values,q.as_str() ?? "",key,string(p,"name"))?]
+            let _ = gone.insert("$key/${string(row,"id",string(row,"name"))}")
+        }
+    }
+    for shot in rows(input,"shots") {
+        let scene = rows(p,"scenes")[scene_index(p,shot)?]
+        let shots = rows(scene,"shots")
+        let row = shots[resolve(shots,string(shot,"shot"),"shot")?]
+        let _ = gone.insert("shots/${string(scene,"id")}/${string(row,"id")}")
+    }
+    if gone.is_empty() { fail bad("Name at least one item to remove") }
+    gone
+}
+
+fn prune_scene(mut s: std.json.Value,gone: Set<str>,mut items: std.json.Value,mut links: std.json.Value) fails { Problem } {
+    let id = string(s,"id")
+    if gone.contains("skies/${string(field(field(s,"look"),"sky"),"id")}") { fail bad("The sky is in use") }
+    let removed = Set.new<str>()
+    let used = Set.new<str>()
+    let affected = Set.new<str>()
+    for o in rows(s,"objects") {
+        if gone.contains("models/${string(o,"model")}") {
+            let _ = removed.insert(string(o,"id"))
+            let _ = affected.insert(string(o,"group"))
+        } else { let _ = used.insert(string(o,"group")) }
+    }
+    for key in ["objects","groups","effects","shots"] {
+        let kept = list()
+        let values = rows(s,key)
+        for i in 0..values.len() {
+            let item = values[i].clone()
+            let uid = string(item,"id")
+            let orphan = removed.contains(string(field(item,"attached"),"to"))
+            if (key=="objects" && removed.contains(uid)) ||
+               (key=="groups" && !used.contains(uid) && affected.contains(uid)) ||
+               (key=="effects" && (orphan || gone.contains("effectSets/${string(item,"set")}"))) ||
+               (key=="shots" && gone.contains("shots/$id/$uid")) {
+                removed_item(mut items,key,i,move item,id)
+                continue
+            }
+            if key=="objects" && orphan {
+                let link = object()
+                put(mut link,"scene",text(id))
+                put(mut link,"object",item.clone())
+                append(mut links,move link)
+                drop_key(mut item,"attached")
+            }
+            append(mut kept,move item)
+        }
+        put(mut s,key,move kept)
+    }
+}
+
+fn remove_items(mut engine: Engine,id: str,mut p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let gone = removal_targets(p,input)?
+    let record = object()
+    let key = new_id()?
+    put(mut record,"id",text(key))
+    put(mut record,"at",text(now()))
+    let items = list()
+    let links = list()
+    for list_name in ["models","scenes","palettes","references","documents","skies","captures","films","notes","modules","effectSets"] {
+        let kept = list()
+        let values = rows(p,list_name)
+        for i in 0..values.len() {
+            let item = values[i].clone()
+            let uid = string(item,"id",string(item,"name"))
+            if gone.contains("$list_name/$uid") || (list_name=="references" && gone.contains("models/${string(item,"model")}")) {
+                removed_item(mut items,list_name,i,move item)
+                continue
+            }
+            if list_name=="scenes" { prune_scene(mut item,gone,mut items,mut links)? }
+            append(mut kept,move item)
+        }
+        put(mut p,list_name,move kept)
+    }
+    if has(p,"leadReference") && find_by(rows(p,"references"),"id",string(p,"leadReference")).is_none() {
+        put(mut record,"leadReference",field(p,"leadReference"))
+        drop_key(mut p,"leadReference")
+    }
+    let leads=rows(p,"leadModels")
+    let lost=list()
+    let kept=list()
+    for i in 0..leads.len() {
+        if gone.contains("models/${leads[i].as_str() ?? ""}") {
+            let entry=object()
+            put(mut entry,"index",num(i))
+            put(mut entry,"model",leads[i].clone())
+            append(mut lost,move entry)
+        } else { append(mut kept,leads[i].clone()) }
+    }
+    if lost.len()>0 {
+        put(mut record,"leadModels",move lost)
+        drop_key(mut p,"leadModels")
+        maybe(mut p,"leadModels",move kept)
+    }
+    if gone.contains("captures/${string(p,"cover")}") { put(mut record,"cover",field(p,"cover")); drop_key(mut p,"cover") }
+    let world = field(p,"world")
+    let scene = string(world,"scene")
+    if gone.contains("scenes/$scene") || gone.contains("shots/$scene/${string(world,"shot")}") {
+        put(mut record,"world",move world)
+        drop_key(mut p,"world")
+    }
+    let release = field(p,"release")
+    if gone.contains("scenes/${string(release,"scene")}") {
+        put(mut record,"releaseScene",field(release,"scene"))
+        drop_key(mut release,"scene")
+        drop_key(mut p,"release")
+        maybe(mut p,"release",move release)
+    }
+    put(mut record,"items",move items)
+    put(mut record,"links",move links)
+    let folder = "${engine.library}/packs/$id/removed"
+    valid_pack(mut engine.checks,engine.schema,p)?
+    directory(folder)?
+    save_json("$folder/$key.json",record)?
+    engine.doing.removal = key.clone()
+    let result = removed_answer(record)
+    put(mut result,"id",text(key))
+    put(mut result,"next",text("$COMMAND pack put-back $key --pack $id"))
+    result
+}
+
+fn restore_row(mut parent: std.json.Value,row: std.json.Value) {
+    let key = string(row,"list")
+    let value = field(row,"item")
+    let match_key = if has(value,"id") { "id" } else { "name" }
+    let before = rows(parent,key)
+    if find_by(before,match_key,string(value,match_key)).is_some() { return }
+    insert_item(mut parent,key,index_of(row,"index"),value)
+}
+
+fn insert_item(mut parent: std.json.Value,key: str,index: u64,value: std.json.Value) {
+    let before=rows(parent,key)
+    let at=std.num.min(before.len(),index)
+    let restored = list()
+    for i in 0..=before.len() {
+        if i==at { append(mut restored,value.clone()) }
+        if i<before.len() { append(mut restored,before[i].clone()) }
+    }
+    put(mut parent,key,move restored)
+}
+
+fn put_back(mut engine: Engine,id: str,mut p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let folder = "${engine.library}/packs/$id/removed"
+    let records = Vec.new<std.json.Value>()
+    for e in entries(folder)? {
+        if e.kind!=.File || !e.name.ends_with(".json") { continue }
+        let data = read_json("$folder/${e.name}")?
+        if id36(string(data,"id")) && "${string(data,"id")}.json"==e.name { records.push(move data) }
+    }
+    if records.is_empty() { fail missing("No removals to put back") }
+    records.sort_by { a,b => string(b,"at").cmp(string(a,"at")) }
+    let idx = if has(input,"removal") { resolve(records,string(input,"removal"),"removal")? } else { 0u64 }
+    let record = records[idx]
+    for row in rows(record,"items") {
+        if !has(row,"scene") { restore_row(mut p,row); continue }
+        let scene = string(row,"scene")
+        let at = resolve(rows(p,"scenes"),scene,"scene") ?? continue
+        let s = rows(p,"scenes")[at].clone()
+        restore_row(mut s,row)
+        replace_row(mut p,"scenes",at,move s)
+    }
+    for link in rows(record,"links") {
+        let at = resolve(rows(p,"scenes"),string(link,"scene"),"scene") ?? continue
+        let s = rows(p,"scenes")[at].clone()
+        let original = field(link,"object")
+        let index = resolve(rows(s,"objects"),string(original,"id"),"object") ?? continue
+        let obj = rows(s,"objects")[index].clone()
+        if !has(obj,"attached") && project(obj,"position rotation scale")==project(original,"position rotation scale") {
+            put(mut obj,"attached",field(original,"attached"))
+            replace_row(mut s,"objects",index,move obj)
+            replace_row(mut p,"scenes",at,move s)
+        }
+    }
+    for entry in rows(record,"leadModels") {
+        let leads=rows(p,"leadModels")
+        let model=field(entry,"model")
+        if leads.len()>=8 || among(leads,model) { continue }
+        if find_by(rows(p,"models"),"id",string(entry,"model")).is_some() {
+            insert_item(mut p,"leadModels",index_of(entry,"index"),model)
+        }
+    }
+    for k in ["cover","world","leadReference"] { if !has(p,k) { maybe(mut p,k,field(record,k)) } }
+    if has(record,"releaseScene") && !has(field(p,"release"),"scene") {
+        let release = if has(p,"release") { field(p,"release") } else { object() }
+        put(mut release,"scene",field(record,"releaseScene"))
+        put(mut p,"release",move release)
+    }
+    put(mut p,"updatedAt",text(now()))
+    store_pack(mut engine,id,p)?
+    let path = "$folder/${string(record,"id")}.json"
+    std.sys.Fs.remove(path) ?? fail damaged(path)
+    let answer = removed_answer(record)
+    put(mut answer,"left",num(records.len()-1))
+    answer
+}

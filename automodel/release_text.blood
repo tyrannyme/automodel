@@ -1,0 +1,108 @@
+namespace automodel
+
+fn license_id(value: str) -> str {
+    let name=std.text.lower(value.trim())
+    if name.starts_with("{") || name.starts_with("[") { return "" }
+    let key=""
+    for i in 0..name.len() {
+        let c=name.byte(i)
+        if (c>=97 && c<=122) || (c>=48 && c<=57) { key.push(name[i..i+1]) }
+        if c>=128 { return "" }
+    }
+    key=key.replace("creativecommons","cc").replace("cczero","cc0").replace("attribution","by").replace("sharealike","sa")
+    key=key.replace("international","").replace("universal","").replace("v10","10").replace("v40","40")
+    match key {
+        "cc0" | "cc010"=>"CC0-1.0", "ccby40"=>"CC-BY-4.0", "ccbysa40"=>"CC-BY-SA-4.0", _=>""
+    }
+}
+
+fn short_license(value: str) -> bool {
+    let s=value.trim()
+    if s=="" || license_id(s)!="" { return false }
+    if (try std.json.Value.parse(s)) is .Ok(_) { return true }
+    if units(s)>60 || s.contains("\n") || s.contains("\r") || s.contains(":") || s.contains("/") { return false }
+    let count=0u64
+    for word in s.replace("\t"," ").split(" ") { if word!="" { count+=1 } }
+    count<=6
+}
+
+fn check_license(value: str) fails { Problem } {
+    if short_license(value) {
+        fail bad("Give CC0-1.0, CC-BY-4.0, CC-BY-SA-4.0 or the full licence text.")
+    }
+}
+
+fn license_title(id: str) -> str {
+    let title=match id {
+        "CC0-1.0"=>"Zero v1.0 Universal", "CC-BY-4.0"=>"Attribution 4.0 International",
+        _=>"Attribution-ShareAlike 4.0 International"
+    }
+    "Creative Commons $title ($id)"
+}
+
+fn release_text(mut z: ReleaseZip,home: str,p: std.json.Value,manifest: std.json.Value,fbx: bool) needs { Host } fails { Problem } {
+    let settings=field(p,"release")
+    let license=string(settings,"license")
+    let name=string(p,"name")
+    let info="$name  ${string(manifest,"release")}\n"
+    if yes(manifest,"wip") { info.push("\nWORK IN PROGRESS\n") }
+    for problem in rows(manifest,"problems") { info.push("${problem.as_str() ?? ""}\n") }
+    if has(manifest,"partial") { info.push("ONLY PART OF THE PACK\nLeft out: ${field(field(manifest,"partial"),"leftOut").encode()}\n") }
+    if has(manifest,"sceneSupport") { info.push("Only in the scene picture: ${field(manifest,"sceneSupport").encode()}\n") }
+    info.push("\n${string(settings,"notes")}\n\nGLB/ contains the models. Previews/ shows each from four sides.\n")
+    if !z.texture_paths.is_empty() { info.push("Textures/ contains the base color pictures shared by the models.\n") }
+    if fbx { info.push("FBX/ approximates glass and roughness. GLB/ keeps the full material.\n") }
+    if has(manifest,"scene") { info.push("Scenes/ contains the scene, camera and picture. Distances are in metres, with Y up.\n") }
+    if has(manifest,"effectPlayer") { info.push("Copy effects/ into a Godot 4 project and instantiate the .tscn for each effect.\n") }
+    if license.trim()=="" { info.push("\nNo license has been given for this pack.\n") }
+    else {
+        let id=license_id(license)
+        let caption=if id=="" { "See LICENSE.txt" } else { license_title(id) }
+        let terms=if id=="" { "${license.trim()}\n" } else {
+            let path=match id { "CC0-1.0"=>"publicdomain/zero/1.0","CC-BY-4.0"=>"licenses/by/4.0",_=>"licenses/by-sa/4.0" }
+            let legal=source_text("$home/automodel/licenses/$id.txt")?
+            "$name is licensed under $caption.\nhttps://creativecommons.org/$path/\n\n${legal.trim()}\n"
+        }
+        include_file(mut z,"LICENSE.txt",terms,"license")?
+        info.push("\nLicense: $caption\n")
+    }
+    let sky=field(field(manifest,"scene"),"hdri")
+    if has(sky,"provenance") { info.push("Sky: ${field(sky,"provenance").encode()}\n") }
+    info.push("\nGLB collision uses OMI physics shapes. Import with physics enabled.\n")
+    if z.colors { info.push("Use vertex colors in the material. In Godot, enable Vertex Color > Use as Albedo.\n") }
+    if z.animated { info.push("Play named clips on the imported animation player.\n") }
+    if z.rigged { info.push("Keep skinned meshes with their skeleton.\n") }
+    for piece in rows(manifest,"pieces") {
+        if has(piece,"skeleton") {
+            info.push("The humanoid rig runs from Root to Hips, Spine, Chest, Neck and Head. On each side it uses Shoulder, UpperArm, LowerArm and Hand, and UpperLeg, LowerLeg, Foot and Toes. Apply Root travel once when using root motion.\n")
+            break
+        }
+    }
+    if z.expressions { info.push("Expressions are morph target weights.\n") }
+    info.push("\n")
+    for piece in rows(manifest,"pieces") {
+        info.push(string(piece,"name"))
+        if yes(piece,"vertexColors") { info.push("  vertex colors") }
+        if has(piece,"skeleton") { info.push("  humanoid") }
+        if has(piece,"expressions") {
+            info.push("  expressions ")
+            let gap=""
+            for e in rows(piece,"expressions") { info.push("$gap${e.as_str() ?? ""}"); gap=", " }
+        }
+        for clip in rows(piece,"clips") {
+            info.push("  ${string(clip,"name")}")
+            if has(clip,"rootMotion") {
+                let meters=(decimal(field(clip,"rootMotion"),"distance")*100.0).round()/100.0
+                info.push(" (root motion $meters m)")
+            }
+        }
+        let collision=field(piece,"collision")
+        let shape=string(collision,"shape")
+        if shape!="" { info.push("  ${if shape=="box" { "Box" } else { shape }}") }
+        for body in rows(collision,"moving") {
+            info.push("  ${string(body,"part","Body")} ${string(body,"shape")}")
+        }
+        info.push("\n")
+    }
+    include_file(mut z,"README.txt",info,"readme")?
+}

@@ -1,0 +1,56 @@
+[
+  {
+    "name": "looking changes nothing",
+    "needs": ["renderer"],
+    "env": {
+      "AUTOMODEL_PACK": "Every field"
+    },
+    "steps": [
+      {
+        "write": {
+          "${library}": {
+            "copy": "fixtures/format-2"
+          }
+        }
+      },
+      {
+        "together": [
+          {
+            "run": ["scene", "show", "Garden", "--picture"],
+            "pictures": 1
+          },
+          {
+            "run": ["scene", "camera", "Garden"],
+            "pictures": 1
+          },
+          {
+            "run": ["model", "inspect", "Door"],
+            "pictures": 1
+          }
+        ]
+      },
+      {
+        "run": ["scene", "camera", "Garden", "--view", "top", "--frame", "all", "--no-save"],
+        "pictures": 1,
+        "files": {
+          "${library}/packs/00000001-0000-4000-8000-000000000001": {
+            "like": "fixtures/format-2/packs/00000001-0000-4000-8000-000000000001"
+          }
+        }
+      },
+      {
+        "run": ["scene", "ground", "Garden"],
+        "pictures": 1
+      },
+      {
+        "run": ["model", "inspect", "Door", "--view", "wireframe"],
+        "pictures": 1,
+        "files": {
+          "${library}/packs/00000001-0000-4000-8000-000000000001": {
+            "like": "fixtures/format-2/packs/00000001-0000-4000-8000-000000000001"
+          }
+        }
+      }
+    ]
+  }
+]

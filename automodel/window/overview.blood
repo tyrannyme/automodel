@@ -1,0 +1,270 @@
+// The place Pack: what everything in the pack follows, at a glance. Its style, the models that show it, the pictures it
+// goes after, its colours, what agents should know, and how far it is. A press on anything changes it where it stands,
+// or opens all of it on a sheet over the page. All references hang on a wall of their own.
+namespace automodel.window
+
+const SWATCH: u32 = 532; const SEE_REFS: u32 = 533; const ALL_NOTES: u32 = 534; const REF_SHOWN: u32 = 535
+const WRITE_STYLE: u32 = 542; const EDIT_LEAD: u32 = 543; const EDIT_DESC: u32 = 544; const ALL_DOCS: u32 = 545; const PALETTES: u32 = 546; const RAMP: u32 = 547; const SHOW_FIRST: u32 = 554
+const SWATCH_AT: u32 = 700; const PHOTO_AT: u32 = 740          // from here on, one for each: the right button on it
+const M_SWATCH: u32 = 243
+const FULL_ROW: u64 = 16; const BUDGET_USUAL: u64 = 25000; const PAGE_LEAST: f32 = 500.0
+
+fn page_list() -> ui.Id { auto.look.work().child("pack").child("page").child("list") }
+fn page_board() -> ui.Id { page_list().child("board") }
+/// Where the first sentence of the style is written, or the second.
+fn style_words(second: bool) -> ui.Id { page_board().child("style").child("col").child(if second { "desc" } else { "lead" }).child("words") }
+/// The wall of all references is there, and not the page.
+fn Auto.on_refs(t: Auto) -> bool { t.on_page() && t.page.refs }
+/// Pictures hang here that can be picked.
+fn Auto.hangs(t: Auto) -> bool { t.place == PICTURES || t.on_refs() }
+/// The panel says more about something.
+fn Auto.page_side(t: Auto) -> bool { if t.large() is .Some(_) { t.page.side } else { t.page.part is .Said || t.page.part is .Release || t.page.part is .Past } }
+/// Nobody has said yet what this pack should be like.
+fn Auto.unguided(t: Auto) -> bool { let n: u64 = 0; for x in ["references","documents","palettes","notes"] { n += automodel.rows(t.pack.raw,x).len() }; n == 0 && automodel.string(t.pack.raw,"style").trim() == "" }
+
+// ---- where everything stands
+/// The parts of the page in points, from its top left.
+struct Board { z: Sizes, w: f32, h: f32, tall: f32, pad: f32, room: f32, style: ui.Rect, stage: ui.Rect, refs: ui.Rect, colors: ui.Rect, low: ui.Rect, per: u64, cells: u64, chip: f32, apart: f32, name: auto.look.type.Type, side: (f32,f32) }
+fn Auto.board(t: Auto, k: auto.look.Look) -> Board {
+    let w = k.list_wide(page_list(),k.work_wide(t.page_side())); let all = k.h-auto.look.size.BAR; let h = std.num.max<f32>(PAGE_LEAST,all); let vw = w/100.0; let vh = (h+auto.look.size.BAR)/100.0
+    let z = sizes(w,h+auto.look.size.BAR); let pad = std.f32.round(std.f32.clamp(vw*2.5,22.0,52.0)); let room = w-pad*2.0
+    let top = dots(h*0.56); let mid = dots(h*(if z.small { 0.2f32 } else { 0.205 })); let over = dots(if z.small { vh*2.6 } else { std.f32.clamp(vh*4.0,21.0,50.0) }); let under = dots(if z.small { vh*2.4 } else { std.f32.clamp(vh*3.6,15.0,46.0) }); let quarter = dots(room*0.25)
+    let apart: f32 = if z.small { 3.0 } else { 5.0 }; let name = if z.small { letter(17,10.4,11.65) } else { let q = std.f32.clamp(vw*0.82,11.0,15.0); letter(17,q,q*1.22) }; let side: (f32,f32) = if z.small { (3.0,5.0) } else { (8.0,10.0) }
+    // colours stand in as many rows as their names need
+    let l = t.colors_now(); let n = l.len(); let cells = if n > 0 && n < 6 { n+1 } else { n }; let long: u64 = 4; for c in l { for x in automodel.string(c,"name").split(" ") { long = std.num.max<u64>(long,std.num.min<u64>(12,letters(x))) } }
+    let least = std.num.max<f32>(if z.small { 40.0 } else { 56.0 },long.to_f32()*name.size*0.45+side.0*2.0); let per = std.num.max<u64>(1,std.num.min<u64>(FULL_ROW,((room+apart)/(least+apart)).to_u64())); let rows = std.num.max<u64>(1,(cells+per-1)/per); if cells > 0 { per = (cells+rows-1)/rows }
+    let foot = dots(vh*(if z.small { 2.1f32 } else { 3.6 })); let one = mid-z.head-z.after-foot; let chip = if rows == 1 { one } else { std.num.max<f32>(name.line*2.0+side.1+4.0+(if z.small { 14.0 } else { 26.0 }),dots(one*0.72)) }
+    let strip = chip*rows.to_f32()+apart*(rows-1).to_f32(); let middle = z.head+z.after+strip+foot; let low = h-top-mid; let tall = top+middle+low
+    Board { z, w, h, tall, pad, room, style: ui.Rect.new(pad,over,quarter,top-over-under), stage: ui.Rect.new(pad+quarter,0.0,room-quarter*2.0,top), refs: ui.Rect.new(w-pad-quarter,over,quarter,top-over-under), colors: ui.Rect.new(pad,top,room,z.head+z.after+strip), low: ui.Rect.new(pad,top+middle,room,low), per, cells, chip, apart, name, side }
+}
+/// Where colour `i` stands in the strip, and how wide it is.
+fn Board.cell(b: Board, i: u64) -> (f32,f32,f32) {
+    let r = i/b.per; let c = i%b.per; let in_row = std.num.min<u64>(b.per,b.cells-r*b.per); let one = (b.room+b.apart)/(if r > 0 { b.per } else { in_row }).to_f32(); let x = std.f32.round(one*c.to_f32()); (x,r.to_f32()*(b.chip+b.apart),std.f32.round(one*(c+1).to_f32())-b.apart-x)
+}
+
+// ---- the pictures of the page
+/// One of them: which, where it stands, how large the picture in it is, and whether its edges are cut to fill the place.
+@derive(Copy) struct Hung { n: u64, at: ui.Rect, w: f32, h: f32, cover: bool }
+const LOOKED: u64 = 12           // so many of the newest are looked at to find a wide one, if possible a scene and not a thing on a plain ground
+const LOSS: f32 = 0.12           // so much of a picture may be cut away to fill its place
+fn Auto.shape_of(t: Auto, n: u64) -> Option<f32> { if t.album.size.get_cloned("page ${t.album.all[n].id}") is .Some((w,h)) { .Some(std.f32.clamp(w.to_f32()/std.num.max<f32>(1.0,h.to_f32()),0.2,5.0)) } else { .None } }
+/// The newest references, as they lie in the album, from the newest on.
+fn Auto.newest_refs(t: Auto) -> Vec<u64> { let l: Vec<u64> = []; let i = t.album.all.len(); while i > 0 { i -= 1; if t.album.all[i].sort == .Reference { l.push(i) } }; l }
+/// The four that show: the one that leads, and the three newest beside it. None until it is known which one leads.
+fn Auto.four_refs(t: Auto) -> Vec<u64> {
+    let all = t.newest_refs(); if all.len() == 0 { return [] }; let first: Option<u64> = .None; let spare: Option<u64> = .None; let pinned = automodel.string(t.pack.raw,"leadReference"); for n in all { if pinned != "" && t.album.all[n].id == pinned { first = .Some(n) } }
+    if first is .None { for i in 0..std.num.min<u64>(LOOKED,all.len()) { match t.shape_of(all[i]) { .Some(a) => if a >= 1.2 { if !t.album.bare.contains(t.album.all[all[i]].id) { first = .Some(all[i]); break }; if spare is .None { spare = .Some(all[i]) } }, .None => if t.failed.contains("page ${t.album.all[all[i]].id}") { continue } else { return [] } } } }
+    let lead = first ?? spare ?? all[0]; let rest: Vec<u64> = []; for n in all { if n != lead && rest.len() < 3 { rest.push(n) } }; rest.reverse(); let out: Vec<u64> = [lead]; for n in rest { out.push(n) }; out
+}
+/// The pictures whose shapes are needed to know which four hang.
+fn Auto.looked_at(t: Auto) -> Vec<u64> {
+    let all = t.newest_refs(); let pinned = automodel.string(t.pack.raw,"leadReference"); let l: Vec<u64> = []; for i in 0..std.num.min<u64>(LOOKED,all.len()) { l.push(all[i]) }; for n in all { if t.album.all[n].id == pinned && !l.contains(n) { l.push(n) } }; l
+}
+fn Auto.hung_refs(t: Auto, b: Board) -> Vec<Hung> {
+    let l = t.four_refs(); let out: Vec<Hung> = []; if l.len() == 0 { return out }; let h = b.refs.h-b.z.head-b.z.after
+    let places = auto.look.hung(l.map { n => t.shape_of(n) ?? 0.0 },b.refs.w,h,if b.z.small { 3.0 } else { 6.0 })
+    for i in 0..l.len() { let at = places[i]; out.push(fitted(l[i],at,t.shape_of(l[i]) ?? (at.w/std.num.max<f32>(1.0,at.h)),i == 0)) }; out
+}
+fn fitted(n: u64, at: ui.Rect, shape: f32, lead: bool) -> Hung {
+    let a = at.w/std.num.max<f32>(1.0,at.h); let kept = std.num.min<f32>(a/shape,shape/a); if lead && kept > 0.45 || kept >= 1.0-LOSS { return Hung { n, at, w: at.w, h: at.h, cover: true } }
+    if a > shape { Hung { n, at, w: std.f32.round(at.h*shape), h: at.h, cover: false } } else { Hung { n, at, w: at.w, h: std.f32.round(at.w/shape), cover: false } }
+}
+
+// ---- drawing it
+fn Auto.pack_page(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
+    let ground = v.style(ui.Style { bg: .Some(auto.look.color.work()) }); let b = t.board(k)
+    v.col("pack",ui.Box { h: .Fill, style: ground }) { mut v =>
+        auto.look.list(mut v,k,"page") { mut v => v.stack("board",ui.Box.fixed(b.w,b.tall+(if t.page.part == .Release { auto.look.room_under() } else { 0.0 }))) { mut v =>
+            let glow = t.picture_of("glow"); if !glow.is_none() { v.image("glow",ui.Size { w: b.w, h: b.h },glow) }
+            auto.look.at(mut v,"line",b.low.x,b.low.y) { mut v => v.stack("l",ui.Box.fixed(b.low.w,1.0)) { mut v => let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0,0.0,b.low.w,1.0), fill: veiled(0.125) }) } }
+            t.group_shown(k,mut v,b)
+            auto.look.at(mut v,"style",b.style.x-4.0,b.style.y) { mut v => if t.page.tint is .Some(q) { t.tint_shown(k,mut v,b,q) } else { t.style_shown(k,mut v,b) } }
+            auto.look.at(mut v,"refs",b.refs.x,b.refs.y) { mut v => t.refs_shown(k,mut v,b) }
+            auto.look.at(mut v,"colors",b.colors.x,b.colors.y) { mut v => t.colors_shown(k,mut v,b) }
+            let between = std.f32.round(b.w*(if b.z.small { 0.03f32 } else { 0.042 })); let one = (b.room-between*2.0)/3.17; let y = b.low.y+std.f32.round(k.h/100.0*(if b.z.small { 1.9f32 } else { 2.6 }))+1.0; let a = std.f32.round(one*1.27); let c = std.f32.round(one); let x2 = b.low.x+a+between; let x3 = x2+c+between
+            auto.look.at(mut v,"notes",b.low.x,y) { mut v => t.notes_shown(k,mut v,b,a) }; auto.look.at(mut v,"docs",x2,y) { mut v => t.documents_shown(k,mut v,b,c) }; auto.look.at(mut v,"out",x3,y) { mut v => t.release_shown(k,mut v,b,b.low.x+b.low.w-x3) }
+        } }
+    }
+    t.page_foot(k,mut v,k.work_wide(t.page_side()))
+}
+fn Auto.style_shown(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, b: Board) {
+    let z = b.z; let w = b.style.w; let style = automodel.string(t.pack.raw,"style"); let q = openings(style); let lead = said_in(style,q.0,q.1); let desc = said_in(style,q.2,q.3); let none = lead == ""; let vw = b.w/100.0; let vh = (b.h+auto.look.size.BAR)/100.0
+    let big = if z.small { std.num.min<f32>(vw*2.24,vh*3.55) } else { std.f32.clamp(std.num.min<f32>(vw*2.33,vh*3.72),23.0,45.0) }; let small_ = if z.small { letter(FACE_READ,12.0,15.6) } else { let s = std.f32.clamp(vw*1.08,14.0,19.0); letter(FACE_READ,s,s*1.44) }; let dw = std.f32.floor(w*0.96)-(if z.small { 0.0 } else { 8.0 })
+    let under = if desc != "" { desc.clone() } else if t.pack.models.len() == 0 { "Your agent reads this before building each model." } else { "" }
+    let foot = z.button+(if z.small { 10.0f32 } else { 20.0 })+27.0+(if z.small { 8.0f32 } else { 14.0 }); let free = b.style.h-z.head-z.after-foot; let more: f32 = if under == "" { 0.0 } else { (if z.small { 2.0f32 } else { 13.0 })+8.0 }
+    let rows = if under == "" { 0 } else { std.num.min<u64>(3,auto.look.breaks(mut v,under,small_,dw).len()) }; let below = more+rows.to_f32()*small_.line; let T = auto.look.type.large(big)
+    v.col("col",ui.Box { w: .Fixed(w+8.0), h: .Fixed(b.style.h) }) { mut v =>
+        v.row("top",ui.Box { h: .Hug, pad: ui.Insets { left: 4.0 } }) { mut v => auto.look.heading(mut v,k,"head","Style","",0.0,.Some(auto.look.does_as(k,WRITE_STYLE,"Edit the style")),|mut _v| (),.Some(automodel.window.icon.PENCIL)) }
+        v.spacer("g",.Fixed(1.0),.Fixed(z.after+(if z.small { -1.0f32 } else { 0.0 })))
+        let _ = auto.look.written(mut v,k,"lead",SHEET,lead,if t.page.part is .Lead { .Some(t.page.sheet.clone()) } else { .None },"How should this pack look?",T,auto.look.color.text(),w,auto.look.Does { tip: "", ..auto.look.does(k,EDIT_LEAD) },5,free-below)
+        if under != "" {
+            v.spacer("h",.Fixed(1.0),.Fixed(more-8.0))
+            if desc == "" && !(t.page.part is .Desc) { v.row("desc",ui.Box { h: .Hug, pad: ui.Insets.all(4.0) }) { mut v => let q = auto.look.fair(mut v,under,small_,dw); let _ = auto.look.lines(mut v,"t",under,small_,plain(0xbebec2),q,3) } }
+            else { let _ = auto.look.written(mut v,k,"desc",SHEET,desc,if t.page.part is .Desc { .Some(t.page.sheet.clone()) } else { .None },"",small_,plain(0xbebec2),dw,auto.look.Does { tip: "", ..auto.look.does(k,EDIT_DESC) },if t.page.part is .Desc { 6 } else { 3 }) }
+        }
+        v.spacer("i",.Fixed(1.0),.Fixed(if z.small { 10.0 } else { 20.0 }))
+        v.row("go",ui.Box { h: .Hug, pad: ui.Insets { left: 4.0 } }) { mut v => auto.look.page_button(mut v,k,"full",if none { "Write a style" } else if desc == "" { "Edit style" } else { "Full style" },false,auto.look.does_as(k,WRITE_STYLE,""),if none { automodel.window.icon.PENCIL } else { automodel.window.icon.OPEN }) }
+        v.space()
+        let n = automodel.field(t.pack.raw,"triangleBudget").as_u64() ?? 0; let soft = plain(0xb2b2b5); let T = if z.small { letter(16,11.5,16.0) } else { letter(16,13.0,18.0) }; let N = letter(17,T.size,T.line)
+        v.row("limit",ui.Box { h: .Fixed(27.0), align: .Center, gap: if z.small { 5.0 } else { 7.0 }, pad: ui.Insets { left: 4.0 } }) { mut v =>
+            if !z.small { auto.look.icon(mut v,"i",automodel.window.icon.TRIS,18.0,soft) }; auto.look.words(mut v,"a","Triangle limit",T,soft)
+            let me = v.scope_id().child("box").child("words"); let zw: f32 = if z.small { 57.0 } else { 71.0 }; let st = v.style(ui.Style { bg: .Some(plain(0x19191a)), radius: 4.0, border_w: 1.0, border: .Some(if k.has_focus(me) { plain(0xbbbbbb) } else { veiled(0.11) }) })
+            let now = t.typed_or(F_BUDGET,thousands(if n == 0 { BUDGET_USUAL } else { n })); let wide = wide_of(mut v,if now == "" { "25,000" } else { now },N); let left = std.num.max<f32>(5.0,std.f32.round((zw-wide)*0.5))
+            v.row("box",ui.Box { w: .Fixed(zw), h: .Fixed(27.0), align: .Center, style: st, pad: ui.Insets { left } }) { mut v => auto.look.typed(mut v,k,"words",F_BUDGET,"25,000",now,zw-left-2.0,25.0,N,|move s| auto.look.Do.Write { id: F_BUDGET, text: s }) }
+            let b = "per model"; if zw+wide_of(mut v,"Triangle limit",T)+wide_of(mut v,b,T)+(if z.small { 14.0f32 } else { 43.0 }) <= w+8.0 { auto.look.words(mut v,"b",b,T,soft) }
+        }
+    }
+}
+fn Auto.refs_shown(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, b: Board) {
+    let z = b.z; let w = b.refs.w; let n = t.newest_refs().len(); let h = b.refs.h-z.head-z.after
+    v.col("col",ui.Box { w: .Fixed(w), h: .Hug }) { mut v =>
+        auto.look.heading(mut v,k,"head","References",if n == 0 { "" } else { "$n" },w,.Some(auto.look.does_as(k,if n == 0 { ADD_SHEETS } else { SEE_REFS },if n == 0 { "Add references" } else { "All references" }))) { mut v => auto.look.plus(mut v,k,"add",auto.look.does_as(k,ADD_SHEETS,"Add references")) }
+        v.spacer("g",.Fixed(1.0),.Fixed(z.after))
+        if n == 0 { let small_ = letter(16,z.body.size,z.body.line); auto.look.hollow(mut v,k,"drop",w,h,auto.look.does_as(k,ADD_SHEETS,"")) { mut v => auto.look.icon(mut v,"i",automodel.window.icon.PHOTO,36.0,plain(0x919196)); v.spacer("g",.Fixed(1.0),.Fixed(20.0)); let _ = auto.look.middle(mut v,"a","Drop reference pictures here",letter(17,if z.small { 13.0 } else { 15.0 },20.0),auto.look.color.text(),w-20.0,2); v.spacer("h",.Fixed(1.0),.Fixed(5.0)); auto.look.words(mut v,"b","or choose files",small_,plain(0xb2b2b5)) }; return }
+        v.stack("all",ui.Box.fixed(w,h)) { mut v => for q in t.hung_refs(b) {
+            let s = t.album.all[q.n]; let about = if s.note != "" { short(s.note,160) } else if s.of_name != "" { "For ${s.of_name}" } else { "" }
+            auto.look.at(mut v,"r${q.n}",q.at.x,q.at.y) { mut v => right_on(mut v,k,"in",PHOTO_AT+q.n.to_u32()) { mut v => auto.look.photo(mut v,k,"p",t.picture_of("tile ${s.id}"),q.w/std.num.max<f32>(1.0,q.h),q.at.w,q.at.h,auto.look.Does { what: .Nth { id: REF_SHOWN, n: q.n }, tip: "${s.name}|$about|" }) } }
+        } }
+    }
+}
+/// The right button on what is drawn in it is told as a touch of `id`.
+fn right_on(mut v: ui.View<auto.look.Do>, k: auto.look.Look, key: str, id: u32, body: |mut ui.View<auto.look.Do>| -> ()) {
+    v.col(key,ui.Box { w: .Hug, h: .Hug }) { mut v => body(mut v) }
+    v.on_input_masked(ui.InputMask.of(.Down),|move e| match e.kind { .Down { button: .Right, clicks: _ } => .Send(auto.look.Do.Touch { id, touch: auto.look.touch_of(k,e) }), _ => .Pass })
+}
+fn Auto.colors_shown(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, b: Board) {
+    let z = b.z; let l = t.colors_now(); let n = l.len(); let all = automodel.rows(t.pack.raw,"palettes").len(); let strip = b.colors.h-z.head-z.after
+    v.col("col",ui.Box { w: .Fixed(b.room), h: .Hug }) { mut v =>
+        auto.look.heading(mut v,k,"head","Colours",if all == 0 { "" } else { t.palette_name() },0.0,.Some(auto.look.does_as(k,PALETTES,"Palettes")),|mut v| if n < MOST_COLORS { auto.look.plus(mut v,k,"add",auto.look.does_as(k,ADD_COLOR,"Add a colour")) },if all == 0 { .None } else { .Some(auto.look.icon.DOWN) })
+        v.spacer("g",.Fixed(1.0),.Fixed(z.after))
+        if n == 0 {
+            v.stack("ramp",ui.Box.fixed(b.room,strip)) { mut v =>
+                auto.look.press(mut v,k,"go",ui.Box { w: .Fixed(b.room), h: .Fixed(strip) },auto.look.Face { radii: auto.look.round(auto.look.corner.TOOL) },auto.look.does_as(k,ADD_COLOR,"")) { mut v => v.stack("in",ui.Box.fixed(b.room,strip)) { mut v =>
+                    let p = t.picture_of("ramp"); if !p.is_none() { let st = v.style(ui.Style { radius: auto.look.corner.TOOL }); v.image_styled("p",ui.Size { w: b.room, h: strip },p,st) }
+                    v.col("say",ui.Box { h: .Fixed(strip), w: .Fixed(b.room), align: .Center, justify: .Center }) { mut v => let st = v.style(ui.Style { bg: .Some(plain(0x1c1c1d)), radius: 4.0 }); v.row("plate",ui.Box { w: .Hug, h: .Fixed(29.0), align: .Center, style: st, pad: ui.Insets.xy(12.0,0.0) }) { mut v => auto.look.words(mut v,"t","Pick a first colour",letter(16,13.0,18.0),auto.look.color.text()) } }
+                } }
+            }
+            auto.look.watch(mut v,k,RAMP,ui.InputMask.of(.Move).with(.Leave)); return
+        }
+        v.stack("strip",ui.Box.fixed(b.room,strip)) { mut v =>
+            for i in 0..n {
+                let (x,y,w) = b.cell(i); let c = l[i]; let tones = tones_of(c); let on = if t.page.tint is .Some(q) { q.n == i } else { false }; let name = automodel.string(c,"name"); let hex = automodel.string(c,"color")
+                auto.look.at(mut v,"c$i",x,y) { mut v => right_on(mut v,k,"in",SWATCH_AT+i.to_u32()) { mut v => auto.look.swatch(mut v,k,"s",if name == "" { std.text.ascii_upper_str(hex) } else { name.clone() },tones.0,w,b.chip,auto.look.Does { what: .Nth { id: SWATCH, n: i }, tip: "$name|${std.text.ascii_upper_str(hex)}${t.uses_said(name)}|" },.Some((tones.1,tones.2)),on,b.name,b.side.0,b.side.1) } }
+            }
+            if b.cells > n { let (x,y,w) = b.cell(n); auto.look.at(mut v,"more",x,y) { mut v => auto.look.hollow(mut v,k,"add",w,b.chip,auto.look.does_as(k,ADD_COLOR,"")) { mut v => v.row("r",ui.Box { w: .Hug, h: .Hug, align: .Center, gap: 7.0 }) { mut v => auto.look.icon(mut v,"i",automodel.window.icon.PLUS,17.0,plain(0xb2b2b5)); auto.look.words(mut v,"t","Add colour",z.body,plain(0xb2b2b5)) } } } }
+        }
+    }
+}
+/// What stands under a name while there is nothing yet.
+fn hint_line(mut v: ui.View<auto.look.Do>, k: auto.look.Look, z: Sizes, s: str, id: u32) { let t = letter(16,if z.small { 13.0 } else { 14.0 },20.0); if id == 0 { v.row("hint",ui.Box { h: .Fixed(33.0), align: .Center }) { mut v => auto.look.words(mut v,"t",s,t,plain(0xb2b2b5)) } } else { auto.look.link(mut v,k,"hint",s,t,auto.look.does_as(k,id,""),plain(0xb2b2b5),33.0,false) } }
+fn Auto.notes_shown(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, b: Board, w: f32) {
+    let z = b.z; let l = t.notes_now(); let begun = t.page.title != "" || t.page.words != ""; let after: f32 = if z.small { 4.0 } else { 10.0 }
+    v.col("col",ui.Box { w: .Fixed(w), h: .Hug }) { mut v =>
+        auto.look.heading(mut v,k,"head","Notes",if l.len() == 0 { "" } else { "${l.len()}" },w,.Some(auto.look.does_as(k,if l.len() == 0 { NEW_NOTE } else { ALL_NOTES },if l.len() == 0 { "New note" } else { "All notes" }))) { mut v => auto.look.plus(mut v,k,"add",auto.look.does_as(k,NEW_NOTE,if begun { "The note you began" } else { "New note" })) }
+        v.spacer("g",.Fixed(1.0),.Fixed(after)); if l.len() == 0 { hint_line(mut v,k,z,if begun { "Go on with the note you began" } else { "Add a note" },NEW_NOTE); return }
+        for i in 0..std.num.min<u64>(l.len(),if z.small { 3u64 } else { 4 }) { let (n,title,at) = l[i]; entry(mut v,k,z,"n$i",automodel.window.icon.NOTE,title,day(at),w,z.line,auto.look.Does { what: .Nth { id: NOTE_ROW, n } }) }
+    }
+}
+/// The notes, each with its place in the pack, its title and when it changed.
+fn Auto.notes_now(t: Auto) -> Vec<(u64,str,str)> { let l: Vec<(u64,str,str)> = []; let all = automodel.rows(t.pack.raw,"notes"); for i in 0..all.len() { l.push((i,automodel.string(all[i],"title"),automodel.string(all[i],"updatedAt"))) }; l.sort_by { a, b => b.2.cmp(a.2) }; l }
+fn Auto.papers(t: Auto) -> Vec<u64> { let l: Vec<u64> = []; let i = t.album.all.len(); while i > 0 { i -= 1; if t.album.all[i].sort == .Document { l.push(i) } }; l }
+fn paged(s: Still) -> str { if s.pages > 1 { "${s.pages} pages" } else { "" } }
+fn Auto.documents_shown(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, b: Board, w: f32) {
+    let z = b.z; let l = t.papers(); let after: f32 = if z.small { 4.0 } else { 10.0 }
+    v.col("col",ui.Box { w: .Fixed(w), h: .Hug }) { mut v =>
+        auto.look.heading(mut v,k,"head","Documents",if l.len() == 0 { "" } else { "${l.len()}" },w,.Some(auto.look.does_as(k,if l.len() == 0 { ADD_SHEETS } else { ALL_DOCS },if l.len() == 0 { "Add a document" } else { "All documents" }))) { mut v => auto.look.plus(mut v,k,"add",auto.look.does_as(k,ADD_SHEETS,"Add a document")) }
+        v.spacer("g",.Fixed(1.0),.Fixed(after)); if l.len() == 0 { hint_line(mut v,k,z,"Attach a checklist or brief",ADD_SHEETS); return }
+        for i in 0..std.num.min<u64>(l.len(),3) { let s = t.album.all[l[i]]; entry(mut v,k,z,"d$i",automodel.window.icon.DOC,s.name,paged(s),w,z.line,auto.look.Does { what: .Nth { id: REF_SHOWN, n: l[i] } }) }
+    }
+}
+/// How far the pack is, and what is still open.
+fn Auto.release_shown(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, b: Board, w: f32) {
+    let z = b.z; let all: u64 = 0; for m in t.pack.models { if !m.support { all += 1 } }; let left = t.not_yet().len(); let open: u64 = 0; for r in t.pack.remarks { if r.state != .Done { open += 1 } }; let after: f32 = if z.small { 4.0 } else { 10.0 }
+    v.col("col",ui.Box { w: .Fixed(w), h: .Hug }) { mut v =>
+        auto.look.heading(mut v,k,"head","Release","",w,.None) { mut v => if all > 0 { auto.look.page_button(mut v,k,"go","Prepare",false,auto.look.does_as(k,RELEASE,"Release"),automodel.window.icon.NEXT) } }
+        v.spacer("g",.Fixed(1.0),.Fixed(after)); if all == 0 { hint_line(mut v,k,z,"Review begins with the first model.",0); return }
+        let big: f32 = if z.small { 17.0 } else { 22.0 }; let A = letter(FACE_COUNT,big,big*1.5); let B = letter(FACE_READ,big,big*1.5); let soft = plain(0xb2b2b5); let tall = A.line+(if z.small { 13.0f32 } else { 18.0 })+5.0
+        auto.look.press(mut v,k,"far",ui.Box { w: .Fixed(w), h: .Fixed(tall) },auto.look.Face { radii: auto.look.round(auto.look.corner.TOOL) },auto.look.does_as(k,REVIEW_THESE,"")) { mut v => v.stack("in",ui.Box.fixed(w,tall)) { mut v =>
+            let done = thousands(all-std.num.min<u64>(all,left)); let x = wide_of(mut v,done,A); auto.look.paint_words(mut v,done,A,auto.look.color.text(),0.0,1.0,w); let of = "/ ${thousands(all)}"; x += std.f32.round(big*0.26); auto.look.paint_words(mut v,of,B,soft,x,1.0,w); x += wide_of(mut v,of,B)+8.0
+            auto.look.paint_words(mut v,"models approved",z.body,soft,x,std.f32.round(1.0+(A.line-z.body.line)*0.5+(big-z.body.size)*0.36),w)
+            auto.look.at(mut v,"track",0.0,A.line+(if z.small { 7.0 } else { 12.0 })) { mut v => auto.look.track(mut v,k,"t",w,(all-std.num.min<u64>(all,left)).to_f32()/all.to_f32()) }
+        } }
+        let T = letter(16,if z.small { 12.0 } else { 13.0 },18.0); let c = plain(0xd4d4d6); let past = automodel.rows(t.pack.raw,"releases")
+        v.row("left",ui.Box { h: .Hug, align: .Center, gap: 9.0, pad: ui.Insets { top: if z.small { 0.0 } else { 5.0 } } }) { mut v =>
+            if left > 0 { auto.look.link(mut v,k,"w","${thousands(left)} to review",T,auto.look.does_as(k,REVIEW_THESE,""),c,T.line+6.0,false) } else { auto.look.words(mut v,"w","Every model is approved",T,c) }
+            if t.pack.remarks.len() > 0 { auto.look.words(mut v,"d","·",T,plain(0xb2b2b5)); auto.look.link(mut v,k,"r",if open == 0 { "Every remark is answered" } else if open == 1 { "1 open remark" } else { "$open open remarks" },T,auto.look.does_as(k,SAID_ROW,"All that was said about this pack"),c,T.line+6.0,false) }
+            else if past.len() > 0 { auto.look.words(mut v,"d","·",T,plain(0xb2b2b5)); auto.look.words(mut v,"r","${automodel.string(past[past.len()-1],"version")} was the last release",T,c) }
+        }
+    }
+}
+
+/// A problem in a few words.
+fn brief_of(p: std.json.Value) -> str { let s = automodel.string(p,"problem"); let n = count(p,"models"); if n > 1 { "$s ($n)" } else { s } }
+
+/// Words that are being said about the pack, or what can be done here.
+fn Auto.page_foot(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, w: f32) {
+    if t.asking is .Some(a) {
+        let box = auto.look.Ask { id: WORDS, text: a.text.clone(), hint: if a.of.len() == 0 { "What should change in the whole pack?" } else { "What should change in these?" }, ways: [], under: if a.of.len() == 0 { "" } else { auto.look.cut(mut v,"About ${about_these(a.of)}",auto.look.type.SMALL,auto.look.size.NOTE-24.0) }, send: SEND, cancel: CANCEL }; let h = auto.look.ask_tall(mut v,box)
+        auto.look.at(mut v,"ask at",std.f32.floor((w-auto.look.size.NOTE)*0.5),k.h-auto.look.size.BAR-h-24.0) { mut v => auto.look.ask(mut v,k,"ask",box) }; return
+    }
+    auto.look.dock(mut v,k,"") { mut v =>
+        if t.hangs() && t.album.wall.all_chosen().len() > 0 { auto.look.answer(mut v,k,"open",auto.look.icon.REVIEW,"Open",.Plain,auto.look.does_as(k,OPEN,"Open")); auto.look.few(mut v,k,"few",[auto.look.Few { name: "Remove", does: auto.look.does(k,THROW) }]); return }
+        if t.page.part == .Release { t.release_dock(k,mut v); return }
+        if t.on_refs() { auto.look.answer(mut v,k,"add",auto.look.icon.ADD,"Add a reference",.Plain,auto.look.does(k,ADD_SHEETS)) }
+    }
+}
+
+// ---- what a press does
+fn Auto.overview_nth(mut t: Auto, mut k: auto.look.Look, id: u32, n: u64) -> bool {
+    match id {
+        SWATCH => t.tint_open(mut k,n)
+        REF_SHOWN => if n < t.album.all.len() { t.turn_to_part(mut k,.All,""); t.enlarge(mut k,n) }
+        _ => return false
+    }
+    true
+}
+/// The right button on a colour or a picture.
+fn Auto.right_touch(mut t: Auto, mut k: auto.look.Look, id: u32, touch: auto.look.Touch) -> bool {
+    if id >= SWATCH_AT && id < SWATCH_AT+40 { t.page.near_color = (id-SWATCH_AT).to_u64(); k.open_at(M_SWATCH,touch.left+touch.x,touch.top+touch.y); return true }
+    if id >= PHOTO_AT && id < 1000 { t.page.near = .Some((id-PHOTO_AT).to_u64()); k.open_at(M_STILLS,touch.left+touch.x,touch.top+touch.y); return true }
+    false
+}
+
+// ---- the first words of the style
+/// The first two sentences of a style, from byte to byte. Titles don't count, and neither does a number that something was filed under.
+fn openings(s: str) -> (u64,u64,u64,u64) { let first = sentence(s,0); while is_filing(s[first.0..first.1]) { first = sentence(s,first.1) }; let (a,b) = first; if a == b { return (a,b,b,b) }; let (c,d) = sentence(s,b); (a,b,c,d) }
+fn said_in(s: str, a: u64, b: u64) -> str { let q = s[a..b].clone(); q.replace("\n"," ").replace("**","").replace("  "," ").trim().clone() }
+/// A word and its number, such as "Ticket 4141.": where the words came from, not how anything looks.
+fn is_filing(words: str) -> bool {
+    let l: Vec<str> = []; for w in words.replace("\n"," ").replace("*","").split(" ") { if w != "" { l.push(w.clone()) } }; if l.len() != 2 { return false }
+    let n = l[1].replace("#","").replace(".","").replace(":","").clone(); if n.len() < 2 { return false }; for i in 0..n.len() { if n.byte(i) < 48 || n.byte(i) > 57 { return false } }; true
+}
+fn is_title(line: str) -> bool { let s = line.trim(); if s.starts_with("#") { return true }; let some = false; for i in 0..s.len() { let c = s.byte(i); if c >= 97 && c <= 122 { if c == 118 && some && i+1 < s.len() && s.byte(i+1) >= 48 && s.byte(i+1) <= 57 { continue }; return false }; if c >= 65 && c <= 90 { some = true } }; some }
+fn sentence(s: str, from: u64) -> (u64,u64) {
+    let i = from; let n = s.len()
+    loop {
+        while i < n && (s.byte(i) == 32 || s.byte(i) == 10 || s.byte(i) == 13 || s.byte(i) == 9) { i += 1 }; if i >= n { return (n,n) }
+        let j = i; while j < n && s.byte(j) != 10 { j += 1 }; let first = i == 0 || s.byte(i-1) == 10 || s[0..i].trim_end().len() == 0
+        if first && is_title(s[i..j]) { i = j; continue }
+        if first && j > i+2 && (s.byte(i) == 45 || s.byte(i) == 42) && s.byte(i+1) == 32 { i += 2; continue }
+        break
+    }
+    let j = i
+    while j < n {
+        let c = s.byte(j)
+        if c == 46 || c == 33 || c == 63 {
+            while j < n && (s.byte(j) == 46 || s.byte(j) == 33 || s.byte(j) == 63 || s.byte(j) == 34 || s.byte(j) == 41) { j += 1 }; if j >= n || s.byte(j) == 10 || s.byte(j) == 13 { return (i,j) }
+            if s.byte(j) == 32 { let q = j; while q < n && s.byte(q) == 32 { q += 1 }; if q >= n || !(s.byte(q) >= 97 && s.byte(q) <= 122) { return (i,j) } }; continue
+        }
+        // a line that ends without a full stop goes on, unless a gap, a title or a point of a list comes
+        if c == 10 { let q = j+1; let e = q; while e < n && s.byte(e) != 10 { e += 1 }; let next = s[q..e].trim(); if next == "" || is_title(next) || next.starts_with("- ") || next.starts_with("* ") { return (i,j) } }
+        j += 1
+    }
+    (i,n)
+}
+/// The style with other words from `a` to `b`.
+fn restyled(s: str, a: u64, b: u64, words: str) -> str {
+    let w = words.trim().clone(); let rest = s[b..s.len()]; if w == "" { return "${s[0..a]}${rest.trim_start()}" }
+    if rest.starts_with(" ") && !(w.ends_with(".") || w.ends_with("!") || w.ends_with("?")) { w = "$w." }
+    let before = s[0..a]; if a == s.len() && a > 0 && !before.ends_with("\n") { return "$before $w" }; "$before$w$rest"
+}

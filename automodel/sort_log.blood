@@ -1,0 +1,211 @@
+namespace automodel
+
+// The last durable write before publication is the decision to commit. All
+// replacements, including the undo log, already have space on disk by then.
+fn finish_sort(root: str) needs { std.sys.Fs } fails { Problem } {
+    let dir="$root/work/sorting"
+    let path="$dir/commit.json"
+    if !present(path)? { return }
+    let pending=read_json(path)?
+    let gone=string(pending,"delete")
+    if gone!="" {
+        if !id36(gone) { fail damaged(path) }
+        if present("$root/packs/$gone")? { publish("$root/packs/$gone","$root/packs/.gone-$gone")? }
+    }
+    for item in rows(pending,"packs") {
+        let id=item.as_str() ?? fail damaged(path)
+        if !id36(id) { fail damaged(path) }
+        if present("$dir/$id")? { publish("$dir/$id","$root/packs/$id/pack.json")? }
+    }
+    if present("$dir/coming")? {
+        // The commit record makes this restartable. Only a new import
+        // supersedes the previous report, never a sort during that import.
+        if !present("$root/coming.json")? && present("$root/converted.json")? {
+            std.sys.Fs.remove("$root/converted.json") ?? fail failed("Cannot retire the previous import report")
+        }
+        publish("$dir/coming","$root/coming.json")?
+    }
+    if present("$dir/history")? { publish("$dir/history","$root/work/sorts.json")? }
+    std.sys.Fs.remove(path) ?? fail damaged(path)
+}
+
+fn sort_history(root: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let path="$root/work/sorts.json"
+    if present(path)? { read_json(path)? } else { list() }
+}
+
+fn prepare_sort(root: str,dir: str,step: std.json.Value) needs { std.sys.Fs } fails { Problem } {
+    let id=string(step,"id")
+    if !id36(id) { fail damaged("pack ID in sort") }
+    let p=read_json("$root/packs/$id/pack.json")?
+    if project(p,"project olderOf")!=field(step,"was") { fail Problem { code:"conflict",message:"Pack changed during sort" } }
+    drop_key(mut p,"project")
+    drop_key(mut p,"olderOf")
+    merge(mut p,field(step,"now"))
+    save_json("$dir/$id",p)?
+}
+
+fn sort_file(name: str) -> bool {
+    let parts=name.split(".blood-tmp-")
+    let key=if parts.len()==2 && name.starts_with(".") { parts[0][1..].clone() } else { name.clone() }
+    id36(key) || key=="coming" || key=="history" || key=="commit.json"
+}
+
+fn write_sort(root: str,steps: std.json.Value,history: std.json.Value,gone: str="",plan: std.json.Value=.Null) needs { Host } fails { Problem } {
+    finish_sort(root)?
+    let dir="$root/work/sorting"
+    for e in entries(dir)? {
+        if e.kind==.File && e.name!="commit.json" && sort_file(e.name) {
+            std.sys.Fs.remove("$dir/${e.name}") ?? fail damaged(dir)
+        } else { fail damaged(dir) }
+    }
+    directory(dir)?
+    let pending=object()
+    let packs=list()
+    let active=if !plan.is_null() { plan.clone() } else { import_plan(root)? }
+    let real=list()
+    if !active.is_null() {
+        let changes=Map.new<str,std.json.Value>()
+        let waiting=Set.new<str>()
+        let revised=list()
+        for step in in_list(steps) { changes.insert(string(step,"id"),step.clone()) }
+        for row in rows(active,"packs") {
+            let id=string(row,"id")
+            let _=waiting.insert(id.clone())
+            let entry=row.clone()
+            if changes.lookup(id) is .Some(step) {
+                if project(row,"project olderOf")!=field(step,"was") { fail Problem { code:"conflict",message:"Pack changed during sort" } }
+                drop_key(mut entry,"project")
+                drop_key(mut entry,"olderOf")
+                merge(mut entry,field(step,"now"))
+            }
+            append(mut revised,move entry)
+        }
+        put(mut active,"packs",move revised)
+        save_json("$dir/coming",active)?
+        for step in in_list(steps) {
+            if !waiting.contains(string(step,"id")) { append(mut real,step.clone()) }
+        }
+    } else { real=steps.clone() }
+    let many=in_list(real)
+    if many.len()<12 {
+        for step in many { prepare_sort(root,dir,step)? }
+    } else {
+        let writes=std.tasks.par_map_dynamic(many,8) { step => try prepare_sort(root,dir,step) }
+        for write in move writes { let _=write? }
+    }
+    for step in many { append(mut packs,field(step,"id")) }
+    put(mut pending,"packs",move packs)
+    maybe(mut pending,"delete",text(gone))
+    if !history.is_null() { save_json("$dir/history",history)? }
+    save_json("$dir/commit.json",pending)?
+    finish_sort(root)?
+}
+
+fn sort_step(mut steps: std.json.Value,item: std.json.Value,place: std.json.Value) {
+    let was=project(item,"project olderOf")
+    if was==place { return }
+    let step=project(item,"id")
+    put(mut step,"was",move was)
+    put(mut step,"now",place.clone())
+    append(mut steps,move step)
+}
+
+fn save_sort(root: str,steps: std.json.Value,by: str,mut result: std.json.Value,plan: std.json.Value=.Null) needs { Host } fails { Problem } {
+    if steps.len()==0 {
+        if !plan.is_null() { write_sort(root,steps,.Null,"",plan)? }
+        return
+    }
+    let record=object()
+    let key=new_id()?
+    put(mut record,"id",text(key))
+    put(mut record,"by",text(by))
+    put(mut record,"at",text(now()))
+    put(mut record,"steps",steps.clone())
+    let log=list()
+    append(mut log,move record)
+    for row in in_list(sort_history(root)?) {
+        if log.len()>=MOST_UNDO { break }
+        append(mut log,row.clone())
+    }
+    put(mut result,"sort",text(key))
+    let start=plan.clone()
+    if !start.is_null() { put(mut start,"report",result.clone()) }
+    write_sort(root,steps,log,"",start)?
+}
+
+fn announce_sort(mut engine: Engine,steps: std.json.Value) {
+    engine.index=.None
+    for step in in_list(steps) { note(mut engine,"pack ${string(step,"id")}") }
+    note(mut engine,"sorts")
+}
+
+// Undo must not turn a later, untouched link into a chain. Discard only
+// moves that would hide a front still in use or point to a missing front.
+fn undo_moves(all: [std.json.Value],record: std.json.Value,again: bool) -> std.json.Value {
+    let proposed=Map.new<str,str>()
+    for item in all { proposed.insert(string(item,"id"),string(item,"olderOf")) }
+    let blocked=Set.new<str>()
+    for step in rows(record,"steps") {
+        let id=string(step,"id")
+        let expected=field(step,if again { "was" } else { "now" })
+        let target=field(step,if again { "now" } else { "was" })
+        let p=find_by(all,"id",id) ?? continue
+        if project(p,"project olderOf")==expected { proposed.insert(id,string(target,"olderOf")) }
+        else { let _=blocked.insert(id) }
+    }
+    loop {
+        let count=blocked.len()
+        for item in all {
+            let id=string(item,"id")
+            let head=proposed.lookup(id) ?? continue
+            if head=="" || (proposed.lookup(head) ?? "missing")=="" { continue }
+            let stop=if head==string(item,"olderOf") { head.clone() } else { id.clone() }
+            if blocked.insert(stop.clone()) && find_by(all,"id",stop) is .Some(old) {
+                proposed.insert(stop,string(old,"olderOf"))
+            }
+        }
+        if count==blocked.len() { break }
+    }
+    let changed=list()
+    for step in rows(record,"steps") {
+        let id=string(step,"id")
+        if proposed.contains(id) && !blocked.contains(id) { append(mut changed,step.clone()) }
+    }
+    changed
+}
+
+fn unsort(mut engine: Engine,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let broken=list()
+    let all=pack_index(mut engine,"",mut broken)?
+    let log=sort_history(engine.library)?
+    let again=yes(input,"again")
+    let key=string(input,"sort")
+    let result=object()
+    let steps=list()
+    let kept=0u64
+    let found=false
+    let updated=list()
+    for row in in_list(log) {
+        let record=row.clone()
+        if !found && (key=="" || key==string(row,"id")) && yes(row,"undone")==again {
+            found=true
+            let changed=undo_moves(all,row,again)
+            kept=rows(row,"steps").len()-changed.len()
+            for step in in_list(changed) {
+                let id=string(step,"id")
+                let p=find_by(all,"id",id) ?? fail damaged("sort history")
+                sort_step(mut steps,p,field(step,if again { "now" } else { "was" }))
+            }
+            put(mut record,"undone",.Bool(!again))
+            put(mut record,"steps",move changed)
+        }
+        append(mut updated,move record)
+    }
+    if !found { fail missing("No such sort to take back or repeat") }
+    write_sort(engine.library,steps,updated)?
+    announce_sort(mut engine,steps)
+    put(mut result,"changed",num(steps.len()))
+    if kept>0 { put(mut result,"kept",num(kept)) }
+    result
+}

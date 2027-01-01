@@ -1,0 +1,135 @@
+namespace automodel
+
+fn vector3(x: f64,y: f64,z: f64) -> std.json.Value {
+    let v = list()
+    append(mut v,real(x))
+    append(mut v,real(y))
+    append(mut v,real(z))
+    v
+}
+
+fn transform(mut item: std.json.Value,edit: std.json.Value) fails { Problem } {
+    if decimal(edit,"scale",1.0)<=0.0 { fail bad("Scale must be positive") }
+    merge(mut item,project(edit,"position rotation scale"))
+    if has(edit,"position") || has(edit,"rotation") { drop_key(mut item,"attached") }
+    adjust(mut item,edit,"pose","pose")
+    adjust(mut item,edit,"attach","attached")
+    if has(edit,"hidden") {
+        if yes(edit,"hidden") { put(mut item,"hidden",.Bool(true)) } else { drop_key(mut item,"hidden") }
+    }
+    if edit.get_view("colors").is_some() {
+        let colors = if has(item,"colors") && !field(edit,"colors").is_null() { field(item,"colors") } else { object() }
+        if field(edit,"colors") is .Object { keys,values } {
+            for i in 0..keys.len() {
+                let c = values.get(i)
+                if c.is_null() { drop_key(mut colors,keys.get(i)); continue }
+                if c.is_str() {
+                    let paint = object()
+                    put(mut paint,"color",c.clone())
+                    put(mut colors,keys.get(i),move paint)
+                } else { put(mut colors,keys.get(i),c.clone()) }
+            }
+        }
+        drop_key(mut item,"colors")
+        maybe(mut item,"colors",move colors)
+    }
+}
+
+fn add_object(p: std.json.Value,mut objects: Vec<std.json.Value>,mut added: Set<str>,edit: std.json.Value) needs { Host } fails { Problem } {
+    if added.len()>=1000 { fail bad("Add at most 1000 objects per call.") }
+    let models = rows(p,"models")
+    let at = resolve(models,string(edit,"model"),"model")?
+    let o = parsed(r#"{"position":[0,0,0],"rotation":[0,0,0],"scale":1}"#)?
+    let id = new_id()?
+    put(mut o,"id",text(id))
+    put(mut o,"model",field(models[at],"id"))
+    maybe(mut o,"part",field(edit,"part"))
+    transform(mut o,edit)?
+    let _ = added.insert(id)
+    objects.push(move o)
+}
+
+fn arrange_group(mut groups: Vec<std.json.Value>,mut objects: Vec<std.json.Value>,edit: std.json.Value) needs { Host } fails { Problem } {
+    let at = if has(edit,"group") { resolve(groups,string(edit,"group"),"group")? } else { groups.len() }
+    if at==groups.len() {
+        let group = object()
+        put(mut group,"id",text(new_id()?))
+        put(mut group,"name",text(required_string(edit,"name")?))
+        groups.push(move group)
+    }
+    let id = string(groups[at],"id")
+    if has(edit,"name") { put(mut groups[at],"name",field(edit,"name")) }
+    for q in rows(edit,"objects") {
+        let i = resolve(objects,q.as_str() ?? "","object")?
+        put(mut objects[i],"group",text(id))
+    }
+    for i in 0..objects.len() {
+        if string(objects[i],"group")!=id { continue }
+        if yes(edit,"ungroup") { drop_key(mut objects[i],"group"); continue }
+        for key in ["move","rotate"] {
+            if !has(edit,key) { continue }
+            let field_name = if key=="move" { "position" } else { "rotation" }
+            let v = list()
+            for j in 0..3 { append(mut v,real(number_at(objects[i],field_name,j)+number_at(edit,key,j))) }
+            put(mut objects[i],field_name,move v)
+        }
+        if has(edit,"scale") {
+            let scale = decimal(objects[i],"scale")*decimal(edit,"scale")
+            put(mut objects[i],"scale",real(scale))
+        }
+        if has(edit,"hidden") { transform(mut objects[i],project(edit,"hidden"))? }
+    }
+    if yes(edit,"ungroup") { let _ = groups.try_remove(at) }
+}
+
+fn arrange(folder: str,mut p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    if rows(p,"scenes").is_empty() && !has(input,"scene") {
+        let _ = manage_scene(mut p,parsed(r#"{"name":"Scene"}"#)?,true)?
+    }
+    let index = scene_index(p,input)?
+    let s = rows(p,"scenes")[index].clone()
+    let objects = Vec.new<std.json.Value>()
+    let groups = Vec.new<std.json.Value>()
+    if !yes(input,"clear") {
+        for o in rows(s,"objects") { objects.push(o.clone()) }
+        for g in rows(s,"groups") { groups.push(g.clone()) }
+    }
+    let added = Set.new<str>()
+    for edit in rows(input,"add") { add_object(p,mut objects,mut added,edit)? }
+    for key in ["change","duplicate"] {
+        for edit in rows(input,key) {
+            let at = resolve(objects,string(edit,"object"),"object")?
+            let o = objects[at].clone()
+            transform(mut o,edit)?
+            if key=="change" { objects[at]=move o }
+            else {
+                let id = new_id()?
+                put(mut o,"id",text(id))
+                let _ = added.insert(id)
+                objects.push(move o)
+            }
+        }
+    }
+    for array in rows(input,"arrays") {
+        scene_array(folder,p,mut objects,mut groups,mut added,array)?
+    }
+    for target in rows(input,"remove") {
+        let at = resolve(objects,target.as_str() ?? "","object")?
+        let _ = objects.try_remove(at)
+    }
+    for edit in rows(input,"groups") { arrange_group(mut groups,mut objects,edit)? }
+    if yes(input,"reseat") { attachments(folder,p,[],mut objects)? } else { attachments(folder,p,rows(s,"objects"),mut objects)? }
+    let created = Vec.new<std.json.Value>()
+    for o in objects { if added.contains(string(o,"id")) { created.push(project(o,"id position rotation scale part hidden colors pose attached")) } }
+    put(mut s,"objects",array_of(move objects))
+    put(mut s,"groups",array_of(move groups))
+    environment_items(p,mut s,input)?
+    let out = scene_entry(s)
+    put(mut out,"created",page(created,0,"scene show"))
+    maybe(mut out,"groups",scene_groups(s))
+    put(mut out,"fit",scene_fit(p,s))
+    if has(input,"look") { put(mut out,"look",field(s,"look")) }
+    light_notes(folder,p,s,mut out)?
+    replace_row(mut p,"scenes",index,move s)
+    out
+}

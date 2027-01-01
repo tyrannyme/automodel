@@ -1,0 +1,35 @@
+namespace automodel
+
+// The window owns the temporary PNG. Copy what the person saw, without
+// redrawing the scene or moving its saved camera.
+fn window_capture(mut engine: Engine,id: str,mut pack: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let scenes=rows(pack,"scenes")
+    let scene=scenes[resolve(scenes,required_string(input,"scene")?,"scene",string(pack,"name"))?]
+    let capture=project(input,"name")
+    put(mut capture,"scene",field(scene,"id"))
+    if has(input,"shot") {
+        let shots=rows(scene,"shots")
+        let shot=shots[resolve(shots,required_string(input,"shot")?,"shot")?]
+        put(mut capture,"shot",field(shot,"id"))
+    }
+    let path=required_string(input,"picture")?
+    let problem="The picture must be a PNG up to 30 MB"
+    let info=std.sys.Fs.lstat(path) ?? fail failed(problem)
+    if info.kind!=.File || info.len>31457280 { fail failed(problem) }
+    let png=read_bytes(path)?
+    if png.len()>31457280 || !std.bytes.starts_with(png,b"\x89PNG\r\n\x1a\n") { fail failed(problem) }
+    let _=image.decode(png,image.Caps {}) ?? fail failed(problem)
+    let key=new_id()?
+    put(mut capture,"id",text(key))
+    put(mut capture,"createdAt",text(now()))
+    let dir="${engine.library}/packs/$id/captures"
+    directory(dir)?
+    save("$dir/$key.png",png)?
+    let end=rows(pack,"captures").len()
+    replace_row(mut pack,"captures",end,capture.clone())
+    put(mut pack,"updatedAt",text(now()))
+    store_pack(mut engine,id,pack)?
+    let out=object()
+    put(mut out,"capture",move capture)
+    out
+}

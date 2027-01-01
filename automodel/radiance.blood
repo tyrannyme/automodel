@@ -1,0 +1,136 @@
+namespace automodel
+
+// Radiance uses a shared exponent per RGB pixel. Decode a row at a time,
+// retaining the original range for the light that reaches a diffuse surface.
+fn radiance_row(bytes: [u8],mut at: u64,mut row: Vec<u8>,w: u64) fails { Problem } {
+    if at+4>bytes.len() { fail damaged("Short HDR row") }
+    if bytes[at]!=2 || bytes[at+1]!=2 || bytes[at+2].to_u64()*256+bytes[at+3].to_u64()!=w {
+        if at+4*w>bytes.len() { fail damaged("Short HDR pixels") }
+        for i in 0..4*w { row[i]=bytes[at+i] }
+        at+=4*w
+        return
+    }
+    at+=4
+    for channel in 0..4 {
+        let x=0u64
+        while x<w {
+            if at>=bytes.len() { fail damaged("Short HDR channel") }
+            let code=bytes[at].to_u64()
+            at+=1
+            let count=if code>128 { code-128 } else { code }
+            let n=if code>128 { 1u64 } else { count }
+            if count==0 || count>w-x || at+n>bytes.len() { fail damaged("Invalid HDR run") }
+            for i in 0..count { row[(x+i)*4+channel]=bytes[at+if code>128 { 0u64 } else { i }] }
+            at+=n
+            x+=count
+        }
+    }
+}
+
+fn sky_luminance(bytes: [u8],i: u64,scale: f32) -> f32 {
+    (0.2126*bytes[i].to_f32()+0.7152*bytes[i+1].to_f32()+0.0722*bytes[i+2].to_f32())*scale
+}
+
+// Match the light falling on a horizontal surface under the studio sun
+// and ambient fill. Use the whole sphere for a very dark upper hemisphere.
+fn sky_gain(up: f64,sphere: f64) -> f32 {
+    let measured=std.num.max(up,sphere/16.0)
+    if measured<=0.0 { return 1.0 }
+    let target=1.3+18.0/133.0f64.sqrt()
+    std.num.min(10000.0,target/measured).to_f32()
+}
+
+struct Radiance {
+    w: u64, h: u64, pixels: Vec<u8>, power: [f32;256], azimuth: Vec<auto.stage.V3>
+    gain: f32, peak: auto.stage.V3, threshold: f32
+}
+
+fn decode_sky(bytes: [u8],turn: f32) -> Radiance fails { Problem } {
+    let dimensions=sky_dimensions(bytes,"hdr")?
+    let w=index_of(dimensions,"width")
+    let h=index_of(dimensions,"height")
+    if w>8192 || h>8192 || w*h>33554432 { fail damaged("Invalid HDR size") }
+    let at=0u64
+    for i in 0..std.num.min(bytes.len(),65536u64) {
+        if bytes[i]!=10 { continue }
+        let line=std.bytes.to_str(bytes[at..i]) ?? fail damaged("Invalid HDR header")
+        at=i+1
+        if line.starts_with("-Y ") { break }
+    }
+    let row=std.bytes.Bytes.zeroed(4*w).into_vec()
+    let pixels=std.bytes.Bytes.zeroed(4*w*h).into_vec()
+    let azimuth=Vec.new<auto.stage.V3>()
+    let power:[f32;256]=[0.0;256]
+    for i in 1..256 { power[i]=std.f32.pow(2.0,i.to_f32()-136.0) }
+    for x in 0..w {
+        let (s,c)=std.f32.sin_cos(((x.to_f32()+0.5)/w.to_f32()-0.5-turn)*2.0*std.f32.PI)
+        azimuth.push(auto.stage.v3(c,0.0,s))
+    }
+    let stride=std.num.max(1u64,w*h/65536)
+    let sample=Vec.new<f32>()
+    let peak=auto.stage.V3 {}
+    let brightest=0.0f32
+    let up=0.0f64
+    let sphere=0.0f64
+    // Work in RGBE until the map is exposed. Rows start at the north pole.
+    for y in 0..h {
+        radiance_row(bytes,mut at,mut row,w)?
+        let (s,c)=std.f32.sin_cos((y.to_f32()+0.5)/h.to_f32()*std.f32.PI)
+        let energy=0.0f64
+        for x in 0..w {
+            let j=4*(y*w+x)
+            for k in 0..4 { pixels[j+k]=row[4*x+k] }
+            let level=sky_luminance(pixels,j,power[pixels[j+3].to_u64()])
+            energy+=level.to_f64()
+            if ((h-1-y)*w+x)%stride==0 { sample.push(level) }
+            if c>0.0 && level>brightest {
+                brightest=level
+                peak=auto.stage.v3(s*azimuth[x].x,c,s*azimuth[x].z)
+            }
+        }
+        energy*=s.to_f64()*2.0*std.f64.PI*std.f64.PI/(w*h).to_f64()
+        sphere+=energy
+        if c>0.0 { up+=energy*c.to_f64() }
+    }
+    sample.sort_by { a,b => if a<b { .Less } else if a>b { .Greater } else { .Equal } }
+    let threshold=std.f32.max(0.000001,sample[sample.len()/2]*24.0)
+    Radiance { w,h,pixels:move pixels,power,azimuth:move azimuth,gain:sky_gain(up,sphere),
+        peak:if brightest>threshold { peak } else { auto.stage.V3 {} },threshold }
+}
+
+fn sky_texture(bytes: [u8],gain: f32) -> auto.stage.Around needs { auto.stage.Card } fails { Problem } {
+    let sky=decode_sky(bytes,0.0)?
+    let w=sky.w
+    let h=sky.h
+    let rgb=Vec.with_capacity<f32>(3*w*h)
+    let cone=std.f32.cos(12.0*std.f32.PI/180.0)
+    for y in 0..h {
+        let (s,c)=std.f32.sin_cos((y.to_f32()+0.5)/h.to_f32()*std.f32.PI)
+        for x in 0..w {
+            let j=4*(y*w+x)
+            let d=auto.stage.v3(s*sky.azimuth[x].x,c,s*sky.azimuth[x].z)
+            let scale=sky.power[sky.pixels[j+3].to_u64()]
+            // The map's brightest source need not coincide with the
+            // authored sun. Leave its direct light to the shadow pass.
+            if c>0.0 && d.dot(sky.peak)>=cone {
+                let level=sky_luminance(sky.pixels,j,scale)
+                if level>sky.threshold { scale*=sky.threshold/level }
+            }
+            for k in 0..3 { rgb.push(std.f32.min(65000.0,sky.pixels[j+k].to_f32()*scale*gain)) }
+        }
+    }
+    auto.stage.around(rgb,w.to_u32(),h.to_u32()) ?? fail no_renderer()
+}
+
+fn environment_map(mut data: ViewData,folder: str,p: std.json.Value,settings: std.json.Value) needs { Host } fails { Problem } {
+    let id=string(settings,"id")
+    let sky=find_by(rows(p,"skies"),"id",id) ?? return
+    if string(sky,"type")!="hdr" { return }
+    let path="$folder/skies/$id.hdr"
+    if !present(path)? { return }
+    data.around=sky_texture(read_bytes(path)?,decimal(sky,"scale",1.0).to_f32())?
+    data.around.strength=decimal(settings,"intensity",1.0).to_f32()
+    data.around.turn=decimal(settings,"rotation").to_f32()
+    data.around.blur=decimal(settings,"blur").to_f32()
+    data.backdrop=yes(settings,"visible",true)
+}

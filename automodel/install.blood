@@ -1,0 +1,91 @@
+namespace automodel
+
+fn parent_dir(path: str) -> str {
+    std.path.parent_in(std.path.host_flavor(),path) ?? "."
+}
+
+// The window and the command compare the same file, even in separate mounts.
+fn command_file() -> str needs { std.sys.Process } {
+    let me=std.sys.Process.self_path() ?? COMMAND
+    let folder=parent_dir(me)
+    let name=std.path.file_name_in(std.path.host_flavor(),me) ?? ""
+    match name {
+        "window" => "$folder/out/automodel"
+        "window.exe" => "$folder/out/automodel.exe"
+        "automodel-window" => "$folder/automodel"
+        "automodel-window.exe" => "$folder/automodel.exe"
+        _ => me
+    }
+}
+
+fn install_root() -> str needs { std.sys.Process } {
+    let root=parent_dir(parent_dir(command_file()))
+    if std.os.macos() && root.ends_with(".app/Contents/MacOS") { return "${parent_dir(root)}/Resources" }
+    root
+}
+
+// In a signed app, only code lives in MacOS. Its data and version live in Resources.
+fn code_root(home: str) -> str {
+    if std.os.macos() && home.ends_with(".app/Contents/Resources") { return "${parent_dir(home)}/MacOS" }
+    home.clone()
+}
+
+fn package_version(home: str) -> str needs { std.sys.Fs } {
+    string(read_json("$home/channel.json") ?? .Null,"version",VERSION)
+}
+
+fn appimage() -> str needs { std.sys.Process,std.sys.Env } {
+    if std.os.windows() { return "" }
+    let mount=env("APPDIR")
+    let image=env("APPIMAGE")
+    if !mount.starts_with("/") || !image.starts_with("/") { return "" }
+    let root=std.path.normalize_in(std.path.host_flavor(),mount)
+    if root!="/" && command_file().starts_with("$root/") { image } else { "" }
+}
+
+// self_path follows links. Keep the spelling an MCP client can reuse after
+// an update, but never pick another installation just because it is in PATH.
+fn setup_program(program: str) -> str needs { std.sys.Fs,std.sys.Env,std.sys.Process } {
+    if std.os.windows() { return launcher(program) }
+    let image=appimage()
+    if image!="" { return image }
+    for folder in env("PATH").split(":") {
+        if !folder.starts_with("/") { continue }
+        let candidate=std.path.join_in(std.path.host_flavor(),folder,COMMAND)
+        if candidate!=program && (std.path.resolve(candidate) ?? "")==program { return candidate }
+    }
+    program.clone()
+}
+
+// A Windows update changes current and leaves the launcher in place.
+// A portable folder has neither a current file nor a versioned parent.
+fn launcher(program: str) -> str needs { std.sys.Fs } {
+    if !std.os.windows() { return program.clone() }
+    let folder=parent_dir(program)
+    let home=parent_dir(folder)
+    let root=parent_dir(home)
+    let flavor=std.path.host_flavor()
+    let version=std.path.file_name_in(flavor,home) ?? ""
+    if (std.path.file_name_in(flavor,folder) ?? "")=="out" && version.starts_with("v") && (present("$root/current") ?? false) {
+        let exe=std.path.join_in(flavor,root,"automodel.exe")
+        if present(exe) ?? false { return exe }
+    }
+    program.clone()
+}
+
+fn build_time(program: str) -> u64 needs { std.sys.Fs } {
+    let stat=std.sys.Fs.lstat(program) ?? return 0
+    std.num.max(stat.modified.ns,0).to_u64()
+}
+
+fn older_release(remote: str,local: str) -> bool {
+    let a=remote.split(".")
+    let b=local.split(".")
+    if a.len()!=3 || b.len()!=3 { return false }
+    for i in 0..3 {
+        let old=std.num.parse_u64(a[i]) ?? return false
+        let current=std.num.parse_u64(b[i]) ?? return false
+        if old!=current { return old<current }
+    }
+    false
+}

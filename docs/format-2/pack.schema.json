@@ -48,9 +48,32 @@
       "const": true,
       "description": "Listed first."
     },
+    "project": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "description": "The ID of its project in the person's list, or none when somebody chose No project."
+    },
+    "olderOf": {
+      "$ref": "#/definitions/id",
+      "description": "The pack in front, which this one is an older copy of."
+    },
     "cover": {
       "$ref": "#/definitions/id",
       "description": "The capture that stands for the pack; the last one when absent."
+    },
+    "leadReference": {
+      "$ref": "#/definitions/id",
+      "description": "The reference that shows best how the pack should look."
+    },
+    "leadModels": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/id"
+      },
+      "minItems": 1,
+      "maxItems": 8,
+      "uniqueItems": true,
+      "description": "The models that show best how the pack should look, in this order."
     },
     "style": {
       "type": "string",
@@ -349,9 +372,20 @@
         "name",
         "note",
         "type",
-        "pages",
         "createdAt"
       ],
+      "if": {
+        "properties": {
+          "type": {
+            "const": "md"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "pages"
+        ]
+      },
       "properties": {
         "id": {
           "$ref": "#/definitions/id"
@@ -375,7 +409,7 @@
         "pages": {
           "type": "integer",
           "minimum": 1,
-          "description": "The entries of text.json."
+          "description": "The entries of text.json. A PDF without it is kept as a file alone."
         },
         "createdAt": {
           "$ref": "#/definitions/time"
@@ -657,7 +691,7 @@
     },
     "acceptance": {
       "type": "object",
-      "description": "What the builder said the model must meet. Its axes are Z up and the front at -Y, unlike everything else.",
+      "description": "What the builder said the model must meet.",
       "properties": {
         "maxMaterials": {
           "type": "integer",
@@ -676,12 +710,12 @@
             "depth": {
               "type": "number",
               "exclusiveMinimum": 0,
-              "description": "Y, metres."
+              "description": "Z, metres."
             },
             "height": {
               "type": "number",
               "exclusiveMinimum": 0,
-              "description": "Z, metres."
+              "description": "Y, metres."
             },
             "tolerance": {
               "type": "number",
@@ -760,10 +794,10 @@
             "xMax": {
               "$ref": "#/definitions/part"
             },
-            "yMin": {
+            "zMin": {
               "$ref": "#/definitions/part"
             },
-            "yMax": {
+            "zMax": {
               "$ref": "#/definitions/part"
             }
           },
@@ -2185,7 +2219,7 @@
               }
             }
           },
-          "minItems": 2,
+          "minItems": 1,
           "maxItems": 32
         },
         "copiedFrom": {

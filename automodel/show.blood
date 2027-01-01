@@ -1,0 +1,112 @@
+namespace automodel
+
+fn budget(p: std.json.Value, model: std.json.Value) -> std.json.Value {
+    let b = object()
+    let source = if has(model,"triangleBudget") { "model" } else if has(p,"triangleBudget") { "pack" } else { "default" }
+    put(mut b,"triangles",num(field(model,"triangleBudget").as_u64() ?? (field(p,"triangleBudget").as_u64() ?? 25000)))
+    put(mut b,"source",text(source))
+    b
+}
+
+fn model_row(m: std.json.Value) -> std.json.Value {
+    let item = project(m,"id name folder role")
+    put(mut item,"status",text(status_of(m)))
+    item
+}
+
+fn name_match(item: std.json.Value, query: str) -> bool {
+    if query == "" || std.text.lower(string(item,"name")).contains(query) || std.text.lower(string(item,"folder")).contains(query) { return true }
+    for tag in rows(item,"tags") { if std.text.lower(tag.as_str() ?? "").contains(query) { return true } }
+    false
+}
+
+fn model_list(id: str,p: std.json.Value,input: std.json.Value) -> std.json.Value {
+    let matches = Vec.new<std.json.Value>()
+    let query = std.text.lower(string(input,"query"))
+    let folder = string(input,"folder")
+    let status = string(input,"status")
+    for m in rows(p,"models") {
+        if folder != "" && string(m,"folder") != folder && !string(m,"folder").starts_with("$folder/") { continue }
+        if status != "" && status_of(m) != status { continue }
+        if name_match(m,query) { matches.push(model_row(m)) }
+    }
+    let args = "model list --pack $id"
+    for key in ["query","status","folder"] { if has(input,key) { args.push(" --$key ${quoted(string(input,key))}") } }
+    page(matches,offset(input),args)
+}
+
+fn named(p: std.json.Value,key: str,id: str) -> std.json.Value {
+    if find_by(rows(p,key),"id",id) is .Some(item) { return project(item,"id name") }
+    object()
+}
+
+fn version_ref(m: std.json.Value,id: str) -> std.json.Value {
+    let versions = rows(m,"versions")
+    for i in 0..versions.len() {
+        if string(versions[i],"id") == id {
+            let ref = project(versions[i],"id")
+            put(mut ref,"number",num(i+1))
+            return ref
+        }
+    }
+    object()
+}
+
+fn model_show(folder: str,p: std.json.Value,m: std.json.Value,input: std.json.Value,single: bool) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let item = model_row(m)
+    merge(mut item,project(m,"brief tags collision provenance acceptance"))
+    let id = string(m,"id")
+    let current = string(m,"current")
+    put(mut item,"triangleBudget",budget(p,m))
+    let refs = list()
+    for r in rows(p,"references") { if string(r,"model") == id { append(mut refs,project(r,"id name")) } }
+    put(mut item,"references",move refs)
+    put(mut item,"versions",num(rows(m,"versions").len()))
+    let reviews = list()
+    for r in rows(m,"reviews") {
+        let review = project(r,"mode verdict defects reviewer at")
+        put(mut review,"version",version_ref(m,string(r,"version")))
+        append(mut reviews,move review)
+    }
+    put(mut item,"reviews",move reviews)
+    if current != "" {
+        put(mut item,"current",version_ref(m,current))
+        let base = "$folder/models/$id"
+        if single {
+            let bytes = read_bytes("$base/$current.glb")?
+            if (try geometry(bytes)) is .Ok(g) { put(mut item,"geometry",reported_geometry(g)?) }
+            let version = current.clone()
+            let script = object()
+            let parents = Vec.new<std.json.Value>()
+            while find_by(rows(m,"versions"),"id",version) is .Some(v) {
+                if !has(v,"script") { break }
+                let source = field(v,"script")
+                let code = std.sys.Fs.read_text("$base/$version.${string(source,"type")}") ?? ""
+                let entry = object()
+                put(mut entry,"version",version_ref(m,version))
+                put(mut entry,"code",text(code))
+                if current == version { script = move entry; merge(mut script,project(source,"type base")) }
+                else { parents.push(move entry) }
+                if string(source,"base") != "parent" { break }
+                version = string(v,"parent")
+            }
+            let over = list()
+            while !parents.is_empty() { append(mut over,parents.pop() ?? .Null) }
+            maybe(mut script,"over",move over)
+            maybe(mut item,"script",move script)
+        }
+    }
+    if yes(input,"history") {
+        let history = Vec.new<std.json.Value>()
+        for v in rows(m,"versions") {
+            let entry = project(v,"id note source createdAt ready")
+            put(mut entry,"number",num(history.len()+1))
+            if has(v,"parent") { put(mut entry,"parent",field(version_ref(m,string(v,"parent")),"number")) }
+            history.push(move entry)
+        }
+        let pack = std.path.file_name_in(std.path.host_flavor(),folder) ?? ""
+        for i in 0..(history.len()/2) { history.swap(i,history.len()-i-1) }
+        put(mut item,"history",page(history,offset(input),"model show $id --pack $pack --history"))
+    }
+    item
+}

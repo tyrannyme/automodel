@@ -1,0 +1,205 @@
+namespace automodel
+
+fn part_matches(name: str,pattern: str) -> bool {
+    let query=std.text.lower(pattern)
+    let node=std.text.lower(name)
+    if query.ends_with("*") { return node.starts_with(query[0..query.len()-1]) }
+    if node==query { return true }
+    if node.len()<4 || node.byte(node.len()-4)!=46 { return false }
+    let dot=node.len()-4
+    node.len()==dot+4 && node[0..dot]==query && (std.num.parse_u64(node[dot+1..].clone()) ?? 1000)<1000
+}
+
+fn part_in(items: [std.json.Value],name: str) -> bool {
+    for pattern in items { if part_matches(name,pattern.as_str() ?? "") { return true } }
+    false
+}
+
+fn related(facts: std.json.Value,name: str,pattern: str,crossing: bool) -> bool {
+    for pair in rows(facts,"pairs") {
+        let names=rows(pair,"parts")
+        if names.len()!=2 { continue }
+        for i in 0..2 {
+            if names[i].as_str() != .Some(name.clone()) || !part_matches(names[1-i].as_str() ?? "",pattern) { continue }
+            if yes(pair,"crossing") || (!crossing && decimal(pair,"distance")<decimal(facts,"touch")) { return true }
+        }
+    }
+    false
+}
+
+fn part_rules(mut errors: std.json.Value,a: std.json.Value,facts: std.json.Value,doc: std.json.Value) {
+    for pattern in rows(a,"requiredParts") {
+        let name=pattern.as_str() ?? ""
+        let found=false
+        for n in rows(doc,"nodes") { if part_matches(string(n,"name"),name) { found=true; break } }
+        if !found { append(mut errors,text("Missing part $name")) }
+    }
+    for key in ["mustTouch","mustNotIntersect"] {
+        for pair in rows(a,key) {
+            if pair is .List { items } && items.len()==2 {
+                let first=items.get(0).as_str() ?? ""
+                let second=items.get(1).as_str() ?? ""
+                let left=false
+                let right=false
+                for obj in rows(facts,"objects") {
+                    let name=string(obj,"name")
+                    if part_matches(name,second) { right=true }
+                    if !part_matches(name,first) { continue }
+                    left=true
+                    let intersects=key=="mustNotIntersect"
+                    if related(facts,name,second,intersects)==intersects {
+                        append(mut errors,text(if intersects { "$name intersects $second" } else { "$name does not touch $second" }))
+                    }
+                }
+                if key=="mustTouch" && (!left || !right) { append(mut errors,text("Missing parts for contact between $first and $second")) }
+            }
+        }
+    }
+}
+
+fn dimension_rules(mut errors: std.json.Value,mut notes: std.json.Value,a: std.json.Value,facts: std.json.Value) {
+    let bounds=field(facts,"bounds")
+    let size=field(a,"size")
+    let pivot=field(a,"pivot")
+    let grid=field(a,"grid")
+    let labels=["width","height","depth"]
+    let axes=["x","y","z"]
+    for i in 0..3 {
+        let axis=axes[i]
+        let low=number_at(bounds,"min",i)
+        let high=number_at(bounds,"max",i)
+        let extent=high-low
+        let expected=decimal(size,labels[i])
+        if expected>0.0 && std.f64.abs(extent-expected)>expected*decimal(size,"tolerance",0.1) {
+            append(mut errors,text("${labels[i]} is ${metres(extent)} m, expected ${metres(expected)} m"))
+        }
+        let unit=decimal(grid,axis)
+        if unit>0.0 && (extent<unit-0.002 || std.f64.abs(extent-(extent/unit).round()*unit)>0.002) {
+            append(mut errors,text("The $axis extent of ${metres(extent)} m does not fit ${metres(unit)} m cells"))
+        }
+        let point=match string(pivot,axis,if i==1 { "min" } else { "center" }) {
+            "min"=>low,"max"=>high,"center"=>(low+high)/2.0,_=>0.0
+        }
+        if !pivot.is_null() && std.f64.abs(point)>0.01 { append(mut errors,text("The pivot is ${metres(point)} m off along $axis")) }
+        if pivot.is_null() && std.f64.abs(point)>(if i==1 { decimal(facts,"touch") } else { 0.01 }) { append(mut notes,text("The base centre is ${metres(point)} m off along $axis")) }
+    }
+    if has(a,"voxelSize") {
+        let cells=field(facts,"grid")
+        let step=decimal(a,"voxelSize")
+        let ok=index_of(cells,"faces")==index_of(cells,"aligned")
+        for offsets in rows(cells,"offsets") {
+            if offsets is .List { items } {
+                for n in items.view_of() {
+                    let offset=n.as_f64() ?? 0.0
+                    if std.f64.abs(offset-(offset/step).round()*step)>0.00001 { ok=false }
+                }
+            }
+        }
+        if !ok { append(mut errors,text("Faces or vertices are off the ${metres(step)} m voxel grid")) }
+    }
+}
+
+fn measured_findings(mut errors: std.json.Value,mut notes: std.json.Value,facts: std.json.Value,a: std.json.Value) {
+    for group in rows(facts,"floating") {
+        let allowed=true
+        for part in rows(group,"parts") { if !part_in(rows(a,"separateParts"),part.as_str() ?? "") { allowed=false } }
+        if !allowed { append(mut errors,text("${field(group,"parts")} floating at ${field(group,"at")}")) }
+    }
+    for item in rows(facts,"overlaps") {
+        let where=if rows(item,"places").is_empty() { "" } else { " at ${field(rows(item,"places")[0],"at")}" }
+        let what="Overlapping faces of ${field(item,"parts")}$where"
+        if !yes(item,"sameColor") && decimal(item,"samples")>=3.0 { append(mut errors,text("$what can flicker")) }
+        else { append(mut notes,text(what)) }
+    }
+    for item in rows(facts,"inverted") {
+        let name=string(item,"name")
+        if index_of(item,"inverted")==index_of(item,"faces") && part_in(rows(a,"inwardParts"),name) { continue }
+        let what="Inverted faces of $name at ${field(item,"at")}"
+        if yes(item,"doubleSided") || yes(item,"open") { append(mut notes,text(what)) }
+        else { append(mut errors,text(what)) }
+    }
+    for obj in rows(facts,"objects") {
+        if decimal(obj,"degenerate")>0.0 { append(mut notes,text("Degenerate triangles in ${string(obj,"name")} at ${field(obj,"degenerateAt")}")) }
+    }
+    for item in rows(facts,"nonManifold") { append(mut notes,text("Non-manifold edges of ${string(item,"name")} at ${field(item,"at")}")) }
+}
+
+fn socket_rules(mut errors: std.json.Value,doc: std.json.Value) {
+    let names=Set.new<str>()
+    for node in rows(doc,"nodes") {
+        let name=string(node,"name")
+        if !name.starts_with("socket_") { continue }
+        if !names.insert(name.clone()) || has(node,"mesh") || has(node,"camera") || has(node,"skin") { append(mut errors,text("$name must be a uniquely named empty node")) }
+        let m=local_matrix(node)
+        let a=auto.stage.still()
+        for i in 0..16 { a[i]=m.m[i].to_f32() }
+        let x=auto.stage.v3(a[0],a[1],a[2])
+        let y=auto.stage.v3(a[4],a[5],a[6])
+        let z=auto.stage.v3(a[8],a[9],a[10])
+        if x.cross(y).dot(z)<0.0 { append(mut errors,text("$name is mirrored")) }
+        for v in [x,y,z] { if std.f32.abs(v.len()-1.0)>0.0001 { append(mut errors,text("$name must have scale 1")); break } }
+    }
+}
+
+fn model_checks(p: std.json.Value,m: std.json.Value,g: Geometry,glb: [u8],header: std.json.Value,measured: std.json.Value=.Null) -> std.json.Value needs { Host } fails { Problem } {
+    let result=object()
+    let errors=list()
+    let notes=list()
+    let acceptance=field(m,"acceptance")
+    if g.triangles>index_of(budget(p,m),"triangles") { append(mut errors,text("Triangle budget exceeded")) }
+    if index_of(acceptance,"maxMaterials")<g.materialCount { append(mut errors,text("Too many materials")) }
+    let doc=glb_data(glb)?
+    socket_rules(mut errors,doc)
+    let report=if measured.is_null() { measure_model(glb)? } else { measured.clone() }
+    let facts=y_up(field(report,"facts"))
+    let validator=field(report,"validator")
+    let unavailable=facts.is_null() || validator.is_null()
+    if !facts.is_null() {
+        measured_findings(mut errors,mut notes,facts,acceptance)
+        dimension_rules(mut errors,mut notes,acceptance,facts)
+        part_rules(mut errors,acceptance,facts,doc)
+    }
+    let total=0u64
+    for issue in rows(validator,"issues") {
+        if index_of(issue,"severity")>1 { continue }
+        if index_of(issue,"severity")==1 && string(issue,"message").contains("requires a tangent space") { continue }
+        let message="${string(issue,"pointer")} ${string(issue,"message")}"
+        if index_of(issue,"severity")==0 { total+=1; if total<=16 { append(mut errors,text(message)) } }
+        else if notes.len()<16 { append(mut notes,text(message)) }
+    }
+    if decimal(validator,"errors")>total.to_f64() { append(mut errors,text("Additional glTF validation errors")) }
+    let state=if errors.len()>0 { "fail" } else if unavailable { "unavailable" } else { "pass" }
+    if state=="unavailable" { put(mut result,"reason",text(string(report,"wrong","Could not measure and validate the saved GLB"))) }
+    put(mut result,"status",text(state))
+    put(mut result,"errors",move errors)
+    maybe(mut result,"notes",move notes)
+    result
+}
+
+fn check_report(glb: [u8]) -> std.json.Value needs { Host } fails { Problem } {
+    let job=object()
+    put(mut job,"check",text(std.enc.base64_str(glb,.Standard)))
+    let reply=helper_reply(helper_path(install_root()),job,60)?
+    parsed(reply.header)?
+}
+
+fn measure_model(glb: [u8]) -> std.json.Value needs { Host } fails { Problem } {
+    let report=object()
+    try {
+        report=check_report(glb)?
+        // Flesh can reject a picture after the validator has already checked
+        // the saved bytes. Use the second pass only for geometry measurements.
+        if !has(report,"facts") && has(report,"wrong") {
+            let prepared=measurement_copy(glb)?
+            if !prepared.is_empty() {
+                let measured=check_report(prepared)?
+                adjust(mut report,measured,"facts","facts")
+                adjust(mut report,measured,"wrong","wrong")
+            }
+        }
+    } catch { Problem { message,.. } => {
+        checkpoint()?
+        put(mut report,"wrong",text(message))
+    } }
+    report
+}

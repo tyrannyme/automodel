@@ -1,0 +1,146 @@
+namespace automodel
+
+fn cli_of(op: std.json.Value) -> std.json.Value {
+    if has(op,"path") { return project(op,"path positional") }
+    field(op,"cli")
+}
+
+fn required(schema: std.json.Value,key: str) -> bool {
+    for name in rows(schema,"required") { if name.as_str()==.Some(key.clone()) { return true } }
+    false
+}
+
+fn shape(rule: std.json.Value,depth: u64=0) -> str {
+    if depth>6 { return "JSON" }
+    let result=""
+    for x in rows(rule,"enum") {
+        if result!="" { result.push("|") }
+        result.push(x.as_str() ?? x.encode())
+    }
+    if result!="" { return result }
+    for x in rows(rule,"anyOf") {
+        if result!="" { result.push(" or ") }
+        result.push(shape(x,depth+1))
+    }
+    if result!="" { return result }
+    if has(rule,"items") { return "[${shape(field(rule,"items"),depth+1)}]" }
+    if field(rule,"properties") is .Object { keys,values } {
+        for j in 0..keys.len() {
+            if result!="" { result.push(", ") }
+            let key=keys.get(j)
+            result.push(key)
+            if !required(rule,key) { result.push("?") }
+            result.push(": ${shape(values.get(j),depth+1)}")
+        }
+        return "{$result}"
+    }
+    if has(rule,"const") { return field(rule,"const").encode() }
+    string(rule,"type","JSON")
+}
+
+fn help_fields(mut out: str,schema: std.json.Value) {
+    if field(schema,"properties") is .Object { keys,values } {
+        for i in 0..keys.len() {
+            let key=keys.get(i)
+            let rule=values.get(i)
+            let form=shape(rule)
+            out.push("  ${flag_name(key)}  $form")
+            if form=="boolean" && yes(rule,"default") { out.push("  (--no-${flag_name(key)[2..]} for false)") }
+            if required(schema,key) { out.push("  (required)") }
+            if has(rule,"default") { out.push("  [default: ${field(rule,"default")}]") }
+            if has(rule,"minimum") { out.push("  min ${field(rule,"minimum")}") }
+            if has(rule,"maximum") { out.push("  max ${field(rule,"maximum")}") }
+            if has(rule,"description") { out.push("\n      ${string(rule,"description")}") }
+            out.push("\n")
+        }
+    }
+}
+
+fn common_help(pack: bool=true) -> str {
+    let pack_flag=if pack { "  --pack PACK        Choose the pack where applicable (AUTOMODEL_PACK)\n" } else { "" }
+    "\nShared flags\n  --library FOLDER   Choose the library (AUTOMODEL_LIBRARY)\n$pack_flag  --as NAME          Identify the caller (AUTOMODEL_AGENT)\n  --input JSON       Supply an object, filename or - for stdin\n  --json | --text    Print one JSON line or indented text\n  --images FOLDER    Copy pictures here\n  --wait SECONDS     Wait for a job up to this long\n  --no-wait          Return its job ID immediately\n  --standalone       Run in this process under the library lock\n  --help, -h         Show help\n\nUse @file for text or JSON and @- for stdin. Use --no-FLAG for false.\n"
+}
+
+fn terminal(move line: str,spec: std.json.Value) -> str {
+    for op in rows(spec,"operations") {
+        let name=string(op,"name")
+        if name.contains("_") && line.contains(name) { line=line.replace(name,string(cli_of(op),"path")) }
+    }
+    move line
+}
+
+fn operation_help(op: std.json.Value) -> str {
+    let cli=cli_of(op)
+    let path=string(cli,"path")
+    let input=field(op,"input")
+    let batch=string(cli,"items")
+    let single=field(field(field(input,"properties"),batch),"items")
+    let result="$COMMAND $path"
+    for pos in rows(cli,"positional") {
+        let name=pos.as_str() ?? ""
+        let label=std.text.upper(name)
+        if required(input,name) || required(single,name) { result.push(" $label") }
+        else { result.push(" [$label]") }
+    }
+    result.push("\n\n${string(op,"description",string(op,"summary"))}\n\nFlags\n")
+    help_fields(mut result,input)
+    if batch!="" {
+        result.push("\nFor one item, use these flags in place of ${flag_name(batch)}\n")
+        help_fields(mut result,single)
+    }
+    for rule in rows(op,"rules") { result.push("\n${rule.as_str() ?? ""}") }
+    if field(op,"examples") is .Object { keys,values } {
+        for i in 0..keys.len() { result.push("\n  ${flag_name(keys.get(i))} '${values.get(i)}'") }
+    }
+    let example=string(field(op,"cli"),"example",string(op,"example"))
+    if example!="" { result.push("\n\nExample\n  $example\n") }
+    if path=="review submit" { result.push("\nThe review ID selects the pack.\n") }
+    if has(field(input,"properties"),"text") {
+        result.push("\nUse --text=WORDS to supply the text. Put --text last for indented output.\n")
+    }
+    result.push(common_help(has(field(input,"properties"),"pack")))
+    result
+}
+
+fn command_help(spec: std.json.Value,query: str) -> str fails { Problem } {
+    let result="$PRODUCT   $COMMAND COMMAND [OPTIONS]\n\n"
+    let groups=Vec.new<str>()
+    let other=""
+    let best=object()
+    let length=0u64
+    let found_group=false
+    for section in ["operations","commands"] {
+        for op in rows(spec,section) {
+            let path=string(cli_of(op),"path")
+            if path==query { return terminal(operation_help(op),spec) }
+            if path.len()>length && query.starts_with("$path ") {
+                best=op.clone()
+                length=path.len()
+            }
+            let group=path.split(" ")[0]
+            if query!="" {
+                if group==query { found_group=true; result.push("  $COMMAND $path   ${string(op,"summary")}\n") }
+            } else if path.contains(" ") {
+                if !groups.contains(group) { groups.push(group.clone()) }
+            } else { other.push("  $COMMAND $path   ${string(op,"summary")}\n") }
+        }
+    }
+    if length>0 { return terminal(operation_help(best),spec) }
+    if query!="" && !found_group { let _=shell_operation(query.split(" "),spec)? }
+    if query=="" {
+        result.push("Start with $COMMAND guide or $COMMAND pack create Market.\n\n")
+        for group in groups {
+            result.push("  $group")
+            for section in ["operations","commands"] {
+                for op in rows(spec,section) {
+                    let path=string(cli_of(op),"path")
+                    if path.starts_with("$group ") { result.push(" ${path[group.len()+1..]}") }
+                }
+            }
+            result.push("\n")
+        }
+        result.push("\n$other\nUse $COMMAND model inspect --help for flags and examples.\n")
+    }
+    result.push(common_help())
+    result
+}

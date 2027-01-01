@@ -1,0 +1,178 @@
+[
+  {
+    "name": "pictures for a store page",
+    "env": { "AUTOMODEL_PACK": "Village Market" },
+    "needs": ["renderer"],
+    "steps": [
+      { "run": ["pack", "create", "Village Market"], "save": { "pack": "id" } },
+      { "run": ["model", "import", "--sample", "lantern", "--sample", "cart", "--folder", "Town"] },
+      {
+        "run": [
+          "scene",
+          "arrange",
+          "--add",
+          "[{\"model\":\"Street lantern\"},{\"model\":\"Market cart\",\"position\":[1.5,0,0]}]"
+        ]
+      },
+      {
+        "run": ["pack", "pictures", "--to", "store/"],
+        "out": {
+          "folder": "path:store/VillageMarket_itch",
+          "cover": "path:store/VillageMarket_itch/cover.png",
+          "grid": "path:store/VillageMarket_itch/grid.png",
+          "spin": "path:store/VillageMarket_itch/spin.gif",
+          "models": 2,
+          "bytes": "<number>"
+        },
+        "files": {
+          "store/VillageMarket_itch": {
+            "names": ["cover.png", "grid.png", "itch-images.json", "pieces", "spin.gif"]
+          },
+          "store/VillageMarket_itch/pieces": { "names": ["Town"] },
+          "store/VillageMarket_itch/pieces/Town": {
+            "names": ["market-cart.png", "street-lantern.png"]
+          },
+          "store/VillageMarket_itch/cover.png": { "type": "png", "width": 630, "height": 500 },
+          "store/VillageMarket_itch/grid.png": { "type": "png", "width": 1920, "height": 1080 },
+          "store/VillageMarket_itch/spin.gif": { "type": "gif" },
+          "store/VillageMarket_itch/pieces/Town/market-cart.png": {
+            "type": "png",
+            "width": 1080,
+            "height": 1080
+          },
+          "store/VillageMarket_itch/itch-images.json": {
+            "json": {
+              "format": "automodel-itch-images",
+              "version": 1,
+              "pack": "Village Market",
+              "cover": "cover.png",
+              "grid": "grid.png",
+              "spin": "spin.gif",
+              "pieces": [
+                { "name": "Street lantern", "image": "pieces/Town/street-lantern.png" },
+                { "name": "Market cart", "image": "pieces/Town/market-cart.png" }
+              ]
+            }
+          }
+        },
+        "pictures": 2
+      },
+      { "run": ["pack", "pictures", "--to", "store/VillageMarket_itch"], "error": "conflict" },
+      { "run": ["pack", "pictures", "--to", "store/"], "error": "conflict" },
+      {
+        "run": ["pack", "pictures", "--to", "store/VillageMarket_itch", "--overwrite"],
+        "out": { "folder": "path:store/VillageMarket_itch" },
+        "files": {
+          "store/VillageMarket_itch": {
+            "names": ["cover.png", "grid.png", "itch-images.json", "pieces", "spin.gif"]
+          }
+        }
+      },
+      { "write": { "store/VillageMarket_itch/page.md": "For the page." } },
+      {
+        "run": ["pack", "pictures", "--to", "store/VillageMarket_itch", "--overwrite"],
+        "error": "conflict",
+        "files": { "store/VillageMarket_itch/page.md": { "text": "For the page." } }
+      }
+    ]
+  },
+  {
+    "name": "no pictures to make",
+    "env": { "AUTOMODEL_PACK": "Village Market" },
+    "steps": [
+      { "run": ["pack", "create", "Village Market"], "save": { "pack": "id" } },
+      { "run": ["pack", "pictures"], "error": "not_found" },
+      { "run": ["scene", "create", "Square"] },
+      { "run": ["pack", "pictures"], "error": "bad_input" },
+      { "run": ["model", "import", "--sample", "tree"] },
+      { "run": ["pack", "pictures"], "error": "bad_input", "files": { "VillageMarket_itch": null } }
+    ]
+  },
+  {
+    "name": "checked in Godot, and looked at again",
+    "env": { "AUTOMODEL_PACK": "Village Market" },
+    "needs": ["godot"],
+    "steps": [
+      { "run": ["pack", "create", "Village Market"], "save": { "pack": "id" } },
+      {
+        "run": ["model", "import", "--sample", "lantern", "--sample", "cart"],
+        "save": { "lantern": "items.0.id", "cart": "items.1.id" }
+      },
+      { "run": ["pack", "check"], "exit": 8, "out": { "godot": "<none>" } },
+      {
+        "run": ["pack", "check", "--godot"],
+        "exit": 8,
+        "out": {
+          "godot": {
+            "checkedAt": "<time>",
+            "checked": 2,
+            "failed": 1,
+            "failing": [{ "id": "${cart}", "name": "Market cart", "why": ["re:entre"] }],
+            "report": "<path>",
+            "changedSince": 0
+          }
+        },
+        "save": { "at": "godot.checkedAt", "report": "godot.report" }
+      },
+      { "run": ["model", "import", "--sample", "tree"] },
+      {
+        "run": ["pack", "check"],
+        "exit": 8,
+        "out": { "godot": { "checkedAt": "${at}", "checked": 2, "failed": 1, "changedSince": 1 } },
+        "files": {
+          "${report}": {
+            "json": {
+              "pack": { "id": "${pack}", "name": "Village Market" },
+              "checkedAt": "${at}",
+              "godot": "re:^4",
+              "skipped": [],
+              "items": [
+                {
+                  "id": "${lantern}",
+                  "status": "pass",
+                  "issues": [],
+                  "importErrors": [],
+                  "triangles": 158,
+                  "materials": 1,
+                  "lowest": 0,
+                  "onSide": false,
+                  "collision": { "shape": "convex" }
+                },
+                {
+                  "id": "${cart}",
+                  "version": { "number": 1 },
+                  "status": "fail",
+                  "triangles": 608,
+                  "centre": [0, 0.025],
+                  "collision": { "shape": "trimesh" }
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "without Godot",
+    "env": { "AUTOMODEL_PACK": "Village Market", "AUTOMODEL_GODOT": "no-such-godot" },
+    "needs": ["renderer"],
+    "steps": [
+      {
+        "run": ["doctor"],
+        "out": {
+          "ok": true,
+          "checks": {
+            "$has": [
+              { "name": "Godot", "ok": false, "detail": "<any>", "next": "re:AUTOMODEL_GODOT" }
+            ]
+          }
+        }
+      },
+      { "run": ["pack", "create", "Village Market"] },
+      { "run": ["model", "import", "--sample", "lantern"] },
+      { "run": ["pack", "check", "--godot"], "error": "missing", "next": "re:AUTOMODEL_GODOT" },
+      { "run": ["pack", "check"], "out": { "models": 1, "godot": "<none>" }, "exit": 8 }
+    ]
+  }
+]

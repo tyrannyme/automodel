@@ -1,0 +1,182 @@
+namespace automodel
+
+fn variation(mut seed: u64,amount: f64) -> f64 {
+    if amount==0.0 { return 0.0 }
+    (mulberry(mut seed)*2.0-1.0)*amount
+}
+
+fn new_group(mut groups: Vec<std.json.Value>,name: str) -> str needs { Host } fails { Problem } {
+    if name=="" || units(name)>80 { fail bad("Give the group a name of 1 to 80 characters") }
+    let g=object()
+    let id=new_id()?
+    put(mut g,"id",text(id))
+    put(mut g,"name",text(name))
+    groups.push(move g)
+    id
+}
+
+fn scene_array(folder: str,p: std.json.Value,mut objects: Vec<std.json.Value>,mut groups: Vec<std.json.Value>,mut added: Set<str>,a: std.json.Value) needs { Host } fails { Problem } {
+    let kind=string(a,"shape")
+    let allowed=match kind {
+        "chain" => "run position rotation spot with scale count"
+        "map" => "position legend rows"
+        "spots" => "model onto spot with scale rotation colors pose part"
+        "row" => "count spacing axis"
+        "grid" => "count spacing columns"
+        "circle" => "count radius facing"
+        _ => fail bad("Unknown array shape")
+    }
+    let simple=kind=="row" || kind=="grid" || kind=="circle"
+    let keys=if simple { "$allowed objects model position rotation scale colors pose part jitter" } else { allowed.clone() }
+    if a is .Object { keys:fields,.. } {
+        for k in fields.view_of() { if k!="shape" && k!="group" && !keys.split(" ").contains(k) { fail bad("$kind has no $k") } }
+    }
+    let start=objects.len()
+    let original=Vec.new<u64>()
+    for q in rows(a,"objects") {
+        let i=resolve(objects,q.as_str() ?? "","object")?
+        if original.contains(i) { fail bad("An object was repeated") }
+        original.push(i)
+    }
+    if kind=="chain" {
+        if !has(a,"position") || !has(a,"count") || rows(a,"run").is_empty() || !has(a,"spot") || !has(a,"with") { fail bad("A chain needs position, count, run, spot and with") }
+        chain_array(p,mut objects,mut added,a)?
+    } else if kind=="spots" { spots_array(folder,p,mut objects,mut added,a)? }
+    else if kind=="map" { tile_map(folder,p,mut objects,mut added,a)? }
+    else { pattern(folder,p,mut objects,mut groups,mut added,a,original)? }
+    if objects.len()==start || !has(a,"group") { return }
+    let suffix=if kind=="circle" { "ring" } else { kind.clone() }
+    let title=if !simple { suffix.clone() } else if original.len()>1 { "Set $suffix" }
+        else { "${string(named(p,"models",string(objects[start],"model")),"name")} $suffix" }
+    let id=new_group(mut groups,string(a,"group",title))?
+    for i in original { put(mut objects[i],"group",text(id)) }
+    for i in start..objects.len() { put(mut objects[i],"group",text(id)) }
+}
+
+fn pattern(folder: str,p: std.json.Value,mut objects: Vec<std.json.Value>,mut groups: Vec<std.json.Value>,mut added: Set<str>,a: std.json.Value,source: [u64]) needs { Host } fails { Problem } {
+    let kind=string(a,"shape")
+    let copies=!source.is_empty()
+    if copies==has(a,"model") || copies!=has(a,"objects") { fail bad("Give either objects or a model") }
+    if !copies && !has(a,"position") { fail bad("Give the array a position") }
+    let mid=[0.0f64,0.0f64,0.0f64]
+    let complete=Set.new<str>()
+    if copies {
+        for k in ["position","rotation","scale","colors","pose","part"] { if a.get_view(k).is_some() { fail bad("Copies keep their $k") } }
+        for j in 0..3 {
+            let lo=number_at(objects[source[0]],"position",j)
+            let hi=lo
+            for i in source { let n=number_at(objects[i],"position",j); lo=std.num.min(lo,n); hi=std.num.max(hi,n) }
+            mid[j]=(lo+hi)*0.5
+        }
+        if !has(a,"group") {
+            for i in source { if has(objects[i],"group") { let _=complete.insert(string(objects[i],"group")) } }
+            for i in 0..objects.len() { if (source.find_index { j => j==i }).is_none() { let _=complete.remove(string(objects[i],"group")) } }
+        }
+    } else { for j in 0..3 { mid[j]=number_at(a,"position",j) } }
+    let parts=Vec.new<str>()
+    let count=index_of(a,"count")
+    if string(a,"part")=="*" {
+        if has(a,"count") { fail bad("Leave out count to show every part") }
+        let models=rows(p,"models")
+        let m=models[resolve(models,string(a,"model"),"model")?]
+        let doc=glb_data(read_bytes("$folder/models/${string(m,"id")}/${built_version(m)?}.glb")?)?
+        let patterns=rows(field(m,"acceptance"),"separateParts")
+        for n in rows(doc,"nodes") {
+            let name=string(n,"name")
+            if has(n,"mesh") && name!="" && (patterns.is_empty() || part_in(patterns,name)) { parts.push(name) }
+        }
+        count=parts.len()
+    }
+    if count>1000 || count<1 || (copies && count<2) { fail bad("Give a count from 1 to 1000, at least 2 for copies") }
+    let grid=kind=="grid"
+    let circle=kind=="circle"
+    let cols=if grid { field(a,"columns").as_u64() ?? count.to_f64().sqrt().ceil().to_u64() } else { count }
+    let step=decimal(a,"spacing")
+    let dx=number_at(a,"spacing",0,step)
+    let dz=number_at(a,"spacing",1,step)
+    let radius=decimal(a,"radius")
+    if cols==0 || (circle && radius<=0.0) || (!circle && (dx<=0.0 || dz<=0.0 || (!grid && step==0.0))) { fail bad("Give a positive radius for a circle or spacing for a row or grid") }
+    let facing=string(a,"facing")
+    let first=0.0f64
+    if copies && facing!="" {
+        if source.len()==1 { let m=placement(objects[source[0]]); first=std.f64.atan2(m.m[8],m.m[10]) }
+        if facing=="center" { first+=std.f64.PI }
+    }
+    let jitter=field(a,"jitter")
+    let seed=decimal(jitter,"seed",1.0).to_i64().to_u64()%4294967296
+    let offset=if copies { 1u64 } else { 0u64 }
+    for i in offset..count {
+        let angle=360.0*i.to_f64()/count.to_f64()
+        let turn=variation(mut seed,decimal(jitter,"rotation"))
+        let x=mid[0]+variation(mut seed,decimal(jitter,"position"))
+        let z=mid[2]+variation(mut seed,decimal(jitter,"position"))
+        let scale=1.0+variation(mut seed,decimal(jitter,"scale"))
+        if circle {
+            let r=first+angle*std.f64.PI/180.0
+            x+=radius*(std.f64.sin(r)-if copies { std.f64.sin(first) } else { 0.0 })
+            z+=radius*(std.f64.cos(r)-if copies { std.f64.cos(first) } else { 0.0 })
+            if facing!="" { turn+=angle; if !copies && facing=="center" { turn+=180.0 } }
+        } else {
+            let k=if copies { 0.0 } else { 0.5 }
+            let shift=dx*((i%cols).to_f64()-k*(std.num.min(cols,count)-1).to_f64())
+            if string(a,"axis")=="z" { z+=shift } else { x+=shift }
+            z+=dz*((i/cols).to_f64()-k*((count-1)/cols).to_f64())
+        }
+        if !copies {
+            let edit=a.clone()
+            if !parts.is_empty() { put(mut edit,"part",text(parts[i])) }
+            put(mut edit,"position",vector3(x,mid[1],z))
+            put(mut edit,"scale",real(decimal(a,"scale",1.0)*scale))
+            rotate_array(mut edit,turn)
+            add_object(p,mut objects,mut added,edit)?
+            continue
+        }
+        let cos=std.f64.cos(turn*std.f64.PI/180.0)*scale
+        let sin=std.f64.sin(turn*std.f64.PI/180.0)*scale
+        let ids=object()
+        let copied=object()
+        for j in source { put(mut ids,string(objects[j],"id"),text(new_id()?)) }
+        for j in source {
+            if added.len()>=1000 { fail bad("Add at most 1000 objects per call.") }
+            let o=objects[j].clone()
+            let u=number_at(o,"position",0)-mid[0]
+            let v=number_at(o,"position",2)-mid[2]
+            let y=mid[1]+(number_at(o,"position",1)-mid[1])*scale
+            put(mut o,"position",vector3(x+cos*u+sin*v,y,z+cos*v-sin*u))
+            let size=decimal(o,"scale",1.0)*scale
+            put(mut o,"scale",real(size))
+            rotate_array(mut o,turn)
+            let id=string(ids,string(o,"id"))
+            put(mut o,"id",text(id))
+            let link=field(o,"attached")
+            let parent=string(link,"to")
+            if has(ids,parent) {
+                put(mut link,"to",field(ids,parent))
+                put(mut o,"attached",move link)
+            } else { drop_key(mut o,"attached") }
+            let g=string(o,"group")
+            if complete.contains(g) {
+                if !has(copied,g) {
+                    let name=string(groups[resolve(groups,g,"group")?],"name")
+                    put(mut copied,g,text(new_group(mut groups,"$name copy")?))
+                }
+                put(mut o,"group",field(copied,g))
+            }
+            let _=added.insert(id)
+            objects.push(move o)
+        }
+    }
+}
+
+fn rotate_array(mut o: std.json.Value,turn: f64) {
+    let x=number_at(o,"rotation",0)
+    let y=number_at(o,"rotation",1)+turn
+    let z=number_at(o,"rotation",2)
+    if turn!=0.0 && x!=0.0 {
+        let rot=object()
+        put(mut rot,"rotation",vector3(0.0,turn,0.0))
+        let m=compose(placement(rot),placement(o))
+        set_placement(mut rot,m)
+        put(mut o,"rotation",field(rot,"rotation"))
+    } else { put(mut o,"rotation",vector3(x,y-360.0*((y+180.0)/360.0).floor(),z)) }
+}

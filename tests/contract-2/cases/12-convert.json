@@ -79,7 +79,12 @@
       },
       {
         "run": ["library", "convert", "old/packs-data", "--to", "new"],
-        "error": "conflict"
+        "out": {
+          "packs": 0,
+          "already": { "$has": [{ "name": "Every field" }, { "name": "An older pack" }] },
+          "failed": []
+        },
+        "files": { "new.partial": null }
       }
     ]
   },

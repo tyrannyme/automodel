@@ -1,0 +1,148 @@
+namespace automodel
+
+fn combine_versions(mut model: std.json.Value,live: std.json.Value) {
+    if !has(model,"current") { return }
+    let saved=rows(model,"versions")
+    let present_ids=Set.new<str>()
+    let versions=list()
+    for v in rows(live,"versions") {
+        let item=v.clone()
+        let id=string(v,"id")
+        let _=present_ids.insert(id.clone())
+        if find_by(saved,"id",id) is .Some(old) && yes(old,"ready") { put(mut item,"ready",.Bool(true)) }
+        append(mut versions,move item)
+    }
+    for v in saved { if !present_ids.contains(string(v,"id")) { append(mut versions,v.clone()) } }
+    put(mut model,"versions",move versions)
+}
+
+fn return_target(p: std.json.Value,state: std.json.Value) -> std.json.Value {
+    let target=field(state,"pack")
+    merge(mut target,project(p,"name example favorite project olderOf cover checkpoint captures films releases updatedAt"))
+    let models=list()
+    for saved in rows(target,"models") {
+        let m=saved.clone()
+        if find_by(rows(p,"models"),"id",string(saved,"id")) is .Some(live) { combine_versions(mut m,live) }
+        append(mut models,move m)
+    }
+    put(mut target,"models",move models)
+    target
+}
+
+fn state_changes(then: std.json.Value,p: std.json.Value) -> Vec<std.json.Value> {
+    let events=Vec.new<std.json.Value>()
+    let path=Vec.new<str>()
+    compare(then,p,mut path,mut events)
+    let result=Vec.new<std.json.Value>()
+    let indices=Map.new<str,u64>()
+    for step in events {
+        let at=path_of(step)
+        let group=if at.len()<2 || at[0]=="release" || at[0]=="triangleBudget" { "pack" } else { at[0].clone() }
+        let id=if group=="pack" { "" } else { at[1].clone() }
+        let key="$group/$id"
+        let i=indices.lookup(key) ?? result.len()
+        if i==result.len() {
+            let row=object()
+            put(mut row,"in",text(group))
+            put(mut row,"how",text("changed"))
+            if id!="" {
+                let before=find_by(rows(then,group),"id",id) ?? find_by(rows(then,group),"name",id) ?? .Null
+                let after=find_by(rows(p,group),"id",id) ?? find_by(rows(p,group),"name",id) ?? .Null
+                if before.is_null() || after.is_null() { put(mut row,"how",text(if before.is_null() { "new" } else { "gone" })) }
+                merge(mut row,project(if after.is_null() { before } else { after },"id name title=name"))
+                if group=="models" && string(before,"current")!=string(after,"current") {
+                    maybe(mut row,"then",version_ref(before,string(before,"current")))
+                    maybe(mut row,"now",version_ref(after,string(after,"current")))
+                }
+            }
+            indices.insert(key.clone(),i)
+            result.push(move row)
+        }
+        if id=="" || at.len()>2 {
+            let field_name=text(if id=="" { at[0].clone() } else { at[2].clone() })
+            let row=result[i].clone()
+            let keys=rows(row,"keys")
+            if !among(keys,field_name) { replace_row(mut row,"keys",keys.len(),move field_name) }
+            result[i]=move row
+        }
+    }
+    result
+}
+
+fn removed_since(mut engine: Engine,id: str,p: std.json.Value,target: std.json.Value) needs { Host } fails { Problem } {
+    let items=list()
+    for group in ["models","scenes","palettes","references","documents","skies","notes","modules","effectSets"] {
+        let before=rows(p,group)
+        let after=rows(target,group)
+        let key=if group=="modules" || group=="effectSets" { "name" } else { "id" }
+        for i in 0..before.len() {
+            let item=before[i]
+            let .Some(next)=find_by(after,key,string(item,key)) else { removed_item(mut items,group,i,item.clone()); continue }
+            if group!="scenes" { continue }
+            for sub in ["objects","groups","effects","shots"] {
+                let children=rows(item,sub)
+                for j in 0..children.len() {
+                    if find_by(rows(next,sub),"id",string(children[j],"id")).is_none() { removed_item(mut items,sub,j,children[j].clone(),string(item,"id")) }
+                }
+            }
+        }
+    }
+    if items.len()==0 { return }
+    let record=object()
+    let key=new_id()?
+    put(mut record,"id",text(key))
+    put(mut record,"at",text(now()))
+    put(mut record,"items",move items)
+    put(mut record,"links",list())
+    let dir="${engine.library}/packs/$id/removed"
+    directory(dir)?
+    save_json("$dir/$key.json",record)?
+    engine.doing.removal=key.clone()
+}
+
+fn use_state(mut engine: Engine,id: str,p: std.json.Value,input: std.json.Value,restore: bool) -> std.json.Value needs { Host } fails { Problem } {
+    let state=state_by(mut engine,id,required_string(input,"state")?)?
+    let target=return_target(p,state)
+    let changes=state_changes(target,p)
+    let out=object()
+    if !restore {
+        put(mut out,"state",state_row(state))
+        put(mut out,"changes",page(changes,offset(input),"pack compare ${string(state,"id")} --pack $id"))
+        return out
+    }
+    put(mut out,"state",project(state,"id name"))
+    put(mut out,"changed",num(changes.len()))
+    if changes.is_empty() { return out }
+    let check=object()
+    for row in changes {
+        let group=string(row,"in")
+        if string(row,"how")=="gone" || !(group=="models" || group=="scenes" || group=="modules") { continue }
+        replace_row(mut check,group,rows(check,group).len(),text(item_key(row)))
+    }
+    let _=claims(engine.library,id,p,"pack_return",check,engine.doing.by)?
+    valid_pack(mut engine.checks,engine.schema,target)?
+    let dir="${engine.library}/packs/$id/states"
+    let kept=object()
+    for row in state_index(dir)? {
+        let candidate=read_json("$dir/${string(row,"id")}.json")?
+        let complete=true
+        for m in rows(p,"models") {
+            let model=string(m,"id")
+            if find_by(rows(target,"models"),"id",model) is .Some(next) && has(next,"current") { continue }
+            let .Some(old)=find_by(rows(field(candidate,"pack"),"models"),"id",model) else { complete=false; break }
+            for v in rows(m,"versions") {
+                if find_by(rows(old,"versions"),"id",string(v,"id")).is_none() { complete=false; break }
+            }
+        }
+        if complete && state_changes(return_target(p,candidate),p).is_empty() { kept=project(row,"id name"); break }
+    }
+    if !has(kept,"id") {
+        kept=keep_state(mut engine,id,p,"Before returning to ${string(state,"name")}","","",true)?
+        put(mut out,"kept",project(kept,"id name"))
+    }
+    put(mut out,"next",text("$COMMAND pack return ${string(kept,"id")} --pack $id"))
+    removed_since(mut engine,id,p,target)?
+    put(mut target,"updatedAt",text(now()))
+    store_pack(mut engine,id,target)?
+    out
+}

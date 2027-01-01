@@ -1,0 +1,149 @@
+namespace automodel
+
+fn godot_summary(p: std.json.Value,pack: str,path: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let report=read_json(path)?
+    if string(field(report,"pack"),"id")!=pack { return .Null }
+    let summary=project(report,"checkedAt")
+    let changed=0u64
+    let failed_count=0u64
+    let failing=list()
+    let checked=rows(report,"items")
+    for m in rows(p,"models") {
+        let id=string(m,"id")
+        let ready=status_of(m)=="ready" && string(m,"role")!="scene-support"
+        if find_by(checked,"id",id) is .Some(row) {
+            if !ready || string(field(row,"version"),"id")!=string(m,"current") { changed+=1 }
+            if string(row,"status")!="fail" { continue }
+            failed_count+=1
+            if failing.len()>=12 { continue }
+            let item=project(row,"id name")
+            let why=list()
+            for key in ["issues","importErrors"] {
+                let reasons=rows(row,key)
+                let limit=if key=="issues" { 3u64 } else { 2u64 }
+                for j in 0..std.num.min(limit,reasons.len()) { append(mut why,reasons[j].clone()) }
+            }
+            put(mut item,"why",move why)
+            append(mut failing,move item)
+        } else if ready { changed+=1 }
+    }
+    put(mut summary,"changedSince",num(changed))
+    put(mut summary,"checked",num(checked.len()))
+    put(mut summary,"failed",num(failed_count))
+    put(mut summary,"failing",move failing)
+    put(mut summary,"report",text(path))
+    summary
+}
+
+fn godot_files(engine: Engine,folder: str,dir: str,p: std.json.Value,m: std.json.Value,keep: bool,mut pieces: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let id=string(m,"id")
+    let current=string(m,"current")
+    let glb=read_bytes("$folder/models/$id/$current.glb")?
+    let shipped=with_collision(glb,string(m,"collision"),!has(m,"collision"),release_path(m),keep,has(field(m,"acceptance"),"edges"))?
+    let info=piece_info(m,rows(m,"versions")[find_version(m,current)?],glb_data(glb)?,glb,shipped,keep)?
+    save("$dir/$id.glb",shipped)?
+    let entry=project(m,"id")
+    put(mut entry,"file",text("$dir/$id.glb"))
+    let spots=list()
+    for s in rows(info,"spots") {
+        let spot=s.clone()
+        let placement=object()
+        let o=object()
+        put(mut o,"model",text(id))
+        set_placement(mut placement,socket(folder,p,o,string(s,"name"))?)
+        put(mut spot,"rotation",rotation_xyzw(placement))
+        append(mut spots,move spot)
+    }
+    maybe(mut entry,"spots",move spots)
+    append(mut pieces,move entry)
+    if has(info,"clips") {
+        let fbx="${engine.library}/cache/fbx/uv2-zlib-${hash(glb)}.fbx"
+        if !present(fbx)? {
+            try { let _=export_file(engine.home,folder,m,object(),fbx,"fbx",keep)? }
+            catch { Problem { message,.. } => { put(mut info,"fbxError",text(message)); return info } }
+        }
+        let asset=object()
+        put(mut asset,"id",text("$id-fbx"))
+        put(mut asset,"file",text(fbx))
+        append(mut pieces,move asset)
+    }
+    info
+}
+
+fn supported_godot(version: str) -> bool {
+    let fields=version.split(".")
+    fields.len()>=2 && fields[0]=="4" && (std.num.parse_u64(fields[1]) ?? 0)>=7
+}
+
+fn godot_program() -> (str,str) needs { Host } fails { Problem } {
+    let exe=env("CATKIT_GODOT")
+    if exe=="" { exe="godot" }
+    let next="Install Godot 4.7 or a later 4.x release and set AUTOMODEL_GODOT to its executable."
+    let bytes=try { external([exe.clone(),"--version"],4096)? }
+        catch { Problem { .. } => {
+            checkpoint()?
+            fail Problem { code:"missing",message:"Cannot read the Godot version from $exe.",next }
+        } }
+    let version=(std.bytes.to_str(bytes) ?? "").trim().clone()
+    if !supported_godot(version) {
+        let message=if version=="" { "No Godot version found." } else { "Cannot check packs with Godot $version." }
+        fail Problem { code:"missing",message,next }
+    }
+    (exe,version)
+}
+
+fn godot_check(engine: Engine,pack_id: str,folder: str,p: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let (exe,version)=godot_program()?
+    let dir="${engine.library}/cache/godot/${new_id()?}"
+    directory(dir)?
+    defer { let _=try discard_tree(dir) }
+    save("$dir/project.godot","config_version=5\n")?
+    let input=object()
+    let pieces=list()
+    let items=list()
+    let skipped=list()
+    let todo=Vec.new<std.json.Value>()
+    let rigs=Vec.new<str>()
+    let keep=yes(field(p,"release"),"keepPartNames")
+    for m in rows(p,"models") {
+        checkpoint()?
+        if status_of(m)!="ready" || string(m,"role")=="scene-support" {
+            let item=project(m,"id name")
+            put(mut item,"reason",text(if string(m,"role")=="scene-support" { "scene-support" } else { status_of(m) }))
+            append(mut skipped,move item)
+            continue
+        }
+        let info=try { godot_files(engine,folder,dir,p,m,keep,mut pieces)? }
+            catch { Problem { message,.. } => { let r=object(); put(mut r,"error",text(message)); r } }
+        if has(info,"skeleton") { rigs.push(string(m,"id")) }
+        todo.push(move info)
+    }
+    let shared=list()
+    if rigs.len()>1 {
+        for i in 0..rigs.len() {
+            let pair=object()
+            put(mut pair,"id",text(rigs[i]))
+            put(mut pair,"source",text(rigs[(i+1)%rigs.len()]))
+            append(mut shared,move pair)
+        }
+    }
+    put(mut input,"pieces",move pieces)
+    put(mut input,"shared",move shared)
+    save_json("$dir/input.json",input)?
+    let _=external([exe.clone(),"--headless","--path",dir.clone(),"--script","${engine.home}/scripts/godot_pack_check.gd","--","$dir/input.json","$dir/output.json"])?
+    let details=read_json("$dir/output.json")?
+    for m in rows(p,"models") {
+        if status_of(m)!="ready" || string(m,"role")=="scene-support" { continue }
+        let row=checked_piece(p,m,todo[items.len()],details)
+        append(mut items,move row)
+    }
+    let out=object()
+    put(mut out,"checkedAt",text(now()))
+    let pack=project(p,"name")
+    put(mut pack,"id",text(pack_id))
+    put(mut out,"pack",move pack)
+    put(mut out,"godot",text(version))
+    put(mut out,"items",move items)
+    put(mut out,"skipped",move skipped)
+    out
+}

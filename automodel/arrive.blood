@@ -1,0 +1,150 @@
+namespace automodel
+
+fn import_request(root: str,plan: std.json.Value,id: str) -> std.json.Value needs { std.sys.Random } fails { Problem } {
+    let request=project(plan,"from")
+    put(mut request,"operation",text("bring"))
+    put(mut request,"library",text(root))
+    put(mut request,"id",text(new_id()?))
+    put(mut request,"pack",text(id))
+    request
+}
+
+fn import_stage(request: std.json.Value) -> str {
+    "${string(request,"library")}/work/import/${string(request,"id")}"
+}
+
+// Only at startup with the writer lock. A killed worker may have
+// disappeared before it could clean its private staging directory.
+fn clean_import(root: str) needs { std.sys.Fs } {
+    let dir="$root/work/import"
+    for entry in entries(dir) ?? [] {
+        if entry.kind==.Dir && id36(entry.name) { discard_tree("$dir/${entry.name}") ?? () }
+    }
+}
+
+// The worker only writes its unique scratch directory. An empty pack ID
+// means the last step, bringing the old deleted backups across.
+fn bring_files(request: std.json.Value,schema: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let id=string(request,"pack")
+    let root=string(request,"library")
+    let old=string(request,"from")
+    let stage=import_stage(request)
+    if !id36(string(request,"id")) || (id!="" && !id36(id)) { fail bad("Invalid import ID") }
+    if source_missing(request) { fail failed("The old library isn't available. Reconnect it to continue.") }
+    directory(stage)?
+    let result=object()
+    if id=="" {
+        for file in entries("$old/deleted-packs")? {
+            checkpoint()?
+            let name=file.name
+            if file.kind!=.File || !name.ends_with(".zip") || !safe_path(name) || present("$root/deleted/$name")? { continue }
+            let files=Set.new<str>()
+            let _=files.insert(name.clone())
+            let c=Conversion { id:"",source:"$old/deleted-packs",target:stage.clone(),files:move files,capture_scenes:.Null,batch:true }
+            let _=copy_verified(c,name,name)?
+        }
+    } else {
+        let folder="$old/packs/$id"
+        if !present("$folder/pack.json")? { fail missing("It isn't in the old library any more.") }
+        if (std.sys.Fs.lstat(folder) ?? fail damaged(folder)).kind!=.Dir { fail damaged(folder) }
+        let data=load_v1("$folder/pack.json")?
+        if string(data,"id")!=id { fail damaged("$folder/pack.json") }
+        let p=LegacyPack { folder,data }
+        let pack=stage_pack(p,stage,schema,true)?
+        put(mut result,"name",text(pack.name))
+        put(mut result,"bytes",num(pack.bytes))
+        put(mut result,"leftOut",parsed(std.json.encode(pack.notes))?)
+    }
+    if Disk.flush(stage)!=0 { fail failed("Could not flush the staged files. Check free disk space.") }
+    result
+}
+
+fn finish_import(mut engine: Engine,stage: str,plan: std.json.Value,notify: bool) needs { Host } fails { Problem } {
+    let root=engine.library
+    for file in entries(stage)? {
+        let name=file.name
+        if file.kind!=.File || !name.ends_with(".zip") || present("$root/deleted/$name")? { continue }
+        directory("$root/deleted")?
+        publish("$stage/$name","$root/deleted/$name")?
+    }
+    let report=project(plan,"failed leftOut=packs")
+    put(mut report,"from",num(1))
+    put(mut report,"at",text(now()))
+    if notify { put(mut report,"report",field(plan,"report")) }
+    save_json("$root/converted.json",report)?
+    std.sys.Fs.remove("$root/coming.json") ?? fail failed("Cannot finish the import")
+    note(mut engine,"converted")
+    engine.coming=Coming { finished:engine.changes,failures:field(plan,"failed") }
+}
+
+fn remove_entry(items: [std.json.Value],id: str) -> std.json.Value {
+    let result=list()
+    for item in items { if string(item,"id")!=id { append(mut result,item.clone()) } }
+    result
+}
+
+// The sort can change while a worker copies files. Apply the current place
+// under the writer lock and keep the report recoverable across the rename.
+fn arrive(mut engine: Engine,request: std.json.Value,reply: std.json.Value,notify: bool=true) needs { Host } fails { Problem } {
+    let root=engine.library
+    let id=string(request,"pack")
+    let stage=import_stage(request)
+    finish_sort(root)?
+    let plan=import_plan(root)?
+    if plan.is_null() || string(plan,"from")!=string(request,"from") { fail other_import() }
+    let error=field(reply,"error")
+    if source_missing(plan) { fail failed("The old library isn't available. Reconnect it to continue.") }
+    if has(reply,"error") && (id=="" || string(error,"code")=="failed" || string(error,"code")=="io") {
+        fail failed(string(error,"message"))
+    }
+    if id=="" { finish_import(mut engine,stage,plan,notify)?; return }
+    let entry=find_by(rows(plan,"packs"),"id",id) ?? fail damaged("Missing pack in import plan")
+    let target="$root/packs/$id"
+    let installed=present("$target/pack.json")?
+    let omissions=remove_entry(rows(plan,"leftOut"),id)
+    if !installed && has(reply,"error") {
+        let failures=field(plan,"failed")
+        let issue=project(entry,"id")
+        put(mut issue,"problem",field(error,"message"))
+        append(mut failures,move issue)
+        put(mut plan,"failed",move failures)
+        put(mut plan,"leftOut",move omissions)
+    } else {
+        if !installed {
+            let p=read_json("$stage/pack.json")?
+            let name=string(p,"name")
+            let chosen=string(entry,"name",name)
+            if has(entry,"name") || has(entry,"olderOf") || has(entry,"project") {
+                merge(mut p,project(entry,"project olderOf name"))
+                save_json("$stage/pack.json",p)?
+            }
+            let notes=field(reply,"leftOut")
+            if chosen!=name { append(mut notes,text("Another pack has this name. Brought $name in as $chosen.")) }
+            let noted=notes.len()>0
+            if noted {
+                let row=project(entry,"id")
+                put(mut row,"name",text(name))
+                put(mut row,"leftOut",move notes)
+                append(mut omissions,move row)
+            }
+            if noted || rows(plan,"leftOut").len()!=omissions.len() {
+                put(mut plan,"leftOut",move omissions)
+                save_json("$root/coming.json",plan)?
+            }
+            publish(stage,target)?
+        }
+        count_arrivals(mut plan,1)
+    }
+    let rest=remove_entry(rows(plan,"packs"),id)
+    put(mut plan,"packs",move rest)
+    save_json("$root/coming.json",plan)?
+    engine.coming.plan=move plan
+    if engine.index is .Some(index) {
+        let updated=Vec.new<std.json.Value>()
+        for row in index { if string(row,"id")!=id { updated.push(row.clone()) } }
+        if present("$target/pack.json")? { updated.push(read_summary(target)) }
+        engine.index=.Some(move updated)
+    }
+    note(mut engine,"pack $id")
+    note(mut engine,"remarks $id")
+}

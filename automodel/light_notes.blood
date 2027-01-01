@@ -1,0 +1,85 @@
+namespace automodel
+
+// For a closed surface the signed solid angles add up to a full sphere
+// inside and zero outside. An open shade can surround a light on most
+// sides, so a bounding box alone cannot tell whether it traps the light.
+fn surrounds(mesh: MeshData,indices: [u32],point: auto.stage.V3) -> bool {
+    let total=0.0f64
+    for i in 0..indices.len()/3 {
+        let a=collision_point(mesh.corners,indices[3*i]).minus(point).unit()
+        let b=collision_point(mesh.corners,indices[3*i+1]).minus(point).unit()
+        let c=collision_point(mesh.corners,indices[3*i+2]).minus(point).unit()
+        total+=std.f64.atan2(a.dot(b.cross(c)).to_f64(),1.0+a.dot(b).to_f64()+b.dot(c).to_f64()+c.dot(a).to_f64())
+    }
+    std.f64.abs(std.f64.abs(total)-2.0*std.f64.PI)<0.001
+}
+
+struct LampObject { index: u64,key: str }
+
+fn light_notes(folder: str,p: std.json.Value,s: std.json.Value,mut out: std.json.Value) needs { Host } fails { Problem } {
+    let lights=Vec.new<std.json.Value>()
+    for light in rows(s,"lights") {
+        if yes(light,"enabled",true) && decimal(light,"intensity")>0.0 { lights.push(light.clone()) }
+    }
+    if lights.is_empty() { return }
+    let objects=rows(s,"objects")
+    let order=Vec.new<LampObject>()
+    for i in 0..objects.len() {
+        let o=objects[i]
+        if !yes(o,"hidden") { order.push(LampObject { index:i,key:project(o,"model part pose").encode() }) }
+    }
+    // Keep only one posed mesh at a time, shared by all of its copies.
+    order.sort_by { a,b => a.key.cmp(b.key) }
+    let notes=list()
+    let start=0u64
+    while start<order.len() && !lights.is_empty() {
+        checkpoint()?
+        let first=start
+        while start<order.len() && order[start].key==order[first].key { start+=1 }
+        let o=objects[order[first].index]
+        let model=string(o,"model")
+        let m=find_by(rows(p,"models"),"id",model) ?? continue
+        if !has(m,"current") { continue }
+        let bytes=try { read_bytes("$folder/models/$model/${string(m,"current")}.glb")? } catch { _ => continue }
+        let pose=field(o,"pose")
+        if has(pose,"clip") {
+            let motion=Movement {}
+            bytes=try { sample_pose(bytes,string(pose,"clip"),decimal(pose,"seconds"),mut motion)? } catch { _ => continue }
+        }
+        if has(o,"part") { bytes=try { placed_part(bytes,string(o,"part"))? } catch { _ => continue } }
+        let doc=try { glb_data(bytes)? } catch { _ => continue }
+        let offset=28+std.bytes.load_u32_le(bytes,12).to_u64()
+        if offset>bytes.len() { continue }
+        let bin=bytes[offset..]
+        let mesh=try { mesh_data(doc,bin,[],std.u64.MAX,"",.Null,true)? } catch { _ => continue }
+        for part in mesh.parts {
+            if part.indices.len()<12 { continue }
+            let corner=collision_point(mesh.corners,part.indices[0])
+            let box=auto.stage.Bounds { lo:corner,hi:corner }
+            for vertex in part.indices { box=box.around(collision_point(mesh.corners,vertex)) }
+            for k in first..start {
+                let item=objects[order[k].index]
+                let mat=placement(item)
+                let scale=decimal(item,"scale",1.0)
+                if scale<=0.0 { continue }
+                let i=lights.len()
+                while i>0 {
+                    i-=1
+                    let v=xyz(lights[i],"position").minus(xyz(item,"position"))
+                    let local=[0.0f32,0.0f32,0.0f32]
+                    for a in 0..3 {
+                        local[a]=((v.x.to_f64()*mat.m[4*a]+v.y.to_f64()*mat.m[4*a+1]+v.z.to_f64()*mat.m[4*a+2])/scale).to_f32()
+                    }
+                    let q=auto.stage.v3(local[0],local[1],local[2])
+                    if q.x<=box.lo.x || q.x>=box.hi.x || q.y<=box.lo.y || q.y>=box.hi.y || q.z<=box.lo.z || q.z>=box.hi.z { continue }
+                    if !surrounds(mesh,part.indices,q) { continue }
+                    let node=rows(doc,"nodes")[part.material]
+                    let name=string(node,"name",string(rows(doc,"meshes")[index_of(node,"mesh")],"name","a closed part"))
+                    append(mut notes,text("Light ${string(lights[i],"name")} is inside $name of ${string(m,"name")} (${string(item,"id")}). Move the light outside that part so it can light the scene."))
+                    let _=lights.try_remove(i)
+                }
+            }
+        }
+    }
+    maybe(mut out,"notes",move notes)
+}

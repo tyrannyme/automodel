@@ -20,11 +20,11 @@ bevels, bolts and crooked planks over a generic rectangle to imitate craft.
 
 The palette is a 512×512 PNG (11,143 bytes), referenced by one material. It has
 broad color/value regions rather than plank photographs. UVs sample those regions
-to create surface color variation. `read_asset_study` topic `palette` shows the
+to create surface color variation. `study_show` with the topic `palette` shows the
 actual map. Geometry and color variation solve different
 problems: the openings and rim relief remain visible in the clay wire view.
 
 The vendored original GLB references `Textures/colormap.png`; the adjacent image
-is included. CatKit's existing cart fixture contains that image embedded. Study
+is included. Automodel's own cart sample contains that image embedded. Study
 renders use the same model without changing its topology, with neutral lighting.
 The distance images are downsampled orthographic examples, not measured gameplay.

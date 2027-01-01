@@ -1,0 +1,23 @@
+namespace automodel
+
+fn write_text_value(mut output: str,v: std.json.Value,indent: str,label: str) {
+    let nested=v.len()>0 && (v.is_object() || v is .List { .. })
+    let next=indent.clone()
+    if label!="" {
+        output.push("$indent$label")
+        if nested { output.push("\n"); next.push("  ") } else { output.push(" ") }
+    }
+    if nested {
+        if v is .Object { keys,values } {
+            for i in 0..keys.len() { write_text_value(mut output,values.get(i),next,keys.get(i)) }
+        }
+        if v is .List { items } {
+            for item in items.view_of() { write_text_value(mut output,item,next,"-") }
+        }
+        return
+    }
+    if v.is_null() || ((v.is_object() || v is .List { .. }) && v.len()==0) {
+        output.push("none\n")
+    } else if v.as_str() is .Some(s) { output.push("$s\n") }
+    else { output.push("$v\n") }
+}

@@ -1,0 +1,78 @@
+namespace automodel
+
+fn body_shape(mut doc: std.json.Value,mut bin: std.bytes.Bytes,mesh: MeshData,kind: str,tile: bool,last: bool) -> std.json.Value fails { Problem } {
+    let first=collision_point(mesh.corners,0)
+    let bounds=auto.stage.Bounds { lo:first,hi:first }
+    for i in 1..mesh.corners.len()/12 { bounds=bounds.around(collision_point(mesh.corners,i.to_u32())) }
+    let size=bounds.hi.minus(bounds.lo)
+    let entry=object()
+    let spec=object()
+    if kind!="box" {
+        let g=Geometry { materialCount:0,imageCount:0,fileBytes:0 }
+        g.bounds.min=[bounds.lo.x.to_f64(),bounds.lo.y.to_f64(),bounds.lo.z.to_f64()]
+        g.bounds.size=[size.x.to_f64(),size.y.to_f64(),size.z.to_f64()]
+        let reduced=if tile && kind=="trimesh" {
+            let out=ColliderMesh {}
+            for i in 0..mesh.corners.len()/12 { out.points.push(collision_point(mesh.corners,i.to_u32())) }
+            for part in mesh.parts { for j in part.indices { out.indices.push(j) } }
+            move out
+        } else { reduced_surface(mesh,g,kind,last) }
+        if !reduced.indices.is_empty() {
+            let index=collision_mesh(mut doc,mut bin,reduced)?
+            put(mut spec,"mesh",num(index))
+            put(mut entry,"type",text(kind))
+            put(mut entry,kind,move spec)
+            return entry
+        }
+    }
+    let center=bounds.middle()
+    if tile { center.y=bounds.hi.y-std.f32.max(0.01,size.y)*0.5 }
+    put(mut spec,"size",coordinates(auto.stage.v3(std.f32.max(0.01,size.x),std.f32.max(0.01,size.y),std.f32.max(0.01,size.z))))
+    put(mut entry,"type",text("box"))
+    put(mut entry,"box",move spec)
+    put(mut entry,"center",coordinates(center))
+    entry
+}
+
+// Shapes are fitted in the rest pose. Cancel the carrier's initial
+// transform once, then let the animation move the collision with it.
+fn add_body(mut doc: std.json.Value,mut shapes: std.json.Value,g: BodyGroup,move spec: std.json.Value,skin: bool) fails { Problem } {
+    let center=xyz(spec,"center")
+    let box=string(spec,"type")=="box"
+    drop_key(mut spec,"center")
+    let k=append_field(mut shapes,"shapes",move spec)
+    let body=parsed("{\"collider\":{\"shape\":$k}}")?
+    if skin { put(mut body,"motion",parsed(r#"{"type":"kinematic"}"#)?) }
+    let ext=object()
+    put(mut ext,"OMI_physics_body",move body)
+    let node=object()
+    put(mut node,"name",text(g.name))
+    put(mut node,"extensions",move ext)
+    let world=auto.stage.still()
+    let turned=false
+    for i in 0..16 {
+        if i<12 && std.f64.abs(g.world.m[i]-world[i].to_f64())>0.000001 { turned=true }
+        world[i]=g.world.m[i].to_f32()
+    }
+    let local=auto.stage.undone(world)
+    let origin=auto.stage.at(local,center)
+    if turned {
+        local[12]=origin.x
+        local[13]=origin.y
+        local[14]=origin.z
+        let values=list()
+        for value in local { append(mut values,real(value.to_f64())) }
+        put(mut node,"matrix",move values)
+    } else if box || origin.len()>0.000000001 { put(mut node,"translation",coordinates(origin)) }
+    let index=append_field(mut doc,"nodes",move node)
+    if g.carrier==std.u64.MAX {
+        let n=field(doc,"scene").as_u64() ?? 0
+        let scene=rows(doc,"scenes")[n].clone()
+        let _=append_field(mut scene,"nodes",num(index))
+        replace_row(mut doc,"scenes",n,move scene)
+    } else {
+        let part=rows(doc,"nodes")[g.carrier].clone()
+        let _=append_field(mut part,"children",num(index))
+        replace_row(mut doc,"nodes",g.carrier,move part)
+    }
+}

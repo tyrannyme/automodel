@@ -1,0 +1,39 @@
+namespace auto.webp
+
+test "lossy WebP with an alpha channel" {
+    provide { Encoder } {
+        let rgba = Vec.filled<u8>(256,223u8)
+        rgba[3] = 0u8
+        let .Some(bytes) = encode(rgba,8,8) else { assert false; return }
+        assert std.bytes.starts_with(bytes,"RIFF")
+        assert std.bytes.starts_with(bytes[8..],"WEBPVP8X")
+        assert bytes[20] & 16u8 != 0u8
+    }
+}
+
+test "reject short input and dimensions outside WebP" {
+    provide { Encoder } {
+        assert encode([0u8],1,1).is_none()
+        assert encode([],16384,1).is_none()
+        assert encode([],0,0).is_none()
+    }
+}
+
+test "concurrent encodes match the same pictures encoded in order" {
+    provide { std.tasks.PoolTasks, Encoder } {
+        let pictures = Vec.new<Vec<u8>>()
+        for i in 0..4u64 {
+            let rgba = Vec.filled<u8>(64*64*4,255u8)
+            for k in 0..64*64u64 {
+                rgba[k*4] = ((k+i*17)%256).to_u8()
+                if i%2 == 1 { rgba[k*4+3] = ((k/64)*4).to_u8() }
+            }
+            pictures.push(move rgba)
+        }
+        let batch = std.tasks.for_n_bounded(32,8,|i| encode(pictures[i%4],64,64))
+        for i in 0..4u64 {
+            let .Some(one) = encode(pictures[i],64,64) else { assert false; return }
+            for j in 0..8u64 { assert batch[j*4+i] == .Some(one.clone()) }
+        }
+    }
+}

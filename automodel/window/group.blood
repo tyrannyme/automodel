@@ -1,0 +1,263 @@
+// The models in the middle of the pack's page: a handful of approved ones in the pack's own colours, on ground like its
+// own if it has any. Without any, three plain solids show the colours. A click on a colour opens it, a drag turns them.
+namespace automodel.window
+
+const VIEW_BACK: u32 = 549; const M_GROUP: u32 = 244; const GROUP_ON: u32 = 561
+const MOST_BIG: u64 = 3; const MOST_SMALL: u64 = 5
+const ANGLE: f32 = 0.47; const RISE: f32 = 0.44; const LOW: f32 = -0.775     // LOW: how far below their feet the ground they all stand on is
+const TURF: [[f32; 5]; 2] = [[-0.60,0.0,2.60,0.77,2.55],[1.32,-0.255,1.24,0.77,2.04]]        // place, then wide, high and deep
+const GROUND_WORDS: [str; 6] = ["ground","terrain","floor","tile","grass","turf"]
+/// Where the large ones stand: place, turn, the most it is wide, the most it is high.
+const LARGE_AT: [[f32; 5]; 3] = [[-1.19,-0.465,0.0,1.45,2.46],[1.255,-0.56,0.005,1.06,1.60],[0.098,0.628,0.13,1.075,1.10]]
+/// Where the small ones go: place, turn, and how large beside the others.
+const SMALL_AT: [[f32; 4]; 9] = [[-1.53,0.33,-0.1,1.05],[-1.22,0.71,-0.1,1.0],[-0.87,0.92,0.32,0.76],[-0.39,-0.81,-0.2,0.98],[1.45,0.392,0.4,0.91],[-1.6,0.983,0.4,0.72],[0.35,-0.59,0.15,1.0],[1.135,0.534,0.59,0.54],[0.79,0.282,0.23,0.7]]
+
+@derive(Copy) enum Whose { Model(u64), Solid(u64), Turf(bool) }        // Turf: its top
+struct Soil { version: str, top: (str,str), side: (str,str) }
+/// One of them as it is on the card. `stains` says for each material what its colours are called, from the left of its strip.
+struct Stood { id: str, key: str, version: str, mesh: auto.stage.Mesh, textures: Vec<u32>, ends: Vec<(u32,u64)>, stains: Vec<Vec<str>>, drawn_on: Map<u64,Inked> }
+/// How one of them is read. Of a piece of ground only its colours are wanted: the one on top, and the one at its sides.
+struct Stand { id: str, key: str, version: str, path: str, ground: bool = false, colors: std.json.Value = .Null, palettes: Vec<std.json.Value> = [], first: str = "" }
+struct Group {
+    of: str = ""                         // the pack it was chosen for
+    ids: Vec<str> = []
+    ground: str = ""                     // the model that is its ground
+    all: Vec<Stood> = []
+    solids: Vec<auto.stage.Mesh> = []
+    turf: Vec<auto.stage.Mesh> = []      // for each block its top and what is below
+    soil: Option<Soil> = .None
+    blob: u32 = 0
+    angle: f32 = ANGLE, rise: f32 = RISE, zoom: f32 = 1.0
+    grip: Option<(f32,f32,f32,f32)> = .None
+    pulled: bool = false
+    by_hand: u64 = 0
+    items: Vec<auto.stage.Item> = []     // as drawn last, and what each of them is
+    whose: Vec<Whose> = []
+    lens: Option<auto.stage.Lens> = .None
+    drawn: Option<(auto.stage.Lens,auto.stage.Light,auto.stage.Set)> = .None
+    made: str = ""                       // what the picture shows
+    took: [f32; 2] = [0.0,0.0]
+    shade: Vec<u8> = []                  // how dark the floor is in each dot
+    clean: u32 = 0                       // how often it was drawn again since, for shadows without grain
+}
+fn Auto.group_now(t: Auto) -> Vec<str> { let l = t.leads(); if l.len() > 0 { l } else { t.group.ids.clone() } }
+fn Auto.shows_group(t: Auto) -> bool { t.on_page() && !t.page.refs && t.large() is .None }
+
+// ---- which ones
+/// Chooses them, when nobody has: those that the style names, then those that the scenes use most, of different kinds.
+fn Auto.choose_group(mut t: Auto) {
+    let yes: Vec<u64> = []; for i in 0..t.pack.models.len() { let m = t.pack.models[i]; if m.stands == .Yes && m.versions.len() > 0 && !t.failed.contains("stood ${m.versions[m.current].id}") { yes.push(i) } }
+    let key = "${t.pack.id} ${yes.len()} ${t.failed.len()} ${t.pack.scenes.len()}"; if t.group.of == key { return }
+    let same = t.group.of.starts_with("${t.pack.id} "); t.group.of = key
+    // it stays the same one as long as it can
+    let still = same && t.group.ids.len() >= MOST_BIG && t.group.ids.all({ id => yes.contains(t.pack.model(id) ?? std.u64.MAX) }) && (t.group.ground == "" || t.pack.model(t.group.ground) is .Some(_)); if still { return }
+    let used = Map.new<str,u64>(); for s in automodel.rows(t.pack.raw,"scenes") { for o in automodel.rows(s,"objects") { let id = automodel.string(o,"model"); used.insert(id.clone(),(used.get_cloned(id) ?? 0)+1) } }
+    let sizes_ = Map.new<str,(f64,f64)>(); for m in automodel.rows(t.pack.raw,"models") { let q = automodel.field(automodel.field(m,"acceptance"),"size"); if !q.is_null() { sizes_.insert(automodel.string(m,"id"),(std.num.max<f64>(automodel.decimal(q,"width"),automodel.decimal(q,"depth")),automodel.decimal(q,"height"))) } }
+    let style = small(automodel.string(t.pack.raw,"style")); let ground: Option<u64> = .None; let most: u64 = 0; let l: Vec<(u64,u64,u64)> = []      // where it is named, how often it is used, which
+    for i in yes {
+        let m = t.pack.models[i]; let n = used.get_cloned(m.id) ?? 0; let wide = sizes_.get_cloned(m.id) ?? (1.0,1.0); if n > most && GROUND_WORDS.any({ w => small("${m.name} ${top(m.folder)}").contains(w) }) && wide.1 > wide.0*0.2 { most = n; ground = .Some(i) }
+        if m.support { continue }; let parts = style.split(small(m.name)); l.push((if m.name.len() > 3 && parts.len() > 1 { parts[0].len() } else { std.u64.MAX },n,i))
+    }
+    l.retain { x => ground != .Some(x.2) }; l.sort_by { a, b => if a.0 != b.0 { a.0.cmp(b.0) } else { b.1.cmp(a.1) } }
+    let out: Vec<u64> = []; let kinds = Set.new<str>()
+    for pass in 0..2u64 { for x in l { if out.len() >= MOST_BIG { break }; let m = t.pack.models[x.2]; if out.contains(x.2) || pass == 0 && !kinds.insert(m.folder.clone()) { continue }; out.push(x.2) } }
+    // the tallest at the back
+    if out.len() == 3 { let best: u64 = 0; let tall: f64 = -1.0; for i in 0..3u64 { let h = (sizes_.get_cloned(t.pack.models[out[i]].id) ?? (0.0,0.0)).1; if h > tall { tall = h; best = i } }; if best > 0 { let q = out[best]; out[best] = out[0]; out[0] = q } }
+    let few: u64 = 0; for x in l { if few >= MOST_SMALL { break }; let kin: u64 = 0; for n in out { if t.pack.models[n].folder == t.pack.models[x.2].folder { kin += 1 } }; if kin >= 2 || out.contains(x.2) { continue }; let (w,h) = sizes_.get_cloned(t.pack.models[x.2].id) ?? continue; if w > 0.6 || h > 0.95 || h < 0.1 { continue }; out.push(x.2); few += 1 }
+    let ids: Vec<str> = []; for n in out { ids.push(t.pack.models[n].id.clone()) }; t.group.ids = ids; t.group.ground = if ground is .Some(n) { t.pack.models[n].id.clone() } else { "" }
+}
+/// What they are read with now, in the colours that show.
+fn Auto.stands(t: Auto) -> Vec<Stand> {
+    let l: Vec<Stand> = []; let ids = t.group_now(); if ids.len() == 0 { return l }; let palette = t.palette_on(); let (known,edits) = t.paints(); let raw = automodel.rows(t.pack.raw,"models")
+    if t.group.ground != "" { ids.push(t.group.ground.clone()) }
+    for n in 0..ids.len() {
+        let id = ids[n].clone(); let ground = t.group.ground != "" && n+1 == ids.len()
+        let .Some(i) = t.pack.model(id) else { continue }; let m = t.pack.models[i]; if m.versions.len() == 0 { continue }; let v = m.versions[m.current].id.clone(); if t.failed.contains("${if ground { "ground" } else { "stood" }} $v") { continue }
+        let q = Stand { id: id.clone(), key: v.clone(), version: v.clone(), path: t.pack.file(id,v), ground, palettes: [known.clone()], first: palette.clone() }
+        if automodel.find_by(raw,"id",id) is .Some(r) { if !ground && made_with(r,palette) {
+            // only what it has: another colour changes nothing about it
+            let has: Option<Set<str>> = .None; for s in t.group.all { if s.id == id && s.version == v { let names = Set.new<str>(); for x in s.stains { for n in x { let _ = names.insert(n.clone()) } }; for p in s.drawn_on.values() { for n in p.names { let _ = names.insert(n.clone()) } }; has = .Some(names) } }
+            let o = automodel.object(); for (n,e) in edits { if has is .Some(names) { if !names.contains(n) { continue } }; automodel.put(mut o,n,e.clone()) }; if !empty_object(o) { q.key = "$v $o"; q.colors = o }
+        } }
+        l.push(q)
+    }
+    l
+}
+/// Reads one for the page.
+fn stood_of(q: Stand) -> Got needs { std.sys.Fs } fails { automodel.Problem } {
+    let bytes = automodel.read_bytes(q.path)?; let file = automodel.read_mesh(bytes,std.u64.MAX,"",.Null,q.colors,q.palettes,q.first)?; let doc = automodel.glb_data(bytes)?; let bin = bytes[28+std.bytes.load_u32_le(bytes,12).to_u64()..]; let stains: Vec<Vec<str>> = []
+    let drawn_on = Map.new<u64,Inked>()
+    for m in automodel.rows(doc,"materials") { let (name,hexes,drawn) = dye_of(doc,bin,m)?; if drawn is .Some(img) { let refs = automodel.rows(doc,"textures"); let at = automodel.index_of(automodel.field(automodel.field(m,"pbrMetallicRoughness"),"baseColorTexture"),"index"); let p = inked_of(mut file,img,automodel.texture_source(refs[at]),q,hexes); stains.push([if p.names.len() > 0 { p.names[0].clone() } else { name }]); drawn_on.insert(stains.len()-1,p); continue }; if hexes.len() == 0 { stains.push([name]); continue }; let l: Vec<str> = []; for h in hexes { let c = auto.look.rgb(h) ?? 0; l.push(automodel.slot_name(q.palettes,q.first,[(c >> 16u32 & 255u32).to_u8(),(c >> 8u32 & 255u32).to_u8(),(c & 255u32).to_u8()])) }; stains.push(l) }
+    if q.ground { return .Soil { q: q.clone(), soil: soil_of(q,bytes,file,stains)? } }
+    let ends: Vec<(u32,u64)> = []; let n: u32 = 0; for p in file.data.parts { n += p.indices.len().to_u32(); ends.push((n,p.material)) }
+    .Stood { q: q.clone(), file, ends, stains, drawn_on }
+}
+
+fn most_of(m: Map<str,f32>) -> str { let best = ""; let far: f32 = 0.0; for k in m.keys() { let a = m.get_cloned(k) ?? 0.0; if a > far { far = a; best = k.clone() } }; best }
+/// The colours of a piece of ground: what most of its top has, and most of its sides.
+fn soil_of(q: Stand, bytes: [u8], file: automodel.MeshFile, stains: Vec<Vec<str>>) -> Soil fails { automodel.Problem } {
+    let c = file.data.corners; let top = Map.new<str,f32>(); let side = Map.new<str,f32>()
+    for p in file.data.parts { if p.material >= stains.len() { continue }; let l = stains[p.material]; for i in 0..p.indices.len()/3 {
+        let at: Vec<auto.stage.V3> = []; let u: f32 = 0.0; for j in 0..3u64 { let k = p.indices[i*3+j].to_u64()*12; at.push(auto.stage.v3(c[k],c[k+1],c[k+2])); u += c[k+6]/3.0 }; let n = at[1].minus(at[0]).cross(at[2].minus(at[0])); let size = n.len(); if size <= 0.0 { continue }
+        let name = l[std.num.min<u64>(l.len()-1,((u-std.f32.floor(u))*l.len().to_f32()).to_u64())].clone(); let up = c[p.indices[i*3].to_u64()*12+4]; if up > 0.7 { top.insert(name.clone(),(top.get_cloned(name) ?? 0.0)+size) } else if std.f32.abs(up) < 0.4 { side.insert(name.clone(),(side.get_cloned(name) ?? 0.0)+size) }
+    } }
+    let found = slots_in(bytes,q.palettes,q.first)?;
+    let a = most_of(top); let b = most_of(side); let ha = ""; let hb = ""; for (n,h) in found { if n == a { ha = h.clone() }; if n == b { hb = h.clone() } }; if ha == "" || hb == "" { fail automodel.damaged(q.path) }
+    Soil { version: q.version.clone(), top: (a,ha), side: (b,hb) }
+}
+
+// ---- on the card
+fn Live.put_stood(mut l: Live, mut w: auto.look.Opened<Auto>, q: Stand, move file: automodel.MeshFile, ends: Vec<(u32,u64)>, stains: Vec<Vec<str>>, drawn_on: Map<u64,Inked>) needs { auto.stage.Card } {
+    let _ = l.flying.remove(q.id); w.changed(); let textures: Vec<u32> = []
+    let mesh = try { automodel.upload_mesh(move file,mut textures)? } catch { _ => { for x in textures { auto.stage.Card.drop_texture(x) }; let _ = w.app.tool.failed.insert("stood ${q.version}"); return } }
+    drop_stood(mut w.app.tool,|id| id == q.id); w.app.tool.group.all.push(Stood { id: q.id.clone(), key: q.key.clone(), version: q.version.clone(), mesh, textures, ends: ends.clone(), stains: stains.clone(), drawn_on: drawn_on.clone() })
+}
+fn drop_stood(mut t: Auto, which: |str| -> bool) needs { auto.stage.Card } { for s in t.group.all { if which(s.id) { auto.stage.Card.drop_mesh(s.mesh.id); for x in s.textures { auto.stage.Card.drop_texture(x) } } }; t.group.all.retain { s => !which(s.id) } }
+/// The page's round: asks for what is missing, and draws them when they are other than in the picture.
+fn Live.group_step(mut l: Live, mut w: auto.look.Opened<Auto>, later: std.sync.Channel<Job>) needs { auto.stage.Card, ui.WindowHost } {
+    if !w.app.tool.shows_group() || !l.card { return }; w.app.tool.choose_group(); let want = w.app.tool.stands(); let waits = false
+    for q in want {
+        if q.ground { if w.app.tool.group.soil is .Some(s) { if s.version == q.version { continue } }; waits = true; if l.flying.insert("ground") { l.later += 1; let _ = later.send(.Stand { q: q.clone() }) }; continue }
+        let there_ = false; for s in w.app.tool.group.all { if s.id == q.id { there_ = true; if s.key == q.key { there_ = true } else if l.flying.insert(q.id.clone()) { l.later += 1; let _ = later.send(.Stand { q: q.clone() }) } } }
+        if !there_ { waits = true; if l.flying.insert(q.id.clone()) { l.later += 1; let _ = later.send(.Stand { q: q.clone() }) } }
+    }
+    if waits || !l.ready { return }; drop_stood(mut w.app.tool,|id| !want.any({ q => q.id == id && !q.ground })); if !want.any({ q => q.ground }) { w.app.tool.group.soil = .None }
+    let k = w.app.look.clone(); let t = w.app.tool; let b = t.board(k); let r = b.stage; if r.w < 40.0 || r.h < 40.0 { return }
+    let held = t.group.by_hand > 0 && k.now < t.group.by_hand+150000000; let few = if held { auto.space.share(t.group.took) } else { 1.0f32 }; let to = k.scale*few; if held { w.app.look.again(160) }
+    let paint: Vec<u32> = []; if want.len() == 0 { for c in t.colors_now() { paint.push(tones_of(c).0) }; if paint.len() == 0 { if t.page.ramp is .Some(c) { paint.push(c) } } }
+    let made = "${r.w} ${r.h} $to ${t.group.angle} ${t.group.rise} ${t.group.zoom}"; if want.len() > 0 { for s in t.group.all { made.push(" ${s.id} ${s.key}") }; if t.soil_now() is .Some(c) { made.push(" ${c.0} ${c.1}") } } else { for c in paint { made.push(" $c") } }; if made == t.group.made { if few == 1.0 && t.group.clean < auto.stage.SETTLES { l.clean_up(mut w) }; return }
+    if w.app.tool.group.blob == 0 { let id = auto.stage.Card.texture(blob(),64,64,1); if id < 0 { return }; w.app.tool.group.blob = id.to_u32() }
+    if want.len() == 0 && w.app.tool.group.solids.len() == 0 { for s in [arch(),rounded([1.23,1.23,1.23],0.075,4),rounded([0.98,0.98,0.98],0.49,14)] { let .Some(m) = s.clone().mesh() else { return }; w.app.tool.group.solids.push(m) } }
+    if w.app.tool.group.soil is .Some(_) && w.app.tool.group.turf.len() == 0 { for q in TURF { for s in [rounded([q[2],0.21,q[4]],0.043,4),rounded([q[2]-0.012,q[3]-0.094,q[4]-0.012],0.046,4)] { let .Some(m) = s.clone().mesh() else { return }; w.app.tool.group.turf.push(m) } } }
+    let began = std.perf.now_ns(); let set = w.app.tool.set_up(want.len() > 0,paint); let lens = w.app.tool.group_lens(r.w,r.h,to,want.len() > 0); w.app.tool.stage.changed(); w.app.tool.other.changed()
+    let pw = lens.w.to_u64(); let ph = lens.h.to_u64(); let px = Vec.filled(pw*ph*4,0u8); let ow: u32 = 0; let oh: u32 = 0; let light = group_light(w.app.tool.floor_at(want.len() > 0))
+    // only the light of one model draws a shadow on the floor
+    if !auto.stage.draw(lens,auto.stage.Light { crisp: 0.0, radius: 1.9, ..light },set,auto.stage.Look {}) || auto.stage.Card.take(mut px,mut ow,mut oh,1) != 1 { return }
+    let shade = Vec.filled(pw*ph,0u8); for i in 0..pw*ph { let p = i*4; if px[p] == 0 && px[p+1] == 0 && px[p+2] == 0 { shade[i] = px[p+3] } }; w.app.tool.group.shade = shade
+    if !auto.stage.draw(lens,light,set,auto.stage.Look { bare: true }) || auto.stage.Card.take(mut px,mut ow,mut oh,1) != 1 { return }
+    w.app.tool.group.clean = 0; w.app.tool.group.drawn = .Some((lens,light,set)); clear_up(mut px,w.app.tool.group.shade,pw,ph); l.picture(mut w,"group",px,lens.w.to_u64(),lens.h.to_u64()); if few == 1.0 { let last = w.app.tool.group.took[1]; w.app.tool.group.took = [last,(std.perf.now_ns()-began).to_f32()/1000000.0] }
+    w.app.tool.group.made = made; w.changed(); w.app.look.again(1)
+}
+/// The same picture again, with the light from a little further aside each time. It is shown when it is half and wholly done.
+fn Live.clean_up(mut l: Live, mut w: auto.look.Opened<Auto>) needs { auto.stage.Card, ui.WindowHost } {
+    let .Some((lens,light,set)) = w.app.tool.group.drawn.clone() else { return }; let n = w.app.tool.group.clean+1; let pw = lens.w.to_u64(); let ph = lens.h.to_u64(); let px = Vec.filled(pw*ph*4,0u8); let ow: u32 = 0; let oh: u32 = 0
+    if !auto.stage.settle(lens,light,set,auto.stage.Look { bare: true },n) || auto.stage.Card.take(mut px,mut ow,mut oh,1) != 1 { w.app.tool.group.clean = auto.stage.SETTLES; return }
+    w.app.tool.group.clean = n; w.app.look.again(1); if n == 8 || n == auto.stage.SETTLES { clear_up(mut px,w.app.tool.group.shade,pw,ph); l.picture(mut w,"group",px,pw,ph); w.changed() }
+}
+fn Auto.floor_at(t: Auto, full: bool) -> f32 { if full && t.group.soil is .None { 0.0 } else { LOW } }
+/// It looks at them from the front left, without perspective.
+fn Auto.group_lens(mut t: Auto, w: f32, h: f32, scale: f32, full: bool) -> auto.stage.Lens {
+    let tall = std.num.max<f32>(if full { 4.93 } else { 3.65 },(if full { 5.75f32 } else { 4.92 })*h/w)/t.group.zoom; let at = auto.stage.v3(0.0,if full { 0.91 } else { 0.24 },0.0); let (sa,ca) = std.f32.sin_cos(t.group.angle); let (sr,cr) = std.f32.sin_cos(t.group.rise)
+    let l = auto.stage.Lens { cam: auto.stage.Camera { eye: at.plus(auto.stage.v3(sa*cr,sr,ca*cr).times(14.0)), at }, w: std.f32.round(w*scale), h: std.f32.round(h*scale), radius: 3.4, tall, dots: scale, pads: auto.stage.Pads { top: 0.0, bottom: 0.0 } }
+    t.group.lens = .Some(auto.stage.Lens { w, h, ..l }); l
+}
+fn lamp_from(x: f32, y: f32, z: f32, strength: f32, color: u32) -> auto.stage.Lamp { let d = auto.stage.v3(x,y,z).unit(); auto.stage.Lamp { place: d.times(60.0), power: auto.stage.tint(color).times(strength), reach: 100000.0, decay: 0.0, casts: false } }
+fn group_light(low: f32) -> auto.stage.Light {
+    let l = auto.stage.Light { middle: auto.stage.v3(0.0,0.4,0.0), radius: 3.4, floor: low, to_sun: auto.stage.v3(-4.0,7.0,3.0).unit(), sun: auto.stage.tint(0xfff7e9).times(2.15), sky: auto.stage.tint(0xfffafb).times(1.03), earth: auto.stage.tint(0xe7def9).times(1.03), room: 0.0, crisp: 4.0, behind: .Nothing }
+    l.lamps[0] = lamp_from(1.0,3.0,-5.0,1.68,0xfff9ee); l.lamps[1] = lamp_from(5.0,1.0,2.0,0.31,0xe8ebff); l
+}
+/// A soft dark spot: what stands on something shuts the light out round its feet.
+fn blob() -> Vec<u8> {
+    let px = Vec.filled(64*64*4,0u8); for y in 0..64u64 { for x in 0..64u64 { let d = std.f32.hypot(x.to_f32()+0.5-32.0,y.to_f32()+0.5-32.0)/32.0; let a = if d < 0.4 { 1.0-d } else if d < 0.7 { 0.6-(d-0.4)*0.44/0.3 } else { std.num.max<f32>(0.0,0.16-(d-0.7)*0.16/0.3) }; px[(y*64+x)*4+3] = (a*255.0+0.5).to_u8() } }; px
+}
+fn dark_spot(mut e: auto.stage.Effects, x: f32, y: f32, z: f32, w: f32, d: f32, a: f32) { let p = [(-0.5f32,-0.5f32),(0.5,-0.5),(0.5,0.5),(-0.5,0.5)]; for i in [0u64,1,2,0,2,3] { let (u,v) = p[i]; for k in [x+u*w,y+0.003,z+v*d,0.0,0.0,0.0,a,u+0.5,v+0.5] { e.corners.push(k) } } }
+fn moved_by(p: auto.stage.V3) -> [f32; 16] { let m = auto.stage.still(); m[12] = p.x; m[13] = p.y; m[14] = p.z; m }
+fn Auto.stood(t: Auto, id: str) -> Option<u64> { t.group.all.find_index { s => s.id == id } }
+fn Auto.how_large(t: Auto, n: u64) -> (f32,f32) { let b = t.group.all[n].mesh.bounds; (std.num.max<f32>(0.001,std.num.max<f32>(b.hi.x-b.lo.x,b.hi.z-b.lo.z)),std.num.max<f32>(0.001,b.hi.y-b.lo.y)) }
+/// The colours of the ground as the pack has them now.
+fn Auto.soil_now(t: Auto) -> Option<(u32,u32)> { let .Some(s) = t.group.soil else { return .None }; .Some((t.shown_as(s.top),t.shown_as(s.side))) }
+fn Auto.shown_as(t: Auto, c: (str,str)) -> u32 { if t.color_named(c.0) is .Some(i) { let l = t.colors_now(); if i < l.len() { return tones_of(l[i]).0 } }; auto.look.rgb(c.1) ?? 0x808080 }
+/// Puts everything in its place.
+fn Auto.set_up(mut t: Auto, full: bool, paint: Vec<u32>) -> auto.stage.Set {
+    let s = auto.stage.Set {}; let e = auto.stage.Effects {}; let whose: Vec<Whose> = []; let low = t.floor_at(full)
+    if !full {
+        let at: [[f32; 3]; 3] = [[-0.59,-0.739,-0.79],[0.82,-0.158,0.04],[-0.65,-0.282,0.63]]
+        for i in 0..3u64 { let c = auto.stage.tint(if i < paint.len() { paint[i] } else { 0xbcbcbc }); s.items.push(auto.stage.Item { mesh: t.group.solids[i].id, place: moved_by(auto.stage.v3(at[i][0],at[i][1],at[i][2])), r: c.x, g: c.y, b: c.z }); whose.push(.Solid(i)) }
+        for (x,z,w,a) in [(-0.65f32,0.63f32,1.5f32,0.85f32),(0.82,0.04,2.6,0.87),(-1.36,-0.55,1.4,0.7),(0.18,-0.55,1.4,0.7)] { dark_spot(mut e,x,low+0.001,z,w,w,a) }
+    } else {
+        if t.soil_now() is .Some((top,side)) { for i in 0..TURF.len() { let q = TURF[i]
+            for (j,color,y) in [(0u64,top,-0.105f32),(1,side,-q[3]*0.5-0.047)] { let c = auto.stage.tint(color); s.items.push(auto.stage.Item { mesh: t.group.turf[i*2+j].id, place: moved_by(auto.stage.v3(q[0],y,q[1])), r: c.x, g: c.y, b: c.z }); whose.push(.Turf(j == 0)) }
+            dark_spot(mut e,q[0],low+0.001,q[1],q[2]*1.85,q[4]*1.85,0.77) } }
+        let ids: Vec<u64> = []; for id in t.group_now() { if t.stood(id) is .Some(n) { ids.push(n) } }
+        // chosen by hand, the largest three stand large, the tallest at the back
+        if t.leads().len() > 0 && ids.len() > 1 {
+            ids.sort_by { a, b => let (w,h) = t.how_large(a); let (x,y) = t.how_large(b); (x*x*y).cmp(w*w*h) }
+            let at: u64 = 0; for i in 1..std.num.min<u64>(MOST_BIG,ids.len()) { if t.how_large(ids[i]).1 > t.how_large(ids[at]).1 { at = i } }; let q = ids[at]; ids[at] = ids[0]; ids[0] = q
+        }
+        let puts: Vec<(u64,f32,f32,f32,f32,f32)> = []; let all = std.num.min<u64>(MOST_BIG,ids.len()); let unit: f32 = 1.0
+        for i in 0..all {
+            let (wide,tall) = t.how_large(ids[i]); let q = if all == 1 { [0.05f32,0.0,0.2,2.0,2.4] } else if all == 2 { [[-0.85f32,-0.2,0.0,1.6,2.4],[0.95,0.2,0.1,1.35,1.8]][i] } else { LARGE_AT[i] }; let most = std.num.min<f32>(q[3]/wide,q[4]/tall)
+            // they keep their sizes beside each other as far as the picture allows
+            let by = if i == 0 { most } else { std.f32.clamp(unit,most*(if i == 2 { 0.98f32 } else { 0.7 }),most) }; if i == 0 { unit = by }; puts.push((ids[i],q[0],q[1],q[2],by,if i == 0 { 0.38 } else { 0.57 }))
+        }
+        let tiny: Vec<u64> = []; for i in all..ids.len() { tiny.push(ids[i]) }
+        if tiny.len() > 0 { for i in 0..SMALL_AT.len() { let q = SMALL_AT[i]; let n = tiny[i%tiny.len()]; let (wide,tall) = t.how_large(n); let by = std.f32.clamp(unit*q[3],0.14/std.num.max<f32>(wide,tall),std.num.min<f32>(0.8/wide,0.95/tall)); puts.push((n,q[0],q[1],q[2],by,0.38)) } }
+        for (n,x,z,turn,by,a) in puts {
+            let b = t.group.all[n].mesh.bounds; let place = auto.stage.mul(auto.stage.placed(auto.stage.v3(x,0.0,z),auto.stage.v3(0.0,turn*180.0/std.f32.PI,0.0),auto.stage.v3(by,by,by)),moved_by(auto.stage.v3(-(b.lo.x+b.hi.x)*0.5,-b.lo.y,-(b.lo.z+b.hi.z)*0.5)))
+            s.items.push(auto.stage.Item { mesh: t.group.all[n].mesh.id, place }); whose.push(.Model(n)); dark_spot(mut e,x,0.0,z,(b.hi.x-b.lo.x)*by*1.84,(b.hi.z-b.lo.z)*by*1.84,a)
+        }
+    }
+    e.batches = [auto.stage.Batch { first: 0, count: e.corners.len()/9, paint: t.group.blob }]; s.effects = e; t.group.items = s.items.clone(); t.group.whose = whose; s
+}
+/// The card's picture comes with a tone curve for bright scenes and with its colours times their opacity. Here a colour has
+/// to look as it does in its swatch, so both are taken back. It ends softly at its left and right.
+fn clear_up(mut px: Vec<u8>, shade: Vec<u8>, w: u64, h: u64) {
+    let light: Vec<f32> = []; for i in 0..256u64 { light.push(automodel.light_byte(i.to_u8())) }; let shown: Vec<u8> = []; for i in 0..4097u64 { let c = i.to_f32()/4096.0; shown.push(std.f32.round(255.0*(if c <= 0.0031308 { c*12.92 } else { 1.055*std.f32.pow(c,1.0/2.4)-0.055 })).to_u8()) }
+    let fade: Vec<u32> = []; for x in 0..w { let q = (x.to_f32()+0.5)/w.to_f32(); fade.push(std.f32.round(256.0*std.f32.clamp(std.num.min<f32>(q/0.1,(1.0-q)/0.12),0.0,1.0)).to_u32()) }
+    for i in 0..w*h {
+        let k = i*4; let a = px[k+3].to_u32(); let under = shade[i].to_u32(); if a == 0 && under == 0 { continue }; let f = fade[i%w]; if f == 0 { px[k+3] = 0; continue }
+        if a == 0 { px[k+3] = (under*f >> 8u32).to_u8(); continue }
+        if a < 255 { for j in k..k+3 { px[j] = std.num.min<u32>(255,(px[j].to_u32()*255+a/2)/a).to_u8() } }
+        let r = light[px[k].to_u64()]; let g = light[px[k+1].to_u64()]; let b = light[px[k+2].to_u64()]; let next = std.num.max<f32>(r,std.num.max<f32>(g,b))
+        if next > 0.0 {
+            if next >= 0.76 { let m = std.num.min<f32>(next,0.93); let peak = 0.0576/(1.0-m)+0.52; let q = 1.0/(0.15*(peak-m)+1.0); let by = peak/(m*q); let off = m*(1.0-q); r = std.num.max<f32>(0.0,(r-off)*by); g = std.num.max<f32>(0.0,(g-off)*by); b = std.num.max<f32>(0.0,(b-off)*by) }
+            let low = std.num.min<f32>(r,std.num.min<f32>(g,b)); let up = if low < 0.04 { std.f32.sqrt(low/6.25)-low } else { 0.04 }
+            px[k] = shown[std.num.min<f32>(4096.0,(r+up)*4096.0).to_u64()]; px[k+1] = shown[std.num.min<f32>(4096.0,(g+up)*4096.0).to_u64()]; px[k+2] = shown[std.num.min<f32>(4096.0,(b+up)*4096.0).to_u64()]
+        }
+        if under > 0 && a < 255 { let whole = a+(255-a)*under/255; if whole > a { for j in k..k+3 { px[j] = (px[j].to_u32()*a/whole).to_u8() }; a = whole } }
+        px[k+3] = (a*f >> 8u32).to_u8()
+    }
+}
+
+// ---- the hand on them
+fn Auto.group_turned(t: Auto) -> bool { t.group.angle != ANGLE || t.group.rise != RISE || t.group.zoom != 1.0 }
+fn Auto.view_back(mut t: Auto) { t.group.angle = ANGLE; t.group.rise = RISE; t.group.zoom = 1.0 }
+fn Auto.on_group(mut t: Auto, mut k: auto.look.Look, d: auto.look.Do) -> bool {
+    let .Touch { id, touch } = d else { return false }; if id != GROUP_ON { return false }
+    match touch.hand {
+        .Down => if touch.right { k.open_at(M_GROUP,touch.left+touch.x,touch.top+touch.y) } else if !touch.middle { t.group.grip = .Some((touch.x,touch.y,t.group.angle,t.group.rise)); t.group.pulled = false }
+        .Move | .Drag => if t.group.grip is .Some((x,y,a,r)) { if !t.group.pulled && std.f32.hypot(touch.x-x,touch.y-y) <= 4.0 { return true }; t.group.pulled = true; t.group.angle = a-(touch.x-x)*0.009; t.group.rise = std.f32.clamp(r+(touch.y-y)*0.007,0.055,1.42); t.group.by_hand = k.now }
+        .Up => if t.group.grip is .Some(_) { t.group.grip = .None; if !t.group.pulled { t.pick_paint(mut k,touch.x,touch.y) } }
+        .Wheel => { t.group.zoom = std.f32.clamp(t.group.zoom*std.f32.exp(touch.wheel*0.001),0.6,1.8); t.group.by_hand = k.now }
+        .Leave => ()
+    }
+    true
+}
+/// Opens the colour under the mouse, if it is one of the pack's.
+fn Auto.pick_paint(mut t: Auto, mut k: auto.look.Look, x: f32, y: f32) {
+    let .Some(l) = t.group.lens else { return }; let ray = l.ray(x,y); let far = std.f32.MAX; let found: Option<(Whose,u64,f32,f32)> = .None
+    for i in 0..t.group.items.len() { let n = t.group.whose[i]; let id = t.group.items[i].mesh; let m = match n { .Solid(j) => t.group.solids[j].clone(), .Turf(_) => { let j = t.group.turf.find_index { x => x.id == id } ?? continue; t.group.turf[j].clone() }, .Model(j) => { if j >= t.group.all.len() || t.group.all[j].mesh.id != id { continue }; t.group.all[j].mesh.clone() } }; if m.hit(t.group.items[i].place,ray) is .Some(h) { if h.far < far { far = h.far; found = .Some((n,h.three,h.u,h.v)) } } }
+    let .Some((n,three,u,v)) = found else { return }; let many = t.kept_colors(t.palette_on()).len()
+    let name = match n {
+        .Solid(j) => { if many < MOST_COLORS || j < many { t.tint_open(mut k,std.num.min<u64>(j,many)) }; return }
+        .Turf(top) => if t.group.soil is .Some(s) { if top { s.top.0.clone() } else { s.side.0.clone() } } else { return }
+        .Model(j) => t.group.all[j].stain_at(three,u,v)
+    }
+    if t.color_named(name) is .Some(c) { t.tint_open(mut k,c) }
+}
+/// What the colour of a triangle is called, there where its paint is `u` along the strip.
+fn Stood.stain_at(s: Stood, three: u64, u: f32, v: f32) -> str {
+    for (end,m) in s.ends { if three*3 < end.to_u64() { if s.drawn_on.get_cloned(m) is .Some(p) { return p.name_at(u,v) }; if m < s.stains.len() { let l = s.stains[m]; let at = std.num.min<u64>(l.len()-1,((u-std.f32.floor(u))*l.len().to_f32()).to_u64()); return l[at].clone() } } }; ""
+}
+fn place_of(m: auto.stage.Mesh, i: u64) -> auto.stage.V3 { auto.stage.v3(m.corners[i*12],m.corners[i*12+1],m.corners[i*12+2]) }
+fn Auto.group_shown(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, b: Board) {
+    let r = b.stage; let p = t.picture_of("group"); if p.is_none() { return }; let held = k.held
+    auto.look.at(mut v,"group",r.x,r.y) { mut v =>
+        let me = v.scope_id().child("all"); v.stack("all",ui.Box.fixed(r.w,r.h)) { mut v =>
+            v.stack("on",ui.Box.fixed(r.w,r.h)) { mut v => v.image("p",ui.Size { w: r.w, h: r.h },p) }
+            v.on_input_masked(ui.InputMask.pointer().with(.Wheel),|move e| if e.kind is .Move && !held { .Pass } else if e.kind is .Leave { .Pass } else { .Send(auto.look.Do.Touch { id: GROUP_ON, touch: auto.look.touch_of(k,e) }) })
+            if t.group_turned() && !held && v.hover_within(me) { let w = wide_of(mut v,"Reset view",b.z.press)+b.z.side*2.0+24.0; auto.look.at(mut v,"back",std.f32.round(r.w*0.88-w),std.f32.round(r.h*0.95-b.z.button)) { mut v => auto.look.page_button(mut v,k,"back","Reset view",false,auto.look.does_as(k,VIEW_BACK,""),auto.look.icon.TURN) } }
+        }
+        auto.look.tipped(mut v,k,me,"Click a material to edit it · Drag to turn · Scroll to zoom||",.Below)
+    }
+}

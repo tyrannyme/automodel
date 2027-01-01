@@ -1,0 +1,115 @@
+namespace automodel
+
+fn film_settings(s: std.json.Value,p: std.json.Value,input: std.json.Value) -> std.json.Value fails { Problem } {
+    if has(input,"cameraKeys") && has(input,"orbit") { fail bad("Choose keyframes or orbit") }
+    let film=input.clone()
+    if !has(film,"fps") { put(mut film,"fps",num(30)) }
+    let previous= -1.0f64
+    for key in rows(film,"cameraKeys") {
+        let time=decimal(key,"at")
+        if time<=previous || time>decimal(film,"seconds") { fail bad("Give camera keys in increasing order within the film.") }
+        previous=time
+    }
+    let tracks=list()
+    for track in rows(input,"objects") {
+        let obj=track.clone()
+        if has(obj,"object")==has(obj,"model") { fail bad("Use an object or a model") }
+        if !has(obj,"clip") && !has(obj,"path") { fail bad("Choose a clip or a path for each moving object.") }
+        if has(obj,"path") && !has(obj,"object") { fail bad("A path needs one object.") }
+        if yes(obj,"closed") && rows(obj,"path").len()<3 { fail bad("Use at least three positions for a closed path.") }
+        if has(obj,"model") {
+            let models=rows(p,"models")
+            let index=resolve(models,string(obj,"model"),"model")?
+            put(mut obj,"model",field(models[index],"id"))
+        } else {
+            let objects=rows(s,"objects")
+            let index=resolve(objects,string(obj,"object"),"object")?
+            put(mut obj,"object",field(objects[index],"id"))
+        }
+        append(mut tracks,move obj)
+    }
+    maybe(mut film,"objects",move tracks)
+    film
+}
+
+fn encoder(path: str,w: u64,h: u64,fps: u64) -> std.sys.IoChild needs { std.sys.Process } fails { Problem } {
+    let args: Vec<str>=["ffmpeg","-nostdin","-v","error","-f","rawvideo","-pix_fmt","rgba","-s","${w}x$h","-r","$fps","-i","pipe:0","-an"]
+    if path.ends_with(".webm") {
+        for arg in ["-c:v","libvpx-vp9","-threads","2","-deadline","realtime","-cpu-used","5","-pix_fmt","yuv420p"] { args.push(arg.clone()) }
+    }
+    args.push(path.clone())
+    let opts=std.sys.SpawnOptions.piped()
+    opts.stderr=.Null
+    opts.stdout=.Null
+    try { std.sys.spawn_io(std.sys.argv_command(args),opts)? } catch { _ => fail Problem { code:"missing",message:"Could not start FFmpeg",next:"Install FFmpeg to encode movies." } }
+}
+
+fn finish_video(move child: std.sys.IoChild) needs { std.sys.Process } fails { Problem } {
+    child.close_stdin()
+    let status=try { std.sys.IoChild.close_exit(move child)? } catch { _ => fail failed("Cannot finish movie") }
+    if status!=(std.sys.Exit.Code { code:0 }) { fail failed("Cannot encode movie") }
+}
+
+fn movie_frames(mut child: std.sys.IoChild,folder: str,p: std.json.Value,s: std.json.Value,shot: std.json.Value,w: u64,h: u64,fine: bool,poster: str) -> std.json.Value needs { Host } fails { Problem } {
+    let film=field(shot,"film")
+    let fps=decimal(film,"fps")
+    let count=(decimal(film,"seconds")*fps).round().to_u64()
+    let data=ViewData {}
+    defer release_view(data)
+    load_view(mut data,folder,p,s)?
+    for frame in 0..count {
+        let pixels=movie_frame(mut data,folder,p,s,shot,w,h,frame.to_f64()/count.to_f64(),fine)?
+        try { child.write_all(pixels)? } catch { _ => fail failed("Cannot write movie frame") }
+    }
+    let report=object()
+    save(poster,film_sheet(mut data,folder,p,s,shot,w,h,mut report)?)?
+    field(report,"seam")
+}
+
+fn record_movie(root: str,folder: str,mut p: std.json.Value,s: std.json.Value,shot: std.json.Value,input: std.json.Value,w: u64,h: u64) -> std.json.Value needs { Host } fails { Problem } {
+    if !has(shot,"film") { fail bad("Choose a shot with a film") }
+    let ext=string(input,"format")
+    let id=new_id()?
+    let dir="$folder/films"
+    directory(dir)?
+    let temp="$dir/.recording-$id.$ext"
+    defer { std.sys.Fs.remove(temp) ?? () }
+    let path="$dir/$id.$ext"
+    let film=field(shot,"film")
+    let fps=index_of(film,"fps")
+    let dest=output_file(input,string(shot,"name","film"),ext)?
+    if has(input,"to") && present(dest)? && !yes(input,"overwrite") { fail Problem { code:"conflict",message:"File already exists" } }
+    directory("$root/cache/pictures")?
+    let poster="$root/cache/pictures/$id.png"
+    let child=encoder(temp,w,h,fps)?
+    let seam=try { movie_frames(mut child,folder,p,s,shot,w,h,yes(input,"traced"),poster)? } catch {
+        Problem { code,message,next,details } => { std.sys.IoChild.abort(move child); fail Problem { code,message,next,details } }
+    }
+    finish_video(move child)?
+    publish(temp,path)?
+    let record=project(shot,"name id=shot")
+    put(mut record,"id",text(id))
+    put(mut record,"type",text(ext))
+    put(mut record,"scene",field(s,"id"))
+    put(mut record,"seconds",field(film,"seconds"))
+    put(mut record,"createdAt",text(now()))
+    let out=project(record,"id type seconds")
+    put(mut out,"file",text(path))
+    images(mut out,poster)
+    put(mut out,"scene",project(s,"id name"))
+    put(mut out,"shot",project(shot,"id name"))
+    put(mut out,"camera",field(shot,"camera"))
+    put(mut out,"width",num(w))
+    put(mut out,"height",num(h))
+    put(mut out,"fps",num(fps))
+    put(mut out,"frames",num((decimal(film,"seconds")*fps.to_f64()).round().to_u64()))
+    maybe(mut out,"seam",move seam)
+    if has(input,"to") {
+        directory(std.path.parent_in(std.path.host_flavor(),dest) ?? ".")?
+        save(dest,read_bytes(path)?)?
+        put(mut out,"written",text(dest))
+    }
+    let index=rows(p,"films").len()
+    replace_row(mut p,"films",index,move record)
+    out
+}

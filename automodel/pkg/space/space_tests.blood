@@ -1,0 +1,66 @@
+namespace auto.space
+test "the numbers of a place give the same place back" {
+    for t in [auto.stage.v3(0.0,0.0,0.0),auto.stage.v3(20.0,130.0,-45.0),auto.stage.v3(-170.0,10.0,80.0),auto.stage.v3(0.0,90.0,0.0)] {
+        let m = Numbers { at: auto.stage.v3(3.0,-2.0,1.0), turn: t, size: 1.5 }.place(); let again = numbers(m).place()
+        for i in 0..16u64 { assert std.f32.abs(m[i]-again[i]) < 0.001 }
+    }
+}
+test "a spot looks at its mark, and a spot that is turned takes the mark along" {
+    let s = Space {}; let at = auto.stage.v3(1.0,3.0,-2.0); let to = auto.stage.v3(-2.0,0.5,1.0)
+    s.set.items = [auto.stage.Item { mesh: 0, place: aimed(at,to,0.4) },auto.stage.Item { mesh: 0, place: auto.stage.placed(to,auto.stage.V3 {},auto.stage.v3(0.2,0.2,0.2)) }]
+    let l = [Beam { item: 0, mark: .Some(1), reach: 5.0 }]; assert s.shines(0).dot(to.minus(at).unit()) > 0.9999
+    for down in [auto.stage.v3(1.0,-4.0,-2.0),auto.stage.v3(1.0,9.0,-2.0),auto.stage.v3(-7.0,3.0,0.0)] { s.set.items[1].place[12] = down.x; s.set.items[1].place[13] = down.y; s.set.items[1].place[14] = down.z; s.aim_lamps(l); assert s.shines(0).dot(down.minus(at).unit()) > 0.9999 }
+    let far = col(s.set.items[1].place,3).minus(at).len(); s.tool = .Turn; s.chosen = [0]
+    s.set.items[0].place = aimed(at,at.plus(auto.stage.v3(0.0,0.0,1.0)),0.4); s.aim_lamps(l)
+    let q = col(s.set.items[1].place,3); assert q.minus(at.plus(auto.stage.v3(0.0,0.0,far))).len() < 0.001
+}
+test "a slow card draws fewer dots while the hand moves, and one slow picture alone changes nothing" {
+    assert share([0.0,0.0]) == 1.0 && share([900.0,8.0]) == 1.0 && share([0.0,73.0]) == 1.0 && share([13.0,13.0]) == 1.0
+    assert share([17.0,16.5]) == 0.85 && share([28.0,30.0]) == 0.7 && share([73.0,73.0]) == 0.5
+}
+test "a point lies at the same spot in a shot and in its frame on the stage" {
+    let cam = auto.stage.Camera { eye: auto.stage.v3(4.0,3.0,6.0), at: auto.stage.v3(0.0,1.0,0.0) }; let p = auto.stage.v3(0.7,1.6,-0.4)
+    for (w,h) in [(1500.0f32,800.0f32),(500.0,900.0)] { for shape in [1.7778f32,1.0,0.5625] { for tall in [0.0f32,5.0] {
+        let s = Space { cam, w, h, fov: 40.0, tall, shot: shape }; s.light.radius = 4.0; let r = s.framed(); let on = s.lens().pixel(p)
+        assert r.x >= 0.0 && r.y >= s.pads.top-0.01 && r.x+r.w <= w && r.y+r.h <= h-s.pads.bottom+0.01 && std.f32.abs(r.w/r.h-shape) < 0.001
+        let q = auto.stage.Lens { cam, w: 900.0*shape, h: 900.0, pads: auto.stage.Pads { top: 0.0, bottom: 0.0 }, radius: 4.0, fov: 40.0, tall }.pixel(p); let k = r.h/900.0
+        assert std.f32.abs(r.x+q.x*k-on.x) < 0.05 && std.f32.abs(r.y+q.y*k-on.y) < 0.05
+    } } }
+}
+test "a small thing is taken by its middle, and an arrow only near what is drawn of it" {
+    let bounds = auto.stage.Bounds { lo: auto.stage.v3(-0.1,-0.1,-0.1), hi: auto.stage.v3(0.1,0.1,0.1) }; let c = Clay {}; c.block(auto.stage.V3 {},auto.stage.v3(0.2,0.2,0.2))
+    let s = Space { w: 960.0, h: 600.0, picks: true, chosen: [0], cam: auto.stage.Camera { eye: auto.stage.v3(3.0,2.5,4.0), at: auto.stage.V3 {} } }
+    s.meshes.push(auto.stage.Mesh { id: 1, corners: move c.corners, order: move c.order, points: [], bounds }); s.set.items.push(auto.stage.Item { mesh: 1, place: auto.stage.still() })
+    let l = s.lens(); let o = l.pixel(auto.stage.V3 {})
+    for tool in [Tool.Move,Tool.Size] {
+        s.tool = tool
+        for i in 0..24u64 { let (a,b) = std.f32.sin_cos(i.to_f32()*0.2618); for far in [0.0f32,6.0,14.0] { let q = s.part_at(o.x+a*far,o.y+b*far); assert q != 1 && q != 2 && q != 4 } }
+        for (q,m) in s.shown_parts() {
+            if q.which != 1 && q.which != 2 && q.which != 4 { continue }
+            for along in [0.35f32,0.55,-0.55] {
+                let p = l.pixel(col(m,3).plus(col(m,0).times(along))); if along == 0.35 && s.thing(p.x,p.y,false) is .Some(_) { continue }; assert s.part_at(p.x,p.y) == q.which
+                let e = l.pixel(col(m,3).plus(col(m,0).times(0.6))); let n = std.f32.hypot(e.x-o.x,e.y-o.y); let x = -(e.y-o.y)/n; let y = (e.x-o.x)/n
+                assert s.part_at(p.x+x*3.0,p.y+y*3.0) == q.which && s.part_at(p.x+x*24.0,p.y+y*24.0) != q.which
+            }
+        }
+    }
+    s.tool = .Move; let d = s.down(auto.look.Touch { hand: .Down, x: o.x, y: o.y, w: 960.0, h: 600.0 }); assert d is .Nothing && s.drag == .Grip && s.grip.slides
+}
+
+test "over the picked thing only an arrow's head answers, and its shaft where it sticks out" {
+    let bounds = auto.stage.Bounds { lo: auto.stage.v3(-0.25,-0.25,-0.25), hi: auto.stage.v3(0.25,1.1,0.25) }; let c = Clay {}; c.block(auto.stage.v3(0.0,0.5,0.0),auto.stage.v3(0.5,1.2,0.5))
+    let s = Space { w: 960.0, h: 600.0, picks: true, chosen: [0], cam: auto.stage.Camera { eye: auto.stage.v3(3.0,2.5,4.0), at: auto.stage.V3 {} } }
+    s.meshes.push(auto.stage.Mesh { id: 1, corners: move c.corners, order: move c.order, points: [], bounds }); s.set.items.push(auto.stage.Item { mesh: 1, place: auto.stage.still() })
+    let l = s.lens()
+    for tool in [Tool.Move,Tool.Size] {
+        s.tool = tool; let inside = false; let outside = false
+        for (q,m) in s.shown_parts() { if q.which != 2 { continue }
+            for along in [0.26f32,0.3,0.34,0.4,0.55] {
+                let p = l.pixel(col(m,3).plus(col(m,0).times(along))); let on = s.thing(p.x,p.y,false) is .Some(_); let part = s.part_at(p.x,p.y)
+                if along > 0.5 || !on { assert part == q.which; outside = true } else { assert part == 0; inside = true }
+            }
+        }
+        assert inside && outside
+    }
+    s.tool = .Move; for (q,m) in s.shown_parts() { if q.which == 2 { let p = l.pixel(col(m,3).plus(col(m,0).times(0.34))); let _ = s.down(auto.look.Touch { hand: .Down, x: p.x, y: p.y, w: 960.0, h: 600.0 }); assert s.drag == .Grip && s.grip.slides } }
+}

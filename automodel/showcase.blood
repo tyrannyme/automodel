@@ -1,0 +1,273 @@
+namespace automodel
+
+// glTF indices are local to a file. Append each model's resources once, then
+// instance its visible primitives with the node and scene transforms composed.
+struct Showcase {
+    bin: std.bytes.Bytes
+    views: std.json.Value, accessors: std.json.Value, images: std.json.Value
+    samplers: std.json.Value, textures: std.json.Value, materials: std.json.Value
+    meshes: std.json.Value, nodes: std.json.Value, roots: std.json.Value
+    skins: std.json.Value, animations: std.json.Value, extensions: std.json.Value
+}
+
+fn rebase(mut item: std.json.Value,key: str,base: u64) fails { Problem } {
+    if !has(item,key) { return }
+    let index=index_of(item,key)
+    if index>4294967295 { fail damaged("Invalid glTF $key") }
+    put(mut item,key,num(base+index))
+}
+
+fn rebase_maps(mut item: std.json.Value,base: u64) fails { Problem } {
+    for key in ["baseColorTexture","metallicRoughnessTexture","normalTexture","occlusionTexture","emissiveTexture"] {
+        if !has(item,key) { continue }
+        let texture=field(item,key)
+        rebase(mut texture,"index",base)?
+        put(mut item,key,move texture)
+    }
+}
+
+fn scene_resources(mut out: Showcase,doc: std.json.Value,bytes: [u8]) fails { Problem } {
+    let views=out.views.len()
+    let images=out.images.len()
+    let samplers=out.samplers.len()
+    for ext in rows(doc,"extensionsUsed") {
+        if out.extensions is .List { items } && !among(items.view_of(),ext) { append(mut out.extensions,ext.clone()) }
+    }
+    for v in rows(doc,"bufferViews") {
+        let row=v.clone()
+        let offset=field(row,"byteOffset").as_u64() ?? 0
+        if offset>bytes.len() || index_of(row,"byteLength")>bytes.len()-offset { fail damaged("Invalid model buffer") }
+        put(mut row,"byteOffset",num(out.bin.len()+offset))
+        append(mut out.views,move row)
+    }
+    out.bin.push_bytes(bytes)
+    while out.bin.len()%4!=0 { out.bin.push_byte(0) }
+    for a in rows(doc,"accessors") {
+        let row=a.clone()
+        rebase(mut row,"bufferView",views)?
+        if has(row,"sparse") {
+            let sparse=field(row,"sparse")
+            for key in ["indices","values"] {
+                let data=field(sparse,key)
+                rebase(mut data,"bufferView",views)?
+                put(mut sparse,key,move data)
+            }
+            put(mut row,"sparse",move sparse)
+        }
+        append(mut out.accessors,move row)
+    }
+    for img in rows(doc,"images") {
+        let row=img.clone()
+        rebase(mut row,"bufferView",views)?
+        append(mut out.images,move row)
+    }
+    for s in rows(doc,"samplers") { append(mut out.samplers,s.clone()) }
+    for t in rows(doc,"textures") {
+        let row=t.clone()
+        rebase(mut row,"sampler",samplers)?
+        rebase(mut row,"source",images)?
+        append(mut out.textures,move row)
+    }
+}
+
+// An instance with new colours needs new material bindings, but shares
+// vertex data, skinning and animation tracks with every other instance.
+fn scene_variant(mut out: Showcase,doc: std.json.Value,bin: [u8],accessors: u64,textures: u64,samplers: u64,colors: std.json.Value,palettes: [std.json.Value],first: str) fails { Problem } {
+    let materials=out.materials.len()
+    for m in rows(doc,"materials") {
+        let row=m.clone()
+        rebase_maps(mut row,textures)?
+        let pbr=field(m,"pbrMetallicRoughness")
+        let paint=instance_paint(mut pbr,m,doc,bin,colors,palettes,first)?
+        if !pbr.is_null() {
+            rebase_maps(mut pbr,textures)?
+            if paint is .Some(img) {
+                let map=field(pbr,"baseColorTexture")
+                let t=rows(doc,"textures")[index_of(map,"index")-textures].clone()
+                rebase(mut t,"sampler",samplers)?
+                let bytes=image.png_encode(img) ?? fail failed("Cannot encode scene texture")
+                let view=object()
+                put(mut view,"buffer",num(0))
+                put(mut view,"byteOffset",num(out.bin.len()))
+                put(mut view,"byteLength",num(bytes.len()))
+                out.bin.push_bytes(bytes)
+                while out.bin.len()%4!=0 { out.bin.push_byte(0) }
+                let picture=object()
+                put(mut picture,"bufferView",num(out.views.len()))
+                put(mut picture,"mimeType",text("image/png"))
+                append(mut out.views,move view)
+                put(mut t,"source",num(out.images.len()))
+                append(mut out.images,move picture)
+                put(mut map,"index",num(out.textures.len()))
+                append(mut out.textures,move t)
+                put(mut pbr,"baseColorTexture",move map)
+            }
+            put(mut row,"pbrMetallicRoughness",move pbr)
+        }
+        append(mut out.materials,move row)
+    }
+    for mesh in rows(doc,"meshes") {
+        let result=project(mesh,"name weights extras")
+        let primitives=list()
+        for prim in rows(mesh,"primitives") {
+            let row=project(prim,"indices mode material")
+            rebase(mut row,"indices",accessors)?
+            rebase(mut row,"material",materials)?
+            put(mut row,"attributes",attribute_indices(field(prim,"attributes"),accessors)?)
+            let targets=list()
+            for target in rows(prim,"targets") { append(mut targets,attribute_indices(target,accessors)?) }
+            maybe(mut row,"targets",move targets)
+            append(mut primitives,move row)
+        }
+        put(mut result,"primitives",move primitives)
+        append(mut out.meshes,move result)
+    }
+}
+
+fn attribute_indices(attrs: std.json.Value,base: u64) -> std.json.Value fails { Problem } {
+    let out=object()
+    if attrs is .Object { keys,values } {
+        for i in 0..keys.len() {
+            let index=values.get(i).as_u64() ?? fail damaged("Invalid attribute index")
+            if index>4294967295 { fail damaged("Invalid attribute index") }
+            put(mut out,keys.get(i),num(base+index))
+        }
+    }
+    out
+}
+
+fn shifted_indices(ids: [std.json.Value],base: u64) -> std.json.Value fails { Problem } {
+    let out=list()
+    for id in ids {
+        let j=id.as_u64() ?? fail damaged("Invalid node index")
+        if j>4294967295 { fail damaged("Invalid node index") }
+        append(mut out,num(base+j))
+    }
+    out
+}
+
+// Share heavy mesh and animation data, but give each instance its own joints,
+// channels and pose. A parent node carries the placement in the scene.
+fn scene_instance(mut out: Showcase,doc: std.json.Value,obj: std.json.Value,base: u64,accessors: u64) fails { Problem } {
+    let nodes=rows(doc,"nodes")
+    let scene=rows(doc,"scenes")[field(doc,"scene").as_u64() ?? 0]
+    let root=placement(obj)
+    for i in 0..12 { root.m[i]*=decimal(obj,"scale",1.0) }
+    let placed=project(obj,"name")
+    let matrix=list()
+    for x in root.m { append(mut matrix,real(x)) }
+    put(mut placed,"matrix",move matrix)
+    let offset=out.nodes.len()+1
+    let part=if has(obj,"part") { resolve(nodes,string(obj,"part"),"node")? } else { std.u64.MAX }
+    let roots=if part==std.u64.MAX { shifted_indices(rows(scene,"nodes"),offset)? } else { list() }
+    if part!=std.u64.MAX { append(mut roots,num(offset+part)) }
+    put(mut placed,"children",move roots)
+    append(mut out.roots,num(out.nodes.len()))
+    append(mut out.nodes,move placed)
+    for i in 0..nodes.len() {
+        let node=project(nodes[i],"mesh name skin weights translation rotation scale matrix extras")
+        rebase(mut node,"mesh",base)?
+        rebase(mut node,"skin",out.skins.len())?
+        if i==part { drop_key(mut node,"translation") }
+        let children=list()
+        for c in rows(nodes[i],"children") {
+            let index=c.as_u64() ?? nodes.len()
+            if index>=nodes.len() { fail damaged("Invalid scene hierarchy") }
+            if index!=part { append(mut children,num(index+offset)) }
+        }
+        maybe(mut node,"children",move children)
+        append(mut out.nodes,move node)
+    }
+    for skin in rows(doc,"skins") {
+        let row=skin.clone()
+        rebase(mut row,"inverseBindMatrices",accessors)?
+        rebase(mut row,"skeleton",offset)?
+        put(mut row,"joints",shifted_indices(rows(skin,"joints"),offset)?)
+        append(mut out.skins,move row)
+    }
+    for clip in rows(doc,"animations") {
+        let row=project(clip,"name extras")
+        let channels=list()
+        let samplers=list()
+        for c in rows(clip,"channels") {
+            let channel=c.clone()
+            let target=field(c,"target")
+            rebase(mut target,"node",offset)?
+            put(mut channel,"target",move target)
+            append(mut channels,move channel)
+        }
+        for item in rows(clip,"samplers") {
+            let sampler=item.clone()
+            rebase(mut sampler,"input",accessors)?
+            rebase(mut sampler,"output",accessors)?
+            append(mut samplers,move sampler)
+        }
+        put(mut row,"channels",move channels)
+        put(mut row,"samplers",move samplers)
+        append(mut out.animations,move row)
+    }
+}
+
+fn showcase(folder: str,p: std.json.Value,scene: std.json.Value) -> Vec<u8> needs { Host } fails { Problem } {
+    let out=Showcase { bin:std.bytes.Bytes.new(),views:list(),accessors:list(),images:list(),samplers:list(),
+        textures:list(),materials:list(),meshes:list(),nodes:list(),roots:list(),skins:list(),animations:list(),extensions:list() }
+    for m in rows(p,"models") {
+        checkpoint()?
+        if string(m,"role")=="scene-support" || !has(m,"current") { continue }
+        let model=string(m,"id")
+        let variants=Vec.new<str>()
+        let starts=Vec.new<u64>()
+        let textures=out.textures.len()
+        let samplers=out.samplers.len()
+        let accessors=out.accessors.len()
+        let bytes=Vec.new<u8>()
+        let doc: std.json.Value=.Null
+        for obj in rows(scene,"objects") {
+            if yes(obj,"hidden") || string(obj,"model")!=model { continue }
+            if doc.is_null() {
+                bytes=read_bytes("$folder/models/$model/${string(m,"current")}.glb")?
+                let _=geometry(bytes)?
+                doc=glb_data(bytes)?
+                scene_resources(mut out,doc,bytes[28+std.bytes.load_u32_le(bytes,12).to_u64()..])?
+            }
+            let colors=field(obj,"colors")
+            let key=canonical(colors).encode()
+            let at=variants.find_index { v => v==key } ?? variants.len()
+            if at==variants.len() {
+                starts.push(out.meshes.len())
+                variants.push(move key)
+                let bin=bytes[28+std.bytes.load_u32_le(bytes,12).to_u64()..]
+                scene_variant(mut out,doc,bin,accessors,textures,samplers,colors,rows(p,"palettes"),revision_palette(m))?
+            }
+            let base=starts[at]
+            let pose=field(obj,"pose")
+            if has(pose,"clip") {
+                let motion=Movement {}
+                let posed=sample_pose(bytes,string(pose,"clip"),decimal(pose,"seconds"),mut motion)?
+                scene_instance(mut out,glb_data(posed)?,obj,base,accessors)?
+            } else { scene_instance(mut out,doc,obj,base,accessors)? }
+        }
+    }
+    if has(scene,"terrain") { showcase_land(mut out,field(scene,"terrain"),false)? }
+    if has(scene,"water") { showcase_land(mut out,field(scene,"water"),true)? }
+    let result=parsed(r#"{"asset":{"version":"2.0"},"scene":0}"#)?
+    let main=project(scene,"name")
+    maybe(mut main,"nodes",move out.roots)
+    let _=append_field(mut result,"scenes",move main)
+    if out.bin.len()==0 { return glb_bytes(result,[]) }
+    let buffer=object()
+    put(mut buffer,"byteLength",num(out.bin.len()))
+    let _=append_field(mut result,"buffers",move buffer)
+    put(mut result,"bufferViews",move out.views)
+    put(mut result,"accessors",move out.accessors)
+    put(mut result,"meshes",move out.meshes)
+    put(mut result,"nodes",move out.nodes)
+    maybe(mut result,"skins",move out.skins)
+    maybe(mut result,"animations",move out.animations)
+    maybe(mut result,"materials",move out.materials)
+    maybe(mut result,"textures",move out.textures)
+    maybe(mut result,"images",move out.images)
+    maybe(mut result,"samplers",move out.samplers)
+    maybe(mut result,"extensionsUsed",move out.extensions)
+    glb_bytes(result,out.bin.view_of())
+}

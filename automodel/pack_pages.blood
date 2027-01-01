@@ -1,0 +1,93 @@
+namespace automodel
+
+fn list_more(noun: str,id: str,start: u64,mcp: bool) -> str {
+    if mcp {
+        let more=if start==0 { "" } else { ", from: $start" }
+        return "${noun}_list { pack: ${quoted(id)}$more }"
+    }
+    let more=if start==0 { "" } else { " --from $start" }
+    "$COMMAND $noun list --pack $id$more"
+}
+
+// A list can contain more than the overview. Documents follow the pictures,
+// for example, and waiting remarks on individual views count towards 'from'.
+fn list_offset(source: [std.json.Value],shown: [std.json.Value],waiting: bool) -> u64 {
+    if shown.is_empty() { return 0 }
+    let last=string(shown[shown.len()-1],"id")
+    let at=0u64
+    for item in source {
+        if waiting && string(item,"state")!="waiting" { continue }
+        at+=1
+        if string(item,"id")==last { return at }
+    }
+    0
+}
+
+fn page_step(mut data: std.json.Value,key: str,p: std.json.Value,remarks: [std.json.Value],id: str,mcp: bool) {
+    let shown=rows(data,"items")
+    if shown.len()>=index_of(data,"total") { return }
+    let noun=key[0..key.len()-1].clone()
+    let at=0u64
+    if key=="packRemarks" {
+        noun="remark"
+        at=list_offset(remarks,shown,true)
+    } else if key!="models" {
+        at=list_offset(rows(p,key),shown,false)
+        if key=="documents" { noun="reference"; at+=rows(p,"references").len() }
+    }
+    put(mut data,"next",text(list_more(noun,id,at,mcp)))
+}
+
+fn pop_row(mut data: std.json.Value) -> std.json.Value {
+    match move data {
+        .List { items } => {
+            let removed=items.pop()
+            data=.List { items }
+            removed
+        }
+        other => { data=move other; .Null }
+    }
+}
+
+fn fit_overview(mut out: std.json.Value,p: std.json.Value,remarks: [std.json.Value],id: str,mcp: bool) fails { Problem } {
+    let pages=["captures","scenes","models","packRemarks","documents","references"]
+    for key in pages {
+        if !has(out,key) { continue }
+        let data=field(out,key)
+        page_step(mut data,key,p,remarks,id,mcp)
+        put(mut out,key,move data)
+    }
+    let size=units(out.encode())
+    for key in pages {
+        if size<=60000 { return }
+        if !has(out,key) { continue }
+        let data=field(out,key)
+        let fixed=size-units(data.encode())
+        while size>60000 && !rows(data,"items").is_empty() {
+            let visible=field(data,"items")
+            let _=pop_row(mut visible)
+            put(mut data,"items",move visible)
+            page_step(mut data,key,p,remarks,id,mcp)
+            size=fixed+units(data.encode())
+        }
+        put(mut out,key,move data)
+    }
+    // Keep whole palettes. Account for the extra 'more' field as it grows.
+    let more=object()
+    for key in ["skies","effectSets","modules","palettes"] {
+        if size<=60000 { break }
+        let data=field(out,key)
+        let count=data.len()
+        while size>60000 && data.len()>0 {
+            if more.len()>0 { size-=units(more.encode())+8 }
+            let removed=pop_row(mut data)
+            size-=units(removed.encode())
+            if data.len()>0 { size-=1 }
+            put(mut more,key,num(count-data.len()))
+            size+=units(more.encode())+8
+        }
+        put(mut out,key,move data)
+    }
+    maybe(mut out,"more",move more)
+    if size>60000 { fail bad("The style and checkpoint exceed the pack overview's 60,000 character limit.") }
+}

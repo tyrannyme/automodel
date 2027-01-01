@@ -1,0 +1,99 @@
+namespace automodel
+
+fn checkpoint() fails { Problem } {
+    if std.tasks.scope_cancelled() { fail Problem { code:"cancelled",message:"Job cancelled" } }
+}
+
+fn close_clients(move clients: Vec<Peer>) needs { std.sys.Net } {
+    Vec.drain_with(move clients) { move p => close_peer(move p) }
+}
+
+fn accept_peer(socket: std.os.Fd,mut clients: Vec<Peer>,mut stop: bool) needs { std.sys.Net,std.sys.Clock } {
+    try {
+        let fd=std.sys.Net.accept_nonblocking(socket)?
+        clients.push_linear(Peer { socket:move fd,pending:std.bytes.Bytes.new(),since:std.sys.Clock.now() })
+    } catch { std.sys.IoError { kind,.. } => { if kind!=.WouldBlock { stop=true } } }
+}
+
+fn pump(socket: std.os.Fd,move clients: Vec<Peer>,mut engine: Engine,token: str,mut stop: bool,mut seen: bool) -> Vec<Peer> needs { Host } {
+    accept_peer(socket,mut clients,mut stop)
+    engine.coming.priority=[]
+    engine.coming.background=false
+    let count=clients.len_linear()
+    let active=Vec.new_linear<Peer>()
+    Vec.drain_with(move clients) { move peer =>
+        if !stop && ordinary(mut peer,mut engine,token,count,mut stop) {
+            if peer.authenticated { seen=true }
+            if peer.session { engine.coming.background=true }
+            active.push_linear(move peer)
+        } else { close_peer(move peer) }
+    }
+    move active
+}
+
+fn ordinary(mut peer: Peer,mut engine: Engine,token: str,count: u64,mut stop: bool) -> bool needs { Host } {
+    if peer.awaiting!="" && waiting_for(engine,peer.awaiting) && engine.coming.waits=="" {
+        let got=try { std.sys.Net.recv(peer.socket,mut peer.pending)? } catch {
+            std.sys.IoError { kind:.WouldBlock,.. } => 1u64
+            _ => return false
+        }
+        if got==0 || peer.pending.len()>16777216 { return false }
+        peer.pending_request=std.bytes.find_byte(peer.pending,0,peer.pending.len(),'\n')<peer.pending.len()
+        engine.coming.priority.push(peer.awaiting.clone())
+        return true
+    }
+    let req=if peer.deferred.is_null() { receive(mut peer,token,false,engine.queue) ?? return false } else { peer.deferred.clone() }
+    peer.deferred=.Null
+    peer.awaiting=""
+    if req==.Null { return true }
+    let name=string(req,"name")
+    if name.starts_with("window_") || yes(req,"mcp") { peer.session=true }
+    if !engine.queue.is_empty() && string(engine.queue[0],"operation")=="pack pictures" {
+        let path="${engine.library}/work/jobs/${string(engine.queue[0],"id")}.progress"
+        if (try read_json(path)) is .Ok(state) { merge(mut engine.queue[0],state) }
+    }
+    if name=="status" || name=="stop" { return respond(peer,control(engine.library,engine.version,mut engine.queue,req,count,mut stop)) }
+    if !engine.coming.plan.is_null() {
+        let id=requested_pack(mut engine,req) ?? ""
+        if id!="" {
+            if engine.coming.waits!="" { return respond(peer,error_result(failed(engine.coming.waits))) }
+            engine.coming.priority.push(id.clone())
+            peer.awaiting=id
+            peer.deferred=move req
+            return true
+        }
+    }
+    if name.starts_with("window_") { return respond(peer,window_op(mut engine,req,token)) }
+    if reserved_owner(string(req,"owner")) { return respond(peer,error_result(bad("Choose an owner other than $PERSON"))) }
+    respond(peer,dispatch(mut engine,req))
+}
+
+linear struct Watch {
+    peers: Vec<Peer>
+    jobs: Vec<std.json.Value>
+    stopping: bool
+}
+
+// The engine keeps sole access to packs and the graphics device. A scoped
+// listener takes the sockets for the duration of the job and handles control
+// requests. Other calls stay buffered until the engine is free again.
+fn watch_job(socket: std.os.Fd,move clients: Vec<Peer>,library: str,version: str,token: str,queue: Vec<std.json.Value>,done: std.sync.Atomic<bool>,cancel: std.tasks.CancelToken) -> Watch needs { std.sys.Net,std.sys.Clock,std.sys.Fs,std.sys.Process,std.tasks.Tasks } {
+    let jobs=queue.clone()
+    let stop=false
+    while !done.load(.Acquire) {
+        accept_peer(socket,mut clients,mut stop)
+        let count=clients.len_linear()
+        let active=Vec.new_linear<Peer>()
+        Vec.drain_with(move clients) { move peer =>
+            if receive(mut peer,token,true,jobs) is .Some(req) {
+                if req==.Null || respond(peer,control(library,version,mut jobs,req,count,mut stop)) {
+                    active.push_linear(move peer)
+                } else { close_peer(move peer) }
+            } else { close_peer(move peer) }
+        }
+        clients=move active
+        if stop || has(jobs[0],"finishedAt") { cancel.cancel(); break }
+        std.sys.Clock.sleep(std.time.millis(2))
+    }
+    Watch { peers:move clients,jobs:move jobs,stopping:stop }
+}

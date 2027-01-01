@@ -1,0 +1,67 @@
+namespace automodel
+
+// A retry also knows the source. At startup we only know the destination,
+// so bind the staging marker to both independently.
+fn staging_prefix(staged: str) -> str needs { std.sys.Fs } {
+    let absolute_path=std.path.resolve(staged) ?? staged.clone()
+    "automodel:2:${hash(absolute_path)}:"
+}
+
+fn owns_stage(staged: str,flag: str) -> bool needs { std.sys.Fs } {
+    let prefix=staging_prefix(staged)
+    try {
+        if std.sys.Fs.lstat(staged)?.kind!=.Dir || std.sys.Fs.lstat("$staged/engine.lock")?.kind!=.File { return false }
+        let info=std.sys.Fs.lstat(flag)?
+        if info.kind!=.File || info.len!=prefix.len()+64 { return false }
+        let marker=std.sys.Fs.read_text(flag)?
+        if !marker.starts_with(prefix) { return false }
+        for i in prefix.len()..marker.len() {
+            let b=marker.byte(i)
+            if !(b>=48 && b<=57 || b>=97 && b<=102) { return false }
+        }
+        true
+    } catch { _=>false }
+}
+
+fn stage_contents(staged: str,flag: str) -> bool needs { std.sys.Fs } fails { Problem } {
+    for e in entries(staged)? {
+        if e.kind==.Dir && e.name=="work" {
+            for child in entries("$staged/work")? {
+                if child.kind==.File && child.name=="sorts.json" { continue }
+                if child.kind!=.Dir || child.name!="sorting" { return false }
+                for file in entries("$staged/work/sorting")? {
+                    if file.kind!=.File || !sort_file(file.name) { return false }
+                }
+            }
+            continue
+        }
+        if e.kind==.Dir && (e.name=="packs" || e.name=="deleted") { continue }
+        if e.kind==.File && (e.name=="engine.lock" || "$staged/${e.name}"==flag || e.name==".clone-check" ||
+           e.name=="library.json" || e.name=="settings.json" || e.name=="converted.json") { continue }
+        return false
+    }
+    true
+}
+
+fn retire_stage(staged: str) -> bool needs { std.sys.Fs,std.sys.Clock } fails { Problem } {
+    let retiring="$staged/.discarding"
+    let flag=if owns_stage(staged,retiring) { retiring.clone() } else { "$staged/.converting" }
+    if !owns_stage(staged,flag) { return false }
+    let lock=acquire(staged,false)?
+    defer std.sys.Fs.close_quiet(move lock)
+    if !owns_stage(staged,flag) { return false }
+    if !stage_contents(staged,flag)? { return false }
+    // A converter rechecks .converting under this same lock. Once renamed,
+    // it will refuse this tree even on Windows where deletion needs it closed.
+    if flag==retiring { return true }
+    try { std.sys.Fs.rename(flag,retiring)?; true } catch { _=>false }
+}
+
+fn clean_stage(root: str) needs { Host } {
+    let staged="$root.partial"
+    if !(retire_stage(staged) ?? false) { return }
+    let key=new_id() ?? return
+    let old="$root/packs/.gone-$key"
+    try { std.sys.Fs.rename(staged,old)? } catch { _=>return }
+    // The ordinary pack cleanup below also resumes a crash after this rename.
+}

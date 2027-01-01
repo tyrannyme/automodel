@@ -1,0 +1,45 @@
+// Models whose paint is a drawn picture, such as a face on one flat colour. A flat colour of it that is one of the palette's
+// is known by that: it can be clicked, counted and changed.
+namespace automodel.window
+
+const MOST_INKS: u64 = 8; const INK_GRID: u64 = 128
+/// Which colour lies where on such a picture, on a grid. 255 is none of them.
+struct Inked { at: Vec<u8> = [], names: Vec<str> = [] }
+/// The flat colours of a picture that fill at least a five hundredth of it, the largest first.
+fn inks(img: image.Image) -> Vec<str> {
+    let w = img.w.to_u64(); let h = img.h.to_u64(); let step = std.num.max<u64>(1,std.num.max<u64>(w,h)/256); let many = Map.new<u32,u64>(); let n: u64 = 0; let y: u64 = step/2
+    while y < h { let x = step/2; while x < w { let i = (y*w+x)*4; if img.pixels[i+3] > 127 { let c = img.pixels[i].to_u32() << 16u32 | img.pixels[i+1].to_u32() << 8u32 | img.pixels[i+2].to_u32(); many.insert(c,(many.get_cloned(c) ?? 0)+1) }; n += 1; x += step }; y += step }
+    let l: Vec<(u64,u32)> = []; for c in many.keys() { let q = many.get_cloned(c) ?? 0; if q*500 >= n { l.push((q,c)) } }
+    l.sort_by { a, b => if a.0 != b.0 { b.0.cmp(a.0) } else { a.1.cmp(b.1) } }; while l.len() > MOST_INKS { let _ = l.pop() ?? break }; let out: Vec<str> = []; for x in l { out.push(auto.look.hexed(x.1)) }; out
+}
+fn parts_of(c: u32) -> [f32; 3] { [(c >> 16u32 & 255u32).to_f32(),(c >> 8u32 & 255u32).to_f32(),(c & 255u32).to_f32()] }
+/// Where a colour lies between two others: how far along, and how far beside.
+fn lies_at(p: [f32; 3], a: [f32; 3], b: [f32; 3]) -> (f32,f32) {
+    let up: f32 = 0.0; let long: f32 = 0.0; for i in 0..3u64 { up += (p[i]-a[i])*(b[i]-a[i]); long += (b[i]-a[i])*(b[i]-a[i]) }; let q = if long > 0.0 { std.f32.clamp(up/long,0.0,1.0) } else { 0.0 }
+    let off: f32 = 0.0; for i in 0..3u64 { let d = p[i]-a[i]-(b[i]-a[i])*q; off += d*d }; (q,off)
+}
+/// Changes flat colours in a picture, and with them the edges where two of them meet. What is neither stays.
+fn reink(mut px: Vec<u8>, was: Vec<u32>, now: Vec<u32>) {
+    let from: Vec<[f32; 3]> = []; for c in was { from.push(parts_of(c)) }; let to: Vec<[f32; 3]> = []; for c in now { to.push(parts_of(c)) }
+    let known = Map.new<u32,u32>(); let last: u32 = 0xffffffff; let last_to: u32 = 0
+    for k in 0..px.len()/4 {
+        let i = k*4; let c = px[i].to_u32() << 16u32 | px[i+1].to_u32() << 8u32 | px[i+2].to_u32()
+        if c != last { last = c; last_to = if known.get_cloned(c) is .Some(n) { n } else { let n = ink_for(c,from,to); known.insert(c,n); n } }
+        if last_to != c { px[i] = (last_to >> 16u32 & 255u32).to_u8(); px[i+1] = (last_to >> 8u32 & 255u32).to_u8(); px[i+2] = (last_to & 255u32).to_u8() }
+    }
+}
+fn ink_for(c: u32, from: Vec<[f32; 3]>, to: Vec<[f32; 3]>) -> u32 {
+    let p = parts_of(c); let best: (u64,u64,f32,f32) = (0,0,0.0,std.f32.MAX); for a in 0..from.len() { for b in a..from.len() { let (q,off) = lies_at(p,from[a],from[b]); if off < best.3 { best = (a,b,q,off) } } }
+    let (a,b,q,off) = best; if off > 1600.0 { return c }; let out: u32 = 0
+    for i in 0..3u64 { let v = p[i]+(to[a][i]-from[a][i])*(1.0-q)+(to[b][i]-from[b][i])*q; out = out << 8u32 | std.f32.round(std.f32.clamp(v,0.0,255.0)).to_u32() }; out
+}
+/// The picture of a material, if it is one: which of the palette's colours are where, and in what shows changed they are painted anew.
+fn inked_of(mut file: automodel.MeshFile, img: image.Image, source: u64, q: Stand, hexes: Vec<str>) -> Inked {
+    let out = Inked {}; let was: Vec<u32> = []; let now: Vec<u32> = []; let other = false
+    for h in hexes { let c = auto.look.rgb(h) ?? continue; let name = automodel.slot_name(q.palettes,q.first,[(c >> 16u32 & 255u32).to_u8(),(c >> 8u32 & 255u32).to_u8(),(c & 255u32).to_u8()]); let to = if name == "" { c } else { auto.look.rgb(automodel.string(automodel.field(q.colors,name),"color")) ?? c }; if to != c { other = true }; was.push(c); now.push(to); out.names.push(name) }
+    if was.len() == 0 { return out }; let from: Vec<[f32; 3]> = []; for c in was { from.push(parts_of(c)) }; let w = img.w.to_u64(); let h = img.h.to_u64()
+    for y in 0..INK_GRID { for x in 0..INK_GRID { let i = ((y*2+1)*h/(INK_GRID*2)*w+(x*2+1)*w/(INK_GRID*2))*4; let p: [f32; 3] = [img.pixels[i].to_f32(),img.pixels[i+1].to_f32(),img.pixels[i+2].to_f32()]; let best: u8 = 255; let far: f32 = 1600.0; for j in 0..from.len() { let (_,off) = lies_at(p,from[j],from[j]); if off < far { far = off; best = j.to_u8() } }; out.at.push(best) } }
+    if other { for i in 0..file.maps.len() { if file.maps[i].source == source && file.maps[i].color == 1 { reink(mut file.maps[i].pixels,was,now) } } }
+    out
+}
+fn Inked.name_at(p: Inked, u: f32, v: f32) -> str { if p.at.len() == 0 { return "" }; let n = INK_GRID.to_f32(); let x = std.num.min<u64>(INK_GRID-1,((u-std.f32.floor(u))*n).to_u64()); let y = std.num.min<u64>(INK_GRID-1,((v-std.f32.floor(v))*n).to_u64()); let j = p.at[y*INK_GRID+x].to_u64(); if j < p.names.len() { p.names[j].clone() } else { "" } }

@@ -97,7 +97,7 @@ export default shaded;
 - `.flat()` for facets that are meant. Don't scatter them: random dents are not design.
 - Flat colour, no `finish`. What only changes colour is paint; what changes the outline, opens a hole or casts a shadow is shape.
 - Colours from the pack: `import { palette } from "pack"`, then `.color(palette.Oak)`.
-- `read_asset_study` shows a cart, a chair and a tree of this kind with their triangles.
+- `study_show` has a cart, a chair and a tree of this kind with their triangles.
 
 ## Whole things, not fronts
 

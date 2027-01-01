@@ -1,0 +1,55 @@
+namespace automodel
+
+struct SceneMeasures {
+    keys: Vec<str> = []
+    boxes: Vec<auto.stage.Bounds> = []
+    by_model: Vec<auto.stage.Bounds> = []
+    names: Vec<str> = []
+    all: Option<auto.stage.Bounds> = .None
+}
+
+fn bounds_json(b: auto.stage.Bounds) -> std.json.Value {
+    let out=object()
+    put(mut out,"min",measured_size([b.lo.x.to_f64(),b.lo.y.to_f64(),b.lo.z.to_f64()]))
+    put(mut out,"max",measured_size([b.hi.x.to_f64(),b.hi.y.to_f64(),b.hi.z.to_f64()]))
+    out
+}
+
+fn scene_place(o: std.json.Value) -> [f32;16] {
+    let place=auto.stage.still()
+    let matrix=placement(o)
+    for i in 0..15 { place[i]=(matrix.m[i]*(if i<12 { decimal(o,"scale",1.0) } else { 1.0 })).to_f32() }
+    place
+}
+
+fn measure_object(mut sizes: SceneMeasures,folder: str,p: std.json.Value,o: std.json.Value) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let model=string(o,"model")
+    let pose=field(o,"pose")
+    let key="$model/${string(o,"part")}/$pose"
+    let at=sizes.keys.find_index { k => k==key } ?? sizes.keys.len()
+    if at==sizes.keys.len() {
+        let m=find_by(rows(p,"models"),"id",model) ?? return .Null
+        if !has(m,"current") { return .Null }
+        let bytes=read_bytes("$folder/models/$model/${string(m,"current")}.glb")?
+        if has(pose,"clip") { let motion=Movement {}; bytes=sample_pose(bytes,string(pose,"clip"),decimal(pose,"seconds"),mut motion)? }
+        if has(o,"part") { bytes=placed_part(bytes,string(o,"part"))? }
+        let b=geometry(bytes)?.bounds
+        let box=auto.stage.Bounds { lo:auto.stage.v3(b.min[0].to_f32(),b.min[1].to_f32(),b.min[2].to_f32()),hi:auto.stage.v3(b.max[0].to_f32(),b.max[1].to_f32(),b.max[2].to_f32()) }
+        if has(pose,"clip") {
+            let doc=glb_data(bytes)?
+            let data=mesh_data(doc,bytes[28+std.bytes.load_u32_le(bytes,12).to_u64()..],[],std.u64.MAX,"",.Null)?
+            for i in 0..data.corners.len()/12 {
+                let v=auto.stage.v3(data.corners[i*12],data.corners[i*12+1],data.corners[i*12+2])
+                box=if i==0 { auto.stage.Bounds { lo:v,hi:v } } else { box.around(v) }
+            }
+        }
+        sizes.keys.push(key)
+        sizes.boxes.push(box)
+    }
+    let box=sizes.boxes[at].moved(scene_place(o))
+    let id=sizes.names.find_index { k => k==model } ?? sizes.names.len()
+    if id==sizes.names.len() { sizes.names.push(model); sizes.by_model.push(box) }
+    else { sizes.by_model[id]=sizes.by_model[id].join(box) }
+    sizes.all=.Some(if sizes.all is .Some(old) { old.join(box) } else { box })
+    bounds_json(box)
+}

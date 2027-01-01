@@ -41,6 +41,7 @@ const references = list(
 const pictures = {
   "preview?": bool({ default: true }, "False skips the picture; the checks still run."),
   "world?": bool("False skips the second picture, in the pack's world."),
+  "save?": bool({ default: true }, "False builds, checks and draws, and saves nothing."),
 };
 const acceptance = (about: string) => ref("Acceptance", about);
 const acceptanceExample = {
@@ -168,7 +169,7 @@ export const models: Operation[] = [
           "role?": role,
           "triangleBudget?": budget("Only if it differs from the pack's."),
           "acceptance?": acceptance(
-            "What every build is checked against. Sizes are in metres, with Z up and the front at -Y.",
+            "What every build is checked against, in a script's metres and axes: width is along X, height along Y, depth along Z.",
           ),
         }),
         { minItems: 1, maxItems: 100 },
@@ -214,7 +215,7 @@ export const models: Operation[] = [
             'TypeScript, or @file with the path of a script. It imports its words from "flesh" and ends with export default { part, … }. Y up, metres, standing on y = 0, front facing +Z. The guide\'s `flesh` page has every word.',
           ),
           "note?": text("What this version is, in a line."),
-          "palette?": palette("the pack's only one"),
+          "palette?": palette("the one it was built with, else the pack's only one,"),
           "references?": references,
         }),
         { minItems: 1, maxItems: 100 },
@@ -255,7 +256,7 @@ export const models: Operation[] = [
           "expected?": version(
             "The version you based this on. Fails with `conflict` if another is current.",
           ),
-          "palette?": palette("the one it was built with"),
+          "palette?": palette("the one it was built with, else the pack's only one,"),
           "references?": references,
         }),
         { minItems: 1, maxItems: 100 },
@@ -296,7 +297,7 @@ export const models: Operation[] = [
           "role?": role,
           "collision?": oneOf(
             "auto|box|convex|trimesh|none",
-            "What the model collides as in Godot, when the shapes CatKit picks are wrong: a decal needs none, a pile the player only walks around can be a box. auto goes back to the shapes that fit. A moving jointed part gets its own shape that follows it, and a skinned piece one capsule on its root; box and convex apply to these too, but a trimesh can only be static, so moving parts get hulls.",
+            "What the model collides as in Godot, when the shapes Automodel picks are wrong: a decal needs none, a pile the player only walks around can be a box. auto goes back to the shapes that fit. A moving jointed part gets its own shape that follows it, and a skinned piece one capsule on its root; box and convex apply to these too, but a trimesh can only be static, so moving parts get hulls.",
           ),
           "provenance?": orNull({
             ...provenance(),
@@ -308,7 +309,7 @@ export const models: Operation[] = [
           ),
           "acceptance?": orNull(
             acceptance(
-              "Replaces what every build is checked against, and must pass before the model can be ready. Z is up and -Y the front. Voxel models: voxelSize puts every face and vertex on that grid. Kit pieces: grid is the cell size along each axis that must tile, so a wall 2 m long and 3 m tall is x 2, z 3. Ground tiles: edges name the sides, and need equal grid.x and grid.y. skeleton humanoid is for bones made by person(…) in the script. pivot is for a model that turns or mounts elsewhere than its bottom centre: a door hinged on its left edge is x min, a lantern hung from its top is z max, and any leaves an axis unchecked.",
+              "Replaces what every build is checked against, and must pass before the model can be ready. The axes are a script's: Y up, the front at +Z. Voxel models: voxelSize puts every face and vertex on that grid. Kit pieces: grid is the cell size along each axis that must tile, so a wall 2 m long and 3 m tall is x 2, y 3. Ground tiles: edges name the sides, and need equal grid.x and grid.z. skeleton humanoid is for bones made by person(…) in the script. pivot is for a model that turns or mounts elsewhere than its bottom centre: a door hinged on its left edge is x min, a lantern hung from its top is y max, and any leaves an axis unchecked.",
             ),
           ),
           "current?": version("The version to use from now on."),
@@ -352,13 +353,14 @@ export const models: Operation[] = [
     changes: "adds",
     summary: "Draw a model from one view, or as a review or close-up sheet",
     description:
-      "Draw a model's current version. review is a sheet of five views; contacts are close-ups of the places the checks named, and where parts cross or leave a slit; portrait is a character's head; world is the pack's world. wireframe shows the exported triangles as dark lines on grey clay.",
+      "Draw a model's current version, or an older one with version. review is a sheet of five views; contacts are close-ups of the places the checks named, and where parts cross or leave a slit; portrait is a character's head; world is the pack's world. wireframe shows the exported triangles as dark lines on grey clay.",
     input: {
       model,
       "view?": oneOf(
         "perspective|front|side|back|left|top|bottom|low|review|contacts|expressions|portrait|wireframe|world",
         { default: "perspective" },
       ),
+      "version?": version("The current one, if left out."),
       "node?": text({ minLength: 1, maxLength: 255 }),
       "clip?": text({ minLength: 1, maxLength: 255 }),
       "seconds?": number({ minimum: 0 }),
@@ -408,7 +410,7 @@ export const models: Operation[] = [
     scripts: true,
     summary: "Run a TypeScript script on a saved model and read what it prints, saving nothing",
     description:
-      'Ask about a saved model with TypeScript that prints: import model, { parts, clips, bones, sockets } from "model"; console.log(parts, model.lid.bounds). model has the shape of every part by name. Returns what console.log said, and saves nothing.',
+      'Ask about a saved model with TypeScript that prints: import model, { parts, clips, bones, sockets } from "model"; console.log(parts, model.lid.bounds). model has the shape of every part by name. Returns what console.log said, and saves nothing. To try a change, use model_refine with save: false.',
     input: {
       model,
       code: text(
@@ -416,6 +418,7 @@ export const models: Operation[] = [
         "TypeScript that prints with console.log. Y is up, as in a script that builds.",
       ),
     },
+    rules: ["The script exports nothing."],
     result: object({ ...modelVersion, printed: text(), geometry: ref("Geometry") }),
   },
   {
@@ -544,18 +547,25 @@ export const models: Operation[] = [
     changes: "adds",
     summary: "Import GLB, glTF, FBX or VOX files as models",
     description:
-      "Import GLB, glTF, FBX or VOX files, each as a new model, or one file as a new version of model. One file returns checks and a preview; several return one line each.",
+      "Import GLB, glTF, FBX or VOX files, each as a new model, or one file as a new version of model. One file returns checks and a preview; several return one line each. samples adds free CC0 models by Kenney to try scenes with.",
     input: {
-      files: list(text({ minLength: 1 }), { minItems: 1, maxItems: 100 }),
+      "files?": list(text({ minLength: 1 }), { minItems: 1, maxItems: 100 }),
+      "samples?": list(oneOf("tree|cart|lantern|rock-large"), { minItems: 1, maxItems: 4 }),
       "model?": named("Add one file to this model instead."),
       "name?": text({ minLength: 1, maxLength: 120 }, "For one file; else its file name."),
       "folder?": text({ maxLength: 240 }, "Folder in the pack for new models."),
+      "note?": text("What this version is, in a line."),
+      "code?": text(code, "The script that made the file, to keep with the version. It isn't run."),
     },
-    rules: ["model and name go with one file."],
+    rules: [
+      "files or samples, not both.",
+      "model, name and note go with one file, and code with model.",
+    ],
     result: object({
       items: list(
         object({
-          file: text("As it was given."),
+          "file?": text("Its path, whole."),
+          "sample?": text(),
           "id?": id,
           "name?": text(),
           "version?": ref("Version"),
@@ -567,7 +577,7 @@ export const models: Operation[] = [
         }),
       ),
     }),
-    images: "the preview of a single file",
+    images: "the preview of a single file or sample",
     notPassed: "a file couldn't be imported, or the one file fails its checks",
   },
   {

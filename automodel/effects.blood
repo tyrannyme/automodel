@@ -1,0 +1,134 @@
+namespace automodel
+
+fn object_names(data: std.json.Value) -> std.json.Value {
+    let result = list()
+    if data is .Object { keys,.. } { for key in keys.view_of() { append(mut result,text(key)) } }
+    result
+}
+
+fn fx_rows(data: std.json.Value) -> str {
+    let output = ""
+    if data is .Object { keys,values } {
+        for i in 0..keys.len() {
+            if i>0 { output.push(",") }
+            output.push("\n${quoted(keys.get(i))}:${values.get(i)}")
+        }
+    }
+    output
+}
+
+fn version16(version: str) -> bool {
+    version.len()==16 && id36("${version}00000000000000000000") && !version.contains("-")
+}
+
+fn effect_file(folder: str,name: str,version: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    if !version16(version) || !safe_path(name) || name.contains("/") { fail bad("Invalid effects path") }
+    let path = "$folder/effects/$name/$version.fx.json"
+    if !present(path)? { fail missing("No set $name at $version") }
+    let data = source_text(path)?
+    if !hash(data).starts_with(version) { fail damaged(path) }
+    parsed(data)?
+}
+
+fn effects_show(folder: str,p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let sets = rows(p,"effectSets")
+    let set = sets[resolve(sets,string(input,"set"),"effect set")?]
+    let name = string(set,"name")
+    let version = string(input,"version",string(set,"version"))
+    let data = effect_file(folder,name,version)?
+    let entries = Vec.new<std.json.Value>()
+    if has(input,"effect") {
+        let effect=field(field(data,"effects"),string(input,"effect"))
+        if effect.is_null() { fail missing("No such effect") }
+        for emitter in rows(effect,"emit") { entries.push(emitter.clone()) }
+    }
+    for key in ["effects","kinds"] {
+        if has(input,"effect") { break }
+        if field(data,key) is .Object { keys,values } {
+            for i in 0..keys.len() {
+                let id = keys.get(i)
+                let source = values.get(i)
+                let row = object()
+                if key=="effects" {
+                    put(mut row,"effect",text(id))
+                    put(mut row,"emitters",num(rows(source,"emit").len()))
+                    merge(mut row,project(source,"loop seed"))
+                } else {
+                    put(mut row,"kind",text(id))
+                    merge(mut row,source)
+                }
+                entries.push(move row)
+            }
+        }
+    }
+    let out = page(entries,offset(input),"effects show $name")
+    put(mut out,"name",text(name))
+    put(mut out,"version",text(version))
+    if has(input,"effect") {
+        for review in rows(set,"reviews") {
+            if string(review,"version")==version && string(review,"effect")==string(input,"effect") { put(mut out,"review",project(review,"verdict defects")) }
+        }
+    }
+    out
+}
+
+fn effects_save(mut engine: Engine,folder: str,mut p: std.json.Value,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let sets = rows(p,"effectSets")
+    let name = required_string(input,"set")?
+    let index = sets.len()
+    for i in 0..sets.len() { if string(sets[i],"name")==name { index=i; break } }
+    let set = if index==sets.len() { parsed(r#"{"reviews":[]}"#)? } else { sets[index].clone() }
+    put(mut set,"name",text(name))
+    let previous = string(set,"version")
+    let data = if yes(input,"starter") { read_json("${engine.home}/guide/examples/starter.fx.json")? }
+        else if has(input,"restore") || previous!="" { effect_file(folder,name,string(input,"restore",previous))? }
+        else { parsed(r#"{"kinds":{},"effects":{}}"#)? }
+    let out = project(set,"name")
+    let remove = field(input,"remove")
+    for key in ["kinds","effects"] {
+        let obj = field(data,key)
+        merge(mut obj,field(input,key))
+        for q in rows(remove,key) {
+            let k = q.as_str() ?? ""
+            if !has(obj,k) { fail missing("No $k in $key") }
+            drop_key(mut obj,k)
+        }
+        put(mut out,key,object_names(obj))
+        put(mut data,key,move obj)
+    }
+    let kinds = fx_rows(field(data,"kinds"))
+    let effects = fx_rows(field(data,"effects"))
+    let code = "{\"format\":\"particle-effects\",\"version\":1,\n\"kinds\":{$kinds},\n\"effects\":{$effects}}\n"
+    let version = hash(code)[0..16].clone()
+    put(mut set,"version",text(version))
+    put(mut set,"effects",field(out,"effects"))
+    put(mut out,"version",text(version))
+    maybe(mut out,"previous",text(previous))
+    replace_row(mut p,"effectSets",index,move set)
+    valid_pack(mut engine.checks,engine.schema,p)?
+    let dir = "$folder/effects/$name"
+    directory(dir)?
+    let path = "$dir/$version.fx.json"
+    if !present(path)? { save(path,code)? }
+    out
+}
+
+fn effect_verdict(mut p: std.json.Value,review: std.json.Value,item: std.json.Value,vote: std.json.Value,owner: str) -> std.json.Value needs { Host } fails { Problem } {
+    let sets=rows(p,"effectSets")
+    let index=resolve(sets,string(review,"set"),"effect set")?
+    let set=sets[index].clone()
+    if string(set,"version")!=string(item,"version") { fail Problem { code:"conflict",message:"The effect set changed" } }
+    if (string(vote,"verdict")=="revise")==rows(vote,"defects").is_empty() { fail bad("Only a revision needs defects") }
+    let kept=list()
+    for prior in rows(set,"reviews") { if string(prior,"effect")!=string(item,"name") { append(mut kept,prior.clone()) } }
+    let row=project(item,"name=effect version")
+    merge(mut row,project(vote,"verdict defects"))
+    if !has(row,"defects") { put(mut row,"defects",list()) }
+    put(mut row,"at",text(now()))
+    put(mut row,"reviewer",text(owner))
+    let answer=project(row,"effect=name verdict defects reviewer version")
+    append(mut kept,move row)
+    put(mut set,"reviews",move kept)
+    replace_row(mut p,"effectSets",index,move set)
+    answer
+}

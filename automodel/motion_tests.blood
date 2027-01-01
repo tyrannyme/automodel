@@ -1,0 +1,33 @@
+namespace automodel
+
+test "turning a parent carries its child and a full turn survives the last key" {
+    let doc=parsed(r#"{"nodes":[{"children":[1]},{"mesh":0,"translation":[2,0,0]}]}"#)?
+    let motion=track_motion(doc)?
+    for step in 0..9 {
+        let half_angle=std.f64.PI*step.to_f64()/8.0
+        let root=rows(doc,"nodes")[0].clone()
+        let rotation=list()
+        for value in [0.0f64,0.0,std.f64.sin(half_angle),std.f64.cos(half_angle)] { append(mut rotation,real(value)) }
+        put(mut root,"rotation",move rotation)
+        let nodes=list()
+        append(mut nodes,move root)
+        append(mut nodes,rows(doc,"nodes")[1].clone())
+        let pose=object()
+        put(mut pose,"nodes",move nodes)
+        measure_motion(mut motion,pose)?
+    }
+    assert std.f64.abs(motion.distance-4.0)<0.00001
+    assert std.f64.abs(motion.turn-360.0)<0.00001
+}
+
+test "a film moves nested attachments even when children precede parents" {
+    let scene=parsed(r#"{"objects":[{"id":"lamp","position":[2,1,1],"attached":{"to":"seat"}},{"id":"seat","position":[2,0,1],"attached":{"to":"cart"}},{"id":"cart","position":[2,0,0]}]}"#)?
+    let film=parsed(r#"{"seconds":2,"objects":[{"object":"cart","turn":true,"path":[[2,0,0],[6,0,0]]}]}"#)?
+    let frame=film_scene(scene,film,1.0)?
+    let items=rows(frame,"objects")
+    assert std.f64.abs(number_at(items[0],"position",0)-5.0)<0.00001
+    assert std.f64.abs(number_at(items[0],"position",2))<0.00001
+    assert number_at(items[0],"position",1)==1.0
+    assert std.f64.abs(number_at(items[1],"rotation",1)-90.0)<0.00001
+    assert number_at(rows(scene,"objects")[0],"position",0)==2.0
+}

@@ -1,0 +1,413 @@
+namespace automodel
+
+const PRODUCT: str = "Automodel"
+const COMMAND: str = "automodel"
+
+fn env(key: str) -> str needs { std.sys.Env } {
+    if key.starts_with("CATKIT_") && std.sys.Env.var("AUTOMODEL_${key[7..]}") is .Some(value) { return value }
+    std.sys.Env.var(key) ?? ""
+}
+
+fn absolute(path: str) -> str needs { std.sys.Fs, std.sys.Env } {
+    let base = std.path.resolve(".") ?? "."
+    let flavor = std.path.host_flavor()
+    let expanded = if path.starts_with("~/") { std.path.join_in(flavor,env(if std.os.windows() { "USERPROFILE" } else { "HOME" }),path[2..].clone()) } else { path.clone() }
+    std.path.normalize_in(flavor,std.path.anchor_in(flavor,base,expanded))
+}
+
+fn library_path() -> str needs { Host } {
+    let root = env("CATKIT_LIBRARY")
+    if root != "" { return absolute(root) }
+    let folder = env("CATKIT_USER_DATA")
+    if folder != "" { return absolute("$folder/library") }
+    let config = app_data()
+    if config == "" { "" } else { absolute("$config/$PRODUCT/library") }
+}
+
+/// Without a home the default would be at the top of the disk.
+fn named_library(root: str) -> str fails { Problem } {
+    if root == "" { fail Problem { code: "bad_input",message: "There is no home folder to keep the library in",next: "Name the library with --library FOLDER or AUTOMODEL_LIBRARY." } }
+    root.clone()
+}
+
+/// Where each system wants the data of apps, or nothing when it doesn't say.
+fn app_data() -> str needs { std.sys.Env } {
+    let home = env(if std.os.windows() { "USERPROFILE" } else { "HOME" })
+    let (given,usual) = if std.os.windows() { (env("APPDATA"),"AppData/Roaming") }
+        else if std.os.macos() { ("","Library/Application Support") }
+        else { (env("XDG_CONFIG_HOME"),".config") }
+    if given != "" { given } else if home != "" { "$home/$usual" } else { "" }
+}
+
+/// Where CatKit keeps its library when nobody says otherwise.
+fn catkit_library() -> str needs { std.sys.Env } {
+    let own = std.sys.Env.var("CATKIT_USER_DATA") ?? ""
+    if own != "" { return "$own/packs-data" }
+    let config = app_data()
+    let flavor = std.path.host_flavor()
+    if config == "" { "" } else { std.path.join_in(flavor,std.path.join_in(flavor,config,"CatKit"),"packs-data") }
+}
+
+fn flag_name(key: str) -> str {
+    let result = "--"
+    for i in 0..key.len() {
+        if !key.is_char_boundary(i) || !key.is_char_boundary(i+1) { return "" }
+        let letter = key[i..i+1].clone()
+        if std.text.ascii_lower_str(letter) != letter { result.push("-") }
+        result.push(std.text.ascii_lower_str(letter))
+    }
+    result
+}
+
+fn plain_text(data: [u8]) -> str fails { Problem } {
+    try { data.to_str()? } catch { _ => fail bad("This text is neither UTF-8 nor UTF-16") }
+}
+
+// Text in the encoding its first bytes name: PowerShell writes UTF-16, and Notepad can mark UTF-8. Without a mark it is UTF-8.
+fn decoded(data: [u8]) -> str fails { Problem } {
+    let big=data.len()>1 && data[0]==254 && data[1]==255
+    if !big && !(data.len()>1 && data[0]==255 && data[1]==254) {
+        return if data.len()>2 && data[0]==239 && data[1]==187 && data[2]==191 { plain_text(data[3..])? } else { plain_text(data)? }
+    }
+    let high=if big { 0u64 } else { 1u64 }
+    let out=Vec.new<u8>()
+    let i=2u64
+    while i+1<data.len() {
+        let c=data[i+high].to_u32()*256+data[i+1-high].to_u32()
+        i+=2
+        if c>=55296 && c<57344 {
+            // Half a pair alone is no character.
+            let low=if c<56320 && i+1<data.len() { data[i+high].to_u32()*256+data[i+1-high].to_u32() } else { 0 }
+            if low>=56320 && low<57344 { c=65536+(c-55296)*1024+low-56320; i+=2 } else { c=65533 }
+        }
+        if c<128 { out.push(c.to_u8()) }
+        else if c<2048 { out.push((192+c/64).to_u8()); out.push((128+c%64).to_u8()) }
+        else if c<65536 { out.push((224+c/4096).to_u8()); out.push((128+c/64%64).to_u8()); out.push((128+c%64).to_u8()) }
+        else { out.push((240+c/262144).to_u8()); out.push((128+c/4096%64).to_u8()); out.push((128+c/64%64).to_u8()); out.push((128+c%64).to_u8()) }
+    }
+    plain_text(out)?
+}
+
+fn read_argument(word: str) -> str needs { Host } fails { Problem } {
+    if word.starts_with("@@") { return word[1..].clone() }
+    if word == "@-" {
+        return decoded(try { std.sys.Stdio.read_all_bytes(16777216)? } catch { _ => fail bad("Cannot read stdin") })?
+    }
+    if word.starts_with("@") {
+        let path = word[1..].clone()
+        return decoded(try { read_bytes(path)? } catch { _ => fail missing("Cannot read $path") })?
+    }
+    word.clone()
+}
+
+struct Invocation {
+    library: str
+    owner: str
+    name: str
+    input: std.json.Value
+    job: bool = false
+    standalone: bool = false
+    all: bool = false
+}
+
+fn anchor_files(mut input: std.json.Value,name: str) needs { Host } {
+    if name=="project_set" {
+        if input.get_view("folder").is_none() { put(mut input,"folder",text(absolute("."))) }
+        else if has(input,"folder") { put(mut input,"folder",text(absolute(string(input,"folder")))) }
+    }
+    if name=="pack_create" && input.get_view("project").is_none() { put(mut input,"_folder",text(absolute("."))) }
+    // The shared engine may have been started from another working directory.
+    if name=="pack_pictures" && !has(input,"to") { put(mut input,"to",text(".")) }
+    for key in ["to","file"] {
+        if has(input,key) && field(input,key).is_str() {
+            let raw=string(input,key)
+            let path=absolute(raw)
+            if key=="to" && (raw.ends_with("/") || (std.os.windows() && raw.ends_with("\\"))) { path.push("/") }
+            put(mut input,key,text(path))
+        }
+    }
+    if has(input,"files") {
+        let paths=list()
+        for f in rows(input,"files") { append(mut paths,text(absolute(f.as_str() ?? ""))) }
+        put(mut input,"files",move paths)
+    }
+}
+
+fn request_of(inv: Invocation) -> std.json.Value needs { Host } {
+    let request = object()
+    put(mut request,"name",text(inv.name))
+    if inv.job { put(mut request,"job",.Bool(true)) }
+    put(mut request,"owner",text(inv.owner))
+    let input=inv.input.clone()
+    anchor_files(mut input,inv.name)
+    put(mut request,"input",move input)
+    request
+}
+
+fn option(args: Vec<str>, name: str, fallback: str = "") -> str {
+    for i in 0..args.len() {
+        if args[i] == name && i+1 < args.len() { return args[i+1].clone() }
+        if args[i].starts_with("$name=") { return args[i][name.len()+1..].clone() }
+    }
+    fallback.clone()
+}
+
+fn flag_key(fields: std.json.Value,flag: str) -> str {
+    let plural = ""
+    if fields is .Object { keys,values } {
+        for i in 0..keys.len() {
+            let k = keys.get(i)
+            let expanded = flag_name(k)
+            if expanded == flag { return k.clone() }
+            if expanded == "${flag}s" && string(values.get(i),"type") == "array" { plural = k.clone() }
+        }
+    }
+    plural
+}
+
+fn accepts(schema: std.json.Value,t: str) -> bool {
+    if string(schema,"type") == t { return true }
+    for branch in rows(schema,"anyOf") { if string(branch,"type") == t { return true } }
+    for kind in rows(schema,"type") { if kind.as_str() == .Some(t.clone()) { return true } }
+    false
+}
+
+fn scalar(schema: std.json.Value,value: str) -> std.json.Value fails { Problem } {
+    if value == "null" && !accepts(schema,"string") { return .Null }
+    if accepts(schema,"boolean") && (value=="true" || value=="false") { return .Bool(value=="true") }
+    if accepts(schema,"integer") || accepts(schema,"number") {
+        let n = std.json.Value.parse(value) ?? .Null
+        if n.is_number() { return n }
+        if !accepts(schema,"string") { fail bad("Expected a number, got $value") }
+    }
+    if accepts(schema,"object") && (value.starts_with("{") || !accepts(schema,"string")) { return parsed(value)? }
+    text(value)
+}
+
+fn add_argument(mut fields: std.json.Value,key: str,schema: std.json.Value,value: str) fails { Problem } {
+    if !accepts(schema,"array") { let parsed_value=try { scalar(schema,value)? } catch { Problem { message,.. } => fail bad("${flag_name(key)}: $message") }; put(mut fields,key,move parsed_value); return }
+    let items = if has(fields,key) { field(fields,key) } else { list() }
+    let item = field(schema,"items")
+    if value.starts_with("[") {
+        let array = parsed(value)?
+        if array is .List { items: entries } { for x in entries.view_of() { append(mut items,x.clone()) } }
+    } else if accepts(item,"number") || accepts(item,"integer") {
+        for n in value.replace(","," ").split(" ") { if n != "" { append(mut items,scalar(item,n)?) } }
+    } else {
+        let end = if value.ends_with("\r\n") { 2u64 } else if value.ends_with("\n") { 1u64 } else { 0u64 }
+        append(mut items,scalar(item,value[0..value.len()-end].clone())?)
+    }
+    put(mut fields,key,move items)
+}
+
+fn shell_operation(args: Vec<str>,spec: std.json.Value) -> std.json.Value fails { Problem } {
+    let first = args[0]
+    if first.starts_with("--") {
+        fail Problem { code:"bad_input",message:"Flags go after the command. Put $first after the command name.",next:"Try $COMMAND model list --pack NAME." }
+    }
+    let pair = if args.len()>1 && !args[1].starts_with("-") { "$first ${args[1]}" } else { first.clone() }
+    let matched = object()
+    for op in rows(spec,"operations") {
+        let path = string(field(op,"cli"),"path")
+        if pair == path { return op.clone() }
+        if first == path { matched = op.clone() }
+    }
+    if has(matched,"name") { return matched }
+    if pair=="library convert" || first=="open" || first=="mcp" || first=="status" || first=="stop" || first=="doctor" {
+        let path=if pair=="library convert" { pair.clone() } else { first.clone() }
+        let op=(find_by(rows(spec,"commands"),"path",path) ?? fail damaged(path)).to_owned()
+        put(mut op,"name",text(if path=="library convert" { "library_convert" } else { path.clone() }))
+        put(mut op,"cli",project(op,"path positional"))
+        return op
+    }
+    let names=Vec.new<str>()
+    let choices=""
+    for op in rows(spec,"operations") {
+        let path=string(field(op,"cli"),"path")
+        names.push(if pair.contains(" ") { path.clone() } else { path.split(" ")[0].clone() })
+        if path.starts_with("$first ") {
+            if choices!="" { choices.push(", ") }
+            choices.push(path[first.len()+1..])
+        }
+    }
+    let closest=auto.command.nearest(pair,names) ?? ""
+    if choices!="" {
+        let suggestion=if closest.starts_with("$first ") { " Did you mean $closest?" } else { "" }
+        fail Problem { code:"bad_input",message:"Unknown command $pair.$suggestion The $first commands are $choices.",next:"Run $COMMAND $first --help." }
+    }
+    let hint=if closest!="" { "Try $COMMAND $closest --help." } else { "Run $COMMAND --help to list the commands." }
+    fail Problem { code:"bad_input",message:"Unknown command $pair. $hint",next:"Run $COMMAND --help for all commands." }
+}
+
+// An engine with an ignored argument can leave its caller waiting indefinitely.
+fn engine_library(args: Vec<str>) -> str needs { Host } fails { Problem } {
+    let root=library_path()
+    let i=1u64
+    while i<args.len() {
+        let word=args[i]
+        i+=1
+        if word=="--json" || word=="--text" || word=="--child" { continue }
+        if word=="--library" {
+            if i==args.len() || args[i].starts_with("--") { fail bad("--library needs a folder") }
+            root=args[i].clone()
+            i+=1
+        } else if word.starts_with("--library=") { root=word[10..].clone() }
+        else {
+            let next=if word=="stop" || word=="status" { "$COMMAND $word" } else { "Run $COMMAND engine --help." }
+            fail Problem { code:"bad_input",message:"Unexpected argument $word for engine",next }
+        }
+        if root=="" { fail bad("--library needs a folder") }
+    }
+    absolute(named_library(root)?)
+}
+
+// Decide before parsing so errors and successful replies use the same format.
+fn text_switch(args: Vec<str>,i: u64,takes_text: bool) -> bool {
+    args[i]=="--text" && (!takes_text || i+1==args.len() || args[i+1].starts_with("--"))
+}
+
+fn parse_args(args: Vec<str>,spec: std.json.Value,mut as_text: bool) -> Invocation needs { Host } fails { Problem } {
+    let op = shell_operation(args,spec)?
+    let cli = field(op,"cli")
+    let name = string(op,"name")
+    let i = if string(cli,"path").contains(" ") { 2u64 } else { 1u64 }
+    let top = field(field(op,"input"),"properties")
+    let batch = string(cli,"items")
+    let fields = top.clone()
+    if batch != "" { merge(mut fields,field(field(field(top,batch),"items"),"properties")) }
+    let root = library_path()
+    let owner = env("CATKIT_AGENT")
+    let defaults = object()
+    let flags = object()
+    let words = Vec.new<str>()
+    let literal = false
+    let takes_text=has(fields,"text")
+    as_text=!args.contains("--json") && Disk.terminal()!=0
+    for j in i..args.len() {
+        if args[j]=="--" { break }
+        if text_switch(args,j,takes_text) { as_text=true; break }
+    }
+    let wrong_flags=Vec.new<str>()
+    while i < args.len() {
+        let word = args[i]
+        i += 1
+        if literal || !word.starts_with("--") { words.push(read_argument(word)?); continue }
+        if word == "--" { literal = true; continue }
+        let eq = word.find("=") ?? word.len()
+        let flag = word[0..eq].clone()
+        let key = flag_key(fields,flag)
+        if text_switch(args,i-1,takes_text) { continue }
+        let negative = false
+        if key=="" && flag.starts_with("--no-") {
+            let candidate = flag_key(fields,"--${flag[5..]}")
+            if accepts(field(fields,candidate),"boolean") { key = candidate.clone(); negative = true }
+        }
+        if key=="" {
+            if flag=="--standalone" || flag=="--json" { continue }
+            if flag=="--no-wait" { put(mut flags,"waitSeconds",num(0)); continue }
+            if flag!="--as" && flag!="--input" && flag!="--library" && flag!="--wait" && flag!="--images" {
+                wrong_flags.push(corrected(flag,fields,true))
+                continue
+            }
+        }
+        let schema = field(fields,key)
+        if key=="world" && eq==word.len() && (i==args.len() || args[i].starts_with("--")) { put(mut flags,key,.Bool(true)); continue }
+        let switch = string(schema,"type")=="boolean"
+        let value = ""
+        if eq < word.len() { value = word[eq+1..].clone() }
+        else if switch && !negative && i<args.len() && (args[i]=="false" || args[i]=="true") {
+            value=args[i].clone()
+            i+=1
+        } else if switch { value = if negative { "false" } else { "true" } }
+        else {
+            if i == args.len() || args[i].starts_with("--") { fail Problem { code:"bad_input",message:"$flag needs a value",next:"Write $flag=VALUE" } }
+            value = args[i].clone()
+            i += 1
+        }
+        if flag=="--library" { root = absolute(value); continue }
+        if flag=="--as" { owner = value.clone(); continue }
+        if flag=="--wait" { put(mut flags,"waitSeconds",parsed(value)?); continue }
+        if flag=="--images" { continue }
+        if flag=="--input" {
+            let json = if value.starts_with("{") || value.starts_with("[") { value.clone() } else if value.starts_with("@") { read_argument(value)? } else { read_argument("@$value")? }
+            let source = parsed(json)?
+            if source is .Object { keys,values } {
+                let wrong=Vec.new<str>()
+                for j in 0..keys.len() {
+                    let raw = keys.get(j)
+                    let k = if has(fields,raw) || raw=="requestId" { raw.clone() } else { flag_key(fields,"--$raw") }
+                    if k=="" || (!has(top,k) && k!="requestId") { wrong.push(corrected(raw,top)); continue }
+                    if defaults.get_view(k).is_some() { fail bad("Repeated field $raw") }
+                    put(mut defaults,k,values.get(j).clone())
+                }
+                if !wrong.is_empty() { fail bad("Unknown field: ${std.text.join(wrong,", ")}") }
+            } else { fail bad("--input needs an object") }
+            continue
+        }
+        let limit=if has(top,key) { key.clone() } else { "$batch[].$key" }
+        if value=="null" && yes(field(field(op,"limits"),limit),"null") {
+            put(mut flags,key,.Null)
+            continue
+        }
+        add_argument(mut flags,key,schema,read_argument(value)?)?
+        if accepts(schema,"array") {
+            while i<args.len() && !args[i].starts_with("--") && args[i]!="-h" {
+                add_argument(mut flags,key,schema,read_argument(args[i])?)?
+                i += 1
+            }
+        }
+    }
+    if !wrong_flags.is_empty() {
+        let path=string(cli,"path")
+        let next=if args.contains("--pack") && name=="review_submit" { "Omit --pack. The review ID selects the pack. Use $COMMAND review submit ID --verdicts JSON." } else { "Run $COMMAND $path --help for flags and examples." }
+        fail Problem { code:"bad_input",message:"Unknown flag ${std.text.join(wrong_flags,", ")} for $path",next }
+    }
+    if name=="review_view" && words.len()>=3 && !has(flags,"view") { put(mut flags,"view",text(words.pop() ?? "")) }
+    let at = 0u64
+    for fallback in [false,true] {
+        for pos in rows(cli,"positional") {
+            if at >= words.len() { break }
+            let key = pos.as_str() ?? ""
+            if has(flags,key) || defaults.get_view(key).is_some() != fallback { continue }
+            let schema = field(fields,key)
+            add_argument(mut flags,key,schema,words[at])?
+            at += 1
+            if accepts(schema,"array") {
+                while at<words.len() { add_argument(mut flags,key,schema,words[at])?; at += 1 }
+            }
+        }
+    }
+    if at<words.len() { fail bad("Unexpected argument ${words[at]}") }
+    let input = move defaults
+    merge(mut input,flags)
+    if has(top,"pack") && !has(input,"pack") && env("CATKIT_PACK")!="" { put(mut input,"pack",text(env("CATKIT_PACK"))) }
+    if name=="model_build" || name=="model_refine" {
+        for i in 0..rows(input,"models").len() {
+            let item=rows(input,"models")[i].clone()
+            let code=string(item,"code")
+            if code.starts_with("@") {
+                put(mut item,"code",text(read_argument(code)?))
+                replace_row(mut input,"models",i,move item)
+            }
+        }
+    }
+    if batch != "" {
+        let single = object()
+        let shared = object()
+        if input is .Object { keys,values } {
+            for j in 0..keys.len() {
+                let k = keys.get(j)
+                if has(top,k) || k=="requestId" || k=="waitSeconds" { put(mut shared,k,values.get(j).clone()) }
+                else { put(mut single,k,values.get(j).clone()) }
+            }
+        }
+        if single.len()>0 {
+            if has(input,batch) { fail bad("Give $batch or the fields of one item: $single") }
+            replace_row(mut shared,batch,0,move single)
+        }
+        input = move shared
+    }
+    check_input(op,mut input)?
+    if reserved_owner(owner) { fail bad("Choose a caller name other than person or The person.") }
+    Invocation { library: named_library(root)?, job: is_job(op,input),owner: if owner == "" { "shell" } else { owner.clone() }, name, input, standalone: args.contains("--standalone"), all: yes(input,"allTools") }
+}

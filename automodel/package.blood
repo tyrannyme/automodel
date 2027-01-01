@@ -1,0 +1,7 @@
+Package {
+    name: "automodel"
+    version: "0.1.0"
+    entry: "automodel.main"
+    ffi: .Some { value: Ffi { symbols: ["library_free","library_clone","library_shares","library_flush","library_put_folder","stdout_terminal"], links: [Link { c_sources: ["platform.c"] }] } }
+    deps: [Dep { name: "auto.projects", caps: [.Env,.Fs,.Clock,.Random] }, Dep { name: "auto.command", caps: [.Fs] }, Dep { name: "auto.stage", allow_ffi: true }, Dep { name: "auto.webp", allow_ffi: true }, Dep { name: "auto.models", caps: [.Process] }, Dep { name: "regex", source: .Blood }, Dep { name: "image", source: .Blood }, Dep { name: "zip", source: .Blood }]
+}

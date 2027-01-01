@@ -1,0 +1,290 @@
+namespace automodel
+
+struct Engine {
+    coming: Coming = Coming {}
+    index: Option<Vec<std.json.Value>> = .None
+    queue: Vec<std.json.Value> = []
+    project_stamp: u64=0
+    shared: bool = false
+    version: str = VERSION
+    changes: u64 = 0                 // counts what changed since the start
+    changed: Map<str,u64> = Map.new<str,u64>()
+    library: str
+    home: str
+    schema: std.json.Value
+    checks: Checks = Checks { unicode: true }
+    doing: Doing = Doing {}          // whose call or job this is
+    under: Map<str,str> = Map.new<str,str>()        // the change each job is making
+    did: Map<str,Vec<std.json.Value>> = Map.new<str,Vec<std.json.Value>>()       // for each pack, what agents changed
+}
+
+fn check_library(root: str) -> bool needs { std.sys.Fs } fails { Problem } {
+    if !(present(root) ?? fail bad("Cannot open library folder $root")) {
+        // Windows reports a missing descendant even if an ancestor is a regular file.
+        let path = root.clone()
+        while true {
+            let parent=std.path.parent_in(std.path.host_flavor(),path) ?? break
+            if parent==path { break }
+            if present(parent) ?? fail bad("Cannot open $parent") {
+                if (std.sys.Fs.lstat(parent) ?? fail bad("Cannot open $parent")).kind!=.Dir { fail bad("$parent must be a folder") }
+                break
+            }
+            path=move parent
+        }
+        return false
+    }
+    if (std.sys.Fs.lstat(root) ?? fail bad("Cannot open $root")).kind != .Dir { fail bad("$root must be a folder") }
+    let path = "$root/library.json"
+    if present(path)? {
+        let marker = read_json(path)?
+        let version = decimal(marker,"format")
+        if version == 2.0 { return true }
+        if version > 2.0 { fail damaged("library saved by a newer version") }
+        if version != 1.0 { fail damaged(path) }
+    } else if !present("$root/packs")? {
+        for entry in entries(root)? {
+            if entry.name != "engine.lock" && !entry.name.starts_with(".library.json.blood-tmp-") { fail damaged(root) }
+        }
+        return false
+    }
+    fail Problem { code: "bad_input",message: "This library is format 1", next: "$COMMAND library convert ${quoted(root)} --to NEW_LIBRARY" }
+}
+
+fn start_engine(root: str, home: str) -> Engine needs { Host } fails { Problem } {
+    if !check_library(root)? { save("$root/library.json",r#"{"format":2}"#)? }
+    directory("$root/packs")?
+    finish_sort(root)?
+    finish_approval(root)?
+    clean_stage(root)
+    clean_import(root)
+    for e in entries("$root/packs")? {
+        if e.kind == .Dir && ((e.name.starts_with(".new-") && id36(e.name[5..].clone())) || (e.name.starts_with(".gone-") && id36(e.name[6..].clone()))) { discard_tree("$root/packs/${e.name}")? }
+    }
+    for e in entries("$root/work/changes")? {
+        if e.kind == .Dir && !present("$root/packs/${e.name}")? { discard_tree("$root/work/changes/${e.name}")? }
+    }
+    let engine=Engine { version: package_version(home), library: root.clone(), home: home.clone(), schema: read_json("$home/docs/format-2/pack.schema.json")? }
+    restore_import(mut engine)?
+    engine
+}
+
+fn load_pack(mut engine: Engine, id: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    finish_sort(engine.library)?
+    if !id36(id) { fail bad("Invalid pack ID") }
+    let path = "${engine.library}/packs/$id/pack.json"
+    let p = read_json(path)?
+    valid_pack(mut engine.checks,engine.schema,p)?
+    p
+}
+
+fn store_pack(mut engine: Engine, id: str, data: std.json.Value, fresh: bool = false) needs { Host } fails { Problem } {
+    finish_sort(engine.library)?
+    if !id36(id) { fail bad("Invalid pack ID") }
+    try { valid_pack(mut engine.checks,engine.schema,data)? }
+    catch {
+        Problem { code:"damaged",message,.. } => {
+            let what=message.replace("Cannot read pack.json.","").replace("pack.json","pack")
+            fail bad("Check the value of $what.")
+        }
+        _ => ?
+    }
+    let folder = "${engine.library}/packs/$id"
+    let path = if fresh { "${engine.library}/packs/.new-$id" } else { folder.clone() }
+    if fresh { directory(path)? } else { record_change(mut engine,id,data)? }
+    save_json("$path/pack.json",data)?
+    if fresh { publish(path,folder)? }
+    engine.index = .None
+    note(mut engine,"pack $id")
+}
+
+fn status_of(model: std.json.Value) -> str {
+    if !has(model,"current") { return "planned" }
+    if find_by(rows(model,"versions"),"id",string(model,"current")) is .Some(v) && yes(v,"ready") { return "ready" }
+    "in-progress"
+}
+
+fn summary(id: str, p: std.json.Value) -> std.json.Value {
+    let item = project(p,"name favorite updatedAt project olderOf createdAt=_created")
+    put(mut item,"id",text(id))
+    let count = 0u64
+    let ready = 0u64
+    let planned = 0u64
+    let versions=0u64
+    let worked=""
+    for model in rows(p,"models") {
+        versions+=rows(model,"versions").len()
+        for v in rows(model,"versions") {
+            let when=string(v,"createdAt")
+            if when.cmp(worked)==.Greater { worked=when.clone() }
+        }
+    }
+    put(mut item,"_versions",num(versions))
+    maybe(mut item,"worked",text(worked))
+    maybe(mut item,"release",text(last_delivery(p)))
+    for m in rows(p,"models") {
+        if string(m,"role") == "scene-support" { continue }
+        count += 1
+        let status = status_of(m)
+        if status == "ready" { ready += 1 }
+        if status == "planned" { planned += 1 }
+    }
+    put(mut item,"models",num(count))
+    let support=rows(p,"models").len()-count
+    if support!=0 { put(mut item,"sceneSupport",num(support)) }
+    put(mut item,"ready",num(ready))
+    put(mut item,"planned",num(planned))
+    maybe(mut item,"window",standing_for(p))
+    item
+}
+
+// Captures can outlive their scene. Prefer one we know shows a populated scene.
+fn standing_for(p: std.json.Value) -> std.json.Value {
+    let out = object()
+    if has(p,"cover") { put(mut out,"cover",field(p,"cover")); return out }
+    let captures = rows(p,"captures")
+    if captures.len()>0 {
+        let populated = Set.new<str>()
+        for scene in rows(p,"scenes") {
+            if rows(scene,"objects").len()>0 { let _ = populated.insert(string(scene,"id")) }
+        }
+        let i = captures.len()
+        while i>0 {
+            i -= 1
+            if populated.contains(string(captures[i],"scene")) {
+                put(mut out,"cover",field(captures[i],"id"))
+                return out
+            }
+        }
+    }
+    if picture_model(rows(p,"models"),rows(p,"leadModels")) is .Some(m) {
+        put(mut out,"model",field(m,"id"))
+        put(mut out,"version",field(m,"current"))
+    } else if captures.len()>0 { put(mut out,"cover",field(captures[captures.len()-1],"id")) }
+    out
+}
+
+fn picture_model(models: [std.json.Value], leads: [std.json.Value]) -> Option<view std.json.Value> from { models } {
+    for id in leads {
+        if find_by(models,"id",id.as_str() ?? "") is .Some(m) && has(m,"current") { return .Some(m) }
+    }
+    let support: Option<view std.json.Value> = .None
+    for m in models {
+        if !has(m,"current") { continue }
+        if string(m,"role")!="scene-support" { return .Some(m) }
+        if support.is_none() { support = .Some(m) }
+    }
+    support
+}
+
+fn read_summary(folder: str) -> std.json.Value needs { std.sys.Fs } {
+    let id = std.path.file_name_in(std.path.host_flavor(),folder) ?? ""
+    let path = "$folder/pack.json"
+    let p = read_json(path) ?? .Null
+    if decimal(p,"format")!=2.0 || !field(p,"models").is_array() || string(p,"name")=="" {
+        let issue = object()
+        put(mut issue,"id",text(id))
+        put(mut issue,"problem",text(if decimal(p,"format")>2.0 { "Saved by a newer version" } else { "Cannot read $path" }))
+        return issue
+    }
+    summary(id,p)
+}
+
+fn read_index(root: str) -> Vec<std.json.Value> needs { Host } fails { Problem } {
+    let folders = Vec.new<str>()
+    for e in entries("$root/packs")? {
+        if e.kind == .Dir && id36(e.name) { folders.push("$root/packs/${e.name}") }
+    }
+    if folders.len()<12 { return [read_summary(f) for f in folders] }
+    std.tasks.par_map_dynamic(folders,4) { path => read_summary(path) }
+}
+
+fn pack_index(mut engine: Engine, query: str, mut broken: std.json.Value,window: bool=false) -> Vec<std.json.Value> needs { Host } fails { Problem } {
+    if present("${engine.library}/work/sorting/commit.json")? { finish_sort(engine.library)?; engine.index=.None }
+    if engine.index.is_none() {
+        if !engine.coming.plan.is_null() { engine.coming.plan=import_plan(engine.library)? }
+        engine.index = .Some(listed_index(engine.library,engine.coming.plan)?)
+    }
+    let result = Vec.new<std.json.Value>()
+    let needle = std.text.lower(query)
+    if engine.index is .Some(index) {
+        for item in index {
+            if has(item,"problem") { append(mut broken,item.clone()) }
+            else if needle=="" || std.text.lower(string(item,"name")).contains(needle) {
+                let one=item.clone()
+                if !window { drop_key(mut one,"window") }
+                result.push(move one)
+            }
+        }
+    }
+    result.sort_by { a,b =>
+        if yes(a,"favorite") != yes(b,"favorite") { if yes(a,"favorite") { .Less } else { .Greater } }
+        else if string(a,"worked")!=string(b,"worked") { string(b,"worked").cmp(string(a,"worked")) }
+        else { string(b,"updatedAt").cmp(string(a,"updatedAt")) }
+    }
+    result
+}
+
+// A missing or unreadable old library must not block the current one.
+fn still_in_catkit(engine: Engine) -> str needs { Host } {
+    if engine.index is .Some(index) { if !index.is_empty() { return "" } }
+    if env("CATKIT_LIBRARY") != "" || engine.library != library_path() || (present("${engine.library}/converted.json") ?? true) { return "" }
+    let old = catkit_library()
+    if old == "" { return "" }
+    for e in entries("$old/packs") ?? [] {
+        if e.kind == .Dir && id36(e.name) { return "The user's packs aren't here yet. Ask them to open Automodel, which brings them over." }
+    }
+    ""
+}
+
+fn pack_id(mut engine: Engine, query: str) -> str needs { Host } fails { Problem } {
+    if query == "" { fail bad("Name the pack with --pack") }
+    if id36(query) && present("${engine.library}/packs/$query")? { return query.clone() }
+    let broken = list()
+    let index = pack_index(mut engine,"",mut broken)?
+    let which = resolve(index,query,"pack") catch {
+        e => { let why = still_in_catkit(engine); if why != "" { e.next = why }; fail e }
+    }
+    string(index[which],"id")
+}
+
+fn page(data: [std.json.Value], start: u64, command: str, limit: u64 = 200, budget: u64 = 90000) -> std.json.Value {
+    let items = list()
+    let out = object()
+    let used = 0u64
+    let at = start
+    while at < data.len() && items.len() < limit {
+        let size = data[at].encode().len()+1
+        if used+size > budget { break }
+        used += size
+        append(mut items,data[at].clone())
+        at += 1
+    }
+    put(mut out,"total",num(data.len()))
+    put(mut out,"items",move items)
+    if at < data.len() && at > start { put(mut out,"next",text("$COMMAND $command --from $at")) }
+    out
+}
+
+fn offset(input: std.json.Value) -> u64 { field(input,"from").as_u64() ?? 0 }
+
+fn new_pack(mut engine: Engine, input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let name = string(input,"name")
+    if name.trim() == "" { fail bad("A pack needs a name") }
+    available_name(mut engine,name)?
+    let p = parsed(r#"{"format":2,"palettes":[],"notes":[],"modules":[],"effectSets":[],"references":[],"documents":[],"skies":[],"models":[],"scenes":[],"captures":[],"films":[],"releases":[]}"#)?
+    let id = new_id()?
+    let at = now()
+    put(mut p,"name",text(name))
+    put(mut p,"createdAt",text(at))
+    put(mut p,"updatedAt",text(at))
+    put(mut p,"style",text(string(input,"style")))
+    maybe(mut p,"triangleBudget",field(input,"triangleBudget"))
+    if yes(input,"noTextures") { put(mut p,"noTextures",.Bool(true)) }
+    if has(input,"license") { check_license(string(input,"license"))?; put(mut p,"release",project(input,"license")) }
+    let choice=choose_project(project_book()?,input,if engine.doing.by==PERSON { "person" } else { "agent" })?
+    if has(choice,"id") || input.get_view("project").is_some() { merge(mut p,project_place(choice)) }
+    store_pack(mut engine,id,p,true)?
+    let out=pack_show(id,p,object())?
+    maybe(mut out,"project",move choice)
+    out
+}

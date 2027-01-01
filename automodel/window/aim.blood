@@ -1,0 +1,103 @@
+// What a mark points at: the model under it, its part, and the place in metres.
+namespace automodel.window
+
+const MOST_AIMED: u64 = 8        // models of a mark, and parts of a model
+struct Aim { item: u64, part: u64, piece: u32 = 0, hits: f32, at: auto.stage.V3, off: f32 }      // `at` is the spot nearest to the middle, `off` how far from it
+
+/// The part each corner of a mesh belongs to: those before the number that no part before it has. `automodel.mesh_data` lays the
+/// corners in this order.
+fn parts_in(bytes: [u8]) -> Vec<(u32,str)> fails { automodel.Problem } {
+    let doc = automodel.glb_data(bytes)?; let bin = bytes[28+std.bytes.load_u32_le(bytes,12).to_u64()..]; let nodes = automodel.rows(doc,"nodes"); let meshes = automodel.rows(doc,"meshes"); let scenes = automodel.rows(doc,"scenes")
+    let out: Vec<(u32,str)> = []; let at: u32 = 0; let wait: Vec<u64> = []; for n in automodel.rows(scenes[automodel.field(doc,"scene").as_u64() ?? 0],"nodes") { wait.push(n.as_u64() ?? 0) }
+    while wait.len() > 0 {
+        let i = wait.pop() ?? break; for c in automodel.rows(nodes[i],"children") { wait.push(c.as_u64() ?? 0) }
+        let mesh = automodel.index_of(nodes[i],"mesh"); if mesh >= meshes.len() { continue }
+        for p in automodel.rows(meshes[mesh],"primitives") { at += automodel.stream(doc,bin,automodel.index_of(automodel.field(p,"attributes"),"POSITION"))?.count.to_u32() }
+        out.push((at,automodel.string(nodes[i],"name",automodel.string(meshes[mesh],"name"))))
+    }
+    out
+}
+fn part_at(parts: Vec<(u32,str)>, corner: u32) -> u64 { for i in 0..parts.len() { if corner < parts[i].0 { return i } }; parts.len() }
+
+fn inside(p: Vec<(f32,f32)>, x: f32, y: f32) -> bool {
+    let is_in = false; let j = p.len()-1
+    for i in 0..p.len() { if (p[i].1 > y) != (p[j].1 > y) && x < (p[j].0-p[i].0)*(y-p[i].1)/(p[j].1-p[i].1)+p[i].0 { is_in = !is_in }; j = i }
+    is_in
+}
+/// Where to look through the picture for what a mark means. The first is its middle, or the spot itself.
+fn looks(s: auto.space.Shape, p: Vec<(f32,f32)>, side: u64) -> Vec<(f32,f32)> {
+    let out: Vec<(f32,f32)> = []
+    match s {
+        .Pin => out.push(p[0])
+        .Arrow => out.push(p[p.len()-1])
+        .Line => { let step = std.num.max<u64>(1,p.len()/24); out.push(p[p.len()/2]); let i: u64 = 0; while i < p.len() { out.push(p[i]); i += step } }
+        .Ring => { let b = auto.space.box_of(p); out.push((b.x+b.w*0.5,b.y+b.h*0.5)); for i in 0..side { for j in 0..side { let x = b.x+b.w*(i.to_f32()+0.5)/side.to_f32(); let y = b.y+b.h*(j.to_f32()+0.5)/side.to_f32(); if inside(p,x,y) { out.push((x,y)) } } } }
+    }
+    out
+}
+/// How much of what is made of these triangles lies in the ring, from 0 to 1. A ring round a knob also has the door behind it: the
+/// knob is what is meant.
+fn held_in(l: auto.stage.Lens, m: auto.stage.Mesh, place: [f32; 16], of: Vec<u32>, p: Vec<(f32,f32)>) -> f32 {
+    let step = std.num.max<u64>(1,of.len()/200); let i: u64 = 0; let all: f32 = 0.0; let held: f32 = 0.0
+    while i < of.len() { let q = l.pixel(auto.stage.at(place,place_of(m,m.order[of[i].to_u64()*3].to_u64()))); all += 1.0; if inside(p,q.x,q.y) { held += 1.0 }; i += step }
+    if all > 0.0 { held/all } else { 0.0 }
+}
+/// The object of the scene that an item of the stage is, the model's name and the parts of its mesh. The ground has no name.
+fn Auto.item_is(t: Auto, i: u64) -> (str,str,Vec<(u32,str)>) {
+    if !t.on_set { let parts: Vec<(u32,str)> = if t.loaded(t.version_id()) is .Some(j) { t.loads[j].facts.parts.clone() } else { [] }; return ("",t.now().name.clone(),parts) }
+    let id = if i < t.world.on.len() { t.world.on[i].clone() } else { "" }
+    if id != "" { for x in t.world.things { if x.id == id {
+        for q in t.props { if q.mesh == t.stage.set.items[i].mesh { return (id,x.name.clone(),q.parts.clone()) } }
+        return (id,x.name.clone(),if t.prop(x.mesh) is .Some(j) { t.props[j].parts.clone() } else { [] })
+    } } }
+    ("","",[])
+}
+/// What is under a mark of the picture that `l` takes, with what is most likely meant first, and the spot nearest to its middle.
+fn Auto.meant_by(t: Auto, l: auto.stage.Lens, shape: auto.space.Shape, p: Vec<(f32,f32)>) -> (Vec<Aim>,auto.stage.V3) {
+    let items = t.stage.set.items; let first = looks(shape,p,1)[0]; let near = std.f32.MAX; let spot = auto.stage.V3 {}; let found: Vec<Aim> = []
+    let heavy: u64 = 0; if auto.stage.under(items,t.stage.meshes,l.ray(first.0,first.1)) is .Some((i,_)) { for m in t.stage.meshes { if m.id == items[i].mesh { heavy = m.order.len()/3 } } }
+    let spots = looks(shape,p,if heavy > 300000 { 3 } else if heavy > 80000 { 5 } else { 7 })
+    // a point that just misses means what is beside it
+    if shape == .Pin || shape == .Arrow { for r in [6.0f32,14.0f32] { for j in 0..8u64 { let (s,c) = std.f32.sin_cos(j.to_f32()*std.f32.PI/4.0); spots.push((first.0+c*r,first.1+s*r)) } } }
+    for (x,y) in spots {
+        let ray = l.ray(x,y); let .Some((i,h)) = auto.stage.under(items,t.stage.meshes,ray) else { continue }
+        let d = std.f32.hypot(x-first.0,y-first.1); if d < near { near = d; spot = h.at }
+        let part = std.u64.MAX; let piece: u32 = 0; for m in t.stage.meshes { if m.id == items[i].mesh { part = part_at(t.item_is(i).2,m.order[h.three*3]); piece = t.piece_at(m.id,h.three) } }
+        let was = found.find_index { q => q.item == i && q.part == part && q.piece == piece }; if was is .Some(n) { found[n].hits += 1.0; if d < found[n].off { found[n].off = d; found[n].at = h.at } } else { found.push(Aim { item: i, part, piece, hits: 1.0, at: h.at, off: d }) }
+        if shape == .Pin || shape == .Arrow { break }
+    }
+    if shape == .Ring { for n in 0..found.len() { let q = found[n]; let parts = t.item_is(q.item).2; if q.part >= parts.len() { continue }; for m in t.stage.meshes { if m.id == items[q.item].mesh { found[n].hits = q.hits*(0.15+held_in(l,m,items[q.item].place,triangles_of(m,parts,t.meant.pieces,Bit { part: q.part, piece: q.piece }),p)) } } } }
+    found.sort_by { a,b => if a.hits > b.hits { .Less } else if a.hits < b.hits { .Greater } else { .Equal } }
+    (found,spot)
+}
+/// Adds what is under such a mark: `place`, and `pointsAt`.
+fn Auto.aim(t: Auto, l: auto.stage.Lens, shape: auto.space.Shape, p: Vec<(f32,f32)>, mut o: std.json.Value) {
+    let (found,spot) = t.meant_by(l,shape,p); if found.len() == 0 { return }; let items = t.stage.set.items
+    let all: Vec<(u64,str,str,Vec<str>,auto.stage.V3)> = []
+    for q in found {
+        let (id,name,parts) = t.item_is(q.item); if name == "" { continue }; let part = if q.part < parts.len() { parts[q.part].1.clone() } else { "" }
+        let n = all.find_index { x => x.0 == q.item } ?? all.len(); if n == all.len() { if n == MOST_AIMED { continue }; all.push((q.item,id,name,[],q.at)) }
+        if part != "" && all[n].3.len() < MOST_AIMED && !all[n].3.contains(part) { all[n].3.push(part) }
+    }
+    automodel.put(mut o,"place",metres_at(if all.len() > 0 { all[0].4 } else { spot })); if all.len() == 0 { return }; let out = automodel.list(); let best = true
+    for x in all { let a = automodel.object(); if x.1 != "" { automodel.put(mut a,"object",automodel.text(x.1)) }; automodel.put(mut a,"name",automodel.text(x.2)); let names = automodel.list(); for s in x.3 { automodel.append(mut names,automodel.text(s)) }; automodel.put(mut a,"parts",names)
+        // where that is in the model's own metres: the object may have moved by the time someone reads it. A part that stands alone has another origin
+        if best && t.on_set && !t.is_part(x.1) { automodel.put(mut a,"place",metres_at(auto.stage.at(auto.stage.undone(items[x.0].place),x.4))) }; best = false; automodel.append(mut out,a) }
+    automodel.put(mut o,"pointsAt",out)
+}
+fn metres_at(v: auto.stage.V3) -> std.json.Value { let l: Vec<std.json.Value> = []; for x in [v.x,v.y,v.z] { l.push(automodel.real(std.f64.round(x.to_f64()*10000.0)/10000.0)) }; numbers_of(l) }
+fn Auto.is_part(t: Auto, object: str) -> bool { automodel.string(t.raw_object(object),"part") != "" }
+
+// ---- the picture that goes with it
+fn Auto.lens_of(t: Auto, a: Asking) -> auto.stage.Lens {
+    let l = auto.stage.Lens { cam: a.cam, w: 1600.0, h: 1000.0, pads: auto.stage.Pads { top: 0.0, bottom: 0.0 }, radius: t.stage.light.radius, fov: a.fov, tall: a.tall }
+    if t.stage.w > 0.0 { l.h = std.f32.round(std.num.min<f32>(1600.0,std.num.max<f32>(600.0,1600.0*t.stage.h/t.stage.w))) }; l
+}
+fn all_in(l: auto.stage.Lens, marks: Vec<auto.space.Mark>) -> bool { for m in marks { for (x,y) in marked(l,m) { if x < 0.0 || y < 0.0 || x > l.w || y > l.h { return false } } }; true }
+fn seen_from(c: auto.stage.Camera, marks: Vec<auto.space.Mark>) -> bool { let d = c.eye.minus(c.at).unit(); for m in marks { if d.dot(m.dir) < 0.35 { return false } }; true }
+/// Steps back until every mark is in the picture.
+fn Auto.framed(t: Auto, a: Asking) -> Asking {
+    let out = a.clone(); for i in 0..8u64 { let _ = i; if all_in(t.lens_of(out),out.marks) { break }; let c = out.cam; if out.tall > 0.0 { out.tall = out.tall*1.25 } else { out.cam = auto.stage.Camera { eye: c.at.plus(c.eye.minus(c.at).times(1.25)), at: c.at } } }; out
+}
+/// What stands on the stage, with the edges of what is picked and without the handles that move it.
+fn Auto.as_seen(t: Auto) -> auto.stage.Set { let s = t.stage.set.clone(); s.over.clear(); s.picked.retain { i => i.a == 1.0 }; s }

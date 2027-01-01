@@ -37,18 +37,18 @@
   },
   {
     "name": "barrel",
-    "pack": "CatKit",
-    "author": "CatKit",
+    "pack": "Automodel",
+    "author": "Automodel",
     "bytes": 16136,
-    "sha256": "4c84f5f111267366e152bc7c4a1047f8dcdc08b9695c2ee71045137917026f53",
+    "sha256": "c19686882316f94571dae4adbe3279c5cb292ce32d88f3534865d0671d129deb",
     "license": "MIT"
   },
   {
     "name": "handcart",
-    "pack": "CatKit",
-    "author": "CatKit",
+    "pack": "Automodel",
+    "author": "Automodel",
     "bytes": 79824,
-    "sha256": "f15bab45fcfaa797ec9a0c47ced23d311a9c5e7d8809089abcb6908f4b6f0177",
+    "sha256": "71e3be92ab492761ba49396991bbfa69c5bccd0157e993f47736a555454c0a40",
     "license": "MIT"
   }
 ]

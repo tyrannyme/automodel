@@ -1,0 +1,1311 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "pack.json",
+  "description": "A pack of format 1, which docs/format-2/conversion.md turns into format 2. maxLength counts UTF-16 code units. A program keeps fields it doesn't know in every object. x-older marks what only older packs have and nothing reads.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "sample",
+    "createdAt",
+    "updatedAt",
+    "styleNotes",
+    "references",
+    "models",
+    "scenes",
+    "captures"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "The format's version, written first in the file."
+    },
+    "id": { "$ref": "#/definitions/id", "description": "The same as the folder's name." },
+    "name": { "type": "string" },
+    "sample": { "type": "boolean", "description": "Whether it is the example pack the app makes." },
+    "favorite": { "type": "boolean", "description": "Listed first. true or absent." },
+    "coverCapture": {
+      "type": "string",
+      "description": "The path of the capture that stands for the pack; the last one when absent."
+    },
+    "createdAt": { "$ref": "#/definitions/time" },
+    "updatedAt": { "$ref": "#/definitions/time" },
+    "styleNotes": { "type": "string", "description": "How the pack should look; may be empty." },
+    "palettes": { "type": "array", "items": { "$ref": "#/definitions/palette" }, "maxItems": 16 },
+    "triangleBudget": {
+      "$ref": "#/definitions/triangles",
+      "description": "Most triangles of each model without its own; 25000 when absent."
+    },
+    "modules": { "type": "array", "items": { "$ref": "#/definitions/module" }, "maxItems": 256 },
+    "effectSets": { "type": "array", "items": { "$ref": "#/definitions/effectSet" } },
+    "references": { "type": "array", "items": { "$ref": "#/definitions/reference" } },
+    "documents": { "type": "array", "items": { "$ref": "#/definitions/document" } },
+    "hdris": { "type": "array", "items": { "$ref": "#/definitions/hdri" } },
+    "models": { "type": "array", "items": { "$ref": "#/definitions/model" } },
+    "scenes": { "type": "array", "items": { "$ref": "#/definitions/scene" }, "minItems": 1 },
+    "captures": {
+      "type": "array",
+      "items": { "type": "string", "description": "captures/<uuid>.png." },
+      "description": "Pictures of scenes, oldest first."
+    },
+    "captureNames": {
+      "type": "object",
+      "additionalProperties": { "type": "string" },
+      "description": "Names people gave captures, by path."
+    },
+    "captureScenes": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/definitions/id" },
+      "description": "The scene each capture shows, by path. The scene may be gone."
+    },
+    "workCheckpoint": { "$ref": "#/definitions/checkpoint" },
+    "notes": { "type": "array", "items": { "$ref": "#/definitions/note" }, "maxItems": 24 },
+    "license": {
+      "type": "string",
+      "maxLength": 100000,
+      "description": "A licence's name, such as CC-BY-4.0, or the whole text of another."
+    },
+    "releaseNotes": {
+      "type": "string",
+      "maxLength": 20000,
+      "description": "The start of a release's README."
+    },
+    "keepPartNames": {
+      "type": "boolean",
+      "description": "A release keeps every part's name; false when absent."
+    },
+    "releaseFbx": { "type": "boolean", "description": "A release has FBX files too; true when absent." },
+    "noTextures": {
+      "type": "boolean",
+      "description": "The pack's models use plain colours only; false when absent."
+    },
+    "showcaseSceneId": {
+      "type": ["string", "null"],
+      "pattern": "^[a-f0-9-]{36}$",
+      "description": "The scene a release shows; the first when absent."
+    },
+    "releaseHistory": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/release" },
+      "description": "Every release built, oldest first."
+    },
+    "world": {
+      "type": "object",
+      "description": "The saved view that models are drawn in to see them in their place.",
+      "required": ["sceneId", "shotId", "at"],
+      "properties": {
+        "sceneId": { "type": "string", "minLength": 1 },
+        "shotId": { "type": "string", "minLength": 1, "description": "A saved shot of that scene." },
+        "at": { "$ref": "#/definitions/vector3", "description": "Where a model stands in it, metres." }
+      }
+    },
+    "films": { "type": "array", "items": { "$ref": "#/definitions/packFilm" } },
+    "annotations": {
+      "type": "array",
+      "items": { "type": "string", "description": "annotations/<uuid>.png." },
+      "description": "The old chat's drawings."
+    },
+    "chatImages": {
+      "type": "array",
+      "items": { "type": "string", "description": "chat-images/<uuid>.png." },
+      "description": "The old chat's pictures."
+    },
+    "threads": { "type": "array", "items": { "$ref": "#/definitions/thread" } },
+    "activeThreadId": { "type": ["string", "null"], "pattern": "^[a-f0-9-]{36}$" }
+  },
+  "definitions": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-f0-9-]{36}$",
+      "description": "36 characters. New ones are random UUIDs (version 4) in lower case."
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[\\w-]{1,100}$",
+      "description": "An ID that may be older than the UUIDs."
+    },
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+    },
+    "time": {
+      "type": "string",
+      "description": "ISO 8601 in UTC with milliseconds, such as 2026-01-02T03:04:05.678Z."
+    },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "SHA-256 in lower-case hex." },
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "description": "Six-digit hex colour, sRGB, in either case."
+    },
+    "vector2": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "[x, z]."
+    },
+    "vector3": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "[x, y, z]."
+    },
+    "reference": {
+      "type": "object",
+      "description": "A picture agents and reviewers look at.",
+      "required": ["id", "name", "note", "path", "createdAt"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "name": { "type": "string", "description": "At most 120 characters." },
+        "note": { "type": "string", "description": "What it is for; may be empty." },
+        "path": {
+          "type": "string",
+          "description": "references/<uuid>.png, .jpg or .webp; for a model's own, models/<model id>/references/<uuid>.png, .jpg or .webp."
+        },
+        "createdAt": { "$ref": "#/definitions/time" },
+        "polyhaven": {
+          "$ref": "#/definitions/polyhaven",
+          "description": "The Poly Haven texture it is a map of."
+        }
+      }
+    },
+    "polyhaven": {
+      "type": "object",
+      "description": "A Poly Haven asset, kept as provenance.",
+      "required": ["id", "name", "type", "url", "authors", "license", "resolution"],
+      "properties": {
+        "id": { "type": "string", "description": "Its ID on polyhaven.com." },
+        "name": { "type": "string", "description": "Its name there." },
+        "type": { "type": "string", "enum": ["textures", "hdris", "models"] },
+        "url": { "type": "string", "description": "Its page." },
+        "authors": { "type": "array", "items": { "type": "string" }, "description": "Who made it." },
+        "license": { "type": "string", "enum": ["CC0-1.0"] },
+        "resolution": { "type": "string", "description": "The size downloaded, such as 1k." }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "description": "Where something not made in the pack came from.",
+      "properties": {
+        "author": { "type": "string" },
+        "license": { "type": "string", "description": "A licence's name." },
+        "sourceUrl": { "type": "string", "description": "Where it came from." }
+      }
+    },
+    "document": {
+      "type": "object",
+      "required": ["id", "name", "note", "kind", "path", "pageCount", "createdAt"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "name": { "type": "string", "description": "The file's name when it was added." },
+        "note": { "type": "string", "description": "May be empty." },
+        "kind": { "type": "string", "enum": ["markdown", "pdf"] },
+        "path": { "type": "string", "description": "documents/<id>/source.md or documents/<id>/source.pdf." },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "A PDF's pages, or the entries of text.json."
+        },
+        "createdAt": { "$ref": "#/definitions/time" }
+      }
+    },
+    "hdri": {
+      "type": "object",
+      "required": ["path", "previewPath", "name", "bytes", "width", "height", "scale", "createdAt"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^environments/[a-z0-9][a-z0-9-]{0,95}\\.(hdr|exr)$",
+          "description": "Also what scenes refer to it by."
+        },
+        "previewPath": {
+          "type": "string",
+          "pattern": "^environments/.+\\.png$",
+          "description": "A small tone-mapped picture: the same name with .png."
+        },
+        "name": { "type": "string" },
+        "bytes": { "type": "integer", "minimum": 0, "description": "Size of the file." },
+        "width": { "type": "integer", "minimum": 1, "description": "Pixels." },
+        "height": { "type": "integer", "minimum": 1, "description": "Pixels." },
+        "scale": { "type": "number", "description": "What to multiply the file's radiance by." },
+        "sun": {
+          "type": "object",
+          "description": "The sun found in the map; absent when it has none.",
+          "required": ["azimuth", "elevation", "color", "intensity"],
+          "properties": {
+            "azimuth": { "type": "number", "description": "Degrees around Y: 0 is +Z, 90 is +X." },
+            "elevation": { "type": "number", "description": "Degrees above the horizon." },
+            "color": { "$ref": "#/definitions/color" },
+            "intensity": { "type": "number", "description": "As a scene's sunIntensity." }
+          }
+        },
+        "provenance": { "$ref": "#/definitions/provenance" },
+        "polyhaven": { "$ref": "#/definitions/polyhaven" },
+        "createdAt": { "$ref": "#/definitions/time" }
+      }
+    },
+    "tripo": {
+      "type": "object",
+      "description": "The Tripo task that made a version. Only older packs gain these.",
+      "required": ["taskId", "type", "inputs", "createdAt"],
+      "properties": {
+        "taskId": { "type": "string" },
+        "type": { "type": "string", "description": "The task's type, such as image_to_model." },
+        "modelVersion": { "type": "string" },
+        "inputs": {
+          "type": "object",
+          "properties": {
+            "prompt": { "type": "string" },
+            "negativePrompt": { "type": "string" },
+            "referenceIds": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "IDs of pack references."
+            },
+            "views": {
+              "type": "object",
+              "additionalProperties": { "type": "string", "description": "A reference's ID." },
+              "description": "The reference that filled each view, by the view's name."
+            },
+            "sourceRevisionId": { "type": "string", "description": "The version it processed." },
+            "sourceTaskId": { "type": "string", "description": "The task it continued." }
+          }
+        },
+        "options": {
+          "type": "object",
+          "additionalProperties": { "type": ["string", "number", "boolean"] },
+          "description": "The task's options that differ from the defaults."
+        },
+        "credits": { "type": "number", "description": "What it cost." },
+        "usd": { "type": "number", "description": "What it cost, in US dollars." },
+        "createdAt": { "$ref": "#/definitions/time" }
+      }
+    },
+    "revision": {
+      "type": "object",
+      "description": "One version of a model. Never changed or removed once saved.",
+      "required": ["id", "path", "source", "note", "createdAt"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "parentRevisionId": {
+          "type": ["string", "null"],
+          "pattern": "^[a-f0-9-]{36}$",
+          "description": "The version of the same model it was made from."
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^models/.+\\.glb$",
+          "description": "models/<model id>/<revision id>.glb."
+        },
+        "scriptPath": {
+          "type": "string",
+          "pattern": "\\.(py|ts)$",
+          "description": "The same path ending in .ts, or .py in older packs."
+        },
+        "scriptBase": {
+          "type": "string",
+          "enum": ["empty", "parent"],
+          "description": "What the script starts from: nothing, or the parent version. Absent without a script."
+        },
+        "blendPath": {
+          "type": "string",
+          "pattern": "\\.blend$",
+          "description": "The same path ending in .blend. Older packs only."
+        },
+        "voxPath": {
+          "type": "string",
+          "pattern": "\\.vox$",
+          "description": "The same path ending in .vox: the model's voxels."
+        },
+        "modules": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "description": "A path in modules/<name>/." },
+          "description": "The version of each pack module the script ran with, by the module's name."
+        },
+        "paletteId": {
+          "type": ["string", "null"],
+          "pattern": "^[\\w-]{1,100}$",
+          "description": "The palette the script ran with. It may be gone."
+        },
+        "referenceIds": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/name" },
+          "description": "The references the script ran with. They may be gone."
+        },
+        "tripo": { "$ref": "#/definitions/tripo" },
+        "polyhaven": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/polyhaven" },
+          "description": "The Poly Haven assets in it."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["sample", "import", "tripo", "meshy", "blender", "flesh"],
+          "description": "What made it. New versions are sample, import or flesh."
+        },
+        "note": { "type": "string", "description": "What changed; may be empty." },
+        "createdAt": { "$ref": "#/definitions/time" },
+        "jobId": {
+          "type": ["string", "null"],
+          "pattern": "^[\\w-]{1,100}$",
+          "description": "The job that saved it."
+        },
+        "threadId": {
+          "type": ["string", "null"],
+          "description": "The old chat it was made in.",
+          "x-older": true
+        },
+        "turnId": { "type": ["string", "null"], "description": "The turn of that chat.", "x-older": true }
+      }
+    },
+    "module": {
+      "type": "object",
+      "required": ["name", "path", "updatedAt"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,47}$",
+          "description": "How scripts import it."
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^modules/[a-z][a-z0-9_]{0,47}/[a-f0-9]{12}\\.(py|ts)$",
+          "description": "The current version: modules/<name>/<first 12 hex digits of the file's SHA-256>.ts, or .py in older packs."
+        },
+        "updatedAt": { "$ref": "#/definitions/time" },
+        "copiedFrom": {
+          "type": "string",
+          "description": "The pack, module and version it was copied from, in words."
+        }
+      }
+    },
+    "acceptance": {
+      "type": "object",
+      "description": "What the builder said the model must meet. Its axes are Z up and the front at -Y, unlike everything else.",
+      "properties": {
+        "maxMaterials": { "type": "integer", "minimum": 1, "description": "Most materials the GLB may have." },
+        "size": {
+          "type": "object",
+          "description": "The size of the model's bounds.",
+          "properties": {
+            "width": { "type": "number", "exclusiveMinimum": 0, "description": "X, metres." },
+            "depth": { "type": "number", "exclusiveMinimum": 0, "description": "Y, metres." },
+            "height": { "type": "number", "exclusiveMinimum": 0, "description": "Z, metres." },
+            "tolerance": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 1,
+              "description": "A fraction of the size; 0.1 when absent."
+            }
+          }
+        },
+        "requiredParts": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/part" },
+          "maxItems": 40,
+          "description": "Parts that must be there."
+        },
+        "mustTouch": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/pair" },
+          "maxItems": 40,
+          "description": "Every part of the first name must touch one of the second."
+        },
+        "mustNotIntersect": { "type": "array", "items": { "$ref": "#/definitions/pair" }, "maxItems": 40 },
+        "allowedGaps": { "type": "array", "items": { "$ref": "#/definitions/pair" }, "maxItems": 40 },
+        "inwardParts": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/part" },
+          "maxItems": 40,
+          "description": "Parts whose faces point inwards on purpose."
+        },
+        "separateParts": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/part" },
+          "maxItems": 40,
+          "description": "Parts meant to stand apart."
+        },
+        "voxelSize": { "type": "number", "minimum": 0.001, "maximum": 10, "description": "Metres per voxel." },
+        "edges": {
+          "type": "object",
+          "description": "The names of a ground tile's sides. Sides of one name match across the pack.",
+          "properties": {
+            "xMin": { "$ref": "#/definitions/part" },
+            "xMax": { "$ref": "#/definitions/part" },
+            "yMin": { "$ref": "#/definitions/part" },
+            "yMax": { "$ref": "#/definitions/part" }
+          }
+        },
+        "grid": {
+          "type": "object",
+          "description": "A kit piece's cell size along each axis, in metres.",
+          "properties": {
+            "x": { "$ref": "#/definitions/cell" },
+            "y": { "$ref": "#/definitions/cell" },
+            "z": { "$ref": "#/definitions/cell" }
+          }
+        },
+        "skeleton": { "type": "string", "enum": ["humanoid"] },
+        "pivot": {
+          "type": "object",
+          "description": "Which point of the bounds is at the origin, when not the bottom centre.",
+          "required": ["x", "y", "z", "reason"],
+          "properties": {
+            "x": { "$ref": "#/definitions/anchor" },
+            "y": { "$ref": "#/definitions/anchor" },
+            "z": { "$ref": "#/definitions/anchor" },
+            "reason": { "type": "string", "minLength": 1, "maxLength": 200 }
+          }
+        },
+        "maxTriangles": {
+          "type": "number",
+          "description": "A triangle limit; triangleBudget took its place, and nothing reads this.",
+          "x-older": true
+        }
+      }
+    },
+    "part": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "A GLB node's name, ignoring case and a .001 ending; a trailing * matches any ending."
+    },
+    "pair": { "type": "array", "items": { "$ref": "#/definitions/part" }, "minItems": 2, "maxItems": 2 },
+    "cell": { "type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "Metres." },
+    "anchor": { "type": "string", "enum": ["min", "center", "max", "any"] },
+    "review": {
+      "type": "object",
+      "description": "A review's verdict.",
+      "required": ["mode", "revisionId", "verdict", "defects", "reviewer", "at"],
+      "properties": {
+        "mode": { "type": "string", "enum": ["ready", "blockout"] },
+        "revisionId": { "$ref": "#/definitions/id", "description": "The version it judged." },
+        "verdict": { "type": "string", "enum": ["ready", "revise"] },
+        "defects": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "What to fix; empty when there is nothing."
+        },
+        "face": {
+          "type": "object",
+          "description": "A character's face, one line per feature.",
+          "required": ["forehead", "brow", "hairline", "eyes", "nose", "mouth", "ears", "neckSeam"],
+          "properties": {
+            "forehead": { "type": "string" },
+            "brow": { "type": "string" },
+            "hairline": { "type": "string" },
+            "eyes": { "type": "string" },
+            "nose": { "type": "string" },
+            "mouth": { "type": "string" },
+            "ears": { "type": "string" },
+            "neckSeam": { "type": "string" }
+          }
+        },
+        "reviewer": { "type": "string", "description": "Who judged it, in words." },
+        "at": { "$ref": "#/definitions/time" },
+        "key": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{16,64}$",
+          "description": "A hash of all the review looked at."
+        },
+        "briefKey": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{16,64}$",
+          "description": "The same without the request."
+        },
+        "referenceIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "The references the reviewer saw."
+        },
+        "turnId": {
+          "type": "string",
+          "description": "The old chat's turn that asked for it.",
+          "x-older": true
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "required": ["id", "name", "brief", "tags", "status", "references", "revisions", "selectedRevisionId"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "name": { "type": "string" },
+        "brief": { "type": "string", "description": "What it should be; may be empty." },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "status": { "type": "string", "enum": ["planned", "in-progress", "ready"] },
+        "references": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/reference" },
+          "description": "Pictures for this model only."
+        },
+        "revisions": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/revision" },
+          "description": "Its versions, oldest first. Version n is the one at index n - 1."
+        },
+        "selectedRevisionId": {
+          "type": ["string", "null"],
+          "pattern": "^[a-f0-9-]{36}$",
+          "description": "The version in use: one of revisions, or null when none is."
+        },
+        "folder": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Where the pack's list and a release put it, such as props/market."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["deliverable", "scene-support"],
+          "description": "deliverable when absent; scene-support models are left out of a release's pieces."
+        },
+        "collision": {
+          "type": "string",
+          "enum": ["box", "convex", "trimesh", "none"],
+          "description": "Its shape in a release; the one that fits when absent."
+        },
+        "provenance": { "$ref": "#/definitions/provenance" },
+        "triangleBudget": {
+          "$ref": "#/definitions/triangles",
+          "description": "Most triangles; the pack's when absent."
+        },
+        "acceptance": { "$ref": "#/definitions/acceptance" },
+        "reviews": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/review" },
+          "description": "The last four, oldest first."
+        }
+      }
+    },
+    "triangles": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+    "object": {
+      "type": "object",
+      "description": "One placed copy of a model.",
+      "required": ["id", "modelId", "position", "rotation", "scale"],
+      "properties": {
+        "part": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Shows only this GLB node of the model, and what is under it."
+        },
+        "attached": {
+          "type": "object",
+          "description": "Holds the object to another.",
+          "required": ["to", "spot"],
+          "properties": {
+            "to": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The ID of another object of the scene."
+            },
+            "spot": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The node of that object's model it is held at."
+            },
+            "with": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The node of its own model that meets the spot; its origin when absent."
+            }
+          }
+        },
+        "id": { "$ref": "#/definitions/name" },
+        "modelId": { "$ref": "#/definitions/id" },
+        "hidden": { "type": "boolean", "description": "false when absent." },
+        "position": { "$ref": "#/definitions/vector3", "description": "Metres." },
+        "rotation": {
+          "$ref": "#/definitions/vector3",
+          "description": "Radians, Euler angles applied in the order X, Y, Z about the object's own axes."
+        },
+        "scale": { "type": "number", "description": "The same on every axis." },
+        "colors": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/definitions/instanceColor" },
+          "maxProperties": 64,
+          "description": "This copy's colours, by the slot's name."
+        },
+        "pose": {
+          "type": "object",
+          "required": ["clip", "seconds"],
+          "description": "The moment of a clip it is held in; at rest when absent.",
+          "properties": {
+            "clip": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The name of an animation in the model's GLB."
+            },
+            "seconds": {
+              "type": "number",
+              "minimum": 0,
+              "description": "From the clip's start. Past its end, the end."
+            }
+          }
+        },
+        "groupId": {
+          "type": ["string", "null"],
+          "pattern": "^[\\w-]{1,100}$",
+          "description": "One of the scene's groups."
+        }
+      }
+    },
+    "instanceColor": {
+      "type": "object",
+      "required": ["color"],
+      "properties": {
+        "color": { "$ref": "#/definitions/color" },
+        "shadow": { "$ref": "#/definitions/color" },
+        "highlight": { "$ref": "#/definitions/color" }
+      }
+    },
+    "group": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 }
+      }
+    },
+    "projection": { "type": "string", "enum": ["perspective", "orthographic"] },
+    "fov": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 180,
+      "description": "Degrees, vertical."
+    },
+    "viewHeight": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Metres the picture's height covers, with an orthographic camera."
+    },
+    "shot": {
+      "type": "object",
+      "required": ["id", "name", "width", "height", "camera"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "description": "Unique in the scene." },
+        "name": { "type": "string", "minLength": 1 },
+        "width": { "type": "integer", "minimum": 1, "description": "Pixels." },
+        "height": { "type": "integer", "minimum": 1, "description": "Pixels." },
+        "camera": {
+          "type": "object",
+          "required": ["position", "target", "projection", "fov"],
+          "properties": {
+            "position": { "$ref": "#/definitions/vector3", "description": "Metres." },
+            "target": { "$ref": "#/definitions/vector3", "description": "The point it looks at, metres." },
+            "projection": { "$ref": "#/definitions/projection" },
+            "fov": { "$ref": "#/definitions/fov" },
+            "viewHeight": { "$ref": "#/definitions/viewHeight" }
+          }
+        },
+        "film": { "$ref": "#/definitions/film" }
+      }
+    },
+    "film": {
+      "type": "object",
+      "required": ["seconds", "fps"],
+      "properties": {
+        "seconds": { "$ref": "#/definitions/seconds" },
+        "fps": { "type": "integer", "enum": [10, 20, 30, 60] },
+        "loop": { "type": "boolean", "description": "false when absent." },
+        "orbit": {
+          "type": "number",
+          "minimum": -3600,
+          "maximum": 3600,
+          "description": "Degrees around the target; not with cameraKeys."
+        },
+        "cameraKeys": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["at", "position", "target"],
+            "properties": {
+              "at": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Seconds; each later than the one before, none past the end."
+              },
+              "position": { "$ref": "#/definitions/vector3" },
+              "target": { "$ref": "#/definitions/vector3" },
+              "fov": { "$ref": "#/definitions/fov" }
+            }
+          },
+          "minItems": 2,
+          "maxItems": 100
+        },
+        "objects": { "type": "array", "items": { "$ref": "#/definitions/motion" }, "maxItems": 200 }
+      }
+    },
+    "seconds": { "type": "number", "exclusiveMinimum": 0, "maximum": 30, "description": "Seconds." },
+    "motion": {
+      "type": "object",
+      "properties": {
+        "objectId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The object that moves; this or modelId."
+        },
+        "modelId": { "type": "string", "minLength": 1, "description": "Every copy of this model moves." },
+        "clip": { "type": "string", "minLength": 1, "description": "One of the model's animations." },
+        "path": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/vector3" },
+          "minItems": 2,
+          "maxItems": 200,
+          "description": "Points a smooth curve goes through, metres; needs objectId."
+        },
+        "closed": { "type": "boolean", "description": "Joins the path's ends; needs three points." },
+        "turn": { "type": "boolean", "description": "Faces along the path." }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "properties": {
+        "backgroundColor": { "$ref": "#/definitions/color" },
+        "groundColor": { "$ref": "#/definitions/color" },
+        "skyTopColor": { "$ref": "#/definitions/color" },
+        "skyHorizonColor": { "$ref": "#/definitions/color" },
+        "fogColor": { "$ref": "#/definitions/color" },
+        "fogDensity": { "type": "number", "minimum": 0, "maximum": 0.12 },
+        "sunColor": { "$ref": "#/definitions/color" },
+        "ambientSkyColor": { "$ref": "#/definitions/color" },
+        "ambientGroundColor": { "$ref": "#/definitions/color" },
+        "shadowSoftness": { "type": "number", "minimum": 0, "maximum": 4 },
+        "sunAzimuth": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "description": "Degrees around Y: the light comes from +Z at 0 and from +X at 90."
+        },
+        "sunElevation": {
+          "type": "number",
+          "minimum": 5,
+          "maximum": 90,
+          "description": "Degrees above the ground."
+        },
+        "sunIntensity": { "type": "number", "minimum": 0, "maximum": 8 },
+        "ambientIntensity": { "type": "number", "minimum": 0, "maximum": 4 },
+        "exposure": { "type": "number", "minimum": 0.25, "maximum": 3 },
+        "clouds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Cloud cover; 0 is a clear sky."
+        },
+        "cloudSeed": { "type": "integer", "minimum": 0, "maximum": 9999 },
+        "stars": { "type": "number", "minimum": 0, "maximum": 1 },
+        "hdri": {
+          "type": "object",
+          "required": ["path"],
+          "properties": {
+            "path": {
+              "type": "string",
+              "pattern": "^environments/[a-z0-9][a-z0-9-]{0,95}\\.(hdr|exr)$",
+              "description": "The path of one of the pack's hdris."
+            },
+            "rotation": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180,
+              "description": "Degrees around Y."
+            },
+            "intensity": { "type": "number", "minimum": 0, "maximum": 4 },
+            "background": { "type": "boolean", "description": "true when absent." },
+            "blur": { "type": "number", "minimum": 0, "maximum": 1 },
+            "modelView": { "type": "boolean", "description": "Also lights the view of one model." }
+          }
+        }
+      }
+    },
+    "shape": { "type": "string", "enum": ["rectangle", "disc"] },
+    "extent": { "type": "number", "minimum": 0.25, "maximum": 50, "description": "Metres." },
+    "centre2": {
+      "type": "array",
+      "items": { "type": "number", "minimum": -100, "maximum": 100 },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "[x, z], metres."
+    },
+    "centre3": {
+      "type": "array",
+      "items": { "type": "number", "minimum": -100, "maximum": 100 },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "[x, y, z], metres."
+    },
+    "terrain": {
+      "type": "object",
+      "required": ["shape", "width", "depth", "thickness", "center", "topColor", "sideColor"],
+      "properties": {
+        "shape": { "$ref": "#/definitions/shape" },
+        "width": { "$ref": "#/definitions/extent" },
+        "depth": { "$ref": "#/definitions/extent" },
+        "thickness": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 5,
+          "description": "Metres down from Y 0."
+        },
+        "center": { "$ref": "#/definitions/centre2" },
+        "topColor": { "$ref": "#/definitions/color" },
+        "sideColor": { "$ref": "#/definitions/color" },
+        "hillHeight": { "type": "number", "minimum": 0, "maximum": 3, "description": "Metres." },
+        "hillScale": { "type": "number", "minimum": 0.5, "maximum": 20, "description": "Metres." },
+        "hillSeed": { "type": "integer", "minimum": 0, "maximum": 9999 }
+      }
+    },
+    "water": {
+      "type": "object",
+      "required": ["shape", "width", "depth", "center", "level", "color", "opacity"],
+      "properties": {
+        "shape": { "$ref": "#/definitions/shape" },
+        "width": { "$ref": "#/definitions/extent" },
+        "depth": { "$ref": "#/definitions/extent" },
+        "center": { "$ref": "#/definitions/centre2" },
+        "level": { "type": "number", "minimum": -2, "maximum": 3, "description": "Metres, Y." },
+        "color": { "$ref": "#/definitions/color" },
+        "opacity": { "type": "number", "minimum": 0.2, "maximum": 1 }
+      }
+    },
+    "emitter": {
+      "type": "object",
+      "required": ["id", "name", "preset", "center", "bounds", "count", "color", "size", "speed", "seed"],
+      "properties": {
+        "id": { "$ref": "#/definitions/uuid" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "preset": { "type": "string", "enum": ["fireflies", "dust", "embers", "snow"] },
+        "center": { "$ref": "#/definitions/centre3" },
+        "bounds": {
+          "type": "array",
+          "items": { "type": "number", "minimum": 0.1, "maximum": 50 },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "[x, y, z] size of the box they are in, metres."
+        },
+        "count": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "color": { "$ref": "#/definitions/color" },
+        "size": { "type": "number", "minimum": 0.01, "maximum": 0.5, "description": "Metres." },
+        "speed": { "type": "number", "minimum": 0, "maximum": 3, "description": "Metres a second." },
+        "seed": { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+      }
+    },
+    "sceneEffect": {
+      "type": "object",
+      "required": ["set", "effect"],
+      "properties": {
+        "set": { "type": "string", "description": "The name of one of effectSets." },
+        "effect": { "type": "string", "description": "One of that set's effects." },
+        "position": { "$ref": "#/definitions/vector3", "description": "Metres; this or attach." },
+        "attach": {
+          "type": "object",
+          "required": ["to", "spot"],
+          "properties": {
+            "to": { "type": "string", "minLength": 1, "description": "An object's ID." },
+            "spot": { "type": "string", "pattern": "^socket_.+", "description": "A node of its model." }
+          }
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000,
+          "description": "Thousandths of the size it is written at; 1000 when absent."
+        },
+        "seed": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "amount": { "type": "integer", "minimum": 0, "maximum": 1000, "description": "Thousandths." },
+        "tint": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{6}$",
+          "description": "Six hex digits, without #."
+        },
+        "wind": { "$ref": "#/definitions/vector3", "description": "Millimetres a second." }
+      }
+    },
+    "light": {
+      "type": "object",
+      "required": ["id", "name", "type", "position", "color", "intensity", "distance", "decay", "castShadow"],
+      "properties": {
+        "id": { "$ref": "#/definitions/uuid" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "type": { "type": "string", "enum": ["point", "spot"] },
+        "position": { "$ref": "#/definitions/centre3" },
+        "color": { "$ref": "#/definitions/color" },
+        "intensity": { "type": "number", "minimum": 0, "maximum": 500, "description": "Candela." },
+        "distance": { "type": "number", "minimum": 0.25, "maximum": 100, "description": "Metres it reaches." },
+        "decay": { "type": "number", "minimum": 1, "maximum": 2, "description": "2 is inverse square." },
+        "castShadow": { "type": "boolean" },
+        "enabled": { "type": "boolean", "description": "true when absent." },
+        "target": {
+          "$ref": "#/definitions/centre3",
+          "description": "Spot lights only, and always: the point it aims at."
+        },
+        "angle": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1.5707963267948966,
+          "description": "Spot lights only, and always: half the cone, in radians."
+        },
+        "penumbra": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Spot lights only, and always."
+        }
+      },
+      "if": { "properties": { "type": { "const": "spot" } } },
+      "then": { "required": ["target", "angle", "penumbra"] },
+      "else": { "properties": { "target": false, "angle": false, "penumbra": false } }
+    },
+    "postprocessing": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean", "description": "false when absent, which turns all of it off." },
+        "bloomStrength": { "type": "number", "minimum": 0, "maximum": 2 },
+        "bloomThreshold": { "type": "number", "minimum": 0, "maximum": 3 },
+        "bloomRadius": { "type": "number", "minimum": 0, "maximum": 1 },
+        "ambientOcclusion": { "type": "number", "minimum": 0, "maximum": 2 },
+        "aoRadius": { "type": "number", "minimum": 0.01, "maximum": 2, "description": "Metres." },
+        "vignette": { "type": "number", "minimum": 0, "maximum": 1 },
+        "saturation": { "type": "number", "minimum": 0, "maximum": 2 },
+        "contrast": { "type": "number", "minimum": 0.5, "maximum": 1.5 },
+        "depthOfField": { "type": "boolean", "description": "false when absent." },
+        "focusDistance": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 200,
+          "description": "Metres from the camera."
+        },
+        "aperture": { "type": "number", "minimum": 0, "maximum": 1 },
+        "maxBlur": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 40,
+          "description": "Pixels in a picture 1080 pixels high."
+        }
+      }
+    },
+    "scene": {
+      "type": "object",
+      "description": "A scene. Metres, Y up, a model's front towards +Z, right-handed.",
+      "required": ["id", "name", "objects", "background", "ground", "lighting", "camera"],
+      "properties": {
+        "shots": { "type": "array", "items": { "$ref": "#/definitions/shot" }, "description": "Saved views." },
+        "id": { "$ref": "#/definitions/id" },
+        "name": { "type": "string" },
+        "objects": { "type": "array", "items": { "$ref": "#/definitions/object" } },
+        "groups": { "type": "array", "items": { "$ref": "#/definitions/group" }, "maxItems": 1000 },
+        "background": { "type": "string", "enum": ["cream", "sky", "slate"] },
+        "ground": { "type": "string", "enum": ["plain", "grid", "none"] },
+        "lighting": { "type": "string", "enum": ["studio", "warm", "dusk"] },
+        "environment": { "$ref": "#/definitions/environment" },
+        "terrain": { "$ref": "#/definitions/terrain" },
+        "water": { "$ref": "#/definitions/water" },
+        "particles": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/emitter" },
+          "maxItems": 8,
+          "description": "At most 4000 particles in all."
+        },
+        "effects": { "type": "array", "items": { "$ref": "#/definitions/sceneEffect" } },
+        "lights": { "type": "array", "items": { "$ref": "#/definitions/light" }, "maxItems": 12 },
+        "postprocessing": { "$ref": "#/definitions/postprocessing" },
+        "camera": { "$ref": "#/definitions/vector3", "description": "The camera's position, metres." },
+        "cameraTarget": {
+          "$ref": "#/definitions/vector3",
+          "description": "The point it looks at; [0, 0.7, 0] when absent."
+        },
+        "cameraProjection": { "$ref": "#/definitions/projection", "description": "perspective when absent." },
+        "cameraFov": { "$ref": "#/definitions/fov", "description": "36 when absent." },
+        "cameraViewHeight": { "$ref": "#/definitions/viewHeight" }
+      }
+    },
+    "palette": {
+      "type": "object",
+      "required": ["id", "name", "colors"],
+      "properties": {
+        "id": { "$ref": "#/definitions/name" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "colors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "color"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "description": "Unique in the palette, ignoring case."
+              },
+              "color": { "$ref": "#/definitions/color" },
+              "shadow": { "$ref": "#/definitions/color" },
+              "highlight": { "$ref": "#/definitions/color" }
+            }
+          },
+          "minItems": 2,
+          "maxItems": 32
+        },
+        "copiedFrom": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "The pack and palette it was copied from, in words."
+        }
+      }
+    },
+    "checkpoint": {
+      "type": "object",
+      "description": "Where the work stood, for the next agent.",
+      "required": ["objective", "completed", "next", "issues", "updatedAt"],
+      "properties": {
+        "objective": { "$ref": "#/definitions/line" },
+        "completed": { "type": "array", "items": { "$ref": "#/definitions/line" }, "maxItems": 12 },
+        "next": { "type": "array", "items": { "$ref": "#/definitions/line" }, "maxItems": 8 },
+        "issues": { "type": "array", "items": { "$ref": "#/definitions/line" }, "maxItems": 8 },
+        "updatedAt": { "$ref": "#/definitions/time" }
+      }
+    },
+    "line": { "type": "string", "minLength": 1, "maxLength": 1200 },
+    "note": {
+      "type": "object",
+      "required": ["title", "text", "id", "updatedAt"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "id": { "$ref": "#/definitions/id" },
+        "updatedAt": { "$ref": "#/definitions/time" }
+      }
+    },
+    "effectSet": {
+      "type": "object",
+      "required": ["name", "version", "effects"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+        "version": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{16}$",
+          "description": "The first 16 hex digits of the table's SHA-256."
+        },
+        "effects": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "The names of the table's effects."
+        },
+        "reviews": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["verdict", "defects"],
+            "properties": {
+              "verdict": { "type": "string", "enum": ["ready", "revise"] },
+              "defects": { "type": "array", "items": { "type": "string" } }
+            }
+          },
+          "description": "This version's verdicts, by the effect's name."
+        }
+      }
+    },
+    "release": {
+      "type": "object",
+      "description": "A release zip that was built.",
+      "required": ["version", "createdAt", "fileName", "bytes", "sha256", "pieces"],
+      "properties": {
+        "version": {
+          "type": "string",
+          "description": "One to four numbers of at most four digits, with dots."
+        },
+        "createdAt": { "$ref": "#/definitions/time" },
+        "fileName": { "type": "string", "description": "The zip's name." },
+        "path": { "type": "string", "description": "The zip's absolute path on the computer that built it." },
+        "bytes": { "type": "integer", "minimum": 0 },
+        "sha256": { "$ref": "#/definitions/sha256", "description": "The zip's." },
+        "pieces": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["modelId", "name", "revisionId", "versionNumber", "revisionNote", "sha256"],
+            "properties": {
+              "modelId": { "$ref": "#/definitions/id" },
+              "name": { "type": "string", "description": "As it was then." },
+              "revisionId": { "$ref": "#/definitions/id" },
+              "versionNumber": { "type": "integer", "minimum": 1, "description": "Counting from 1." },
+              "revisionNote": { "type": "string" },
+              "collisionSummary": {
+                "type": "string",
+                "description": "Its collision, in words. Absent in older releases."
+              },
+              "sha256": { "$ref": "#/definitions/sha256", "description": "The piece's GLB in the zip." }
+            }
+          }
+        }
+      }
+    },
+    "packFilm": {
+      "type": "object",
+      "required": ["path", "name", "sceneId", "shotId", "seconds", "createdAt"],
+      "properties": {
+        "path": { "type": "string", "pattern": "^films/[\\w-]+\\.(webm|gif)$" },
+        "name": { "type": "string", "minLength": 1 },
+        "sceneId": { "type": "string", "minLength": 1, "description": "The scene it shows. It may be gone." },
+        "shotId": { "type": "string", "minLength": 1, "description": "The shot it shows. It may be gone." },
+        "seconds": { "$ref": "#/definitions/seconds" },
+        "createdAt": { "$ref": "#/definitions/time" }
+      }
+    },
+    "thread": {
+      "type": "object",
+      "description": "One chat of an older program. Nothing shows or changes it.",
+      "required": ["id", "title", "scope", "sessionId", "chat"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "title": { "type": "string", "x-older": true },
+        "titleSource": { "type": "string", "enum": ["auto", "user"], "x-older": true },
+        "scope": {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {
+            "kind": { "type": "string", "enum": ["pack", "model", "scene"], "x-older": true },
+            "itemId": { "type": "string", "description": "The model or scene.", "x-older": true }
+          },
+          "x-older": true
+        },
+        "createdAt": { "$ref": "#/definitions/time", "x-older": true },
+        "updatedAt": { "$ref": "#/definitions/time", "x-older": true },
+        "sessionId": { "type": ["string", "null"], "x-older": true },
+        "chat": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "role", "text", "createdAt"],
+            "properties": {
+              "id": { "type": "string", "x-older": true },
+              "role": { "type": "string", "enum": ["user", "assistant"], "x-older": true },
+              "text": { "type": "string", "x-older": true },
+              "createdAt": { "$ref": "#/definitions/time", "x-older": true },
+              "turnId": { "type": "string", "x-older": true }
+            }
+          },
+          "x-older": true
+        },
+        "recordedStreams": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["sessionId", "through"],
+            "properties": {
+              "sessionId": { "type": "string", "x-older": true },
+              "through": { "type": "number", "x-older": true }
+            }
+          },
+          "x-older": true
+        },
+        "spend": {
+          "type": "object",
+          "properties": {
+            "background": {
+              "type": "object",
+              "properties": {
+                "memory": { "$ref": "#/definitions/usage", "x-older": true },
+                "prediction": { "$ref": "#/definitions/usage", "x-older": true },
+                "title": { "$ref": "#/definitions/usage", "x-older": true }
+              },
+              "x-older": true
+            },
+            "callIds": { "type": "array", "items": { "type": "string" }, "x-older": true },
+            "images": { "$ref": "#/definitions/calls", "x-older": true },
+            "models": {
+              "type": "object",
+              "additionalProperties": { "$ref": "#/definitions/usage" },
+              "description": "By the model's name.",
+              "x-older": true
+            },
+            "models3d": { "$ref": "#/definitions/calls", "x-older": true }
+          },
+          "x-older": true
+        },
+        "usageByTurn": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["turnId"],
+            "properties": {
+              "turnId": { "type": "string", "x-older": true },
+              "catkitTurnId": { "type": "string", "x-older": true },
+              "sessionId": { "type": "string", "x-older": true },
+              "lastStepIndex": { "type": "number", "x-older": true },
+              "partial": { "type": "boolean", "x-older": true },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "stepIndex": { "type": "number", "x-older": true },
+                    "turnId": { "type": "string", "x-older": true },
+                    "modelId": { "type": "string", "x-older": true },
+                    "inputTokens": { "type": "number", "x-older": true },
+                    "outputTokens": { "type": "number", "x-older": true },
+                    "cacheReadTokens": { "type": "number", "x-older": true },
+                    "cacheWriteTokens": { "type": "number", "x-older": true },
+                    "timing": {
+                      "type": "object",
+                      "properties": {
+                        "ms": { "type": "number", "x-older": true },
+                        "startedAt": { "$ref": "#/definitions/time", "x-older": true },
+                        "waitMs": { "type": "number", "x-older": true },
+                        "compactionMs": { "type": "number", "x-older": true },
+                        "tools": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["name"],
+                            "properties": {
+                              "name": { "type": "string", "x-older": true },
+                              "ms": { "type": "number", "x-older": true },
+                              "phases": {
+                                "type": "object",
+                                "additionalProperties": { "type": "number", "description": "Milliseconds." },
+                                "description": "By the phase's name.",
+                                "x-older": true
+                              }
+                            }
+                          },
+                          "x-older": true
+                        }
+                      },
+                      "x-older": true
+                    }
+                  }
+                },
+                "x-older": true
+              }
+            }
+          },
+          "x-older": true
+        },
+        "workCheckpoint": { "$ref": "#/definitions/checkpoint", "x-older": true }
+      }
+    },
+    "usage": {
+      "type": "object",
+      "properties": {
+        "apiUsd": { "type": "number", "x-older": true },
+        "usd": { "type": "number", "x-older": true },
+        "cacheReadTokens": { "type": "number", "x-older": true },
+        "inputTokens": { "type": "number", "x-older": true },
+        "outputTokens": { "type": "number", "x-older": true },
+        "steps": { "type": "number", "x-older": true }
+      }
+    },
+    "calls": {
+      "type": "object",
+      "properties": {
+        "callIds": { "type": "array", "items": { "type": "string" }, "x-older": true },
+        "count": { "type": "number", "x-older": true },
+        "credits": { "type": "number", "x-older": true },
+        "usd": { "type": "number", "x-older": true }
+      }
+    }
+  }
+}

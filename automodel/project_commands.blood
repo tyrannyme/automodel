@@ -1,0 +1,68 @@
+namespace automodel
+
+fn project_entry(p: auto.projects.Project,counts: Map<str,u64>) -> std.json.Value {
+    let item=named_project(p)
+    let folders=list()
+    for path in p.folders { append(mut folders,text(path)) }
+    maybe(mut item,"folders",move folders)
+    put(mut item,"packs",num(counts.lookup(p.id) ?? 0))
+    item
+}
+
+fn project_counts(items: [std.json.Value],book: auto.projects.Book) -> Map<str,u64> {
+    let counts=Map.new<str,u64>()
+    for item in items {
+        if string(front_of(items,item),"id")!=string(item,"id") { continue }
+        group_count(mut counts,string(membership(book,item),"id"))
+    }
+    counts
+}
+
+fn project_command(mut engine: Engine,name: str,input: std.json.Value) -> std.json.Value needs { Host } fails { Problem } {
+    let book=project_book()?
+    let broken=list()
+    let items=pack_index(mut engine,"",mut broken)?
+    if name=="project_remove" || name=="project_put_back" {
+        let out=project_history(engine.library,book,items,string(input,"project"),name=="project_remove")?
+        note(mut engine,"projects")
+        return out
+    }
+    let counts=project_counts(items,book)
+    if name=="project_list" {
+        let result=Vec.new<std.json.Value>()
+        let query=std.text.lower(string(input,"query"))
+        for used in [true,false] {
+            for p in book.list() {
+                if counts.contains(p.id)==used && std.text.lower(p.name).contains(query) { result.push(project_entry(p,counts)) }
+            }
+        }
+        return page(result,offset(input),if query=="" { "project list" } else { "project list ${quoted(query)}" })
+    }
+    let path=auto.projects.path()
+    let label=required_string(input,"name")?
+    let by=if engine.doing.by==PERSON { "person" } else { "agent" }
+    let folder=string(input,"folder")
+    let p=try {
+        if name=="project_rename" {
+            let old=book.resolve(string(input,"project")) ?? fail missing("No project ${string(input,"project")}")
+            auto.projects.rename(path,old.id,label,by)?
+        } else {
+            if folder!="" {
+                folder=std.path.resolve(folder) ?? fail missing("No folder $folder")
+                if (std.sys.Fs.lstat(folder) ?? fail missing("No folder $folder")).kind!=.Dir { fail missing("No folder $folder") }
+            }
+            auto.projects.set(path,label,folder,by)?
+        }
+    } catch {
+        auto.projects.Error.Taken => {
+            let other=if book.infer(folder) is .Some(current) { current.name.clone() } else { label.clone() }
+            fail Problem { code:"conflict",message:"The folder or name belongs to $other" }
+        }
+        auto.projects.Error.Missing => fail missing("No such project")
+        auto.projects.Error.Invalid => fail bad("Choose a valid project name and folder")
+        auto.projects.Error.Io | auto.projects.Error.Changed => fail failed("Could not update projects")
+        _ => ?
+    }
+    note(mut engine,"projects")
+    project_entry(p,counts)
+}

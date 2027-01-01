@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { commands, mcp } from "./commands.ts";
+import { examples } from "./examples.ts";
 import { models } from "./models.ts";
 import type { Operation } from "./operation.ts";
 import { packs, parts } from "./packs.ts";
@@ -20,8 +21,11 @@ export const contractFile = fileURLToPath(
 
 const operations = [packs, models, parts, scenes, pictures, talk, engine].flat();
 
-const wait = int({ minimum: 0 }, "Up to 45 (the default), then a job comes back instead.");
-const timeout = int("Limit for a script, up to 600 (default 180).");
+const wait = int(
+  { default: 45, minimum: 0, maximum: 45 },
+  "How long this call waits. Then a job comes back instead.",
+);
+const timeout = int({ default: 180, minimum: 1, maximum: 600 }, "Limit for a script.");
 
 const refName = ({ $ref }: Schema): string => $ref.slice("#/definitions/".length);
 const isSchema = (value: unknown): value is Schema => !!value && typeof value === "object";
@@ -58,13 +62,32 @@ function whole(schema: Schema): Schema {
     const { $ref: _ref, ...own } = it;
     const kept = meant.type === "object" && description ? { description } : {};
     const all = { ...meant, ...kept, ...own };
-    return whole(refName(it) === "Acceptance" ? withEmptyLists(all) : all);
+    return whole(refName(it) === "Acceptance" ? asGiven(all) : all);
   });
 }
-const withEmptyLists = (schema: Schema): Schema =>
-  each(schema, ({ minItems, ...it }) => (minItems && minItems > 1 ? { minItems, ...it } : it));
+/** An acceptance as a caller writes it: with empty lists, and a pivot that leaves out what is usual. */
+function asGiven(schema: Schema): Schema {
+  const all = each(schema, ({ minItems, ...it }) =>
+    minItems && minItems > 1 ? { minItems, ...it } : it,
+  );
+  const { pivot } = all.properties;
+  const { x, y, z, reason } = pivot.properties;
+  const usual = {
+    x: { ...x, default: "center" },
+    y: { ...y, default: "min", description: "min is the base." },
+    z: { ...z, default: "center", description: "max is the front." },
+    reason,
+  };
+  return {
+    ...all,
+    properties: {
+      ...all.properties,
+      pivot: { ...pivot, required: ["reason"], properties: usual },
+    },
+  };
+}
 
-const limitKeys = ["id", "minLength", "maxLength", "pattern", "format", "null"];
+const limitKeys = ["id", "minLength", "maxLength", "pattern", "format", "null", "also"];
 
 /** Takes out what the shown schema leaves out, by the path of the field. */
 function limits(schema: Schema, at: string, found: Record<string, Schema>): void {
@@ -104,6 +127,12 @@ function inputOf({ pack = "required", input, scripts, jobWith, ...operation }: O
   });
 }
 
+function exampleOf(command: string): string {
+  const line = examples[command];
+  if (!line?.startsWith(command)) throw new Error(`Add an example of ${command} to examples.ts.`);
+  return `automodel ${line}`;
+}
+
 const nameOf = (command: string) => command.replaceAll(/[ -]/g, "_");
 
 function entry(operation: Operation): Schema {
@@ -128,7 +157,12 @@ function entry(operation: Operation): Schema {
     listedFields: operation.listedFields,
     person: operation.person,
     pack,
-    cli: { path: command, positional: operation.words ?? [], items: operation.items },
+    cli: {
+      path: command,
+      positional: operation.words ?? [],
+      items: operation.items,
+      example: exampleOf(command),
+    },
     perOwner: operation.perOwner,
     input: shown(input),
     limits: Object.keys(held).length ? held : undefined,
@@ -180,7 +214,11 @@ export function contract(): string {
   const value = {
     about: "Written by scripts/contract-2/write.ts. docs/contract-2/README.md says how to read it.",
     operations: described,
-    commands: commands.map((it) => ({ ...it, input: shown(it.input) })),
+    commands: commands.map((it) => ({
+      ...it,
+      example: exampleOf(it.path),
+      input: shown(it.input),
+    })),
     mcp,
     definitions: Object.fromEntries(
       Object.entries(definitions).sort(([a], [b]) => a.localeCompare(b)),

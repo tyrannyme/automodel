@@ -1,0 +1,62 @@
+namespace automodel
+
+fn random_fraction(mut seed: u64) -> f32 {
+    seed=(seed*1664525+1013904223)%4294967296
+    seed.to_f32()/4294967296.0
+}
+
+fn choose(mut seed: u64,data: std.json.Value,key: str) -> f32 {
+    let a=number_at(data,key,0).to_f32()
+    let b=number_at(data,key,1).to_f32()
+    a+(b-a)*random_fraction(mut seed)
+}
+
+fn particle_color(color: str) -> auto.stage.V3 fails { Problem } {
+    let rgb=std.enc.hex_decode_vec(color.replace("#","")) ?? fail bad("Invalid particle colour")
+    if rgb.len()!=3 { fail bad("Expected six hex digits") }
+    auto.stage.v3(rgb[0].to_f32(),rgb[1].to_f32(),rgb[2].to_f32())
+}
+
+// The preview camera rides beside the mount. Subtract its translation
+// after stepping the world, so inherited speed and detached trails survive.
+fn preview_tick(mut fx: Player,input: std.json.Value,tick: u64) -> Vec<Fleck> fails { Problem } {
+    let speed=decimal(input,"speed",if string(input,"mount")=="moving" { 2.0 } else { 0.0 })
+    let m=Mount { speed:auto.stage.v3(speed.to_f32(),0.0,0.0) }
+    m.pose.m[12]=tick.to_f64()*speed/60.0
+    let wind=xyz(input,"wind")
+    let tint=string(input,"tint","#ffffff")
+    let amount=(decimal(input,"amount",1.0)*1000.0).round().to_u64()
+    play_tick(mut fx,m,tick,amount,wind)?
+    fx.live.sort_by { a,b => a.serial.cmp(b.serial) }
+    let out=Vec.with_capacity<Fleck>(fx.live.len())
+    for spark in fx.live {
+        let p=effect_fleck(fx,spark,m,wind,tint)?
+        p.at.x-=m.pose.m[12].to_f32()
+        p.tail.x-=m.pose.m[12].to_f32()
+        out.push(move p)
+    }
+    out
+}
+
+fn preview_bounds(data: std.json.Value,effect: std.json.Value,input: std.json.Value) -> (u64,f32) needs { Host } fails { Problem } {
+    let fx=player(data,effect,input)
+    let count=std.num.max(12u64,field(effect,"loop").as_u64() ?? 0)
+    for emitter in rows(effect,"emit") {
+        let at=field(emitter,"at").as_u64() ?? 0
+        let span=field(emitter,"for").as_u64() ?? 1
+        count=std.num.max(count,at+std.num.max(1u64,span))
+    }
+    let distance=0.5f32
+    let i=0u64
+    while i<240 && (i<count || !fx.live.is_empty()) {
+        checkpoint()?
+        let parts=preview_tick(mut fx,input,i)?
+        for p in parts {
+            let far=std.f32.max(p.at.len(),p.tail.len())
+            distance=std.f32.max(distance,(far+p.radius)*2.5)
+        }
+        i+=1
+        if i>=count && decimal(effect,"loop")>0.0 { break }
+    }
+    (i,decimal(input,"distance",distance.to_f64()).to_f32())
+}

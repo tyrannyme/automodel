@@ -1,0 +1,462 @@
+[
+  {
+    "name": "planned, then followed",
+    "steps": [
+      {
+        "write": {
+          "old": { "copy": "fixtures/format" },
+          "old/packs-data/packs/00000009-0000-4000-8000-000000000001/pack.json": "{",
+          "empty/packs-data/notes.txt": "None.",
+          "full/notes.txt": "Mine."
+        }
+      },
+      {
+        "run": ["library", "convert", "old/packs-data", "--to", "new", "--plan"],
+        "out": {
+          "library": "path:new",
+          "packs": 3,
+          "bytes": { "$about": 33740, "$within": 1000 },
+          "freeBytes": "<number>"
+        },
+        "files": { "new": null, "new.partial": null }
+      },
+      {
+        "run": ["library", "convert", "old/packs-data", "--to", "deep/down/new", "--plan"],
+        "out": { "library": "path:deep/down/new", "freeBytes": "<number>" },
+        "files": { "deep": null }
+      },
+      {
+        "run": ["library", "convert", "old/packs-data", "--to", "new", "--plan", "--progress"],
+        "out": { "packs": 3 },
+        "err": "re:^[^{]*$"
+      },
+      { "run": ["library", "convert", "none", "--to", "new", "--plan"], "error": "not_found" },
+      {
+        "run": ["library", "convert", "empty/packs-data", "--to", "new", "--plan"],
+        "error": "bad_input"
+      },
+      {
+        "run": ["library", "convert", "old/packs-data", "--to", "full", "--plan"],
+        "error": "conflict"
+      },
+      {
+        "run": ["library", "convert", "old/packs-data", "--to", "new", "--progress"],
+        "exit": 8,
+        "out": {
+          "library": "path:new",
+          "packs": 2,
+          "leftOut": [],
+          "failed": [{ "id": "00000009-0000-4000-8000-000000000001", "problem": "<text>" }],
+          "bytes": "<number>"
+        },
+        "err": "re:^\\{\"done\":1,\"total\":3,\"failed\":1,\"name\":\"(Every field|An older pack)\"\\}\\r?\\n\\{\"done\":2,\"total\":3,\"failed\":1,\"name\":\"(Every field|An older pack)\"\\}\\r?\\n\\{\"done\":3,\"total\":3,\"failed\":1\\}\\r?\\n$"
+      }
+    ]
+  },
+  {
+    "name": "packs that aren't here yet",
+    "env": { "CATKIT_USER_DATA": "${userData}" },
+    "steps": [
+      { "write": { "${userData}/packs-data": { "copy": "fixtures/format/packs-data" } } },
+      {
+        "run": ["pack", "list"],
+        "out": { "total": 0, "items": [], "next": "re:here yet[^]*open Automodel" }
+      },
+      {
+        "run": ["pack", "show", "Every field"],
+        "error": "not_found",
+        "next": "re:here yet[^]*open Automodel"
+      },
+      {
+        "run": ["model", "list", "--pack", "Every field"],
+        "error": "not_found",
+        "next": "re:here yet[^]*open Automodel"
+      },
+      {
+        "run": ["pack", "list", "--library", "elsewhere"],
+        "out": { "total": 0, "next": "<none>" }
+      },
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["pack", "list"], "out": { "total": 1, "next": "<none>" } },
+      {
+        "run": ["pack", "show", "Every field"],
+        "error": "not_found",
+        "next": "re:pack (create|list)"
+      },
+      {
+        "run": ["pack", "list"],
+        "files": { "${userData}/packs-data": { "like": "fixtures/format/packs-data" } }
+      }
+    ]
+  },
+  {
+    "name": "no packs anywhere",
+    "steps": [{ "run": ["pack", "list"], "out": { "total": 0, "next": "<none>" } }]
+  },
+  {
+    "name": "into a library in use",
+    "steps": [
+      { "write": { "old": { "copy": "fixtures/format" } } },
+      { "run": ["pack", "create", "An Older Pack"], "save": { "mine": "id" } },
+      { "run": ["settings", "set", "name", "Kim"] },
+      { "run": ["library", "convert", "old/packs-data", "--plan"], "out": { "packs": 2 } },
+      {
+        "run": ["library", "convert", "old/packs-data"],
+        "out": {
+          "packs": 2,
+          "failed": [],
+          "already": "<none>",
+          "leftOut": [
+            {
+              "id": "00000002-0000-4000-8000-000000000001",
+              "leftOut": ["re:An older pack \\(2\\)"]
+            }
+          ]
+        },
+        "files": {
+          "old": { "like": "fixtures/format" },
+          "${library}.partial": null,
+          "${library}/packs/00000001-0000-4000-8000-000000000001": {
+            "like": "fixtures/format-2/packs/00000001-0000-4000-8000-000000000001"
+          }
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 3,
+          "items": {
+            "$has": [
+              { "id": "${mine}", "name": "An Older Pack" },
+              { "id": "00000001-0000-4000-8000-000000000001", "name": "Every field" },
+              { "id": "00000002-0000-4000-8000-000000000001", "name": "An older pack (2)" }
+            ]
+          }
+        }
+      },
+      { "run": ["settings"], "out": { "profile": { "name": "Kim" } } },
+      { "run": ["pack", "edit", "00000001-0000-4000-8000-000000000001", "--style", "Mine now."] },
+      {
+        "run": [
+          "pack",
+          "delete",
+          "00000002-0000-4000-8000-000000000001",
+          "--confirm",
+          "An older pack (2)"
+        ]
+      },
+      {
+        "run": ["library", "convert", "old/packs-data", "--plan"],
+        "out": { "packs": 1, "already": 1 }
+      },
+      {
+        "run": ["library", "convert", "old/packs-data"],
+        "out": {
+          "packs": 1,
+          "already": [{ "id": "00000001-0000-4000-8000-000000000001", "name": "Every field" }]
+        }
+      },
+      {
+        "run": ["pack", "show", "00000001-0000-4000-8000-000000000001"],
+        "out": { "style": "Mine now." }
+      },
+      { "run": ["pack", "list"], "out": { "total": 3 } }
+    ]
+  },
+  {
+    "name": "started empty, and brought later",
+    "env": { "CATKIT_USER_DATA": "${userData}" },
+    "steps": [
+      { "write": { "${userData}/packs-data": { "copy": "fixtures/format/packs-data" } } },
+      {
+        "run": ["pack", "list"],
+        "out": { "total": 0, "next": "re:here yet[^]*open Automodel" }
+      },
+      {
+        "write": {
+          "${library}/converted.json": "{\"from\":1,\"at\":\"2026-01-04T03:00:00.000Z\",\"packs\":[],\"failed\":[]}"
+        }
+      },
+      { "run": ["pack", "list"], "out": { "total": 0, "next": "<none>" } },
+      {
+        "run": ["pack", "show", "Every field"],
+        "error": "not_found",
+        "next": "re:pack (create|list)"
+      },
+      {
+        "run": ["library", "convert", "${userData}/packs-data"],
+        "out": { "packs": 2, "already": "<none>" }
+      },
+      { "run": ["pack", "list"], "out": { "total": 2 } }
+    ]
+  },
+  {
+    "name": "pack by pack, begun by an engine that ended",
+    "steps": [
+      {
+        "write": {
+          "old": {
+            "copy": "fixtures/format"
+          }
+        }
+      },
+      {
+        "write": {
+          "../projects.json": "{\"version\": 1, \"projects\": [{\"id\": \"p0123456789ab\", \"name\": \"Harbour\", \"made\": 1767225600000, \"by\": \"person\", \"folders\": [], \"aliases\": []}]}"
+        }
+      },
+      {
+        "write": {
+          "${library}/library.json": "{\"format\": 2, \"exampleMade\": true}",
+          "${library}/coming.json": "{}"
+        }
+      },
+      {
+        "write": {
+          "${library}/coming.json": {
+            "set": {
+              "from": "${folder}/old/packs-data",
+              "at": "2026-01-04T03:00:00.000Z",
+              "packs": [
+                {
+                  "id": "00000001-0000-4000-8000-000000000001",
+                  "project": "p0123456789ab"
+                },
+                {
+                  "id": "00000002-0000-4000-8000-000000000001",
+                  "project": "none"
+                },
+                {
+                  "id": "00000009-0000-4000-8000-000000000001"
+                }
+              ],
+              "leftOut": [],
+              "failed": []
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 2,
+          "items": {
+            "$has": [
+              {
+                "id": "00000001-0000-4000-8000-000000000001",
+                "name": "Every field",
+                "project": "Harbour",
+                "models": 2
+              },
+              {
+                "id": "00000002-0000-4000-8000-000000000001",
+                "name": "An older pack",
+                "project": "<none>"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "run": ["pack", "create", "every FIELD"],
+        "error": "conflict"
+      },
+      {
+        "run": ["model", "list", "--pack", "An older pack"],
+        "out": {
+          "total": "<number>"
+        },
+        "files": {
+          "${library}/packs/00000002-0000-4000-8000-000000000001/pack.json": {
+            "json": {
+              "format": 2,
+              "project": "none"
+            }
+          },
+          "${library}/packs/00000001-0000-4000-8000-000000000001": null,
+          "${library}/coming.json": {
+            "json": {
+              "packs": {
+                "$count": 2
+              }
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "sort", "Every field", "--project", "null"],
+        "out": {
+          "changed": 1
+        }
+      },
+      {
+        "run": ["library", "convert", "old/packs-data"],
+        "exit": 8,
+        "out": {
+          "failed": [
+            {
+              "id": "00000009-0000-4000-8000-000000000001",
+              "problem": "<text>"
+            }
+          ]
+        },
+        "files": {
+          "old": {
+            "like": "fixtures/format"
+          },
+          "${library}/coming.json": null,
+          "${library}/converted.json": {
+            "json": {
+              "from": 1,
+              "failed": [
+                {
+                  "id": "00000009-0000-4000-8000-000000000001"
+                }
+              ]
+            }
+          },
+          "${library}/packs/00000001-0000-4000-8000-000000000001/pack.json": {
+            "json": {
+              "format": 2,
+              "project": "none"
+            }
+          },
+          "${library}/packs/00000009-0000-4000-8000-000000000001": null
+        }
+      },
+      {
+        "run": ["library", "convert", "old/packs-data"],
+        "out": {
+          "packs": 0,
+          "failed": []
+        },
+        "files": {
+          "${library}/converted.json": {
+            "json": {
+              "failed": [
+                {
+                  "id": "00000009-0000-4000-8000-000000000001"
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 2,
+          "coming": "<none>"
+        }
+      },
+      {
+        "run": ["pack", "unsort"],
+        "out": {
+          "changed": 1
+        }
+      },
+      {
+        "run": ["pack", "show", "Every field"],
+        "out": {
+          "project": {
+            "name": "Harbour"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "pack by pack, and the old folder isn't there",
+    "steps": [
+      {
+        "write": {
+          "old": {
+            "copy": "fixtures/format"
+          }
+        }
+      },
+      {
+        "write": {
+          "${library}/library.json": "{\"format\": 2, \"exampleMade\": true}",
+          "${library}/coming.json": "{}"
+        }
+      },
+      {
+        "write": {
+          "${library}/coming.json": {
+            "set": {
+              "from": "${folder}/gone/packs-data",
+              "at": "2026-01-04T03:00:00.000Z",
+              "packs": [
+                {
+                  "id": "00000001-0000-4000-8000-000000000001"
+                },
+                {
+                  "id": "00000002-0000-4000-8000-000000000001"
+                }
+              ],
+              "leftOut": [],
+              "failed": []
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 0,
+          "coming": {
+            "left": 2,
+            "failed": 0,
+            "waits": "<text>"
+          }
+        },
+        "files": {
+          "${library}/coming.json": {
+            "json": {
+              "packs": {
+                "$count": 2
+              }
+            }
+          }
+        }
+      },
+      {
+        "run": ["pack", "create", "Market"]
+      },
+      {
+        "run": ["library", "convert", "old/packs-data"],
+        "error": "conflict"
+      },
+      {
+        "write": {
+          "gone": {
+            "copy": "fixtures/format"
+          }
+        }
+      },
+      {
+        "run": ["pack", "show", "Every field"],
+        "out": {
+          "name": "Every field"
+        }
+      },
+      {
+        "run": ["library", "convert", "gone/packs-data"],
+        "out": {
+          "failed": []
+        }
+      },
+      {
+        "run": ["pack", "list"],
+        "out": {
+          "total": 3,
+          "coming": "<none>"
+        },
+        "files": {
+          "${library}/coming.json": null
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,79 @@
+namespace automodel
+
+test "exact names win over prefixes and folder suffixes disambiguate models" {
+    let data = parsed(r#"{"models":[{"id":"aaaa-1","name":"Box","folder":"Set/Blue"},{"id":"bbbb-2","name":"Box","folder":"Red"},{"id":"cccc-3","name":"aaaa"}]}"#)?
+    let models = rows(data, "models")
+    assert resolve(models, "aaaa", "model")? == 2
+    assert resolve(models, "blue/BOX", "model")? == 0
+    assert resolve(models, "bbbb", "model")? == 1
+    assert (try resolve(models, "Box", "model")).is_err()
+    assert (try resolve(models, "Bax", "model")).is_err()
+}
+
+test "a name that isn't there leads to a command that is" {
+    let none=rows(parsed(r#"{"items":[]}"#)?,"items")
+    for (kind,says) in [("models","Check the name with automodel model list."),("scene","Check the name with automodel scene list."),("shot","Check the name.")] {
+        try { let _=resolve(none,"Crate",kind)?; assert false } catch { p => assert p.next==says }
+    }
+}
+
+test "picture aliases respect the file type and never hide an exact name" {
+    let data=parsed(r#"{"items":[{"id":"a","name":"Sky","type":"exr"},{"id":"b","name":"Sky","type":"jpg"},{"id":"c","name":"Sky.jpg","type":"png"}]}"#)?
+    let items=rows(data,"items")
+    assert resolve(items,"sky.EXR","picture")? == 0
+    assert resolve(items,"sky.jpeg","picture")? == 1
+    assert resolve(items,"sky.jpg","picture")? == 2
+    assert (try resolve(items,"sky.hdr","picture")).is_err()
+}
+
+test "game filenames collapse punctuation and keep folder boundaries" {
+    let model=parsed(r#"{"name":" -- A · Stone   Gate!  ","folder":"Set 1"}"#)?
+    assert release_path(model)=="Set 1/a-stone-gate"
+    assert release_slug("CON")=="con-asset"
+    assert release_slug("..")=="model"
+}
+
+test "zero alignment bytes after a PNG in a GLB are outside the picture" {
+    let data=std.bytes.Bytes.new()
+    data.push_u32_le(0x474e5089)
+    data.push_u32_le(0x0a1a0a0d)
+    data.push_u32_le(0)
+    data.push_u32_le(0x444e4549)
+    data.push_u32_le(0x826042ae)
+    for _ in 0..4 {
+        assert texture_data(data.view_of()).len()==20
+        data.push_byte(0)
+    }
+    assert texture_data(data.view_of()).len()==24
+}
+
+test "restored and converted pack names keep whole characters before the first free number" {
+    let names=Set.new<str>()
+    let _=names.insert("market")
+    let _=names.insert("market (3)")
+    assert imported_name(mut names,"Market")=="Market (2)"
+    assert imported_name(mut names,"MARKET")=="MARKET (4)"
+
+    let stem=""
+    for _ in 0..115 { stem.push("é") }
+    let original="${stem}🌲Forest"
+    assert imported_name(mut names,original)==original
+    for n in 2..10 { assert imported_name(mut names,original)=="${stem}🌲 ($n)" }
+    assert imported_name(mut names,original)=="$stem (10)"
+}
+
+test "bulk edits see earlier renames and reject stale or ambiguous names atomically" {
+    let pack=parsed(r#"{"models":[{"id":"a","name":"Crate","folder":"Props"},{"id":"b","name":"Box","folder":"Goods"}]}"#)?
+    let original=pack.clone()
+    let stale=parsed(r#"{"edits":[{"models":["Crate"],"name":"Chest"},{"models":["Crate"],"tags":["old"]}]}"#)?
+    assert (try edit_models(mut pack,stale)).is_err()
+    assert pack==original
+    let ambiguous=parsed(r#"{"edits":[{"models":["a"],"name":"BOX"},{"models":["Box"],"folder":"Yard"}]}"#)?
+    assert (try edit_models(mut pack,ambiguous)).is_err()
+    assert pack==original
+    let edits=parsed(r#"{"edits":[{"models":["a"],"name":"Box"},{"models":["Props/Box"],"name":"Chest"},{"models":["CHEST","a","Box"],"folder":"Yard"}]}"#)?
+    let result=edit_models(mut pack,edits)?
+    assert index_of(result,"total")==4
+    assert string(rows(pack,"models")[0],"name")=="Chest"
+    for m in rows(pack,"models") { assert string(m,"folder")=="Yard" }
+}

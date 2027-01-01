@@ -1,0 +1,20 @@
+namespace automodel
+
+fn read_remarks(folder: str, schema: std.json.Value, mut checks: Checks) -> Vec<std.json.Value> needs { std.sys.Fs } fails { Problem } {
+    let remarks = Vec.new<std.json.Value>()
+    for e in entries("$folder/remarks")? {
+        if e.kind != .File || !e.name.ends_with(".json") || e.name.len() != 41 { continue }
+        let path = "$folder/remarks/${e.name}"
+        try {
+            let remark = read_json(path)?
+            if "${string(remark, "id")}.json" != e.name { continue }
+            validate(mut checks, schema, schema, remark, path)?
+            remarks.push(move remark)
+        } catch { Problem { .. } => continue }
+    }
+    remarks.sort_by { a, b =>
+        let order = string(a, "createdAt").cmp(string(b, "createdAt"))
+        if order is .Equal { string(a, "id").cmp(string(b, "id")) } else { order }
+    }
+    remarks
+}

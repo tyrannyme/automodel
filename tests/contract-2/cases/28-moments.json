@@ -1,0 +1,49 @@
+[
+  {
+    "name": "a remark on a moment of an animation",
+    "needs": ["renderer"],
+    "steps": [
+      { "write": { "${library}": { "copy": "fixtures/format-2" } } },
+      {
+        "run": ["remark", "show", "00000003-0015-4000-8000-000000000001"],
+        "out": {
+          "remark": {
+            "view": {
+              "kind": "model",
+              "name": "Box",
+              "version": { "id": "00000003-0002-4000-8000-000000000001" },
+              "pose": { "clip": "open", "seconds": 0.5 }
+            }
+          }
+        }
+      },
+      {
+        "run": [
+          "model",
+          "inspect",
+          "Box",
+          "--clip",
+          "open",
+          "--seconds",
+          "0.5",
+          "--pack",
+          "A new pack"
+        ],
+        "out": { "clip": "open", "seconds": 0.5 },
+        "pictures": 1
+      },
+      {
+        "run": ["remark", "answer", "00000003-0015-4000-8000-000000000001", "It has one now."],
+        "files": {
+          "${library}/packs/00000003-0000-4000-8000-000000000001/remarks/00000003-0015-4000-8000-000000000001.json": {
+            "json": { "state": "answered", "view": { "pose": { "clip": "open", "seconds": 0.5 } } }
+          }
+        }
+      },
+      {
+        "run": ["remark", "show", "00000001-0015-4000-8000-000000000001"],
+        "out": { "remark": { "view": { "kind": "scene", "pose": "<none>" } } }
+      }
+    ]
+  }
+]
