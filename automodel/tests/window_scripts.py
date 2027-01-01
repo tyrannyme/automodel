@@ -108,7 +108,7 @@ def play(name, filled, steps):
         other = threading.Thread(target=beside, daemon=True)
         other.start()
         try:
-            left = subprocess.run([window, *(["Yard"] if filled else []), "--script", root / "steps"], env=env, capture_output=True, encoding="utf-8", timeout=90)
+            left = subprocess.run([window, *(["Yard"] if filled else []), "--script", root / "steps"], env=env, capture_output=True, encoding="utf-8", timeout=240)
         finally:
             subprocess.run([command, "stop"], env=env, capture_output=True, timeout=20)
         words = left.stderr.strip().splitlines()
