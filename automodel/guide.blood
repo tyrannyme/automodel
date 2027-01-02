@@ -1,14 +1,14 @@
 namespace automodel
 
 fn flesh_folder(home: str) -> str needs { std.sys.Fs } fails { Problem } {
-    if present("$home/flesh/guide.md")? { return "$home/flesh" }
-    if present("$home/out/flesh/guide.md")? { return "$home/out/flesh" }
+    if present("$home/flesh/moving.md")? { return "$home/flesh" }
+    if present("$home/out/flesh/moving.md")? { return "$home/out/flesh" }
     "$home/node_modules/flesh/docs"
 }
 
 fn examples_folder(home: str) -> str needs { std.sys.Fs } fails { Problem } {
-    if present("$home/flesh/guide.md")? { return "$home/flesh/examples" }
-    if present("$home/out/flesh/guide.md")? { return "$home/out/flesh/examples" }
+    if present("$home/flesh/moving.md")? { return "$home/flesh/examples" }
+    if present("$home/out/flesh/moving.md")? { return "$home/out/flesh/examples" }
     "$home/node_modules/flesh/examples"
 }
 
@@ -41,10 +41,9 @@ fn guide_page(home: str,topic: str,file: str="") -> str needs { std.sys.Fs } fai
         return source_text(full)?
     }
     let content=source_text("$folder/$page")?
-    if topic=="flesh" { content.push("\n\n${source_text("${flesh_folder(home)?}/guide.md")?}") }
     if page.ends_with(".ts") { return content }
     if page=="SKILL.md" && content.starts_with("---") && (try content.find("\n---\n")) is .Ok(at) { content=content[at+5..].clone() }
-    if topic=="moving" || topic=="flesh" {
+    if topic=="moving" {
         for entry in entries(examples_folder(home)?)? {
             if !entry.name.ends_with(".ts") { continue }
             let name=entry.name[0..entry.name.len()-3].clone()

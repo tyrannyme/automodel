@@ -41,7 +41,7 @@ the import library on its link line.
 
 ```sh
 mkdir -p ../out/flesh/examples
-cp ../node_modules/flesh/docs/{guide,moving}.md ../node_modules/flesh/LICENSE* ../out/flesh/
+cp ../node_modules/flesh/docs/moving.md ../node_modules/flesh/LICENSE* ../out/flesh/
 cp ../node_modules/flesh/examples/*.ts ../out/flesh/examples/
 blood build automodel.main --dev --target x86_64-pc-windows-msvc --emit ir -o ../out/wincore
 wgpu=$(awk -F'"' '/target: "windows-x64"/ {print $6}' pkg/stage/package.blood)

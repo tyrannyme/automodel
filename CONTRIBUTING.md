@@ -58,7 +58,7 @@ out/automodel-window
 Run these before you push:
 
 ```sh
-pnpm check  # exact versions, formatting, lint and types
+pnpm check  # exact versions, the guide to scripts, formatting, lint and types
 .github/scripts/automodel-test.sh  # everything that CI tests, after a build
 ```
 
@@ -75,6 +75,8 @@ automodel/tools/walk automodel/tests/walk.json --escape  # whether Esc leads out
 [CI](.github/workflows/ci.yml) skips changes to only `site/`, `docs/*.md` or top-level Markdown. Check the links there, and run any example you change.
 
 For changes to the guide, a tool's description or a skill, say which task you tried with an agent, and what it did before and after.
+
+[guide/flesh.md](guide/flesh.md) ends with Flesh's own guide, which `pnpm guide` copies from `node_modules/flesh`. Edit only what stands before it, and run `pnpm guide` after moving to another version of Flesh.
 
 ## Rules
 

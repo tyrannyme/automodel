@@ -20,7 +20,9 @@
     "fmt": "oxfmt --write .",
     "fmt:check": "oxfmt --check .",
     "check:versions": "node scripts/check-exact-versions.mjs",
-    "check": "pnpm check:versions && pnpm fmt:check && pnpm lint && pnpm typecheck"
+    "guide": "node scripts/flesh-guide.ts",
+    "check:guide": "node scripts/flesh-guide.ts --check",
+    "check": "pnpm check:versions && pnpm check:guide && pnpm fmt:check && pnpm lint && pnpm typecheck"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",

@@ -6,7 +6,7 @@ mkdir -p "$to"; to=$(cd "$to" && pwd)
 cd "$(dirname "$0")/../.."
 helper=$(automodel/part small-mac "$PWD/out/parts")
 mkdir -p out/flesh/examples
-cp node_modules/flesh/docs/{guide,moving}.md node_modules/flesh/LICENSE* out/flesh/
+cp node_modules/flesh/docs/moving.md node_modules/flesh/LICENSE* out/flesh/
 cp node_modules/flesh/examples/*.ts out/flesh/examples/
 (cd automodel; tools/build automodel automodel.main --out ../out --release; tools/build automodel-window automodel.window.main --out ../out --release)
 # Apple tar needs an external zstd. Python 3.14 can unpack the verified archive itself.

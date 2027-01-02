@@ -15,7 +15,7 @@ mkdir -p ../out
 stage=$(mktemp -d ../out/.build.XXXXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
 mkdir -p "$stage/flesh/examples"
-cp ../node_modules/flesh/docs/{guide,moving}.md ../node_modules/flesh/LICENSE* "$stage/flesh/"
+cp ../node_modules/flesh/docs/moving.md ../node_modules/flesh/LICENSE* "$stage/flesh/"
 cp ../node_modules/flesh/examples/*.ts "$stage/flesh/examples/"
 source vendor/linux/environment
 BLOOD_CC="$PWD/link-linux" blood build automodel.main --release -o "$stage/automodel"
