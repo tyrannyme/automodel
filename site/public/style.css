@@ -433,6 +433,11 @@ pre {
 details pre {
   margin-top: 10px;
 }
+/* a line breaks at spaces, never after a flag's hyphen */
+details pre i {
+  font-style: normal;
+  white-space: nowrap;
+}
 .how {
   padding: 0 clamp(22px, 3.9vw, 72px) clamp(56px, 7vw, 104px);
 }
@@ -463,6 +468,9 @@ details pre {
   justify-content: flex-start;
   flex-wrap: wrap;
   gap: 6px 30px;
+}
+.how dd b {
+  font-weight: 600;
 }
 .how dd a {
   text-decoration-thickness: 1px;

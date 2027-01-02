@@ -32,6 +32,8 @@ Nothing else has to be installed.
 - **Linux:** make the file executable and open it.
 - **Mac:** drag Automodel to Applications and open it. When it says **Not Opened**, choose **Done**. Then open **System Settings → Privacy & Security** and click **Open Anyway**. You only do this once.
 
+On Linux, `automodel` is ready once you’ve opened the app, and on Windows it’s ready in a new terminal after setup. On a Mac, [give it its short name](docs/cli.md#from-the-installed-app) first.
+
 Automodel looks for a new version on GitHub and tells you. It downloads one only when you click.
 
 ## Connect your agent

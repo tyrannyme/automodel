@@ -151,9 +151,9 @@
               <summary>What the agent ran</summary>
               <pre>
 automodel pack show "Stackable cats"
-automodel model refine Pip --pack "Stackable cats" --note "A paper crown" --code @crown.ts
-automodel model inspect Pip --pack "Stackable cats" --view review</pre>
-              <p class="then small">crown.ts is 15 lines.</p>
+automodel model refine Pip <i>--pack</i> "Stackable cats" <i>--note</i> "A paper crown" <i>--code</i> @crown.ts
+automodel model inspect Pip <i>--pack</i> "Stackable cats" <i>--view</i> review</pre>
+              <p class="then small"><a href="https://github.com/tyrannyme/automodel/blob/main/site/crown.ts">crown.ts is 15 lines.</a></p>
             </details>
           </div>
           <figure>
@@ -187,9 +187,9 @@ automodel model inspect Pip --pack "Stackable cats" --view review</pre>
               <dt>The first time</dt>
               <dd>
                 <span
-                  >Windows doesn’t know the publisher: choose More info, then Run anyway. A Mac says
-                  Not Opened: choose Done, then Open Anyway in System Settings → Privacy &amp;
-                  Security.</span
+                  >On Windows, click <b>More info</b>, then <b>Run anyway</b>. On a Mac, when you see
+                  <b>Not Opened</b>, click <b>Done</b>. In System Settings → Privacy &amp; Security,
+                  click <b>Open Anyway</b>. On Linux, make the file executable once.</span
                 >
               </dd>
             </div>
@@ -197,7 +197,8 @@ automodel model inspect Pip --pack "Stackable cats" --view review</pre>
               <dt>Your agent</dt>
               <dd>
                 <span
-                  >Click Connect an agent in the app. It knows Claude Code, Codex and Cursor.</span
+                  >In <b>Connect an agent</b>, choose Claude Code, Codex or Cursor. For anything else,
+                  choose <b>Another client</b>.</span
                 >
               </dd>
             </div>
@@ -221,9 +222,10 @@ automodel model inspect Pip --pack "Stackable cats" --view review --to pictures/
               <dt>Good to know</dt>
               <dd>
                 <span
-                  >The command comes with the app. On a Mac,
+                  >The command comes with Automodel. On Linux, open the app once. On a Mac,
                   <a href="https://github.com/tyrannyme/automodel/blob/main/docs/cli.md#from-the-installed-app">give it its short name</a>
-                  first.</span
+                  first. The commands above need <a href="/stackable-cats.zip">the cats' pack</a>. Pip is just an example.
+                  Automodel can make models from scratch too.</span
                 >
               </dd>
             </div>
