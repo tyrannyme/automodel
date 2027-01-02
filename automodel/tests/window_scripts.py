@@ -32,6 +32,8 @@ JOBS = {
         "key Ctrl 4", "tap New scene", "wait 500", "see Add a model", "key Shift W", "wait 300", "see Backdrop", "key Shift W", "key Home", "wait 300", "see Add a model"]),
     "a colour that nobody chose isn't kept": (True, [
         "tap Pack", "see Pick a first colour", "key Ctrl K", "type Add a colour", "wait 200", "key Enter", "wait 200", "see #8EA3A9", "tap Models", "see Hinged-door", "tap Pack", "see Pick a first colour"]),
+    "a colour begun on the page with all packs opens the open pack's colours": (True, [
+        "tap Models", "see Hinged-door", "key Ctrl O", "see Newest first", "key Ctrl K", "type Add a colour", "wait 200", "key Enter", "wait 300", "see #8EA3A9", "gone A palette holds", "key Esc", "key Esc", "see Pick a first colour"]),
     "a first colour goes and comes back as often as one likes": (True, [
         "tap Pack", "tap Pick a first colour", "wait 200", "type Moss", "key Enter", "wait 500", "see Moss",
         *["key Ctrl Z", "see Undone", "wait 500", "see Pick a first colour", "key Ctrl Shift Z", "see Redone", "wait 500", "see Moss"] * 2, "key Ctrl Z", "wait 500", "see Pick a first colour"]),

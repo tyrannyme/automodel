@@ -156,6 +156,7 @@ fn field_of(mut v: ui.View<Do>, k: Look, id: u32, me: ui.Id, key: str, q: Hue, w
 }
 // What the base does with all this.
 fn mixing<T: Tool>(mut a: Both<T>, id: u32, me: ui.Id, to: Hue, touch: Touch, key: bool) {
+    if !key && !a.look.changes(touch) { return }
     let t = touch; let opened = if a.look.painting is .Some(p) { p.me == me } else { false }; if opened { a.look.painting = .Some(Painting { me, at: to }) } else { a.look.mixes = .Some(Painting { me, at: to }) }
     if key || t.hand is .Down { t.hand = .Down; a.tool.on(mut a.look,.Touch { id, touch: t }) }
     if key || t.hand is .Down || t.hand is .Drag { a.tool.on(mut a.look,.Write { id, text: hexed(to.rgb()) }) }

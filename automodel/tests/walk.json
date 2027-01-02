@@ -1,0 +1,26 @@
+{
+  "name": "Automodel",
+  "run": ["out/automodel-window", "Yard", "--script", "{script}"],
+  "env": { "AUTOMODEL_LIBRARY": "/mnt/library", "AUTOMODEL_USER_DATA": "/mnt/data", "AUTO_PROJECTS_FILE": "/mnt/projects.json", "AUTOMODEL_AGENT": "Builder" },
+  "make": [
+    ["bash", "-ec", "out/automodel pack create Yard; for m in hinged-door jointed-critter lantern; do out/automodel model import fixtures/$m.glb --pack Yard || [ $? = 8 ]; done; out/automodel scene create Garden --pack Yard; out/automodel scene arrange Garden --pack Yard --input '{\"add\":[{\"model\":\"Lantern\",\"position\":[0,0,0]},{\"model\":\"Hinged-door\",\"position\":[2,0,0]}]}'; out/automodel scene create Empty --pack Yard; out/automodel pack create Harbour; out/automodel scene list --pack Yard"]
+  ],
+  "home": ["key Esc", "key Esc", "key Esc", "key Esc", "key Esc", "key Esc", "size 1280 800", "move 600 3", "wait 100"],
+  "places": {
+    "packs": [],
+    "pack": ["key Ctrl 1", "wait 300"],
+    "models": ["key Ctrl 2", "wait 300"],
+    "review": ["key Ctrl 2", "wait 200", "tap Lantern", "key Enter", "wait 600"],
+    "door": ["key Ctrl 2", "wait 200", "tap Hinged-door", "key Enter", "wait 600"],
+    "scene": ["key Ctrl K", "type Garden", "wait 200", "key Enter", "wait 800"],
+    "empty scene": ["key Ctrl K", "type Empty", "wait 200", "key Enter", "wait 800"]
+  },
+  "marks": {
+    "remark": {
+      "in": "door", "at": [[560, 200], [700, 480]],
+      "then": ["type Here", "key Ctrl Enter", "wait 900"],
+      "ways": { "as it opens": { "back": [] }, "every tool": { "steps": ["key Shift M", "wait 400"], "back": ["key Shift M", "wait 400"] }, "small": { "steps": ["size 1000 640", "wait 300"], "at": [[440, 200]], "back": [] } }
+    }
+  },
+  "own": ["^library/cache/", "^library/work/", "^library/engine\\."]
+}

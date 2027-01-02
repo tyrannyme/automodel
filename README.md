@@ -24,7 +24,7 @@ It's free and runs on your computer without an account or an internet connection
 |---|---|---|
 | **Windows** | [Automodel-Setup.exe](https://github.com/tyrannyme/automodel/releases/latest/download/Automodel-Setup.exe), 13 MB | 64-bit Windows |
 | **Linux** | [Automodel-x86_64.AppImage](https://github.com/tyrannyme/automodel/releases/latest/download/Automodel-x86_64.AppImage), 18 MB | 64-bit Intel or AMD, glibc 2.35 or newer, Vulkan or OpenGL |
-| **Mac** | [The DMG of the latest release](https://github.com/tyrannyme/automodel/releases/latest), 22 MB | Apple silicon, macOS 15 or newer |
+| **Mac** | [Automodel-arm64.dmg](https://github.com/tyrannyme/automodel/releases/latest/download/Automodel-arm64.dmg), 22 MB | Apple silicon, macOS 15 or newer |
 
 Nothing else has to be installed.
 

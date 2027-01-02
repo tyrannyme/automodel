@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Linux | `Automodel-x86_64.AppImage` | yes |
 | Windows | `Automodel-Setup.exe`, per user, no admin | yes |
-| Mac with Apple silicon | `Automodel-<version>-arm64.dmg`, and `.zip` for the update | yes |
+| Mac with Apple silicon | `Automodel-arm64.dmg`, and `Automodel-<version>-arm64.zip` for the update | yes |
 
 `latest.yml`, `latest-linux.yml` and `latest-mac.yml` are what installed apps read to update.
 

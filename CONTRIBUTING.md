@@ -69,6 +69,7 @@ While you work, run only what your change can break:
 (cd automodel && tools/test window)  # the window's
 node tests/contract-2/run.ts --command out/automodel --only "^05"  # some of the contract's cases
 .github/scripts/automodel-test.sh window_scripts  # the window, played without a screen
+automodel/tools/walk automodel/tests/walk.json --escape  # whether Esc leads out of every place; --marks tries the remarks on a model
 ```
 
 [CI](.github/workflows/ci.yml) skips changes to only `site/`, `docs/*.md` or top-level Markdown. Check the links there, and run any example you change.

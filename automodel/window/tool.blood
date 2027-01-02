@@ -656,7 +656,7 @@ fn Auto.back_out(mut t: Auto, mut k: auto.look.Look) {
             else if t.stage.hold is .Some(_) { t.stage.hold = .None }
             else if t.open != "" { t.open = "" }
             else if t.place == SCENE && t.on_show() { t.end_show() }
-            else if t.place == SCENE { if t.pulled is .Some(_) { t.unpull(); t.pulled = .None; t.let_fall = true; let _ = k.drop(); t.stage.changed() } else if t.stage.grip.held { t.put_down(); k.hush() } else if t.world.picked.len() > 0 || t.world.lamp != "" { t.pick([]) } }
+            else if t.place == SCENE { if t.pulled is .Some(_) { t.unpull(); t.pulled = .None; t.let_fall = true; let _ = k.drop(); t.stage.changed() } else if t.stage.grip.held { t.put_down(); k.hush() } else if t.world.picked.len() > 0 || t.world.lamp != "" { t.pick([]) } else { t.run(mut k,MODELS) } }
             else if t.with is .Some(_) { t.compare(.None) }
             else if t.moving() is .Some(_) { t.run(mut k,ANIMATION) }
             else { t.run(mut k,MODELS) }

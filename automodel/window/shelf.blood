@@ -2,7 +2,7 @@
 namespace automodel.window
 
 const SHOW_PROJECT: u32 = 577; const SHOW_OLDER: u32 = 578; const IN_FRONT: u32 = 579; const OLDER_OF: u32 = 580; const BEHIND: u32 = 581; const BY_ITSELF: u32 = 582; const NEWEST_FIRST: u32 = 583; const NAMES_FIRST: u32 = 584; const OUT_OF_FAMILY: u32 = 585; const UNSORT: u32 = 586
-const PROJ: u32 = 680                    // and the 19 after it: what the list of projects needs, its menus too, such as M_PROJECTS, all of it in one
+const PROJ: u32 = 680                    // and the 20 after it: what the list of projects needs, its menus too, such as M_PROJECTS, all of it in one
 const M_PROJECTS: u32 = 685; const M_SORTS: u32 = 247; const M_BEHIND: u32 = 248
 /// As many packs as one call takes, and as many rows as the menu of packs shows.
 const LOT: u64 = 500; const BEHIND_ROWS: u64 = 40
@@ -82,7 +82,7 @@ fn Auto.shelve(mut t: Auto) {
         if family != 0 { if p.front == family { rest.push(i) }; continue }
         if p.broken != "" { if outside { broken.push(i) }; continue }
         if p.front != p.no { if finds { old.push(i) }; continue }
-        if !finds { match at { .All => if p.favorite { first.push(i); continue }, .Waits => continue, .Loose => if p.project != "" { continue }, .In { n } => if p.project == "" || number_of_id(p.project) != n { continue } } }
+        if !finds { match at { .All => if p.favorite { first.push(i); continue }, .Waits | .Approved => continue, .Loose => if p.project != "" { continue }, .In { n } => if p.project == "" || number_of_id(p.project) != n { continue } } }
         rest.push(i)
     }
     let names = t.listed.clone(); let by_name = t.rack.by_name && family == 0

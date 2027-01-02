@@ -211,3 +211,21 @@ test "a box on the pack's page that nobody touched keeps nothing when one leaves
     y.t.page.near_color = 1; y.runs(EDIT_COLOR); assert y.t.page.tint is .Some(_); assert y.leaves(MODELS) == 0
     y.runs(PAGE); y.runs(EDIT_COLOR); y.does(.Write { id: MIX, text: "#335522" },false); assert y.leaves(MODELS) == 1
 }
+/// As the key does: nothing is run that isn't there.
+fn Yard.escapes(mut y: Yard) -> u32 { y.does(.Back,true); y.t.page_done(mut y.k); y.t.place }
+test "Escape closes, goes one step out, and ends on the first page" {
+    let y = yard()?; y.t.pick([id_of(12)]); assert y.escapes() == SCENE && y.t.world.picked.len() == 0; assert y.escapes() == MODELS; assert y.escapes() == PACKS; for _ in 0..3u64 { assert y.escapes() == PACKS }
+    let y = yard()?; y.t.world.things.clear(); y.t.world.lights = .Null; assert y.escapes() == MODELS
+    let y = yard()?; y.t.on_set = false; y.t.world.id = ""; y.t.place = SCENE; assert y.escapes() == MODELS
+    let y = yard()?; y.runs(ADD_COLOR); assert y.escapes() == PAGE && y.t.page.tint is .None; assert y.escapes() == PACKS
+}
+test "a colour is added from anywhere to the pack that is open, and what can't be done says the right reason" {
+    for from in [SCENE,MODELS,PACKS] { let y = yard()?; if from != SCENE { y.runs(from) }; y.k.commands = all_commands(y.t); assert !y.k.command(ADD_COLOR).off && y.k.command(ADD_COLOR).away == ""; y.runs(ADD_COLOR); assert y.t.place == PAGE && y.t.page.tint is .Some(_) }
+    let t = Auto { place: PACKS }; for c in all_commands(t) { if c.id == ADD_COLOR { assert c.off && c.first == "Open the pack first." } }
+    let y = yard()?; y.runs(PACKS); for c in all_commands(y.t) { if c.id == RENAME_PALETTE { assert c.first == "Only in Pack." } }
+}
+test "About says how the last look for a new version ended" {
+    let u = auto.update.Updates {}; assert looked(u,0) == ""; u.installed = "2.0.1"; assert looked(u,0) == "Automodel hasn’t looked for a new version yet."
+    u.checked_at = 1798866300; u.last_check = .Current; assert looked(u,3600) == "This is the newest version. Last looked on Jan 2 at 06.05."
+    u.last_check = .Failed { why: "The server answered 404." }; assert looked(u,0) == "Automodel couldn’t look for a new version on Jan 2 at 05.05. The server answered 404."
+}

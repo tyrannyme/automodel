@@ -262,6 +262,7 @@ fn Auto.ask_ship(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
         auto.look.dialog(mut v,k,"Automodel ${t.ship.program}",ABOUT_OK) { mut v =>
             let _ = auto.look.lines(mut v,"a","3D models for games, made by your agents and judged by you. It works without an account, and without a network.",body,text,w,9)
             let _ = auto.look.lines(mut v,"b","Free and open source, under the MIT licence. The notices of all it is built with lie beside the program.",body,soft,w,9)
+            let news = looked(t.renewal.updates,t.zone); if news != "" { let _ = auto.look.lines(mut v,"c",news,body,soft,w,9) }
             auto.look.dialog_foot(mut v,k,[("OK",auto.look.does(k,ABOUT_OK))])
         }
     }

@@ -17,3 +17,14 @@ fn put_in_place(move u: auto.update.Updates) -> u8 needs { automodel.Host, auto.
     if u.restart_when_safe(true,"") { return 0 }
     say_outside("The new Automodel couldn’t be put in place. This one is as it was: start it again."); 1
 }
+/// How the last look for a newer version ended, for About. Nothing where Automodel doesn't update itself.
+fn looked(u: auto.update.Updates, zone: i64) -> str {
+    if u.installed == "" { return "" }
+    let s = std.time.format_datetime_utc(std.time.at_offset(std.time.Timestamp { ns: u.checked_at.to_i64()*1000000000 },zone)); let at = "${day(s)} at ${s[11..13]}.${s[14..16]}"
+    match u.last_check {
+        .Never => "Automodel hasn’t looked for a new version yet."
+        .Current => "This is the newest version. Last looked on $at."
+        .Offered => "Version ${u.version} is out. Last looked on $at."
+        .Failed { why } => "Automodel couldn’t look for a new version on $at. $why"
+    }
+}

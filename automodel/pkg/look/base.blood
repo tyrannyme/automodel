@@ -53,7 +53,8 @@ pub enum Do {
     Letter
     /// It was a word: put back what its letters changed as keys, for they were never meant as keys. The word comes next, whole, for the field in `Bar.types`.
     Word
-    /// Escape, when no menu, search or field took it: go back one step.
+    /// Escape, when no menu, search or field took it: close what is open, or go one step out. On the first page, with nothing open, do nothing:
+    /// it never opens anything, not even what was open last.
     Back
     /// The window's own. The base keeps it from the tool.
     Base { act: Act }
@@ -106,6 +107,7 @@ pub enum Act {
     Nothing
     Slide { id: ui.Id, y: f32 }
     Roll { box: ui.Id, y: f32, fine: bool }
+    Turn { id: u32, touch: Touch }
     Nudge { id: u32, touch: Touch }
     Into { id: u32, words: ui.Id, touch: Touch, original: f32 }
     Paint { me: ui.Id, at: Hue }

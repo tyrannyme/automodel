@@ -19,3 +19,5 @@ else
 fi
 rm -rf out/stage-mac; automodel/stage out/stage-mac "$version" mac ${PRODUCT:+"$PRODUCT"}
 python3 automodel/tools/package/mac.py out/stage-mac "$to" ${FEED:+--test-feed "$FEED"}
+# No version in its name, so that one link always leads to the newest
+for image in "$to"/*-"$version"-arm64.dmg; do mv "$image" "${image%-"$version"-arm64.dmg}-arm64.dmg"; done

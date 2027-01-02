@@ -5,7 +5,7 @@ namespace automodel.window
 
 const SWATCH: u32 = 532; const SEE_REFS: u32 = 533; const ALL_NOTES: u32 = 534; const REF_SHOWN: u32 = 535
 const WRITE_STYLE: u32 = 542; const EDIT_LEAD: u32 = 543; const EDIT_DESC: u32 = 544; const ALL_DOCS: u32 = 545; const PALETTES: u32 = 546; const RAMP: u32 = 547; const SHOW_FIRST: u32 = 554
-const SWATCH_AT: u32 = 700; const PHOTO_AT: u32 = 740          // from here on, one for each: the right button on it
+const SWATCH_AT: u32 = 701; const PHOTO_AT: u32 = 740          // from here on, one for each: the right button on it
 const M_SWATCH: u32 = 243
 const FULL_ROW: u64 = 16; const BUDGET_USUAL: u64 = 25000; const PAGE_LEAST: f32 = 500.0
 

@@ -213,6 +213,7 @@ fn Auto.run_page(mut t: Auto, mut k: auto.look.Look, id: u32) -> bool {
         }
         ADD_SHEETS => { t.choosing = .Sheets; return true }
         NEW_NOTE => { t.show_page(mut k,.Note); if t.on_sheet() { k.focus_on(note_title()) }; return true }
+        ADD_COLOR => { t.show_page(mut k,.All); return if t.on_page() { t.tint_run(mut k,id) } else { true } }
         WRITE_STYLE | LEADS => return t.sheet_run(mut k,id)
         _ => ()
     }

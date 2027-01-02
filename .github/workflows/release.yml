@@ -67,7 +67,7 @@ jobs:
           names="$(printf '%s\n' "${files[@]##*/}" | sort)"
           version="${GITHUB_REF_NAME#v}"
           expected="$(sort <<END
-          Automodel-${version}-arm64.dmg
+          Automodel-arm64.dmg
           Automodel-${version}-arm64.zip
           Automodel-Setup.exe
           Automodel-x86_64.AppImage
