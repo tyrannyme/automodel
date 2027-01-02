@@ -47,7 +47,7 @@ project put-back ¹project?                                      no pack, write 
   Project is { id, name, folders?: [file], packs: int }
 pack show ¹pack query? fullStyle?                                        listed, read
   → { id, name, project?: { id, name }, older?: int, olderOf?: Named, style, leadReference?: Named, leadModels?: [Named], triangleBudget: Budget, noTextures?,
-      palettes: [{ id, name, colors: [{ name, color }] }], colourStarts?, notes: [{ id, title }],
+      palettes: [{ id, name, colors: [{ name, color, shadow?, highlight? }] }], colourStarts?, notes: [{ id, title }],
       references: Page<{ id, name, note, model?: Named }>, documents: Page<{ id, name, note, type, pages? }>, packRemarks?: Page<{ id, text }>,
       checkpoint?, states?: int, world?: { scene: Named, shot: Named, at }, models: Page<{ id, name, status, folder?, role?, brief? }>,
       modules: [{ name, summary, importers: int, outdated?: int }], effectSets: [{ name, effects: int }], skies: [Named],
