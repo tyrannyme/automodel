@@ -19,10 +19,10 @@ export function pressed() {
   g.textAlign = "center";
   at(g, "Pip", W / 2, 262, 330, 700, -0.045);
   g.fillRect(150, 344, W - 300, 8);
-  at(g, "17,084 triangles", W / 2, 470, 122, 650, -0.03);
+  at(g, "16,644 triangles", W / 2, 470, 122, 650, -0.03);
   at(g, "6 colours, 1 mesh", W / 2, 574, 82, 550, -0.02);
   g.fillRect(290, 628, W - 580, 8);
-  at(g, "GLB, 319 KB", W / 2, 738, 78, 550, -0.02);
+  at(g, "GLB, 311 KB", W / 2, 738, 78, 550, -0.02);
   at(g, "Stackable cats", W / 2, 832, 78, 550, -0.02);
   at(g, "MIT licence", W / 2, 926, 78, 550, -0.02);
   const sharp = g.getImageData(0, 0, W, H);

@@ -1,13 +1,15 @@
-// Draws the pictures in public/art/v1/ that stand in for the live room: the two sides of the thing, the turn between
+// Draws the pictures in public/art/v1/ and v2/ that stand in for the live room: the two sides of the thing, the turn between
 // them, the deck below, and the plate you turn it with. Serve public/ somewhere, then:
 //   PLAYWRIGHT=<path to playwright> node stills.cjs http://127.0.0.1:8000
-// public/art/v1/ is cached for a year. When a file in it changes, start a v2 folder, here and in the page.
+// They are cached for a year. When one changes, it goes in a new folder, here and in the page.
 const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require(process.env.PLAYWRIGHT || "playwright");
 
 const url = process.argv[2];
-const out = path.join(__dirname, "public/art/v1");
+// Pip's two sides and the turn say what is pressed into the belly, and are newer than the rest
+const out = (file) =>
+  path.join(__dirname, "public/art", /^(front|back|turn)/.test(file) ? "v2" : "v1", file);
 const STEPS = 18;
 // How much of the room each picture shows, in widths of the square around the thing: left, right, up, down
 const views = {
@@ -66,7 +68,7 @@ async function draw(name) {
     { view: views[name], steps: STEPS },
   );
   for (const [file, bytes] of Object.entries(files))
-    fs.writeFileSync(path.join(out, `${file}-${name}.webp`), Buffer.from(bytes));
+    fs.writeFileSync(out(`${file}-${name}.webp`), Buffer.from(bytes));
   await browser.close();
 }
 
@@ -135,7 +137,7 @@ async function plate() {
       const blob = await new Promise((done) => there.canvas.toBlob(done, "image/webp", 0.85));
       return Array.from(new Uint8Array(await blob.arrayBuffer()));
     }, pair);
-    fs.writeFileSync(path.join(out, `${name}.webp`), Buffer.from(bytes));
+    fs.writeFileSync(out(`${name}.webp`), Buffer.from(bytes));
     await page.evaluate(() => document.querySelector(".hold").held.flip());
   }
   await browser.close();

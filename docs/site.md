@@ -11,10 +11,11 @@ shows pictures of the same room instead, and the page reads the same without any
 | `thing.js`, `label.js`  | Pip: how the cat stands, and the facts pressed into its belly          |
 | `room.js`, `stage.js`   | the room and its light                                                 |
 | `hold.js`               | picking up, turning and throwing                                       |
-| `art/v1/`               | the models, their soft shadows, and the pictures                       |
+| `art/v1/`, `art/v2/`    | the models, their soft shadows, and the pictures                       |
 | `site/crown.ts`         | the script that gave Pip the crown, with the command shown on the page |
 
-`art/` and `fonts/` are cached for a year: changed files go in a new folder, `art/v2/`. After a change to the room, the cat
+`art/` and `fonts/` are cached for a year: changed files go in a new folder, `art/v3/`. `stackable-cats.zip` is the first
+version of the cats' pack. Older pages and programs link it, so it stays. After a change to the room, the cat
 or its pose, [`site/stills.cjs`](../site/stills.cjs) draws the pictures again.
 
 Look at it with any static server, or with `wrangler dev` from `site/`, which also applies

@@ -1,4 +1,4 @@
-<p align="center"><img alt="Automodel. Make 3D models with your AI agent. Pip, a yellow toy cat, from the front and from below, where its belly lists its 17,084 triangles, 6 colours, file size, pack and license." src=".github/automodel-banner.png"></p>
+<p align="center"><img alt="Automodel. Make 3D models with your AI agent. Pip, a yellow toy cat, from the front and from below, where its belly lists its 16,644 triangles, 6 colours, file size, pack and license." src=".github/automodel-banner.png"></p>
 
 <p align="center">
   <a href="https://github.com/tyrannyme/automodel/actions/workflows/ci.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/ci/tyrannyme/automodel.svg?workflow=ci.yml&amp;branch=main&amp;variant=outline&amp;size=sm&amp;font=geist&amp;mode=dark"><img alt="CI status" src="https://shieldcn.dev/github/ci/tyrannyme/automodel.svg?workflow=ci.yml&amp;branch=main&amp;variant=outline&amp;size=sm&amp;font=geist&amp;mode=light"></picture></a>
@@ -50,7 +50,7 @@ Connect only agents you trust. They can change and delete packs, though a delete
 
 ## Try it with the cats
 
-1. [Download Stackable cats](https://automodel.tyranny.me/stackable-cats.zip), a pack of five models and a scene.
+1. [Download Stackable cats](https://automodel.tyranny.me/stackable-cats-2.zip), a pack of five models and a scene.
 2. Drop the ZIP on Automodel's window.
 3. Open the pack and choose **Scene**. Click a cat to move, turn or copy it.
 
@@ -75,7 +75,7 @@ All three share one library, so you see an agent's work as it happens. It can al
 Try the command in the folder where you downloaded the cats. Skip the first line if you already have them.
 
 ```sh
-automodel pack restore stackable-cats.zip
+automodel pack restore stackable-cats-2.zip
 automodel model inspect Pip --pack "Stackable cats" --view review --to pictures/
 automodel scene capture "Family portrait" --pack "Stackable cats" --to pictures/
 ```

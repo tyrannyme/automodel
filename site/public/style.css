@@ -433,8 +433,8 @@ pre {
 details pre {
   margin-top: 10px;
 }
-/* a line breaks at spaces, never after a flag's hyphen */
-details pre i {
+/* a line breaks at spaces, never at the hyphen of a flag or a file */
+pre i {
   font-style: normal;
   white-space: nowrap;
 }

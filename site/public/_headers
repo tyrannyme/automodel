@@ -13,3 +13,5 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /stackable-cats.zip
   Content-Disposition: attachment; filename="stackable-cats.zip"
+/stackable-cats-2.zip
+  Content-Disposition: attachment; filename="stackable-cats-2.zip"

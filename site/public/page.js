@@ -48,7 +48,7 @@ async function newest() {
 
 const el = $(".hold");
 const FACTS =
-  "Pressed into the belly: Pip. 17,084 triangles, 6 colours, 1 mesh. GLB, 319 KB. Stackable cats. MIT licence.";
+  "Pressed into the belly: Pip. 16,644 triangles, 6 colours, 1 mesh. GLB, 311 KB. Stackable cats. MIT licence.";
 const onside = (side) => {
   if (side === "back") $(".vh").textContent = FACTS;
 };
