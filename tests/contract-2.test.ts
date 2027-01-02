@@ -301,11 +301,16 @@ test("examples fit their schemas", () => {
     }
 });
 
-/** The guide's pages and the skills, with their paths. */
+/** The guide's pages and the skills, with their paths. Without Flesh's own guide, which calls nothing here. */
 const pages = fs
   .readdirSync(new URL("../guide/", import.meta.url), { recursive: true, encoding: "utf8" })
   .filter((file) => file.endsWith(".md"))
-  .map((file) => [file, fs.readFileSync(new URL(`../guide/${file}`, import.meta.url), "utf8")]);
+  .map((file) => [
+    file,
+    fs
+      .readFileSync(new URL(`../guide/${file}`, import.meta.url), "utf8")
+      .split("\n# Making models with flesh\n")[0],
+  ]);
 
 test("the guide calls only tools, commands and fields that there are", () => {
   const own = new Map<string, Schema>(
