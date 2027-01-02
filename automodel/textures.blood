@@ -61,7 +61,7 @@ fn textures(folder: str,p: std.json.Value,input: std.json.Value) -> std.json.Val
         put(mut item,"height",num(pixels.h.to_u64()))
         if has(input,"to") {
             let dest=output_file(input,"${string(m,"name")}-$name","png",true)?
-            if present(dest)? && !yes(input,"overwrite") { fail Problem { code:"conflict",message:"File already exists: $dest" } }
+            if present(dest)? && !yes(input,"overwrite") { fail in_the_way(dest) }
             save(dest,image.png_encode(pixels) ?? fail failed("Could not encode $name"))?
             put(mut item,"file",text(dest))
         }

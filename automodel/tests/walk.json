@@ -7,7 +7,7 @@
   ],
   "home": ["key Esc", "key Esc", "key Esc", "key Esc", "key Esc", "key Esc", "size 1280 800", "move 600 3", "wait 100"],
   "places": {
-    "packs": [],
+    "packs": ["key Ctrl K", "type Yard", "wait 200", "key Enter", "wait 400", "key Esc", "key Esc", "key Esc", "key Esc", "key Esc", "wait 100"],
     "pack": ["key Ctrl 1", "wait 300"],
     "models": ["key Ctrl 2", "wait 300"],
     "review": ["key Ctrl 2", "wait 200", "tap Lantern", "key Enter", "wait 600"],

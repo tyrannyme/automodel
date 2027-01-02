@@ -154,7 +154,7 @@ fn Auto.packs(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
     if t.is_empty() || t.offers() { v.stack("packs",ui.Box { h: .Fill }) { mut v => t.first(k,mut v) }; return }
     v.col("packs",ui.Box { h: .Fill }) { mut v =>
         if !t.listed_yet { let st = v.style(ui.Style { bg: .Some(auto.look.color.work()) }); v.col("wait",ui.Box { h: .Fill, align: .Center, style: st, pad: ui.Insets { top: std.f32.round(k.h*0.3) } }) { mut v => if t.slow(k) { auto.look.words(mut v,"t","Opening your library…",auto.look.type.BODY,auto.look.color.soft()) } }; return }
-        let n = t.rack.list.total; auto.wall.strip(mut v,k,"strip",PACK_WORDS,if n == 1 { "Search one pack" } else { "Search ${thousands(n)} packs" },t.pack_find,k.w,auto.look.Handle { id: NEW_PACK, name: "New" },0,"",false,t.rack.list.button(PROJ))
+        let n = t.rack.list.total; auto.wall.strip(mut v,k,"strip",PACK_WORDS,if n == 1 { "Search packs" } else { "Search ${thousands(n)} packs" },t.pack_find,k.w,auto.look.Handle { id: NEW_PACK, name: "New" },0,"",false,t.rack.list.button(PROJ))
         if t.coming is .Some(c) { if c.waits != "" || t.expects != "" || !c.shares { auto.wall.line(mut v,"coming",if c.waits != "" { c.waits.clone() } else if t.expects != "" { let s = ""; for p in t.listed { if p.id == t.expects { s = p.name.clone() } }; "$s comes first now, and opens as soon as it’s here." } else { "Packs are still on their way. You can open any of them already." }) } }
         auto.wall.projects(mut v,k,"projects",PROJ,t.rack.list,k.w) { mut v, w =>
             let _ = w; let finds = t.pack_find.trim() != ""

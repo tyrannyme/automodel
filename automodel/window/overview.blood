@@ -5,7 +5,7 @@ namespace automodel.window
 
 const SWATCH: u32 = 532; const SEE_REFS: u32 = 533; const ALL_NOTES: u32 = 534; const REF_SHOWN: u32 = 535
 const WRITE_STYLE: u32 = 542; const EDIT_LEAD: u32 = 543; const EDIT_DESC: u32 = 544; const ALL_DOCS: u32 = 545; const PALETTES: u32 = 546; const RAMP: u32 = 547; const SHOW_FIRST: u32 = 554
-const SWATCH_AT: u32 = 701; const PHOTO_AT: u32 = 740          // from here on, one for each: the right button on it
+const SWATCH_AT: u32 = 2000; const PHOTO_AT: u32 = 3000         // from here on, one for each: the right button on it
 const M_SWATCH: u32 = 243
 const FULL_ROW: u64 = 16; const BUDGET_USUAL: u64 = 25000; const PAGE_LEAST: f32 = 500.0
 
@@ -204,7 +204,7 @@ fn brief_of(p: std.json.Value) -> str { let s = automodel.string(p,"problem"); l
 /// Words that are being said about the pack, or what can be done here.
 fn Auto.page_foot(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, w: f32) {
     if t.asking is .Some(a) {
-        let box = auto.look.Ask { id: WORDS, text: a.text.clone(), hint: if a.of.len() == 0 { "What should change in the whole pack?" } else { "What should change in these?" }, ways: [], under: if a.of.len() == 0 { "" } else { auto.look.cut(mut v,"About ${about_these(a.of)}",auto.look.type.SMALL,auto.look.size.NOTE-24.0) }, send: SEND, cancel: CANCEL }; let h = auto.look.ask_tall(mut v,box)
+        let box = auto.look.Ask { id: WORDS, text: a.text.clone(), hint: if a.reply != "" { REPLY_HINT } else if a.of.len() == 0 { "What should change in the whole pack?" } else { "What should change in these?" }, ways: [], under: if t.remark_of(a.reply) is .Some(r) { auto.look.cut(mut v,"To remark ${r.no}: ${last_answer(r)}".replace("\n"," "),auto.look.type.SMALL,auto.look.size.NOTE-24.0) } else if a.of.len() == 0 { "" } else { auto.look.cut(mut v,"About ${about_these(a.of)}",auto.look.type.SMALL,auto.look.size.NOTE-24.0) }, send: SEND, cancel: CANCEL }; let h = auto.look.ask_tall(mut v,box)
         auto.look.at(mut v,"ask at",std.f32.floor((w-auto.look.size.NOTE)*0.5),k.h-auto.look.size.BAR-h-24.0) { mut v => auto.look.ask(mut v,k,"ask",box) }; return
     }
     auto.look.dock(mut v,k,"") { mut v =>
@@ -225,8 +225,8 @@ fn Auto.overview_nth(mut t: Auto, mut k: auto.look.Look, id: u32, n: u64) -> boo
 }
 /// The right button on a colour or a picture.
 fn Auto.right_touch(mut t: Auto, mut k: auto.look.Look, id: u32, touch: auto.look.Touch) -> bool {
-    if id >= SWATCH_AT && id < SWATCH_AT+40 { t.page.near_color = (id-SWATCH_AT).to_u64(); k.open_at(M_SWATCH,touch.left+touch.x,touch.top+touch.y); return true }
-    if id >= PHOTO_AT && id < 1000 { t.page.near = .Some((id-PHOTO_AT).to_u64()); k.open_at(M_STILLS,touch.left+touch.x,touch.top+touch.y); return true }
+    if id >= SWATCH_AT && id < SWATCH_AT+1000 { t.page.near_color = (id-SWATCH_AT).to_u64(); k.open_at(M_SWATCH,touch.left+touch.x,touch.top+touch.y); return true }
+    if id >= PHOTO_AT && id < PHOTO_AT+7000 { t.page.near = .Some((id-PHOTO_AT).to_u64()); k.open_at(M_STILLS,touch.left+touch.x,touch.top+touch.y); return true }
     false
 }
 

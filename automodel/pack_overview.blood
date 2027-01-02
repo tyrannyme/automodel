@@ -59,7 +59,7 @@ fn pack_palettes(p: std.json.Value,query: str) -> std.json.Value {
         if !name_match(palette,query) { continue }
         let item=project(palette,"id name")
         let colors=list()
-        for c in rows(palette,"colors") { append(mut colors,project(c,"name color")) }
+        for c in rows(palette,"colors") { append(mut colors,project(c,"name color shadow highlight")) }
         put(mut item,"colors",move colors)
         append(mut palettes,move item)
     }

@@ -1,0 +1,101 @@
+[
+  {
+    "name": "what was mistyped leads to what there is",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["model", "plan", "Crate"] },
+      {
+        "run": ["model", "show", "Crat"],
+        "error": "not_found",
+        "next": "re:^Use one of the candidates",
+        "details": { "candidates": { "$has": [{ "name": "Crate" }] } }
+      },
+      { "run": ["model", "show", "Lighthouse"], "error": "not_found", "next": "re:model plan" },
+      {
+        "run": ["scene", "camera", "Yard", "--frame", "all"],
+        "error": "not_found",
+        "says": "re:Market",
+        "next": "re:^Check.*scene create"
+      },
+      { "run": ["scene", "create", "Yard"] },
+      {
+        "run": ["scene", "camera", "Yrad", "--frame", "all"],
+        "error": "not_found",
+        "next": "re:^Use one of the candidates"
+      },
+      {
+        "run": ["scene", "camera", "Harbour", "--frame", "all"],
+        "error": "not_found",
+        "next": "re:^(?!.*create).*scene list"
+      }
+    ]
+  },
+  {
+    "name": "a file that is there is named, with the way on",
+    "env": { "AUTOMODEL_PACK": "Market" },
+    "steps": [
+      {
+        "write": {
+          "crate.ts": "import { box } from \"flesh\";\nexport default { Body: box(1, 1, 1).stand() };\n"
+        }
+      },
+      { "run": ["pack", "create", "Market"] },
+      { "run": ["model", "plan", "Crate"] },
+      { "run": ["model", "build", "Crate", "--code", "@crate.ts", "--no-preview"], "exit": [0, 8] },
+      { "run": ["model", "inspect", "Crate", "--to", "crate.png"] },
+      {
+        "run": ["model", "inspect", "Crate", "--to", "crate.png"],
+        "error": "conflict",
+        "says": "re:crate\\.png",
+        "next": "re:--overwrite"
+      },
+      { "run": ["model", "inspect", "Crate", "--to", "crate.png", "--overwrite"] }
+    ]
+  },
+  {
+    "name": "a pack shows its colours with their shades",
+    "steps": [
+      { "run": ["pack", "create", "Market"] },
+      {
+        "run": [
+          "palette",
+          "save",
+          "Coats",
+          "--colors",
+          "[{\"name\":\"Coat\",\"color\":\"#aa8855\",\"shadow\":\"#664422\"}]",
+          "--pack",
+          "Market"
+        ]
+      },
+      {
+        "run": ["pack", "show", "Market"],
+        "out": {
+          "palettes": [
+            {
+              "name": "Coats",
+              "colors": [
+                { "name": "Coat", "color": "#aa8855", "shadow": "#664422", "highlight": "<none>" }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "any MCP client can be connected",
+    "steps": [
+      { "run": ["setup"], "out": { "clients": ["claude", "codex", "cursor"], "next": "re:other" } },
+      {
+        "run": ["setup", "other"],
+        "out": {
+          "file": "<none>",
+          "paste": { "mcpServers": { "automodel": { "args": ["mcp"] } } },
+          "next": "<text>"
+        }
+      },
+      { "run": ["setup", "other", "--write"], "error": "bad_input", "next": "re:setup other" }
+    ]
+  }
+]

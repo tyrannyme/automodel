@@ -3,6 +3,7 @@ namespace automodel.window
 
 const M_CHANGES: u32 = 246; const SHOW_CHANGE: u32 = 566; const TAKE_BACK: u32 = 567; const REOPEN: u32 = 568; const STEP_BACK: u32 = 569; const PIC: u32 = 570      // and the two after it
 const LIGHTS: u64 = 2600000000       // how long it stays lit
+const READ: u64 = 8000000000         // how long the line about it stands where it happened
 const LISTED: u64 = 16               // as many of them stand in the menu
 
 struct Change { id: str, by: str, words: str, undone: bool = false, raw: std.json.Value }
@@ -25,7 +26,7 @@ fn change_words(v: std.json.Value, raw: std.json.Value) -> str {
         if automodel.string(x,"in") != "scenes" { continue }; let h = automodel.string(x,"how"); let name = automodel.string(x,"name",name_in(raw,"scenes",automodel.string(x,"id"))); if name == "" { name = "a scene" }
         if h != "" { out.push("scene $name ${if h == "new" { "added" } else { "removed" }}"); continue }
         let n = count(x,"total"); let things = if automodel.rows(x,"objects").len() > 0 { if n == 1 { "1 object" } else { "${thousands(n)} objects" } } else if n == 1 { "1 thing" } else { "${thousands(n)} things" }
-        if n == 0 { out.push(if automodel.rows(x,"keys").len() == 1 && automodel.rows(x,"keys")[0].as_str() == .Some("look") { "light of $name changed" } else { "$name changed" }) } else if count(x,"added") == n { out.push("$things added to $name") } else if count(x,"removed") == n { out.push("$things removed from $name") } else { out.push("$things changed in $name") }
+        if n == 0 { out.push(if automodel.rows(x,"keys").len() == 1 && automodel.rows(x,"keys")[0].as_str() == .Some("look") { "light of $name changed" } else if automodel.rows(x,"keys").len() == 1 && automodel.rows(x,"keys")[0].as_str() == .Some("camera") { "start view of $name changed" } else { "$name changed" }) } else if count(x,"added") == n { out.push("$things added to $name") } else if count(x,"removed") == n { out.push("$things removed from $name") } else { out.push("$things changed in $name") }
     }
     for (list,one,more) in [("palettes","palette","palettes"),("notes","note","notes"),("references","reference","references"),("documents","document","documents"),("skies","sky","skies"),("effectSets","effects","effects"),("modules","script part","script parts")] {
         let names: Vec<str> = []; let did = ""; for x in l { if automodel.string(x,"in") == list { let h = automodel.string(x,"how"); let now = if h == "new" { "added" } else if h == "gone" { "removed" } else { "changed" }; did = if did == "" || did == now { now } else { "changed" }; names.push("$one ${automodel.string(x,"name",name_in(raw,list,automodel.string(x,"id")))}") } }
@@ -91,6 +92,26 @@ fn Auto.agents_did(mut t: Auto, mut k: auto.look.Look, was: Vec<Change>) {
         let version = false; for x in automodel.rows(c.raw,"touched") { if automodel.has(x,"version") { version = true } }
         if version && t.news is .Some(n) { t.news = .Some(News { change: c.id.clone(), ..n.clone() }) }
         else { t.news = .Some(News { text: "${short_name(c.by)}: ${c.words}", model: "", change: c.id.clone() }); k.hush() }
+    }
+}
+/// A line about a change goes by itself once it has stood for a while over the very thing that changed.
+fn Auto.news_goes(mut t: Auto, now: u64) -> bool {
+    let .Some(n) = t.news.clone() else { return false }; if n.change == "" || n.version != "" || n.answers.len() > 0 { return false }
+    let sees = false; if t.pack.change(n.change) is .Some(c) { sees = t.sees_change(c) }
+    if !sees { if n.until > 0 { t.news = .Some(News { until: 0, ..n }) }; return false }
+    if n.until == 0 { t.news = .Some(News { until: now+READ, ..n }); return false }
+    if now < n.until { return false }; t.news = .None; true
+}
+/// An agent set a scene's start view: the window shows it, unless the person is in the middle of something there.
+fn Auto.follow_cameras(mut t: Auto, k: auto.look.Look, was: Pack) {
+    for c in t.pack.changes.clone() {
+        if c.undone || was.changes.any({ q => q.id == c.id && q.raw == c.raw }) { continue }
+        for x in automodel.rows(c.raw,"touched") {
+            if automodel.string(x,"in") != "scenes" || !(automodel.has(x,"camera") || automodel.rows(x,"keys").any({ q => q.as_str() == .Some("camera") })) { continue }
+            let id = automodel.string(x,"id"); let (Some(a),Some(b)) = (automodel.find_by(automodel.rows(was.raw,"scenes"),"id",id),automodel.find_by(automodel.rows(t.pack.raw,"scenes"),"id",id)) else { continue }
+            if automodel.field(a,"camera") == automodel.field(b,"camera") { continue }; let _ = t.eyes.remove(id)
+            if id == t.world.id && t.asking is .None && !t.stage.grip.held && !t.on_show() { t.world.eye = .Some(t.eye_of(k,t.world.camera)) }
+        }
     }
 }
 fn short_name(s: str) -> str { let n: u64 = 0; let o = ""; for c in s.split(" ") { if n+c.len() > 24 { break }; o = if o == "" { c.clone() } else { "$o $c" }; n = o.len() }; if o == "" { "An agent" } else { o } }

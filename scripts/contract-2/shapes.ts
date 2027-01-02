@@ -162,7 +162,18 @@ export const shared: Record<string, Schema> = {
     triangleBudget: ref("Budget"),
     "noTextures?": yes(),
     palettes: list(
-      object({ id, name: text(), colors: list(object({ name: text(), color: ref("Color") })) }),
+      object({
+        id,
+        name: text(),
+        colors: list(
+          object({
+            name: text(),
+            color: ref("Color"),
+            "shadow?": ref("Color"),
+            "highlight?": ref("Color"),
+          }),
+        ),
+      }),
     ),
     "colourStarts?": list(
       object({

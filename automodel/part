@@ -3,7 +3,7 @@
 # where it is. NAME is the beginning of its name in parts.sha256, such as small-linux.
 # AUTOMODEL_PARTS names a folder that has them already. Else they come from where `place` says: that line is the only one to change.
 set -euo pipefail
-place=https://github.com/tyrannyme/auto-blood/releases/download/v0.4.62
+place=https://github.com/tyrannyme/auto-blood/releases/download/v0.4.63
 read -r sum name < <(awk -v n="${1:?give a name of the list}" 'index($2,n)==1' "$(dirname "$0")/parts.sha256") || { echo "$1 isn't in parts.sha256" >&2; exit 2; }
 to=${2:?give a folder}
 case $name in

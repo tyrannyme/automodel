@@ -25,7 +25,7 @@ fn go(args: Vec<str>, mut renewal: Option<auto.update.Updates>) -> u8 needs { au
     let t = Auto { home: own_folder(), asked_for: root.clone(), downloads: downloads(), zone: std.sys.Clock.zone_offset(std.sys.Clock.wall()) ?? 0 }
     let leave = false; let place = if script.len() > 0 { Option<std.os.Fd>.None } else { hold_place(t.home,wish,mut leave) }; defer let_place_go(move place); if leave { return 0 }
     let _ = try { automodel.directory(t.home)?; true } catch { _ => false }; let _ = auto.desktop.Launcher.keeps(std.bytes.of_str("${t.home}/crashes.txt"),std.bytes.of_str("Automodel ${automodel.package_version(automodel.install_root())} started, ${std.time.format_rfc3339(std.sys.Clock.wall())}\n"))
-    let memory = automodel.read_json("${t.home}/window.json") ?? .Null; let wide = automodel.field(memory,"wide").as_u64() ?? 0; t.recall(memory); t.recall_worn(automodel.read_json("${t.home}/uses.json") ?? .Null); if t.old_one == root && (automodel.present("${t.new_one}/library.json") ?? false) { root = t.new_one.clone() }; if wish != "" { t.wish = wish; t.memory = .Null }
+    let memory = automodel.read_json("${t.home}/window.json") ?? .Null; let wide = automodel.field(memory,"wide").as_u64() ?? 0; t.recall(memory); t.recall_undo(automodel.read_json("${t.home}/undo.json") ?? .Null); let _ = try { std.sys.Fs.remove("${t.home}/undo.json")?; true } catch { _ => false }; t.recall_worn(automodel.read_json("${t.home}/uses.json") ?? .Null); if t.old_one == root && (automodel.present("${t.new_one}/library.json") ?? false) { root = t.new_one.clone() }; if wish != "" { t.wish = wish; t.memory = .Null }
     t.knobs = all_knobs(); t.ship.program = automodel.package_version(automodel.install_root())
     let luck = try { std.sys.Random.bytes(8)? } catch { _ => [] }; t.seed = std.perf.now_ns(); for b in luck { t.seed = (t.seed << 8) ^ (t.seed >> 56) ^ b.to_u64() }; t.ask_packs()
     let .Some(w) = auto.look.open("Automodel",1280.0,800.0,move t,script) else {
@@ -46,7 +46,7 @@ fn go(args: Vec<str>, mut renewal: Option<auto.update.Updates>) -> u8 needs { au
             if live.off { live.settle(mut w,calls,long,came,soon,later,saves,got) }
             w.app.tool.clock = std.time.format_rfc3339(std.sys.Clock.wall()); if !w.next() { break }
             let began = if times == "" { 0 } else { std.perf.now_ns() }
-            live.posing = 0; live.staging = 0; live.round(mut w,calls,long,came,soon,later,saves,got); if live.renews(mut w) { renewal = .Some(w.app.tool.renewal.updates.clone()); break }
+            live.posing = 0; live.staging = 0; live.round(mut w,calls,long,came,soon,later,saves,got); if live.renews(mut w,saves) { renewal = .Some(w.app.tool.renewal.updates.clone()); break }
             let shows = if began == 0 { 0 } else { std.perf.now_ns() }; w.show()
             if began > 0 { let now = std.perf.now_ns(); rounds.push("${now/1000} ${(now-began)/1000} ${live.posing/1000} ${live.staging/1000} ${(now-shows)/1000}") }
         }
@@ -104,12 +104,15 @@ struct Live {
     staging: u64 = 0
     kept: str = ""
     kept_at: u64 = 0
+    undo: str = ""                   // the undo steps as they were written last, for a newer Automodel
+    refused: bool = false            // what the window remembers couldn’t be written
     painted: bool = false
     worry: str = ""                  // the error that stands there
     chooses: Choosing = .None        // a dialog of the system is open for this
     wide: u64 = 0                    // how many dots the large picture has across
     flying: Set<str> = Set.new<str>()              // models of the pack's page that are being read
-    drawn: Map<str,str> = Map.new<str,str>()       // what the page's own pictures were made for
+    drawn: Map<str,str> = Map.new<str,str>()       // what the page’s own pictures and those of packs were made for
+    late: Set<str> = Set.new<str>()                // pictures of packs that show something older
     counts: bool = false             // files are being looked at for their colours
     clips: bool = false              // and for their animations
 }
@@ -117,7 +120,7 @@ struct Live {
 fn Live.send(mut l: Live, mut w: auto.look.Opened<Auto>, calls: std.sync.Channel<Call>, long: std.sync.Channel<Under>, soon: std.sync.Channel<Job>, saves: std.sync.Channel<Job>) {
     let out = std.mem.replace(mut w.app.tool.out,[]); l.calls += out.len(); Vec.drain_with(move out) { move c => if c.name == "#stop" { let _ = long.send(Under { tag: c.tag, name: c.name.clone(), job: automodel.string(c.input,"job"), stop: true }) } else { let _ = calls.send(move c) } }
     let jobs = std.mem.replace(mut w.app.tool.jobs,[])
-    Vec.drain_with(move jobs) { move j => if j is .Start { .. } { if !l.off { let _ = saves.send(move j) } } else if j is .Size { key: _, path: _ } { l.soon += 1; let _ = soon.send(move j) } else { if !(j is .Text { .. } || j is .Gone { .. }) { l.saves += 1 }; let _ = saves.send(move j) } }
+    Vec.drain_with(move jobs) { move j => if j is .Start { .. } { if !l.off { let _ = saves.send(move j) } } else if j is .Size { key: _, path: _ } { l.soon += 1; let _ = soon.send(move j) } else { if !(j is .Gone { .. }) { l.saves += 1 }; let _ = saves.send(move j) } }
 }
 fn Live.hear(mut l: Live, mut w: auto.look.Opened<Auto>, came: std.sync.Channel<Came>, move c: Came) {
     match c { .Answer { tag: _, name: _, value: _ } | .Opened { tag: _, pack: _ } | .Packs { all: _, library: _ } => if l.calls > 0 { l.calls -= 1 }, _ => () }
@@ -148,6 +151,7 @@ fn Live.holds(mut l: Live, mut w: auto.look.Opened<Auto>, move g: Got) needs { a
         .Clips { all } => { l.clips = false; w.app.tool.take_clips(all); w.changed() }
         .Dyes { all } => { if l.later > 0 { l.later -= 1 }; l.counts = false; for (id,d) in all { w.app.tool.worn.insert(id.clone(),d.clone()) }; if w.app.tool.not_seen().len() == 0 { w.app.tool.jobs.push(.Text { path: "${w.app.tool.home}/uses.json", text: "${w.app.tool.worn_file()}" }) }; w.changed() }
         .Filmed => { if l.saves > 0 { l.saves -= 1 }; w.changed() }
+        .Written => if l.saves > 0 { l.saves -= 1 }
         .Saved { key, path } => { if l.saves > 0 { l.saves -= 1 }; w.app.tool.saved(mut w.app.look,key,path); w.changed() }
         .Broken { kind, key, why } => {
             match kind {
@@ -157,7 +161,7 @@ fn Live.holds(mut l: Live, mut w: auto.look.Opened<Auto>, move g: Got) needs { a
                 .Thumb | .Cover => { if l.later > 0 { l.later -= 1 }; if !(kind == .Cover && key.starts_with("pack ")) && w.app.tool.failed.insert(key) { if kind == .Thumb { w.app.tool.hang() } else { w.app.tool.hang_album() } } }
                 .Stand => { if l.later > 0 { l.later -= 1 }; let p = key.split("|"); let _ = l.flying.remove(if p[1].starts_with("ground") { "ground" } else { p[0] }); let _ = w.app.tool.failed.insert(p[1].clone()) }
                 .Size => { if l.soon > 0 { l.soon -= 1 }; w.app.tool.sizes.insert(key,1.6) }
-                .Saved => { if l.saves > 0 { l.saves -= 1 }; w.app.tool.unsaved(key,why) }
+                .Saved => { if l.saves > 0 { l.saves -= 1 }; if key == "${w.app.tool.home}/window.json" || key == "${w.app.tool.home}/undo.json" { l.refused = true; l.kept = "" }; w.app.tool.unsaved(key,why) }
             }
             w.changed()
         }
@@ -245,7 +249,6 @@ fn Live.scene(mut l: Live, mut w: auto.look.Opened<Auto>, later: std.sync.Channe
     }
     if w.app.tool.world.open && w.app.tool.world.stale && !w.app.tool.stage.grip.held && w.app.tool.world.loose == "" { w.app.tool.stand(); w.changed() }
     if w.app.tool.world.loose != "" { if k.now >= w.app.tool.world.loose_until && !k.held { w.app.tool.settle_loose(); w.changed() } else { w.app.look.again(60) } }
-    if w.app.tool.copies.dye.clone() is .Some(d) { if !d.held { if k.now >= d.until { w.app.tool.keep_dye(); w.changed() } else { w.app.look.again(60) } } }
     if w.app.tool.turning.clone() is .Some(s) { if s.typed is .Some(_) { if k.now >= s.until { w.app.tool.keep_knob(); w.changed() } else { w.app.look.again(60) } } }
     if w.app.tool.said != "" { let s = std.mem.replace(mut w.app.tool.said,""); w.app.look.tell(s,"",0); w.changed() }
 }
@@ -336,7 +339,7 @@ fn Live.wanted(mut l: Live, t: Auto, k: auto.look.Look, later: std.sync.Channel<
     if t.place == PACKS {
         let all: Vec<u64> = []; for no in t.shelf.visible(k,shelf_id(),2) { if t.pack_at(no) is .Some(i) { all.push(i) } }; for i in t.faces() { if !all.contains(i) { all.push(i) } }
         for n in all {
-            let p = t.listed[n]; let key = "pack ${p.id}"; l.used.insert(key.clone(),l.round_no); let folder = "${t.library}/packs/${p.id}"
+            let p = t.listed[n]; let key = "pack ${p.id}"; l.used.insert(key.clone(),l.round_no); l.shows_now(key,if p.cover != "" { p.cover } else { p.version }); let folder = "${t.library}/packs/${p.id}"
             if p.cover != "" { ids.push((key.clone(),.Cover { key, path: p.picture_in(folder), made: "$home/pictures/${p.cover}-$LARGE_THUMB.png", side: LARGE_THUMB })) }
             else if p.version != "" { ids.push((key.clone(),.Thumb { key, path: p.picture_in(folder), made: "$home/pictures/${p.version}-$LARGE_THUMB.png", side: LARGE_THUMB })) }
         }
@@ -362,9 +365,15 @@ fn Live.wanted(mut l: Live, t: Auto, k: auto.look.Look, later: std.sync.Channel<
     }
     for (key,j) in ids {
         if l.later+l.files.len() >= 8 { return }
-        if t.pictures.contains(key) || !l.asked.insert("t $key") { continue }
-        l.asks(j,later)
+        if t.pictures.contains(key) && !l.late.contains(key) || !l.asked.insert("t $key") { continue }
+        let _ = l.late.remove(key); l.asks(j,later)
     }
+}
+/// The picture of a pack is of a version or a cover, and both change. The one that hangs stays until the new one is there.
+fn Live.shows_now(mut l: Live, key: str, what: str) {
+    if l.drawn.get_cloned(key) == .Some(what.clone()) { return }
+    if l.drawn.contains(key) { if l.later+l.files.len() > 0 { return }; for k in [key.clone(),"$key@512","$key@1024"] { let _ = l.asked.remove("t $k"); let _ = l.late.insert(k.clone()) } }
+    l.drawn.insert(key.clone(),what.clone())
 }
 fn Live.asks(mut l: Live, j: Job, later: std.sync.Channel<Job>) { if j is .Thumb { key, made, .. } { l.made.insert(key.clone(),made.clone()) }; l.later += 1; let _ = later.send(j.clone()) }
 /// How large a small picture is made: its key says so when it is a larger one.
@@ -396,8 +405,8 @@ fn Live.walls(mut l: Live, mut w: auto.look.Opened<Auto>, later: std.sync.Channe
     for (key,wide,j) in want {
         if wide.to_u64() <= side_in(key) { if w.app.tool.sharp.remove(key) is .Some(_) { l.painted = true }; continue }
         let side: u64 = if wide <= 512 { 512 } else { 1024 }; let name = "$key@$side"
-        if w.app.tool.pictures.contains(name) { w.app.tool.sharp.insert(key.clone(),(side,wide)); l.painted = true; continue }
-        if l.later+l.files.len() >= 8 { return }; if !l.asked.insert("t $name") { continue }
+        if w.app.tool.pictures.contains(name) && !l.late.contains(name) { w.app.tool.sharp.insert(key.clone(),(side,wide)); l.painted = true; continue }
+        if l.later+l.files.len() >= 8 { return }; if !l.asked.insert("t $name") { continue }; let _ = l.late.remove(name)
         l.asks(match j { .Thumb { path, made, .. } => .Thumb { key: name, path: path.clone(), made: "$made-$side.png", side }, .Cover { path, made, fit, .. } => .Cover { key: name, path: path.clone(), made: "$made-$side.png", side, fit }, _ => return },later)
     }
 }
@@ -501,6 +510,7 @@ fn Live.round(mut l: Live, mut w: auto.look.Opened<Auto>, calls: std.sync.Channe
     l.walls(mut w,later)
     l.page_art(mut w); l.wanted(w.app.tool,w.app.look,later); l.group_step(mut w,later); l.count_dyes(mut w.app.tool,later); l.count_clips(w.app.tool,soon); l.draws(mut w,saves); l.sweep(mut w)
     if w.app.tool.lit.clone() is .Some(q) { if w.app.tool.lit_goes(k.now,k.held,!w.app.tool.on_set || w.app.tool.world.open && !w.app.tool.world.stale) { w.changed() } else if q.until > k.now { w.app.look.again((q.until-k.now)/1000000+1) } else { w.app.look.again(30) } }
+    if w.app.tool.news_goes(k.now) { w.changed() } else if w.app.tool.news is .Some(n) { if n.until > k.now { w.app.look.again((n.until-k.now)/1000000+1) } }
     if l.painted { l.painted = false; w.app.tool.repaint(); w.changed() }
     if l.ready && l.files.len() > 0 || std.sync.Channel.len(got) > 0 { still_moving(mut w) }
     if l.ready && w.app.tool.on_set && w.app.tool.world.open {
@@ -529,7 +539,7 @@ fn Live.round(mut l: Live, mut w: auto.look.Opened<Auto>, calls: std.sync.Channe
 }
 fn Live.keep(mut l: Live, mut w: auto.look.Opened<Auto>, saves: std.sync.Channel<Job>) {
     l.kept_at = 0; w.app.tool.dirty = false; let now = "${w.app.tool.remembers(w.app.look.panel)}"; if now == l.kept { return }
-    l.kept = now.clone(); let _ = saves.send(.Text { path: "${w.app.tool.home}/window.json", text: now })
+    l.kept = now.clone(); l.saves += 1; let _ = saves.send(.Text { path: "${w.app.tool.home}/window.json", text: now })
 }
 /// A script goes on when all that was asked for has come.
 fn Live.settle(mut l: Live, mut w: auto.look.Opened<Auto>, calls: std.sync.Channel<Call>, long: std.sync.Channel<Under>, came: std.sync.Channel<Came>, soon: std.sync.Channel<Job>, later: std.sync.Channel<Job>, saves: std.sync.Channel<Job>, got: std.sync.Channel<Got>) needs { auto.desktop.Launcher, auto.desktop.Desktop, auto.stage.Card, ui.WindowHost, std.sys.Clock } {
@@ -548,12 +558,12 @@ fn Live.settle(mut l: Live, mut w: auto.look.Opened<Auto>, calls: std.sync.Chann
 }
 /// The window closes: what was said and changed is still handed over.
 fn Live.leave(mut l: Live, mut w: auto.look.Opened<Auto>, calls: std.sync.Channel<Call>, long: std.sync.Channel<Under>, came: std.sync.Channel<Came>, soon: std.sync.Channel<Job>, later: std.sync.Channel<Job>, saves: std.sync.Channel<Job>, got: std.sync.Channel<Got>) needs { auto.stage.Card, ui.WindowHost, std.sys.Clock } {
-    if w.app.tool.on_set { w.app.tool.let_loose(mut w.app.look) }; w.app.tool.dirty = true; l.keep(mut w,saves); l.prints(mut w.app.tool,soon,saves); let until = std.perf.now_ns()+5000000000; let _ = later
+    w.app.tool.hands_over(mut w.app.look); w.app.tool.dirty = true; l.keep(mut w,saves); l.prints(mut w.app.tool,soon,saves); let until = std.perf.now_ns()+5000000000; let _ = later
     while std.perf.now_ns() < until {
         l.send(mut w,calls,long,soon,saves); l.prints(mut w.app.tool,soon,saves)
         while std.sync.Channel.try_recv(came) is .Ok(c) { l.hear(mut w,came,move c) }
         while std.sync.Channel.try_recv(got) is .Ok(g) { l.holds(mut w,move g) }
-        if w.app.tool.held.len() == 0 && w.app.tool.prints.len() == 0 && l.saves == 0 && w.app.tool.out.len() == 0 && !w.app.tool.waits_for_change() { return }
+        if l.saves == 0 && w.app.tool.all_there() { return }
         std.sys.Clock.sleep(std.time.millis(2))
     }
 }
@@ -562,5 +572,5 @@ fn save_picture(t: Auto) -> str needs { std.sys.Fs, std.sys.Env } {
     let (w,h,px) = t.stage.shown(); let v: Vec<u8> = []; for b in px { v.push(b) }
     let to = downloads(); let name = if t.on_set { t.world.name.clone() } else { "${t.now().name} v${t.ver+1}" }; for c in ["/","\\",":","*","?","\"","<",">","|"] { name = name.replace(c,"-") }
     let png = try { image.png_encode(image.Image { w: w.to_u32(), h: h.to_u32(), pixels: move v })? } catch { _ => return "This picture is too big to save." }
-    try { std.sys.Fs.write_atomic("$to/$name.png",png)?; "Picture saved to your downloads." } catch { _ => "The picture can’t be written to your downloads." }
+    try { std.sys.Fs.make_dir_all(to)?; std.sys.Fs.write_atomic("$to/$name.png",png)?; "Picture saved to your downloads." } catch { _ => "The picture can’t be written to your downloads." }
 }

@@ -2,12 +2,12 @@ namespace automodel
 
 fn scene_index(p: std.json.Value,input: std.json.Value) -> u64 fails { Problem } {
     let scenes = rows(p,"scenes")
-    let next="$COMMAND scene create ${quoted(string(input,"scene","Scene"))}"
-    if scenes.is_empty() { fail Problem { code:"not_found",message:"No scene in this pack",next } }
+    if scenes.is_empty() {
+        let make="$COMMAND scene create ${quoted(string(input,"scene","Scene"))}"
+        fail Problem { code:"not_found",message:"${string(p,"name")} has no scene",next:if has(input,"scene") { "Check that this is the pack you mean. To make the scene in it: $make" } else { make } }
+    }
     if !has(input,"scene") { return 0 }
-    try { resolve(scenes,string(input,"scene"),"scene",string(p,"name"))? }
-    catch { Problem { code:"not_found",message,details,.. } => fail Problem { code:"not_found",message,next,details }
-        _ => ? }
+    resolve(scenes,string(input,"scene"),"scene",string(p,"name"))?
 }
 
 fn scene_entry(s: std.json.Value) -> std.json.Value {

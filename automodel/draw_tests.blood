@@ -1,0 +1,27 @@
+namespace automodel
+
+fn framed(camera: str,input: str) -> std.json.Value fails { Problem } {
+    let c=parsed(camera)?
+    let data=ViewData { bounds:auto.stage.Bounds { lo:auto.stage.v3(-2.0,0.0,-1.0),hi:auto.stage.v3(2.0,3.0,1.0) } }
+    frame_camera(mut c,parsed(input)?,data,960,540)?
+    c
+}
+fn looks(c: std.json.Value) -> auto.stage.V3 { xyz(c,"position").minus(xyz(c,"target")) }
+
+test "framing keeps the way the camera looks, and a view chooses another side" {
+    let was=r#"{"position":[6,2,0],"target":[0,1,0],"projection":"perspective","fov":36}"#
+    let way=looks(parsed(was)?).unit()
+    let all=framed(was,r#"{"frame":"all"}"#)?
+    assert looks(all).unit().minus(way).len()<0.0001
+    assert xyz(all,"target").minus(auto.stage.v3(0.0,1.5,0.0)).len()<0.0001
+    assert !has(all,"viewHeight")
+    // a longer lens stands further back
+    let long=framed(was,r#"{"frame":"all","fov":18}"#)?
+    assert looks(long).len()>looks(all).len()*1.5
+    let front=framed(was,r#"{"frame":"all","view":"front"}"#)?
+    assert looks(front).unit().minus(auto.stage.v3(0.0,0.0,1.0)).len()<0.0001
+    assert has(front,"viewHeight")
+    let flat=framed(r#"{"position":[6,2,0],"target":[0,1,0],"projection":"orthographic","viewHeight":0.5}"#,r#"{"frame":"all"}"#)?
+    assert looks(flat).unit().minus(way).len()<0.0001
+    assert decimal(flat,"viewHeight")>3.0
+}

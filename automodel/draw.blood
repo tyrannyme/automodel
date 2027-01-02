@@ -84,14 +84,24 @@ fn place_objects(mut data: ViewData,folder: str,p: std.json.Value,s: std.json.Va
 fn frame_camera(mut camera: std.json.Value,input: std.json.Value,data: ViewData,w: u64,h: u64) fails { Problem } {
     if has(input,"position") && (has(input,"frame") || has(input,"view")) { fail bad("Choose a position or a frame") }
     if has(input,"frame") || has(input,"view") {
+        // the lens it will be seen through is as wide as the camera says, and the fit is for the one of the stage
+        let flat = has(input,"view") || string(input,"projection",string(camera,"projection"))=="orthographic"
+        let wide = if flat { 1.0f32 } else { std.f32.tan(auto.stage.FOV*std.f32.PI/360.0)/std.f32.tan(decimal(input,"fov",decimal(camera,"fov",36.0)).to_f32()*std.f32.PI/360.0) }
         let side: auto.stage.Side = match string(input,"view") {
             "front"=>.Front,"back"=>.Back,"top"=>.Top,"bottom"=>.Bottom,"left"=>.Left,"right"=>.Right,_=>.Corner
         }
         let b = data.bounds
-        let fit = auto.stage.fit([b.lo,b.hi,auto.stage.v3(b.lo.x,b.lo.y,b.hi.z),auto.stage.v3(b.lo.x,b.hi.y,b.lo.z),auto.stage.v3(b.hi.x,b.lo.y,b.lo.z),auto.stage.v3(b.hi.x,b.hi.y,b.lo.z),auto.stage.v3(b.hi.x,b.lo.y,b.hi.z),auto.stage.v3(b.lo.x,b.hi.y,b.hi.z)],b,side.dir(),w.to_f32(),h.to_f32(),auto.stage.Pads { top:0.0,bottom:0.0 })
+        let from = xyz(camera,"position").minus(xyz(camera,"target"))
+        let dir = (if has(input,"view") || from.len()<0.000001 { side.dir() } else { from }).unit()
+        let points: Vec<auto.stage.V3> = []
+        for x in [b.lo.x,b.hi.x] { for y in [b.lo.y,b.hi.y] { for z in [b.lo.z,b.hi.z] {
+            let q = auto.stage.v3(x,y,z).minus(b.middle()); let deep = dir.times(q.dot(dir))
+            points.push(b.middle().plus(deep).plus(q.minus(deep).times(wide)))
+        } } }
+        let fit = auto.stage.fit(points,b,dir,w.to_f32(),h.to_f32(),auto.stage.Pads { top:0.0,bottom:0.0 })
         put(mut camera,"position",coordinates(fit.eye))
         put(mut camera,"target",coordinates(fit.at))
-        if has(input,"view") {
+        if flat {
             put(mut camera,"projection",text("orthographic"))
             put(mut camera,"viewHeight",real(b.radius().to_f64()*2.2*std.num.max(1.0f64,h.to_f64()/w.to_f64())))
         }

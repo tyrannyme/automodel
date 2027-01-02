@@ -90,6 +90,9 @@ the Windows setup and what the updater reads. The kit's `docs/packaging.md` says
 another `id`, `name`, `command`, `alias`, `legacy` and `repository` as its last argument to try it without touching an
 installed one. A trial's `id` starts with `test.` and its `name` and `legacy` with `Trial`.
 
+The update window of the version before says what `notes/VERSION.txt` says: the first points of the notes, as plain text. It
+shows ten lines and cuts the rest, so look at it there once.
+
 Then try the package as an MCP client does, with real pipes: `python3 automodel/tests/package.py OUT/TrialKit-x86_64.AppImage`,
 and on Windows, after the setup, with the installed `trialmodel.exe` and `trialmodel.com`.
 

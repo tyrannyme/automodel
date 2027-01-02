@@ -73,6 +73,7 @@ enum Got {
     Dyes { all: Vec<(str,Dyes)> }
     Clips { all: Vec<(str,Vec<str>)> }
     Filmed
+    Written
     Broken { kind: Kind, key: str, why: str }
     Card { found: bool }                 // the graphics card is open, or there is none
 }
@@ -278,7 +279,7 @@ fn work(move j: Job) -> Option<Got> needs { std.sys.Fs, auto.look.TypeBytes } fa
         .Whole { key, path, w, h } => { let i = decoded(path)?; let full = (i.w.to_u64(),i.h.to_u64()); let (px,pw,ph) = lessened(move i.pixels,full.0,full.1,w,h); .Some(.Whole { key, w: pw, h: ph, pixels: move px, full }) }
         .Read { key, path } => { let l: Vec<str> = []; let v = automodel.read_json(path)?; let o = automodel.object(); automodel.put(mut o,"l",v); for p in automodel.rows(o,"l") { l.push(p.as_str() ?? "") }; .Some(.Leaves { key, all: leaves_in(l) }) }
         .Gone { path } => { try { std.sys.Fs.remove(path)? } catch { _ => () }; .None }
-        .Text { path, text } => { folder_of(path)?; try { std.sys.Fs.write_atomic(path,text)? } catch { _ => fail automodel.damaged(path) }; .None }
+        .Text { path, text } => { folder_of(path)?; try { std.sys.Fs.write_atomic(path,text)? } catch { _ => fail automodel.damaged(path) }; .Some(.Written) }
         _ => .None
     }
 }

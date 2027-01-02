@@ -34,7 +34,7 @@ fn empty_object(v: std.json.Value) -> bool { if v is .Object { keys, values: _ }
 fn Auto.not_sent(t: Auto) -> std.json.Value {
     let o = automodel.object(); let page = t.unkept(); if !empty_object(page) { automodel.put(mut o,"page",page) }
     if t.asking is .Some(a) { if !a.text.is_empty() {
-        let q = automodel.object(); if a.whole { automodel.put(mut q,"whole",.Bool(true)); let of = automodel.list(); for x in a.of { automodel.append(mut of,automodel.text(x.0)) }; automodel.put(mut q,"of",of) } else if a.scene != "" { automodel.put(mut q,"scene",automodel.text(a.scene)); automodel.put(mut q,"fov",automodel.real(a.fov.to_f64())); automodel.put(mut q,"tall",automodel.real(a.tall.to_f64())) } else { automodel.put(mut q,"model",automodel.text(t.model)); automodel.put(mut q,"version",automodel.text(a.version)) }; automodel.put(mut q,"text",automodel.text(a.text.text)); automodel.put(mut q,"eye",spot3(a.cam.eye)); automodel.put(mut q,"at",spot3(a.cam.at))
+        let q = automodel.object(); if a.whole { automodel.put(mut q,"whole",.Bool(true)); let of = automodel.list(); for x in a.of { automodel.append(mut of,automodel.text(x.0)) }; automodel.put(mut q,"of",of) } else if a.scene != "" { automodel.put(mut q,"scene",automodel.text(a.scene)); automodel.put(mut q,"fov",automodel.real(a.fov.to_f64())); automodel.put(mut q,"tall",automodel.real(a.tall.to_f64())) } else { automodel.put(mut q,"model",automodel.text(t.model)); automodel.put(mut q,"version",automodel.text(a.version)) }; automodel.put(mut q,"text",automodel.text(a.text.text)); if a.reply != "" { automodel.put(mut q,"reply",automodel.text(a.reply)) }; automodel.put(mut q,"eye",spot3(a.cam.eye)); automodel.put(mut q,"at",spot3(a.cam.at))
         let l = automodel.list()
         for m in a.marks {
             let x = automodel.object(); let p = automodel.list(); for (a,b) in m.points { automodel.append(mut p,automodel.real(a.to_f64())); automodel.append(mut p,automodel.real(b.to_f64())) }
@@ -71,6 +71,12 @@ fn marks_in(q: std.json.Value) -> Vec<auto.space.Mark> {
 }
 /// A pack has opened: words in it that weren't sent come back. When it's the one that was open last, so does the place.
 fn Auto.resume(mut t: Auto, mut k: auto.look.Look) {
+    t.resume_undo()
+    let to = automodel.string(automodel.field(t.unsent.get_cloned(t.pack.id) ?? .Null,"asking"),"reply"); t.resume_place(mut k)
+    if t.remark_of(to) is .Some(_) { if t.asking is .Some(a) { t.asking = .Some(Asking { reply: to.clone(), ..a.clone() }); t.open = to } }
+    if t.asking is .Some(_) { k.focus_on(words_id()) }      // whoever was writing goes on
+}
+fn Auto.resume_place(mut t: Auto, mut k: auto.look.Look) {
     let v = std.mem.replace(mut t.memory,.Null); if automodel.string(v,"pack") != t.pack.id || automodel.field(v,"place").as_u64() == .Some(PACKS.to_u64()) { v = automodel.field(t.stood,t.pack.id) }; let first = v.is_null(); t.page.palette = automodel.string(automodel.field(t.stood,t.pack.id),"palette"); let u = t.unsent.get_cloned(t.pack.id) ?? .Null; let _ = t.unsent.remove(t.pack.id); t.take_up(automodel.field(u,"page"))
     let q = automodel.field(u,"asking"); if automodel.yes(q,"whole") { t.to_page(mut k); let words = auto.look.Text.of(automodel.string(q,"text")); words.at = words.text.len(); words.other = words.at; let of: Vec<(str,str)> = []; for x in automodel.rows(q,"of") { if t.pack.model(x.as_str() ?? "") is .Some(i) { of.push((t.pack.models[i].id.clone(),t.pack.models[i].name.clone())) } }; t.asking = .Some(Asking { text: words, cam: t.stage.cam, whole: true, of, version: "" }); return }
     if automodel.field(v,"place").as_u64() == .Some(PAGE.to_u64()) && !automodel.has(q,"model") && !automodel.has(q,"scene") || first && q.is_null() && t.pack.models.len() == 0 && t.unguided() { t.to_page(mut k); return }

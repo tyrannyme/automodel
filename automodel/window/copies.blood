@@ -12,7 +12,7 @@ struct Spot { name: str, at: automodel.Matrix }
 /// Where the model in the hand has snapped to. `with` is its own spot that meets the other, or "" for its origin.
 struct Mount { id: str, to: str, spot: str, with: str }
 /// A colour someone is choosing. It goes into the pack once the hand lets go, or after a pause.
-struct Dye { n: u64, color: str, held: bool, until: u64 = 0 }
+struct Dye { n: u64, color: str, held: bool }
 /// An object, and what it would be drawn with.
 struct Trial { id: str, want: Wanted }
 const TRIAL: str = "|trial"
@@ -235,7 +235,7 @@ fn Auto.on_dye(mut t: Auto, mut k: auto.look.Look, d: auto.look.Do) -> bool {
     if t.copies.dye.clone() is .Some(x) { if x.n != n { t.keep_dye() } }
     match d {
         .Touch { id: _, touch } => if touch.hand is .Down { t.keep_dye(); t.copies.dye = .Some(Dye { n, color: t.slot_now(n), held: true }) } else if touch.hand is .Up { t.keep_dye() }
-        .Write { id: _, text } => { let held = false; if t.copies.dye is .Some(x) { held = x.held }; t.copies.dye = .Some(Dye { n, color: text.clone(), held, until: k.now+900000000 }); if !held { k.again(910) }; t.try_dye() }
+        .Write { id: _, text } => { let held = false; if t.copies.dye is .Some(x) { held = x.held }; t.copies.dye = .Some(Dye { n, color: text.clone(), held }); if held { t.try_dye() } else { t.keep_dye() } }
         .Enter { id: _ } => { t.keep_dye(); k.let_go() }
         _ => ()
     }

@@ -51,7 +51,12 @@ fn doctor(root: str,home: str) -> std.json.Value needs { Host } {
 }
 
 fn setup_client(args: Vec<str>) -> std.json.Value needs { Host } fails { Problem } {
-    if args.len()<2 { fail bad("Name an MCP client") }
+    if args.len()<2 || args[1].starts_with("--") {
+        let known = object()
+        put(mut known,"clients",parsed(r#"["claude","codex","cursor"]"#)?)
+        put(mut known,"next",text("$COMMAND setup claude shows what connects it. Another client's name, or other, gives the entry that any MCP client takes."))
+        return known
+    }
     for i in 2..args.len() {
         let arg=args[i]
         if arg!="--write" && arg!="--json" && arg!="--text" { fail bad("Unexpected argument $arg. Use --write to save the settings.") }
@@ -67,11 +72,12 @@ fn setup_client(args: Vec<str>) -> std.json.Value needs { Host } fails { Problem
         put(mut result,"add",text("[mcp_servers.$COMMAND]\ncommand = ${quoted(exe)}\nargs = [\"mcp\"]\n"))
         return result
     }
+    let known = client=="claude" || client=="cursor"
     let path = if client=="cursor" { ".cursor/mcp.json" } else { ".mcp.json" }
     let add = parsed(r#"{"args":["mcp"]}"#)?
     put(mut add,"command",text(exe))
     if args.contains("--write") {
-        if client!="cursor" && client!="claude" { fail bad("No settings path for $client") }
+        if !known { fail Problem { code:"bad_input",message:"$client has no file that Automodel knows",next:"Run $COMMAND setup $client, and paste the entry yourself." } }
         let file = absolute(path)
         let conflict = Problem { code:"conflict",message:"Check the JSON in $file" }
         let doc = if present(file)? { read_json(file) ?? fail conflict } else { object() }
@@ -85,7 +91,15 @@ fn setup_client(args: Vec<str>) -> std.json.Value needs { Host } fails { Problem
         put(mut result,"next",text("Restart the MCP client"))
     } else {
         if client=="claude" { put(mut result,"run",text("claude mcp add $COMMAND -- ${quoted(exe)} mcp")) }
-        put(mut result,"file",text(path))
+        if known { put(mut result,"file",text(path)) }
+        else {
+            let servers = object()
+            put(mut servers,COMMAND,add.clone())
+            let paste = object()
+            put(mut paste,"mcpServers",move servers)
+            put(mut result,"paste",move paste)
+            put(mut result,"next",text("Most clients take paste in their settings for MCP servers. One that asks for them singly takes the name $COMMAND, the command and the argument mcp. Restart the client then."))
+        }
         put(mut result,"add",move add)
     }
     result

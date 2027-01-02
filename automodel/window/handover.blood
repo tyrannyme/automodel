@@ -1,0 +1,64 @@
+// What someone has made is on the disk before the window goes: what is half done goes to the engine, and the undo steps
+// wait in a file for the next window when a newer Automodel takes this one's place.
+namespace automodel.window
+
+/// What was typed, turned or coloured a moment ago counts now. A remark, a note and a brief stay open: `not_sent` has their words.
+fn Auto.hands_over(mut t: Auto, mut k: auto.look.Look) {
+    if t.on_set { t.let_loose(mut k); t.keep_dye(); t.keep_knob() }
+    t.keep_detail(); t.keep_typed(); if t.ship.form is .Some(_) { t.keep_settings(mut k) }
+}
+/// Nothing is on its way any more: no change, no remark with its picture, no video.
+fn Auto.all_there(t: Auto) -> bool {
+    if t.held.len() > 0 || t.posted.len() > 0 || t.prints.len() > 0 || t.out.len() > 0 || t.jobs.len() > 0 || t.motion.film is .Some(_) || t.save || t.waits_for_change() || t.is_sorting() { return false }
+    for d in t.ship.doing { if d.chore != .Check { return false } }; true
+}
+
+fn put_call(mut o: std.json.Value, key: str, c: Option<(str,std.json.Value)>) { if c is .Some((name,input)) { let x = automodel.object(); automodel.put(mut x,"name",automodel.text(name)); automodel.put(mut x,"input",input.clone()); automodel.put(mut o,key,x) } }
+fn call_in(o: std.json.Value, key: str) -> Option<(str,std.json.Value)> { if !automodel.has(o,key) { return .None }; let x = automodel.field(o,key); .Some((automodel.string(x,"name"),automodel.field(x,"input").clone())) }
+fn texts_in(v: std.json.Value, key: str) -> Vec<str> { let l: Vec<str> = []; for s in automodel.rows(v,key) { l.push(s.as_str() ?? "") }; l }
+fn steps_out(l: Vec<Step>) -> std.json.Value {
+    let o = automodel.list()
+    for s in l {
+        let q = automodel.object(); automodel.put(mut q,"what",automodel.text(s.what)); automodel.put(mut q,"change",automodel.text(s.change)); let acts = automodel.list()
+        for a in s.acts { let x = automodel.object(); put_call(mut x,"did",.Some((a.name.clone(),a.input.clone()))); put_call(mut x,"back",a.back); put_call(mut x,"of",a.of); automodel.append(mut acts,x) }
+        automodel.put(mut q,"acts",acts); if s.locks is .Some((ids,on)) { automodel.put(mut q,"locks",texts(ids)); automodel.put(mut q,"on",.Bool(on)) }; automodel.append(mut o,q)
+    }
+    o
+}
+fn steps_in(v: std.json.Value, key: str) -> Vec<Step> {
+    let l: Vec<Step> = []
+    for q in automodel.rows(v,key) {
+        let acts: Vec<Act> = []; for x in automodel.rows(q,"acts") { if call_in(x,"did") is .Some((name,input)) { acts.push(Act { name, input, back: call_in(x,"back"), of: call_in(x,"of") }) } }
+        l.push(Step { what: automodel.string(q,"what"), acts, change: automodel.string(q,"change"), locks: if automodel.has(q,"locks") { .Some((texts_in(q,"locks"),automodel.yes(q,"on"))) } else { .None } })
+    }
+    l
+}
+fn sorts_out(l: Vec<Sorted>) -> std.json.Value {
+    let o = automodel.list()
+    for s in l {
+        let q = automodel.object(); automodel.put(mut q,"what",automodel.text(s.what)); automodel.put(mut q,"sorts",texts(s.sorts)); automodel.put(mut q,"made",texts(s.made)); let spots = automodel.list()
+        for w in s.spots { let x = automodel.object(); automodel.put(mut x,"no",automodel.num(w.no)); automodel.put(mut x,"project",automodel.text(w.project)); automodel.put(mut x,"front",automodel.num(w.front)); automodel.append(mut spots,x) }
+        automodel.put(mut q,"spots",spots); automodel.put(mut q,"at",automodel.text(match s.at { .All => "all", .Waits => "waits", .Approved => "approved", .Loose => "loose", .In { .. } => "in" })); if s.at is .In { n } { automodel.put(mut q,"in",automodel.num(n)) }
+        if s.renamed is .Some((id,was,now)) { automodel.put(mut q,"renamed",texts([id.clone(),was.clone(),now.clone()])) }; automodel.append(mut o,q)
+    }
+    o
+}
+fn sorts_in(v: std.json.Value, key: str) -> Vec<Sorted> {
+    let l: Vec<Sorted> = []
+    for q in automodel.rows(v,key) {
+        let spots: Vec<WasAt> = []; for x in automodel.rows(q,"spots") { spots.push(WasAt { no: automodel.field(x,"no").as_u64() ?? 0, project: automodel.string(x,"project"), front: automodel.field(x,"front").as_u64() ?? 0 }) }
+        let at: auto.wall.At = match automodel.string(q,"at") { "waits" => .Waits, "approved" => .Approved, "loose" => .Loose, "in" => .In { n: automodel.field(q,"in").as_u64() ?? 0 }, _ => .All }; let r = texts_in(q,"renamed")
+        l.push(Sorted { what: automodel.string(q,"what"), sorts: texts_in(q,"sorts"), made: texts_in(q,"made"), spots, at, renamed: if r.len() == 3 { .Some((r[0].clone(),r[1].clone(),r[2].clone())) } else { .None } })
+    }
+    l
+}
+/// The undo steps, for the window that comes after this one.
+fn Auto.undo_file(t: Auto) -> std.json.Value {
+    let o = automodel.object(); automodel.put(mut o,"pack",automodel.text(t.pack.id)); automodel.put(mut o,"back",steps_out(t.back)); automodel.put(mut o,"forth",steps_out(t.forth)); automodel.put(mut o,"sorted",sorts_out(t.rack.back)); automodel.put(mut o,"resorted",sorts_out(t.rack.forth)); o
+}
+/// What the window before this one left. Those of its pack wait until that opens.
+fn Auto.recall_undo(mut t: Auto, v: std.json.Value) { if v.is_null() { return }; t.rack.back = sorts_in(v,"sorted"); t.rack.forth = sorts_in(v,"resorted"); t.undo_left = v.clone() }
+fn Auto.resume_undo(mut t: Auto) {
+    if t.undo_left.is_null() || automodel.string(t.undo_left,"pack") != t.pack.id { return }
+    let v = std.mem.replace(mut t.undo_left,.Null); t.back = steps_in(v,"back"); t.forth = steps_in(v,"forth")
+}

@@ -328,7 +328,7 @@ fn told_change(record: std.json.Value,bytes: u64) -> std.json.Value {
             maybe(mut one,"name",text(string(item,"name",string(item,"title"))))
             if at[0]=="models" { maybe(mut one,"version",field(item,"current")) }
             total += 1
-        } else if at.len()>=4 && at[0]=="scenes" && at[2]!="look" {
+        } else if at.len()>=4 && at[0]=="scenes" && at[2]!="look" && at[2]!="camera" {
             if !seen.insert("${at[1]}/${at[3]}") { continue }
             total += 1
             let ids = if has(one,at[2]) { field(one,at[2]) } else { list() }

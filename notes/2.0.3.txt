@@ -1,0 +1,4 @@
+Reply: when your agent answers a remark with a question, you can answer it on the same remark.
+Connect an agent also has what any other MCP client needs, ready to paste.
+On the page with all packs, a pack shows its models as they are now.
+When your agent changes a scene's camera, the open window shows it. Framing a scene keeps the direction you look from.

@@ -139,7 +139,7 @@ fn export_file(home: str,folder: str,m: std.json.Value,input: std.json.Value,des
     let version = rows(m,"versions")[find_version(m,current)?]
     let stem = "$folder/models/${string(m,"id")}/$current"
     if ext=="vox" && !yes(version,"vox") { fail bad("This model has no voxels") }
-    if present(dest)? && !yes(input,"overwrite") { fail Problem { code:"conflict",message:"$dest already exists" } }
+    if present(dest)? && !yes(input,"overwrite") { fail in_the_way(dest) }
     let data = if ext=="fbx" {
         let job = object()
         put(mut job,"convert",text("toFbx"))

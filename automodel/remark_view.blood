@@ -100,7 +100,7 @@ fn remark_view(root: str,pack: str,p: std.json.Value,r: std.json.Value,input: st
     images(mut out,path)
     if has(input,"to") {
         let dest=output_file(input,"remark-$id","png")?
-        if present(dest)? { fail Problem { code:"conflict",message:"File already exists: $dest" } }
+        if present(dest)? { fail Problem { next:"Give another name in to.",..in_the_way(dest) } }
         save(dest,bytes)?
         put(mut out,"file",text(dest))
     }

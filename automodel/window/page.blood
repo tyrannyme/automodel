@@ -250,7 +250,7 @@ fn Auto.page_nth(mut t: Auto, mut k: auto.look.Look, id: u32, n: u64) -> bool {
     true
 }
 fn Auto.page_back(mut t: Auto, mut k: auto.look.Look) {
-    if t.asking is .Some(a) { if t.begun(a) && !a.warned { t.asking = .Some(Asking { warned: true, ..a.clone() }); k.tell("**Esc** again throws this remark away.","",0); return }; t.throw_ask(mut k); return }
+    if t.asking is .Some(a) { if t.begun(a) && !a.warned { let what = said_as(a); t.asking = .Some(Asking { warned: true, ..a.clone() }); k.tell("**Esc** again throws this $what away.","",0); return }; t.throw_ask(mut k); return }
     if t.page.tint is .Some(_) && t.album.open == "" && !t.page.refs { t.tint_cancel(mut k); return }
     if t.album.open != "" { t.lessen(mut k) } else if t.album.wall.chosen.len() > 0 { t.album.wall.choose_none() } else if t.open != "" { t.open = "" } else if t.page.part == .Past { t.turn_to_part(mut k,.Release,"") } else if t.page.part != .All { t.turn_to_part(mut k,.All,"") } else if t.album.find != "" { t.run(mut k,CLEAR) } else if t.page.refs { t.page.refs = false } else { t.run(mut k,PACKS) }
 }

@@ -66,7 +66,7 @@ fn Auto.knob_now(t: Auto, q: Knob) -> f64 {
 }
 fn Knob.tidy(q: Knob, v: f64) -> f64 { let n = std.f64.round(std.f64.round(v/q.by)*q.by*10000.0)/10000.0; std.num.max<f64>(q.least,std.num.min<f64>(q.most,n)) }
 fn Auto.turn_to(mut t: Auto, q: Knob, v: f64) {
-    let at = t.path(q); let v = std.num.max<f64>(q.least,std.num.min<f64>(q.most,v))
+    let at = t.path(q)
     if q.axis == ALONE { t.try_value(at,if q.by >= 1.0 && v >= 0.0 && v == std.f64.round(v) { automodel.num(v.to_u64()) } else { automodel.real(v) }); if q.key == "photo turn" || q.key == "photo power" { t.sun_along() }; return }
     let l = listed(t.value_at(at)); let o: Vec<f64> = []; for x in l { o.push(x.as_f64() ?? 0.0) }; if q.axis < o.len() { o[q.axis] = v }; t.try_value(at,numbers_of(o_values(o)))
 }
@@ -97,9 +97,9 @@ fn Auto.on_knob(mut t: Auto, mut k: auto.look.Look, d: auto.look.Do) {
         }
         .Write { id: _, text } => {
             if q.tint != "" {
-                // the first half of a typed colour is a colour too, so it is kept after a pause
-                let held = false; if t.turning is .Some(s) { held = s.held }; if !held { t.world.lit = true; t.turning = .Some(Turning { id, held: false, typed: .Some(text.clone()), until: k.now+900000000 }); k.again(910) }
-                t.try_value(t.path(q),automodel.text(text)); return
+                // a typed colour comes once, when it is whole
+                let held = false; if t.turning is .Some(s) { held = s.held }; if !held { t.turning = .Some(Turning { id, held: false }) }
+                t.try_value(t.path(q),automodel.text(text)); if !held { t.keep_knob() }; return
             }
             t.world.lit = true; t.turning = .Some(Turning { id, held: false, typed: .Some(text.clone()), until: k.now+900000000 }); k.again(910)
             let v = try { std.num.parse_f64(text.trim())? } catch { _ => return }; t.turn_to(q,v)
@@ -241,18 +241,18 @@ fn Auto.shown_knob(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, key
     if q.tint != "" { auto.look.color(mut v,k,key,id,q.name,auto.look.rgb(t.value_at(t.path(q)).as_str() ?? q.tint) ?? 0xffffff,w); return }
     let n = t.knob_now(q); let text = auto.space.written(n.to_f32())
     if q.slides() { auto.look.slider(mut v,k,key,id,q.name,((n-q.least)/(q.most-q.least)).to_f32(),if q.by >= 1.0 { "${std.f64.round(n).to_i64()}" } else { text },w,60.0); return }
-    auto.look.fact(mut v,key,q.name) { mut v => t.number_of(k,mut v,id,text,"",w-102.0) }
+    auto.look.fact(mut v,key,q.name) { mut v => t.number_of(k,mut v,id,q,text,"",w-102.0) }
 }
-fn Auto.number_of(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, id: u32, now: str, letter: str, w: f32) {
+fn Auto.number_of(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, id: u32, q: Knob, now: str, letter: str, w: f32) {
     let ink = match letter { "X" | "W" => auto.look.color.axis(0), "Y" | "H" => auto.look.color.axis(1), "Z" | "D" => auto.look.color.axis(2), _ => auto.look.color.soft() }
-    auto.look.value(mut v,k,"n$id",id,letter,ink,now,w)
+    auto.look.value(mut v,k,"n$id",id,letter,ink,now,w,q.least,q.most)
 }
 /// Two or three numbers that belong together, like a place.
 fn Auto.shown_axes(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>, key: str, letters: Vec<str>, w: f32) {
     let (first,q) = t.knob("${key}0"); if first == 0 { return }; let n = letters.len()
     v.row(key,ui.Box { h: .Fixed(26.0), align: .Center, gap: 4.0, pad: ui.Insets.xy(10.0,2.0) }) { mut v =>
         v.row("t",ui.Box { w: .Fixed(38.0), h: .Fixed(16.0) }) { mut v => auto.look.words(mut v,"t",q.name,auto.look.type.BODY,auto.look.color.soft()) }
-        for i in 0..n { let one = t.knobs[(first-KNOBS).to_u64()+i].clone(); t.number_of(k,mut v,first+i.to_u32(),auto.space.written(t.knob_now(one).to_f32()),letters[i],(w-20.0-38.0-12.0)/3.0) }
+        for i in 0..n { let one = t.knobs[(first-KNOBS).to_u64()+i].clone(); t.number_of(k,mut v,first+i.to_u32(),one,auto.space.written(t.knob_now(one).to_f32()),letters[i],(w-20.0-38.0-12.0)/3.0) }
     }
 }
 fn thrown(n: u32) -> auto.look.Does { auto.look.Does { what: .Nth { id: SWITCH, n: n.to_u64() } } }

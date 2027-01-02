@@ -78,3 +78,37 @@ test "a piece is what belongs together inside its own part" {
     assert triangles_of(m,parts,pieces,Bit { part: 1, piece: 3 }) == [3u32,4]; assert triangles_of(m,parts,pieces,Bit { part: 1, piece: 2 }) == [2u32]
     assert triangles_of(m,parts,pieces,Bit { part: 0, piece: 1 }) == [0u32,1]; assert triangles_of(m,parts,pieces,Bit { part: 1, piece: 0 }) == [2u32,3,4]
 }
+
+/// Waits for an answer to what the agent asked in the first remark, and writes one.
+fn Yard.replies(mut y: Yard, words: str) { y.t.nth(mut y.k,REPLY,1); if y.t.asking is .Some(a) { y.t.asking = .Some(Asking { text: auto.look.Text.of(words), ..a.clone() }) } }
+test "an answer is answered on the same remark, which waits again and counts for the version of that day" {
+    let y = yard()?; y.judges(1,false)?; y.hears(1,0)?; y.hears(2,1)?; y.runs(NEWS); assert y.t.open == id_of(80) && y.t.ver == 1
+    y.replies("Yes, both"); let a = y.t.asking.clone() ?? return; assert a.reply == id_of(80) && !a.whole && a.marks.is_empty()
+    y.clicks(0.1); y.runs(AS_RING); if y.t.asking is .Some(b) { assert b.marks.is_empty() && b.text.text == "Yes, both" } else { assert false }; assert y.t.stage.hold is .None
+    y.runs(SEND); assert y.t.asking is .None && y.t.open == ""; assert y.asked("window_remark") == 1
+    for c in y.t.out { if c.name == "window_remark" { assert automodel.string(c.input,"act") == "write back" && automodel.string(c.input,"remark") == id_of(80) && automodel.string(c.input,"text") == "Yes, both" } }
+    let r = y.t.remark(1) ?? return; assert r.state == .Waiting && r.answers == ["You: Yes, both"]; assert r.stands_on(y.t.now()) == id_of(3); assert y.t.pack.remarks.len() == 3
+    assert y.t.on_stage().any({ x => x.id == r.id }); y.t.open_remark(mut y.k,1,false); assert y.t.ver == 1 && y.t.open == r.id
+    // only what was answered can be answered
+    y.t.nth(mut y.k,REPLY,2); assert y.t.asking is .None
+}
+test "a reply that is thrown away, refused or not sent yet comes back on its remark" {
+    let y = yard()?; y.judges(1,false)?; y.hears(1,0)?; y.hears(2,1)?; y.replies("Both"); y.runs(CANCEL); assert y.t.asking is .None && y.t.open == id_of(80); y.runs(UNTHROW); let a = y.t.asking.clone() ?? return; assert a.reply == id_of(80) && a.text.text == "Both"
+    let left = y.t.not_sent(); assert automodel.string(automodel.field(left,"asking"),"reply") == id_of(80)
+    y.runs(SEND); let tag = y.t.posted[0].tag; y.t.answered(mut y.k,tag,"window_remark",automodel.parsed(r#"{"error":{"code":"full","message":"The disk is full"}}"#)?); assert y.t.trouble.starts_with("Your reply wasn’t sent"); y.hears(2,1)?; y.t.bring_back(mut y.k)
+    let b = y.t.asking.clone() ?? return; assert b.reply == id_of(80) && b.text.text == "Both" && y.t.open == id_of(80)
+    y.t.asking = .None; y.t.open = ""; y.t.unsent.insert(y.t.pack.id.clone(),left); y.t.resume(mut y.k); let c = y.t.asking.clone() ?? return; assert c.reply == id_of(80) && c.text.text == "Both" && y.t.open == id_of(80)
+}
+/// A new window where this one was: it reads what this one wrote, and opens the same pack.
+fn Yard.starts_again(y: Yard) -> Yard fails { automodel.Problem } {
+    let left = automodel.parsed("${y.t.remembers(300.0)}")?; let undo = automodel.parsed("${y.t.undo_file()}")?; let z = yard()?; let p = y.t.pack.clone()
+    z.t.pack = Pack {}; z.t.place = PACKS; z.t.recall(left); z.t.recall_undo(undo); assert z.t.back.len() == 0; z.t.opening = p.id.clone(); z.t.take_pack(mut z.k,move p); z.t.resume(mut z.k); z
+}
+test "a newer Automodel comes back in the middle of a note, with every undo step and what was typed last" {
+    let y = yard()?; y.judges(1,false)?; y.t.detail.typed = .Some(Typed { id: F_AUTHOR, text: "Someone", at: [id_of(1)] }); y.t.hands_over(mut y.k); assert y.t.out.len() == 1 && y.t.back.len() == 1 && !y.t.all_there()
+    for c in y.t.out.clone() { let v = automodel.object(); automodel.put(mut v,"undo",automodel.list()); y.t.answered(mut y.k,c.tag,c.name,v) }; y.t.out.clear(); assert y.t.all_there()
+    y.t.back[0].locks = .Some((["a","b"],true)); y.t.rack.back.push(Sorted { what: "sorting", sorts: ["one"], spots: [WasAt { no: 7, project: "p", front: 7 }], at: .In { n: 5 }, renamed: .Some(("p","Old","New")) })
+    y.t.asking = .Some(Asking { cam: y.t.stage.cam, tall: y.t.stage.tall, version: y.t.version_id(), text: auto.look.Text.of("The lid is too") }); y.t.hands_over(mut y.k); assert y.t.all_there()
+    let z = y.starts_again()?; let a = z.t.asking.clone() ?? return; assert a.text.text == "The lid is too" && a.version == y.t.version_id()
+    assert "${z.t.undo_file()}" == "${y.t.undo_file()}" && z.t.rack.back[0].at == .In { n: 5 }; assert z.t.back.len() == 1; z.t.asking = .None; z.runs(UNDO); assert z.t.forth.len() == 1 && z.t.back.len() == 0
+}

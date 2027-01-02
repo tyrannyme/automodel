@@ -3,10 +3,20 @@ namespace automodel.window
 
 const RENEWAL: u32 = 587      // and the three after it
 
-/// True when the person wants the new one and nothing is in the way: then the window closes, to come back as it.
-fn Live.renews(l: Live, mut w: auto.look.Opened<Auto>) -> bool needs { auto.update.Transfer } {
+/// True when the person wants the new one and all they made is on the disk: then the window closes, to come back as it. Nothing
+/// that is left for the closing itself may matter, as the new one can take this one's place at once.
+fn Live.renews(mut l: Live, mut w: auto.look.Opened<Auto>, saves: std.sync.Channel<Job>) -> bool needs { auto.update.Transfer } {
     if w.app.tool.renewal.updates.installed == "" { return false }
-    if w.app.tool.renewal.updates.waiting { if !w.app.tool.is_working() && l.saves == 0 { return true }; w.app.look.again(200) }
+    if !w.app.tool.renewal.updates.waiting { l.refused = false }
+    else if l.refused { l.refused = false; l.undo = ""; w.app.tool.renewal.updates.cancel_restart(); w.changed() }
+    else if w.app.tool.is_working() { w.app.look.again(200) }
+    else {
+        w.app.tool.hands_over(mut w.app.look); w.app.look.again(40)
+        if w.app.tool.all_there() {
+            l.keep(mut w,saves); let undo = "${w.app.tool.undo_file()}"; if undo != l.undo { l.undo = undo.clone(); l.saves += 1; let _ = saves.send(.Text { path: "${w.app.tool.home}/undo.json", text: undo }) }
+            if l.saves == 0 { return true }
+        }
+    }
     if w.app.tool.renewal.tick(mut w.app.look,false,"") is .Draw { w.changed() }
     false
 }

@@ -14,7 +14,7 @@ fn panel(mut s: Sheet,px: [u8],w: u64,h: u64,col: u64,row: u64) {
 fn save_sheet(move s: Sheet,root: str,input: std.json.Value,mut out: std.json.Value) needs { Host } fails { Problem } {
     let dir="$root/cache/pictures"
     let path=if has(input,"to") { output_file(input,if has(out,"name") { "${string(out,"name")}-clips" } else { "${string(rows(out,"items")[0],"name")}-game-camera" },"png")? } else { "$dir/${new_id()?}.png" }
-    if present(path)? && !yes(input,"overwrite") { fail Problem { code:"conflict",message:"File already exists" } }
+    if present(path)? && !yes(input,"overwrite") { fail in_the_way(path) }
     let img=image.Image { w:s.width.to_u32(),h:s.height.to_u32(),pixels:s.pixels.into_vec() }
     let bytes=image.png_encode(img) ?? fail no_renderer()
     directory(std.path.parent_in(std.path.host_flavor(),path) ?? ".")?

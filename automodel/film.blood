@@ -78,7 +78,7 @@ fn record_movie(root: str,folder: str,mut p: std.json.Value,s: std.json.Value,sh
     let film=field(shot,"film")
     let fps=index_of(film,"fps")
     let dest=output_file(input,string(shot,"name","film"),ext)?
-    if has(input,"to") && present(dest)? && !yes(input,"overwrite") { fail Problem { code:"conflict",message:"File already exists" } }
+    if has(input,"to") && present(dest)? && !yes(input,"overwrite") { fail in_the_way(dest) }
     directory("$root/cache/pictures")?
     let poster="$root/cache/pictures/$id.png"
     let child=encoder(temp,w,h,fps)?

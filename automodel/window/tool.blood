@@ -9,7 +9,7 @@ const NEWER: u32 = 40; const OLDER: u32 = 41; const COMPARE: u32 = 42; const FLI
 const CORNER: u32 = 50; const FRONT: u32 = 51; const SIDE: u32 = 52; const TOP: u32 = 53; const FIT: u32 = 54; const WIRE: u32 = 55; const GRID: u32 = 56
 const TOOLS: u32 = 57; const PANEL: u32 = 58; const VERSIONS: u32 = 59; const REMARKS: u32 = 60; const FACTS: u32 = 61; const VIEW: u32 = 62; const FOLDERS: u32 = 63
 const UNDO: u32 = 70; const REDO: u32 = 71; const SAVE: u32 = 72; const NEWS: u32 = 73; const UNTHROW: u32 = 75; const DISMISS: u32 = 74
-const CONNECT: u32 = 281; const CONNECT_TO: u32 = 282; const CONNECT_TO_1: u32 = 283; const CONNECT_TO_2: u32 = 284; const CONNECT_STOP: u32 = 285; const IMPORT: u32 = 286; const BRING: u32 = 287; const BRING_OTHER: u32 = 288; const BRING_LOOK: u32 = 289; const BRING_NOT: u32 = 290; const LEFT_OK: u32 = 291; const LEFT_SHOW: u32 = 329; const NEW_PACK: u32 = 292
+const CONNECT: u32 = 281; const CONNECT_TO: u32 = 282; const CONNECT_TO_1: u32 = 283; const CONNECT_TO_2: u32 = 284; const CONNECT_STOP: u32 = 285; const CONNECT_OTHER: u32 = 592; const IMPORT: u32 = 286; const BRING: u32 = 287; const BRING_OTHER: u32 = 288; const BRING_LOOK: u32 = 289; const BRING_NOT: u32 = 290; const LEFT_OK: u32 = 291; const LEFT_SHOW: u32 = 329; const NEW_PACK: u32 = 292
 const ANIMATION: u32 = 293; const PLAY: u32 = 294; const FRAME_ON: u32 = 295; const FRAME_BACK: u32 = 296; const TO_START: u32 = 297; const TO_END: u32 = 298; const LOOPS: u32 = 299; const BONES: u32 = 300; const GHOSTS: u32 = 301; const SAVE_VIDEO: u32 = 302
 const MOTION_AT: u32 = 303; const CLIP: u32 = 304; const SHAPE: u32 = 305; const SPEED: u32 = 306; const INTO: u32 = 307; const FADE: u32 = 308; const FADE_FROM: u32 = 309
 const PICTURES: u32 = 310; const TAKE: u32 = 311; const TAKE_AS: u32 = 312; const SMALLER: u32 = 313; const STILL_BEFORE: u32 = 314; const STILL_AFTER: u32 = 315; const THROW: u32 = 316; const COVER: u32 = 317; const AS_REFERENCE: u32 = 318; const RENAME: u32 = 319
@@ -19,7 +19,7 @@ const STAGE: u32 = 100; const OTHER: u32 = 101; const CUBE: u32 = 102; const WOR
 const AS_SPOT: u32 = 106; const AS_RING: u32 = 107; const AS_ARROW: u32 = 108; const SHOW: u32 = 109; const DONE: u32 = 110; const REMOVE: u32 = 111; const LEAVE: u32 = 112
 const BUDGET: u32 = 113; const BRIEF: u32 = 114; const MOVE_TO: u32 = 115; const GO: u32 = 116; const OPEN_REMARK: u32 = 117; const SET: u32 = 118
 const OLD_A: u32 = 119; const NEW_A: u32 = 120; const OLD_B: u32 = 121; const NEW_B: u32 = 122; const USE: u32 = 123; const STOP: u32 = 124; const WITH: u32 = 125
-const BOTH: u32 = 134; const ANSWERED: u32 = 573; const THEN: u32 = 574; const ANSWER_BEFORE: u32 = 575; const ANSWER_AFTER: u32 = 576; const GO_ON: u32 = 135; const HUNG: u32 = 126; const FIND_WORDS: u32 = 127; const BIG: u32 = 128; const FOLDER: u32 = 129; const STATUS: u32 = 130; const SHELF: u32 = 131; const PACK_WORDS: u32 = 132; const OPEN_PACK: u32 = 133
+const BOTH: u32 = 134; const ANSWERED: u32 = 573; const THEN: u32 = 574; const ANSWER_BEFORE: u32 = 575; const ANSWER_AFTER: u32 = 576; const REPLY: u32 = 591; const GO_ON: u32 = 135; const HUNG: u32 = 126; const FIND_WORDS: u32 = 127; const BIG: u32 = 128; const FOLDER: u32 = 129; const STATUS: u32 = 130; const SHELF: u32 = 131; const PACK_WORDS: u32 = 132; const OPEN_PACK: u32 = 133
 // Scene.
 const PICK: u32 = 140; const MOVE: u32 = 141; const SPIN: u32 = 142; const SCALE: u32 = 143; const SNAP: u32 = 144; const AXES: u32 = 145; const DUPLICATE: u32 = 146; const HIDE: u32 = 147; const SHOW_ALL: u32 = 148; const LOCK: u32 = 149
 const PICK_GROUP: u32 = 150; const DELETE: u32 = 151; const START: u32 = 152; const OBJECTS: u32 = 153; const ADD: u32 = 154; const LIGHT: u32 = 155; const PREV_SCENE: u32 = 156; const NEXT_SCENE: u32 = 157; const LINE_UP: u32 = 158; const MARK: u32 = 159
@@ -54,10 +54,10 @@ struct Print { key: str, path: str, version: str, lens: auto.stage.Lens, marks: 
 struct Held { key: str, call: Call }
 /// A model on the card. Its mesh is in `stage.meshes`.
 struct Loaded { key: str, mesh: u32, bounds: auto.stage.Bounds, textures: Vec<u32>, facts: Facts, used: u64 = 0 }
-struct Asking { text: auto.look.Text = auto.look.Text {}, marks: Vec<auto.space.Mark> = [], cam: auto.stage.Camera, fov: f32 = auto.stage.FOV, tall: f32 = 0.0, scene: str = "", whole: bool = false, of: Vec<(str,str)> = [], warned: bool = false, version: str, arrived: u64 = 0 }
+struct Asking { text: auto.look.Text = auto.look.Text {}, marks: Vec<auto.space.Mark> = [], cam: auto.stage.Camera, fov: f32 = auto.stage.FOV, tall: f32 = 0.0, scene: str = "", whole: bool = false, of: Vec<(str,str)> = [], warned: bool = false, version: str, arrived: u64 = 0, reply: str = "" }       // `reply`: the remark whose answer is answered
 /// A model that is being pulled into the scene.
 struct Pulled { key: str, over: bool, at: auto.stage.V3, shown: bool = false }
-struct News { text: str, model: str, version: str = "", change: str = "", answers: Vec<str> = [] }       // `answers` are remarks
+struct News { text: str, model: str, version: str = "", change: str = "", answers: Vec<str> = [], until: u64 = 0 }       // `answers` are remarks. `until`: it goes by itself then
 
 struct Auto {
     place: u32 = PACKS
@@ -200,6 +200,7 @@ struct Auto {
     whole: Map<str,std.json.Value> = Map.new<str,std.json.Value>()      // remarks as the engine last said them
     back: Vec<Step> = []
     forth: Vec<Step> = []
+    undo_left: std.json.Value = .Null    // the steps that the window before this one left, until their pack opens
     news: Option<News> = .None
     lit: Option<Lit> = .None             // what an agent changed just now
     relight: str = ""                    // the change to light up once the pack is read again
@@ -483,7 +484,7 @@ fn Auto.take_pack(mut t: Auto, mut k: auto.look.Look, move p: Pack) {
             if with is .Some(o) { with = if o < old.len() { l.find_index { v => v.id == old[o].id } } else { .None } }
             if with is .None && t.with is .Some(_) { t.compare(.None) } else { t.with = with }
         } }
-        t.reread_world(); t.agents_did(mut k,was.changes)
+        t.reread_world(); t.follow_cameras(k,was); t.agents_did(mut k,was.changes)
     }
     if t.wanted_scene != "" { let id = std.mem.replace(mut t.wanted_scene,""); for s in t.pack.scenes.clone() { if s.id == id {
         let there = t.open_scene(mut k,id); if t.fresh_scene && there { t.set_mood(moods()[0].clone()); t.back = drop_step(t.back,t.back.len()-1) }      // part of making it, so not a step of its own
@@ -652,11 +653,11 @@ fn Auto.back_out(mut t: Auto, mut k: auto.look.Look) {
         PICTURES => if t.album.open != "" { t.lessen(mut k) } else if t.album.wall.chosen.len() > 0 { t.album.wall.choose_none() } else if t.album.find != "" { t.run(mut k,CLEAR) } else { t.run(mut k,MODELS) }
         MODELS => if t.wall.chosen.len() > 0 { t.wall.choose_none() } else if t.find != "" || t.folder != "" || !(t.only is .None) || t.only_new || t.only_moving || t.only_support { t.run(mut k,CLEAR) } else { t.run(mut k,PACKS) }
         _ => {
-            if t.asking is .Some(a) { if t.begun(a) && !a.warned { t.asking = .Some(Asking { warned: true, ..a.clone() }); k.tell("**Esc** again throws this remark away.","",0); return }; t.throw_ask(mut k) }
+            if t.asking is .Some(a) { if t.begun(a) && !a.warned { let what = said_as(a); t.asking = .Some(Asking { warned: true, ..a.clone() }); k.tell("**Esc** again throws this $what away.","",0); return }; t.throw_ask(mut k) }
             else if t.stage.hold is .Some(_) { t.stage.hold = .None }
             else if t.open != "" { t.open = "" }
             else if t.place == SCENE && t.on_show() { t.end_show() }
-            else if t.place == SCENE { if t.pulled is .Some(_) { t.unpull(); t.pulled = .None; t.let_fall = true; let _ = k.drop(); t.stage.changed() } else if t.stage.grip.held { t.put_down(); k.hush() } else if t.world.picked.len() > 0 || t.world.lamp != "" { t.pick([]) } else { t.run(mut k,MODELS) } }
+            else if t.place == SCENE { if t.pulled is .Some(_) { t.unpull(); t.pulled = .None; t.let_fall = true; let _ = k.drop(); t.stage.changed() } else if t.stage.grip.held { t.put_down(); k.hush() } else if t.world.picked.len() > 0 || t.world.lamp != "" { t.pick([]) } else if t.tools { t.run(mut k,TOOLS) } else if t.side != 0 { t.run(mut k,PANEL) } else { t.run(mut k,MODELS) } }
             else if t.with is .Some(_) { t.compare(.None) }
             else if t.moving() is .Some(_) { t.run(mut k,ANIMATION) }
             else { t.run(mut k,MODELS) }
@@ -682,6 +683,7 @@ fn Auto.nth(mut t: Auto, mut k: auto.look.Look, id: u32, n: u64) {
         THEN => t.open_remark(mut k,n,false)
         ANSWERED => t.other_side(k,n)
         REMOVE => t.remove_remark(mut k,n)
+        REPLY => t.start_reply(mut k,n)
         MOVE_TO => { let f = if n < t.pack.folders.len() { t.pack.folders[n].clone() } else { "" }; if t.place == MODELS { let l = t.wall.all_chosen(); t.move_to(mut k,l,f) } else if t.at() is .Some(i) { t.move_to(mut k,[i],f) } }
         FOLDER => { let f = t.shown_folders()[n].clone(); t.folder = if t.folder == f { "" } else { f }; t.hang() }
         STATUS => t.show_only(mut k,n)
@@ -779,8 +781,8 @@ fn Auto.not_sent_after_all(mut t: Auto, key: str, why: str) {
     for p in t.posted { if p.key == key { mine.push(p.tag) } }; let steps: Vec<Step> = []; for s in t.back { let q = s.clone(); q.acts.retain { a => !mine.contains(a.tag) }; if q.acts.len() > 0 || s.acts.len() == 0 { steps.push(move q) } }; t.back = move steps
     t.pending.retain { r => r.id != key }; t.pack.remarks.retain { r => r.id != key }; let _ = t.hung.remove(key); t.pack.settle(); t.hang()
     let .Some(i) = t.posted.find_index { p => p.key == key } else { return }; let a = t.posted[i].ask.clone(); t.posted.retain { p => p.key != key }
-    let busy = t.asking is .Some(_); t.thrown = .Some(a); t.returned = true; t.ask_pack(t.pack.id.clone()) // the verdict is what it was
-    t.trouble = "Your remark wasn’t sent: $why. ${if busy { "“Bring it back” in the search opens it again." } else { "It’s open again, with everything you wrote." }}"
+    let busy = t.asking is .Some(_); let what = said_as(a); t.thrown = .Some(a); t.returned = true; t.ask_pack(t.pack.id.clone()) // the verdict is what it was
+    t.trouble = "Your $what wasn’t sent: $why. ${if busy { "“Bring it back” in the search opens it again." } else { "It’s open again, with everything you wrote." }}"
 }
 /// What a remark was about is gone: its words open where the person is now.
 fn Auto.only_words(mut t: Auto, mut k: auto.look.Look, move text: auto.look.Text, what: str) {
@@ -789,6 +791,7 @@ fn Auto.only_words(mut t: Auto, mut k: auto.look.Look, move text: auto.look.Text
 }
 fn Auto.bring_back(mut t: Auto, mut k: auto.look.Look) {
     let .Some(a) = std.mem.replace(mut t.thrown,.None) else { return }
+    if a.reply != "" { let .Some(r) = t.remark_of(a.reply) else { t.only_words(mut k,a.text,"remark"); return }; t.open_remark(mut k,r.no,false); if t.open != r.id { t.open_remark(mut k,r.no,false) }; t.start_reply(mut k,r.no); if t.asking is .Some(b) { t.asking = .Some(Asking { text: a.text, ..b.clone() }) }; t.dirty = true; return }
     if a.whole { if !t.on_page() { t.to_page(mut k) } }
     else if a.scene != "" { if !t.on_set || t.world.id != a.scene { if !t.open_scene(mut k,a.scene) { t.only_words(mut k,a.text,"scene"); return } } }
     else if a.version != t.version_id() || t.place != REVIEW {

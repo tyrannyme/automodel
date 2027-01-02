@@ -233,7 +233,7 @@ flags.
 | `guide [TOPIC] [FILE]` | [The topic's text](README.md#the-guide). With `--json` it is `{"topic","text"}` |
 | `doctor` | `{"ok","checks":[{"name","ok","detail","next"?}]}` for Automodel, Library, Settings, Engine, Renderer and Godot. Ends with 5 when it isn't ok. [Godot isn't required](operations.md#commands-that-arent-operations) |
 | `open [PACK]`      | `{"opened"}`: the pack's name, or `Automodel` without one. Starts the installed app or brings it up. `missing` if there is none                |
-| `setup CLIENT`     | The entry for an MCP client, below                                                                |
+| `setup [CLIENT]`   | The entry for an MCP client, below                                                                |
 | `mcp`              | Serves [MCP](mcp.md) on stdin and stdout until stdin ends                                         |
 | `status` | The library, the engine that runs for it, its callers and its [latest jobs](operations.md#commands-that-arent-operations) |
 | `engine` | Runs the engine here until it is stopped |
@@ -243,6 +243,7 @@ flags.
 
 `setup claude` answers `{"run","file","add","note"?}`: the client's own command, the file, and the
 entry to put in it. `setup codex` has `file` and `add`, which is TOML, and refuses `--write`. `setup
-cursor` and other names have `add`, and `file` where it is known. `--write` adds the entry to the
+cursor` has `file` and `add`. Any other name has `add`, `paste` with the entry as most clients' settings
+hold it, and `next`. `setup` alone answers `{"clients","next"}`. `--write` adds the entry to the
 file in the current folder, keeps what else is in it, and answers `{"wrote","next","note"?}`. A file
 that isn't valid JSON is left alone: `conflict`.

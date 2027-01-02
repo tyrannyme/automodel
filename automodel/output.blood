@@ -1,5 +1,10 @@
 namespace automodel
 
+/// A file of that name is there, and nobody said to replace it.
+fn in_the_way(path: str) -> Problem {
+    Problem { code:"conflict",message:"$path already exists",next:"Give another name in to, or replace the file with --overwrite, over MCP overwrite: true." }
+}
+
 fn output_file(input: std.json.Value,stem: str,ext: str,multiple: bool=false) -> str needs { Host } fails { Problem } {
     let target=string(input,"to",".")
     let path=absolute(target)

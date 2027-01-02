@@ -52,8 +52,8 @@ the view, and the models they picked.
   they stood, also in the moment of an animation they stopped at, and with `close: true` only the marked
   part. Look before your change and after it: the two pictures can be laid side by side.
 - Do what it asks, then `remark_answer` in a sentence or two: what you changed, or what you need to know.
-  The person sees your answer beside their marks, and can write back. `done: true` settles what needs no
-  look from them.
+  The person sees your answer beside their marks, and can reply. Then the remark waits for you again, with
+  their words last in `answers`. `done: true` settles what needs no look from them.
 - When you have shown something and wait for their opinion, call `remark_wait` instead of ending
   your turn. It comes back within 45 seconds: call it again while it is empty and you still want to wait.
   In a shell, `automodel remark wait` waits until there is one.

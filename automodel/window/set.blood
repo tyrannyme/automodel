@@ -189,7 +189,7 @@ fn Auto.run_scene(mut t: Auto, mut k: auto.look.Look, id: u32) -> bool {
         TO_MODEL => if l.len() > 0 { let q = t.row_of(l[0].model); t.open_model(mut k,l[0].model.clone(),q) }
         TOOLS => { t.tools = !t.tools; t.dirty = true }
         WIRE => { t.stage.look.lines = !t.stage.look.lines; t.stage.changed() }
-        DRAW | ARROW | AS_RING | AS_ARROW => { t.stage.let_go(); t.open = ""; t.stage.hold = .Some(if id == DRAW || id == AS_RING { auto.space.Shape.Line } else { auto.space.Shape.Arrow }); if t.asking is .Some(_) { k.focus_on(words_id()) } }
+        DRAW | ARROW | AS_RING | AS_ARROW => { if t.replies(mut k) { return true }; t.stage.let_go(); t.open = ""; t.stage.hold = .Some(if id == DRAW || id == AS_RING { auto.space.Shape.Line } else { auto.space.Shape.Arrow }); if t.asking is .Some(_) { k.focus_on(words_id()) } }
         WRITE => { t.stage.hold = .None; t.start_ask(mut k,.None) }
         TURN => { if t.drop_ask(mut k) { t.stage.hold = .None } }
         UNDO => { let n = t.last_mark(mut k); return n }

@@ -29,6 +29,7 @@ struct Remark {
     about: str = ""               // the name of what it is about
     answers: Vec<str> = []
     taken: str = ""               // the agent that works on it
+    back: str = ""                // when you wrote back, if yours are the last words
     camera: std.json.Value = .Null
     picture: bool = false
     raw: std.json.Value = .Null
@@ -84,19 +85,22 @@ fn Model.of(m: std.json.Value) -> Model {
 fn Remark.of(r: std.json.Value, no: u64) -> Remark {
     let view = automodel.field(r,"view"); let of = automodel.string(view,"id"); let model = automodel.string(view,"kind") == "model"
     let l: Vec<str> = []; for a in automodel.rows(r,"answers") { l.push(if automodel.string(a,"by") == "person" { "You: ${automodel.string(a,"text")}" } else { automodel.string(a,"text") }) }
+    let all = automodel.rows(r,"answers"); let back = ""; if all.len() > 0 { let a = all[all.len()-1]; if automodel.string(a,"by") == "person" { back = automodel.string(a,"at") } }
     Remark {
         id: automodel.string(r,"id"), no, text: automodel.string(r,"text"), about: automodel.string(view,"name")
         state: said(automodel.string(r,"state"))
         model: if model { of.clone() } else { "" }, version: automodel.string(view,"version"), scene: if model { "" } else { of }
-        answers: l, taken: automodel.string(r,"takenBy"), camera: automodel.field(view,"camera"), picture: automodel.yes(r,"picture"), raw: r.clone()
+        answers: l, back, taken: automodel.string(r,"takenBy"), camera: automodel.field(view,"camera"), picture: automodel.yes(r,"picture"), raw: r.clone()
     }
 }
+/// The version a remark asks to change: the one it was made on, and once you have written back the newest one there was then.
+fn Remark.stands_on(r: Remark, m: Model) -> str { let on = r.version.clone(); if r.back != "" && r.state == .Waiting { for v in m.versions { if v.at.cmp(r.back) is .Less { on = v.id.clone() } } }; on }
 /// An open remark on the version that counts asks for a change, whatever a review said.
 fn Pack.settle(mut p: Pack) {
     for i in 0..p.models.len() {
         let m = p.models[i].clone(); let waits = false; let open = false
         if m.versions.len() == 0 { continue }
-        for r in p.remarks { if r.model == m.id && r.state != .Done { open = true; if r.version == m.versions[m.current].id && r.state == .Waiting { waits = true } } }
+        for r in p.remarks { if r.model == m.id && r.state != .Done { open = true; if r.state == .Waiting && r.stands_on(m) == m.versions[m.current].id { waits = true } } }
         p.models[i].waiting = open
         if m.stands != .Yes && waits { p.models[i].stands = .Changes }
     }

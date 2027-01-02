@@ -195,9 +195,9 @@ const framing = {
   ),
   "frame?": either(
     [{ type: "string", const: "all" }, objects(1, { maxItems: 1000 })],
-    "all, or the objects to put in view.",
+    "all, or the objects to put in view. Without view the camera looks the same way as before, from as far as it takes.",
   ),
-  "view?": oneOf("front|back|right|left|top|bottom", "The side to frame from."),
+  "view?": oneOf("front|back|right|left|top|bottom", "The side to look from instead, straight on."),
 };
 const framingRules = [
   "position doesn't go with frame, nor with view.",

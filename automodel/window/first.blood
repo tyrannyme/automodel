@@ -14,7 +14,7 @@ struct Setup { name: str, copy: str = "", then: str = "" }
 /// What the person is asked to choose from the computer.
 @derive(Copy, Eq) enum Choosing { None, Models, Version, Library, Copy, Sheets, Backup, Sky }
 
-const AGENTS: [str; 3] = ["claude","codex","cursor"]
+const AGENTS: [str; 4] = ["claude","codex","cursor","other"]
 const OLD_FORMAT: str = "This library has an older format. Automodel needs a copy of it in its own."
 const KINDS: [str; 4] = [".glb",".gltf",".fbx",".vox"]
 
@@ -113,7 +113,7 @@ fn Auto.first_told(mut t: Auto, mut k: auto.look.Look, name: str, v: std.json.Va
             let who = automodel.string(v,"client"); let run = automodel.string(v,"run"); let file = automodel.string(v,"file"); let add = automodel.field(v,"add")
             let s = if run != "" { Setup { name: who, copy: run, then: "Copied. Paste it into a terminal in your project’s folder, and press Enter." } }
                 else if add.as_str() is .Some(x) { Setup { name: who, copy: x.clone(), then: "Copied. Paste it at the end of $file, then start your agent again." } }
-                else { let one = automodel.object(); automodel.put(mut one,"automodel",add); let all = automodel.object(); automodel.put(mut all,"mcpServers",one); Setup { name: who, copy: "$all", then: "Copied. Paste it into $file in your project’s folder, then start your agent again." } }
+                else { let one = automodel.object(); automodel.put(mut one,"automodel",add); let all = automodel.object(); automodel.put(mut all,"mcpServers",one); Setup { name: who, copy: "$all", then: if file == "" { "Copied. Paste it into your client’s settings for MCP servers, then start it again. If it asks for a name, a command and arguments, they are in there." } else { "Copied. Paste it into $file in your project’s folder, then start your agent again." } } }
             t.clip = s.copy.clone(); t.setup = .Some(s)
         }
         _ => return false
@@ -174,7 +174,7 @@ fn Auto.brought(mut t: Auto, mut k: auto.look.Look, v: std.json.Value) {
 fn Auto.run_first(mut t: Auto, mut k: auto.look.Look, id: u32) -> bool {
     match id {
         CONNECT => { t.setup = .Some(Setup { name: "" }); k.hush() }
-        CONNECT_TO | CONNECT_TO_1 | CONNECT_TO_2 => { let who = AGENTS[(id-CONNECT_TO).to_u64()]; t.word("#setup",[("client",who)]) }
+        CONNECT_TO | CONNECT_TO_1 | CONNECT_TO_2 | CONNECT_OTHER => { let who = if id == CONNECT_OTHER { AGENTS[3] } else { AGENTS[(id-CONNECT_TO).to_u64()] }; t.word("#setup",[("client",who)]) }
         CONNECT_STOP => t.setup = .None
         IMPORT => t.choosing = if t.place == REVIEW && t.model != "" { .Version } else { .Models }
         // the older library where this computer usually has it first. Once that is offered, or has nothing more, any other
@@ -237,7 +237,7 @@ fn Auto.ask_first(t: Auto, k: auto.look.Look, mut v: ui.View<auto.look.Do>) {
         auto.look.dialog(mut v,k,"Connect an agent",CONNECT_STOP) { mut v =>
             let _ = auto.look.lines(mut v,"a",if s.then == "" { "Which one do you use?" } else { s.then },body,auto.look.color.text(),w,9)
             if s.then != "" { let _ = auto.look.lines(mut v,"b","Then ask it: “Make a wooden crate.”",body,soft,w,9) }
-            v.row("who",ui.Box { w: .Fill, h: .Hug, gap: 6.0, pad: ui.Insets { top: 4.0 } }) { mut v => for i in 0..3u32 { auto.look.button(mut v,k,"w$i",["Claude Code","Codex","Cursor"][i.to_u64()],false,auto.look.does(k,CONNECT_TO+i)) } }
+            v.row("who",ui.Box { w: .Fill, h: .Hug, gap: 6.0, pad: ui.Insets { top: 4.0 } }) { mut v => for i in 0..4u32 { auto.look.button(mut v,k,"w$i",["Claude Code","Codex","Cursor","Another client"][i.to_u64()],false,auto.look.does(k,if i == 3 { CONNECT_OTHER } else { CONNECT_TO+i })) } }
             if s.then != "" { auto.look.dialog_foot(mut v,k,[("Done",auto.look.does(k,CONNECT_STOP))]) }
         }
         return

@@ -98,7 +98,7 @@ fn scene_draw(mut engine: Engine,id: str,mut p: std.json.Value,name: str,input: 
         replace_row(mut p,"captures",count,move record)
         if has(input,"to") {
             let dest = output_file(input,if has(shot,"name") { "${string(s,"name")}-${string(shot,"name")}" } else { string(s,"name") },"png")?
-            if present(dest)? && !yes(input,"overwrite") { fail Problem { code:"conflict",message:"File already exists" } }
+            if present(dest)? && !yes(input,"overwrite") { fail in_the_way(dest) }
             directory(std.path.parent_in(std.path.host_flavor(),dest) ?? ".")?
             save(dest,bytes)?
             put(mut out,"written",text(dest))

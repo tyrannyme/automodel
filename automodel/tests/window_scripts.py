@@ -20,6 +20,11 @@ MODELS = ["hinged-door", "jointed-critter", "lantern"]
 # name: (whether the library has a pack, the steps)
 JOBS = {
     "an empty library says what to do first": (False, ["see Your library is empty", "see Bring in a model", "tap Connect an agent", "wait 200", "key Esc", "see Your library is empty"]),
+    "every client can be connected with a pack open": (True, [
+        step for place in ("Pack", "Models", "Review", "Scene") for step in (
+            f"tap {place}", "wait 400", "key Ctrl K", "type Connect an agent", "wait 200", "key Enter", "wait 200", "see Codex", "tap Cursor", "wait 200", "see Copied. Paste it into .cursor", "tap Another client", "wait 200",
+            "see Paste it into your client", "tap Done", "wait 200", "gone Another client")]),
+    "a picture is saved where there was no downloads folder": (True, ["tap Models", "see Hinged-door", "tap Review", "see Say what to change", "key Ctrl K", "type Save picture", "wait 200", "key Enter", "wait 300", "see Picture saved to your downloads."]),
     "approve, undo and redo": (True, [
         "tap Models", "see Hinged-door", "tap Review", "see Say what to change", "tap Approve", "see Approved",
         "key Ctrl Z", "wait 200", "gone Approved", "key Ctrl Shift Z", "wait 200", "see Approved"]),
@@ -28,6 +33,10 @@ JOBS = {
         "!remark", "!version", "see Version 2 is here", "!answer", "see with an answer", "tap Show", "wait 400",
         "see Rounder now", "see Version 2", "tap Before", "see Version 1 of 2", "tap After", "key B", "see Version 1 of 2", "let B", "gone Version 1 of 2",
         "tap Done", "see Remark 1 is done", "gone Rounder now"]),
+    "a question of the agent is answered on the same remark": (True, [
+        "tap Models", "tap Lantern", "key Enter", "see Version 1", "key T", "type Make the handle rounder", "wait 100", "key Enter", "see Sent",
+        "!remark", "!question", "see Remark 1 is answered", "tap Show", "wait 400", "see The upper one", "tap Reply", "wait 300", "see The upper one", "type Both, please", "wait 100", "key Esc", "see throws this reply away", "key Enter",
+        "see Sent", "gone Reply", "!replied"]),
     "an empty scene shows its ground while panels open": (True, [
         "key Ctrl 4", "tap New scene", "wait 500", "see Add a model", "key Shift W", "wait 300", "see Backdrop", "key Shift W", "key Home", "wait 300", "see Add a model"]),
     "a colour that nobody chose isn't kept": (True, [
@@ -78,6 +87,11 @@ def play(name, filled, steps):
                     agent("pack", "create", more)
             elif what == "sorted":
                 agent("pack", "sort", "Meadow", "--project", "Market", "--new-project")
+            elif what == "question":
+                agent("remark", "answer", agent("remark", "list", "Yard")["items"][0]["id"], "The upper one, or both?")
+            elif what == "replied":
+                found = agent("remark", "wait", "--pack", "Yard")["remark"]
+                assert [(a["by"] == "person", a["text"]) for a in found["answers"]] == [(False, "The upper one, or both?"), (True, "Both, please")], found
             elif what == "answer":
                 agent("remark", "answer", agent("remark", "list", "Yard")["items"][0]["id"], "Rounder now, all the way round.")
 

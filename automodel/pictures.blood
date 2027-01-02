@@ -61,7 +61,7 @@ fn inspect_model(root: str,folder: str,p: std.json.Value,input: std.json.Value) 
         let stem=string(m,"name")
         if side!="perspective" { stem.push("-$side") }
         let dest = output_file(input,stem,"png")?
-        if present(dest)? && !yes(input,"overwrite") { fail Problem { code:"conflict",message:"File already exists" } }
+        if present(dest)? && !yes(input,"overwrite") { fail in_the_way(dest) }
         directory(std.path.parent_in(std.path.host_flavor(),dest) ?? ".")?
         save(dest,read_bytes(path)?)?
         path = dest.clone()
